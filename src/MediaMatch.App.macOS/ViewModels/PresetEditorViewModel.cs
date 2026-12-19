@@ -12,11 +12,42 @@ namespace MediaMatch.App.macOS.ViewModels;
 /// </summary>
 public partial class PresetEditorViewModel : ViewModelBase
 {
+    private readonly HashSet<string> _reservedNames;
+    private readonly HashSet<string> _reservedShortcuts;
     private readonly DatasourceMenuCatalog _datasourceCatalog;
     private readonly string[] _datasourceValues;
+    private bool _inPlace;
 
-    public PresetEditorViewModel(IMediaProviderRegistry? providerRegistry = null)
+    public PresetEditorViewModel(
+        IMediaProviderRegistry? providerRegistry = null,
+        IEnumerable<string>? existingPresetNames = null,
+        string? originalName = null,
+        IEnumerable<string?>? existingPresetShortcuts = null,
+        string? originalShortcut = null)
     {
+        _reservedNames = new HashSet<string>(
+            existingPresetNames?
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Select(name => name.Trim())
+                ?? [],
+            StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(originalName))
+            _reservedNames.Remove(originalName.Trim());
+        var reservedShortcuts = existingPresetShortcuts?
+            .Select(PresetShortcutPolicy.Canonicalize)
+            .Where(shortcut => !string.IsNullOrEmpty(shortcut))
+            .ToList() ?? [];
+        var canonicalOriginalShortcut =
+            PresetShortcutPolicy.Canonicalize(originalShortcut);
+        var originalShortcutIndex = reservedShortcuts.FindIndex(shortcut =>
+            shortcut.Equals(
+                canonicalOriginalShortcut,
+                StringComparison.OrdinalIgnoreCase));
+        if (originalShortcutIndex >= 0)
+            reservedShortcuts.RemoveAt(originalShortcutIndex);
+        _reservedShortcuts = new HashSet<string>(
+            reservedShortcuts,
+            StringComparer.OrdinalIgnoreCase);
         _datasourceCatalog = new DatasourceMenuCatalog(providerRegistry);
         var options = new[] { _datasourceCatalog.Automatic }
             .Concat(_datasourceCatalog.PresetItems)
@@ -74,6 +105,42 @@ public partial class PresetEditorViewModel : ViewModelBase
 
     /// <summary>Gets whether the loaded preset needs datasource recovery.</summary>
     public bool HasDatasourceRecovery => !string.IsNullOrEmpty(DatasourceRecoveryMessage);
+
+    public bool CanSave =>
+        string.IsNullOrEmpty(NameValidationMessage) &&
+        string.IsNullOrEmpty(KeyboardShortcutValidationMessage);
+
+    public bool HasNameValidationError =>
+        !string.IsNullOrEmpty(NameValidationMessage);
+
+    public string NameValidationMessage
+    {
+        get
+        {
+            var name = Name.Trim();
+            if (name.Length == 0)
+                return "Enter a preset name.";
+            return _reservedNames.Contains(name)
+                ? $"A preset named '{name}' already exists."
+                : string.Empty;
+        }
+    }
+
+    public bool HasKeyboardShortcutValidationError =>
+        !string.IsNullOrEmpty(KeyboardShortcutValidationMessage);
+
+    public string KeyboardShortcutValidationMessage
+    {
+        get
+        {
+            var shortcut = SelectedShortcutValue;
+            if (string.IsNullOrEmpty(shortcut))
+                return string.Empty;
+            return _reservedShortcuts.Contains(shortcut)
+                ? $"The shortcut {shortcut} is already assigned to another preset."
+                : string.Empty;
+        }
+    }
 
     /// <summary>Gets the available data source labels.</summary>
     public string[] DatasourceOptions { get; }
@@ -143,20 +210,15 @@ public partial class PresetEditorViewModel : ViewModelBase
 
     /// <summary>Gets the available keyboard shortcut labels.</summary>
     public string[] KeyboardShortcutOptions { get; } =
-    [
-        "None",
-        "⌘+1", "⌘+2", "⌘+3", "⌘+4", "⌘+5", "⌘+6", "⌘+7", "⌘+8", "⌘+9",
-        "⌘+NumPad 1", "⌘+NumPad 2", "⌘+NumPad 3", "⌘+NumPad 4", "⌘+NumPad 5",
-        "⌘+NumPad 6", "⌘+NumPad 7", "⌘+NumPad 8", "⌘+NumPad 9"
-    ];
+        PresetShortcutPolicy.GetOptions();
 
     private static readonly string[] ShortcutValues =
-    [
-        "",
-        "Cmd+1", "Cmd+2", "Cmd+3", "Cmd+4", "Cmd+5", "Cmd+6", "Cmd+7", "Cmd+8", "Cmd+9",
-        "Cmd+NumPad1", "Cmd+NumPad2", "Cmd+NumPad3", "Cmd+NumPad4", "Cmd+NumPad5",
-        "Cmd+NumPad6", "Cmd+NumPad7", "Cmd+NumPad8", "Cmd+NumPad9"
-    ];
+        PresetShortcutPolicy.GetValues();
+
+    private string SelectedShortcutValue =>
+        SelectedShortcutIndex >= 0 && SelectedShortcutIndex < ShortcutValues.Length
+            ? ShortcutValues[SelectedShortcutIndex]
+            : string.Empty;
 
     private static readonly string[] LanguageCodes =
     [
@@ -182,6 +244,7 @@ public partial class PresetEditorViewModel : ViewModelBase
         ExcludeDirectories = string.Join(", ", preset.ExcludeDirectories);
         RenamePattern = preset.RenamePattern;
         OutputFolder = preset.OutputFolder;
+        _inPlace = preset.InPlace;
 
         SelectedDatasourceIndex = Array.FindIndex(
             _datasourceValues,
@@ -203,7 +266,11 @@ public partial class PresetEditorViewModel : ViewModelBase
         SelectedEpisodeOrderIndex = Math.Max(0, Array.IndexOf(EpisodeOrderValues, preset.EpisodeOrder));
         SelectedMatchModeIndex = Math.Max(0, Array.IndexOf(MatchModeValues, preset.MatchMode));
         SelectedRenameActionIndex = Math.Max(0, Array.IndexOf(RenameActionValues, preset.RenameActionType));
-        SelectedShortcutIndex = Math.Max(0, Array.IndexOf(ShortcutValues, preset.KeyboardShortcut));
+        SelectedShortcutIndex = Math.Max(
+            0,
+            Array.IndexOf(
+                ShortcutValues,
+                PresetShortcutPolicy.Canonicalize(preset.KeyboardShortcut)));
     }
 
     /// <summary>
@@ -211,13 +278,14 @@ public partial class PresetEditorViewModel : ViewModelBase
     /// </summary>
     public PresetDefinitionSettings ToPreset() => new()
     {
-        Name = Name,
+        Name = Name.Trim(),
         InputFolder = InputFolder,
         IncludeFilter = IncludeFilter,
         ExcludeDirectories = ParseDelimitedList(ExcludeDirectories),
         RenamePattern = RenamePattern,
         OutputFolder = OutputFolder,
-        KeyboardShortcut = ShortcutValues[SelectedShortcutIndex],
+        InPlace = _inPlace && string.IsNullOrWhiteSpace(OutputFolder),
+        KeyboardShortcut = SelectedShortcutValue,
         Datasource = _datasourceValues[SelectedDatasourceIndex],
         Language = LanguageCodes[SelectedLanguageIndex],
         EpisodeOrder = EpisodeOrderValues[SelectedEpisodeOrderIndex],
@@ -232,4 +300,18 @@ public partial class PresetEditorViewModel : ViewModelBase
                 [',', ';', '\r', '\n'],
                 StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .ToList();
+
+    partial void OnNameChanged(string value)
+    {
+        OnPropertyChanged(nameof(CanSave));
+        OnPropertyChanged(nameof(HasNameValidationError));
+        OnPropertyChanged(nameof(NameValidationMessage));
+    }
+
+    partial void OnSelectedShortcutIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(CanSave));
+        OnPropertyChanged(nameof(HasKeyboardShortcutValidationError));
+        OnPropertyChanged(nameof(KeyboardShortcutValidationMessage));
+    }
 }

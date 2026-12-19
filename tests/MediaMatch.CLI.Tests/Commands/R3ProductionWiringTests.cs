@@ -90,6 +90,184 @@ public sealed class R3ProductionWiringTests
         document.RootElement.GetProperty("items").EnumerateArray().Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task RenameJson_ExplicitPresetOutputPrecedesStaleInPlaceFlag()
+    {
+        using var fixture = new CliProcessFixture();
+        var root = Path.Combine(fixture.Root, "incoming");
+        var output = Path.Combine(fixture.Root, "library");
+        Directory.CreateDirectory(root);
+        var movie = Path.Combine(root, "Conflict.Movie.2020.mkv");
+        await File.WriteAllTextAsync(movie, "source");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(movie, ".nfo"),
+            "<movie><title>Conflict Movie</title><year>2020</year></movie>");
+        await fixture.WriteSettingsAsync(new AppSettings
+        {
+            PresetStarterSeedVersion = PresetStarterCatalog.CurrentSeedVersion,
+            Presets =
+            [
+                new PresetDefinitionSettings
+                {
+                    Name = "Explicit output",
+                    OutputFolder = output,
+                    InPlace = true,
+                    RenamePattern = "{n} ({y})"
+                }
+            ]
+        });
+
+        var result = await fixture.RunAsync(
+            "rename",
+            "--path",
+            movie,
+            "--dry-run",
+            "--preset",
+            "Explicit output",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(0, result.StandardOutput + result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        items.Should().NotBeEmpty();
+        items
+            .Should().OnlyContain(item =>
+                item.GetProperty("newPath").GetString()!
+                    .StartsWith(output, StringComparison.OrdinalIgnoreCase));
+        Directory.Exists(output).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("movie", "--movie-directory", "Conflict.Movie.2020.mkv")]
+    [InlineData("episode", "--episode-directory", "Conflict.Show.S01E02.mkv")]
+    public async Task RenameJson_ExplicitMediaDirectoryPrecedesInPlacePreset(
+        string mediaType,
+        string directoryOption,
+        string fileName)
+    {
+        using var fixture = new CliProcessFixture();
+        var incoming = Directory.CreateDirectory(
+            Path.Combine(fixture.Root, "incoming")).FullName;
+        var output = Path.Combine(fixture.Root, "library");
+        var media = Path.Combine(incoming, fileName);
+        await WriteLocalMetadataAsync(media, mediaType);
+        await fixture.WriteSettingsAsync(CreateInPlaceSettings());
+
+        var result = await fixture.RunAsync(
+            "rename",
+            "--path",
+            media,
+            "--media",
+            mediaType,
+            "--dry-run",
+            "--preset",
+            "Simple In-Place",
+            directoryOption,
+            output,
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(0, result.StandardOutput + result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        items.Should().NotBeEmpty();
+        items.Should().OnlyContain(item =>
+            item.GetProperty("newPath").GetString()!
+                .StartsWith(output + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        Directory.Exists(output).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RenameJson_InPlacePresetWithoutOverrideUsesSourceRoot()
+    {
+        using var fixture = new CliProcessFixture();
+        var incoming = Directory.CreateDirectory(
+            Path.Combine(fixture.Root, "incoming")).FullName;
+        var media = Path.Combine(incoming, "Conflict.Movie.2020.mkv");
+        await WriteLocalMetadataAsync(media, "movie");
+        await fixture.WriteSettingsAsync(CreateInPlaceSettings());
+
+        var result = await fixture.RunAsync(
+            "rename",
+            "--path",
+            media,
+            "--media",
+            "movie",
+            "--dry-run",
+            "--preset",
+            "Simple In-Place",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(0, result.StandardOutput + result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        items.Should().NotBeEmpty();
+        items.Should().OnlyContain(item =>
+            item.GetProperty("newPath").GetString()!
+                .StartsWith(incoming + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task RenameJson_OutputPrecedesInPlacePreset()
+    {
+        using var fixture = new CliProcessFixture();
+        var incoming = Directory.CreateDirectory(
+            Path.Combine(fixture.Root, "incoming")).FullName;
+        var output = Path.Combine(fixture.Root, "authorized-output");
+        var media = Path.Combine(incoming, "Conflict.Movie.2020.mkv");
+        await WriteLocalMetadataAsync(media, "movie");
+        await fixture.WriteSettingsAsync(CreateInPlaceSettings());
+
+        var result = await fixture.RunAsync(
+            "rename",
+            "--path",
+            media,
+            "--media",
+            "movie",
+            "--dry-run",
+            "--preset",
+            "Simple In-Place",
+            "--output",
+            output,
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(0, result.StandardOutput + result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        items.Should().NotBeEmpty();
+        items.Should().OnlyContain(item =>
+            item.GetProperty("newPath").GetString()!
+                .StartsWith(output + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        Directory.Exists(output).Should().BeFalse();
+    }
+
+    private static AppSettings CreateInPlaceSettings() =>
+        new()
+        {
+            PresetStarterSeedVersion = PresetStarterCatalog.CurrentSeedVersion,
+            Presets =
+            [
+                new PresetDefinitionSettings
+                {
+                    Name = "Simple In-Place",
+                    InPlace = true
+                }
+            ]
+        };
+
+    private static async Task WriteLocalMetadataAsync(string media, string mediaType)
+    {
+        await File.WriteAllTextAsync(media, "source");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(media, ".nfo"),
+            mediaType == "movie"
+                ? "<movie><title>Conflict Movie</title><year>2020</year></movie>"
+                : "<episodedetails><showtitle>Conflict Show</showtitle><season>1</season><episode>2</episode><title>Second</title></episodedetails>");
+    }
+
     private sealed class CliProcessFixture : IDisposable
     {
         public CliProcessFixture()

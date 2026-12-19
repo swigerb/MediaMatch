@@ -1,4 +1,5 @@
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Enums;
 using MediaMatch.App.Services;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Services;
@@ -130,7 +131,9 @@ public sealed partial class PresetManagerDialog : ContentDialog
             _presets.Select(candidate => candidate.Name),
             _dialogService,
             _expressionEngine,
-            _providerRegistry);
+            _providerRegistry,
+            _presets.Select(candidate => candidate.KeyboardShortcut),
+            existingPreset?.KeyboardShortcut);
 
         var result = await editor.ShowManagedAsync(cancellationToken);
         return new PresetEditorSessionResult<PresetDefinitionSettings>(
@@ -167,6 +170,21 @@ public sealed partial class PresetManagerDialog : ContentDialog
 
     public static string DeletePresetAutomationName(string? name) =>
         $"Delete preset {PresetDisplayName(name)}";
+
+    public static string PresetSummary(
+        string? inputFolder,
+        string? outputFolder,
+        string? datasource,
+        string? keyboardShortcut,
+        RenameAction renameAction,
+        bool inPlace = false)
+        => PresetSummaryFormatter.Format(
+            inputFolder,
+            outputFolder,
+            datasource,
+            keyboardShortcut,
+            renameAction,
+            inPlace);
 
     public static string EditPresetAutomationId(string? name) =>
         $"EditPreset{PresetAutomationId(name)}";

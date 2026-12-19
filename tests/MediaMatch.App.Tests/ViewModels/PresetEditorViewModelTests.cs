@@ -144,7 +144,8 @@ public sealed class PresetEditorViewModelTests
         vm.ExcludeDirectories.Should().Be("Samples, Extras");
         vm.RenamePattern.Should().Be("{SeriesName}/S{Season:D2}E{Episode:D2}");
         vm.OutputFolder.Should().Be(@"D:\Media\TV");
-        vm.SelectedShortcutIndex.Should().Be(1); // "Ctrl+1"
+        vm.SelectedShortcutIndex.Should().Be(1); // "Ctrl+Shift+1"
+        vm.ToPreset().KeyboardShortcut.Should().Be("Ctrl+Shift+1");
         vm.SelectedDatasourceIndex.Should().Be(2); // TVDb
         vm.SelectedLanguageIndex.Should().Be(8);   // Japanese
         vm.SelectedEpisodeOrderIndex.Should().Be(2); // Absolute
@@ -163,7 +164,7 @@ public sealed class PresetEditorViewModelTests
             ExcludeDirectories = "Samples; Extras",
             RenamePattern = "{SeriesName} - {Episode}",
             OutputFolder = @"D:\Anime",
-            SelectedShortcutIndex = 2, // Ctrl+2
+            SelectedShortcutIndex = 2, // Ctrl+Shift+2
             SelectedDatasourceIndex = 7,  // TMDB Movies
             SelectedLanguageIndex = 8,    // Japanese
             SelectedEpisodeOrderIndex = 2, // Absolute
@@ -179,12 +180,28 @@ public sealed class PresetEditorViewModelTests
         preset.ExcludeDirectories.Should().Equal("Samples", "Extras");
         preset.RenamePattern.Should().Be("{SeriesName} - {Episode}");
         preset.OutputFolder.Should().Be(@"D:\Anime");
-        preset.KeyboardShortcut.Should().Be("Ctrl+2");
+        preset.KeyboardShortcut.Should().Be("Ctrl+Shift+2");
         preset.Datasource.Should().Be("tmdb");
         preset.Language.Should().Be("ja");
         preset.EpisodeOrder.Should().Be("absolute");
         preset.MatchMode.Should().Be("opportunistic");
         preset.RenameActionType.Should().Be(RenameAction.Copy);
+    }
+
+    [Fact]
+    public void ToPreset_PreservesExplicitInPlaceStarterUntilOutputIsChosen()
+    {
+        var vm = new PresetEditorViewModel();
+        vm.LoadFromPreset(new PresetDefinitionSettings
+        {
+            Name = "Simple In-Place",
+            InPlace = true
+        });
+
+        vm.ToPreset().InPlace.Should().BeTrue();
+
+        vm.OutputFolder = @"D:\Library";
+        vm.ToPreset().InPlace.Should().BeFalse();
     }
 
     [Fact]
@@ -317,7 +334,7 @@ public sealed class PresetEditorViewModelTests
             ExcludeDirectories = ["Samples", "Extras"],
             RenamePattern = "{Name} ({Year})",
             OutputFolder = @"D:\Output",
-            KeyboardShortcut = "Ctrl+3",
+            KeyboardShortcut = "Ctrl+Shift+3",
             Datasource = "tmdb",
             Language = "de",
             EpisodeOrder = "dvd",
@@ -341,5 +358,81 @@ public sealed class PresetEditorViewModelTests
         result.EpisodeOrder.Should().Be(original.EpisodeOrder);
         result.MatchMode.Should().Be(original.MatchMode);
         result.RenameActionType.Should().Be(original.RenameActionType);
+    }
+
+    [Fact]
+    public void CanSave_DuplicateShortcut_IsFalseAndExplainsCollision()
+    {
+        var vm = new PresetEditorViewModel(
+            existingPresetNames: ["Other"],
+            originalName: null,
+            expressionEngine: null,
+            providerRegistry: null,
+            existingPresetShortcuts: ["Ctrl+1"],
+            originalShortcut: null)
+        {
+            Name = "New",
+            SelectedShortcutIndex = 1
+        };
+
+        vm.HasKeyboardShortcutValidationError.Should().BeTrue();
+        vm.KeyboardShortcutValidationMessage.Should()
+            .Contain("Ctrl+Shift+1")
+            .And.Contain("already assigned");
+        vm.CanSave.Should().BeFalse();
+    }
+
+    [Fact]
+    public void CanSave_EditingPreset_AllowsItsOwnShortcut()
+    {
+        var vm = new PresetEditorViewModel(
+            existingPresetNames: ["Original"],
+            originalName: "Original",
+            expressionEngine: null,
+            providerRegistry: null,
+            existingPresetShortcuts: ["Ctrl+Shift+1"],
+            originalShortcut: "Ctrl+Shift+1")
+        {
+            Name = "Original",
+            SelectedShortcutIndex = 1
+        };
+
+        vm.HasKeyboardShortcutValidationError.Should().BeFalse();
+        vm.CanSave.Should().BeTrue();
+    }
+
+    [Fact]
+    public void CanSave_EditingLegacyDuplicateStillReportsOtherOwner()
+    {
+        var vm = new PresetEditorViewModel(
+            existingPresetNames: ["Original", "Other"],
+            originalName: "Original",
+            expressionEngine: null,
+            providerRegistry: null,
+            existingPresetShortcuts: ["Ctrl+Shift+1", "Ctrl+Shift+1"],
+            originalShortcut: "Ctrl+Shift+1")
+        {
+            Name = "Original",
+            SelectedShortcutIndex = 1
+        };
+
+        vm.HasKeyboardShortcutValidationError.Should().BeTrue();
+    }
+
+    [Fact]
+    public void StarterPresets_AllHaveValidRepresentativePreview()
+    {
+        foreach (var preset in PresetStarterCatalog.Create())
+        {
+            var vm = new PresetEditorViewModel(new ScribanExpressionEngine())
+            {
+                Name = preset.Name
+            };
+            vm.LoadFromPreset(preset);
+
+            vm.IsRenamePatternValid.Should().BeTrue(preset.Name);
+            vm.RenamePatternPreview.Should().NotBeNullOrWhiteSpace(preset.Name);
+            vm.CanSave.Should().BeTrue(preset.Name);
+        }
     }
 }

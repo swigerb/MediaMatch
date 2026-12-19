@@ -41,7 +41,7 @@ public static class RenamePatternSelector
 }
 
 /// <summary>
-/// Per-media pattern overrides. A null value falls back; an empty string is explicit.
+/// Per-media pattern overrides. A null value falls back to the persisted default.
 /// </summary>
 public sealed record RenamePatternOverrides(
     string? Movie = null,

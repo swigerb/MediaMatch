@@ -226,6 +226,89 @@ public sealed class ApplicationCommandExecutorTests
     }
 
     [Theory]
+    [InlineData("movie", "--movie-directory", "Conflict.Movie.2020.mkv")]
+    [InlineData("episode", "--episode-directory", "Conflict.Show.S01E02.mkv")]
+    public async Task InvokeAsync_ExplicitMediaDirectoryPrecedesInPlacePreset(
+        string mediaOverride,
+        string directoryOption,
+        string sourceName)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_native_preset_output_");
+        var outputRoot = Path.Combine(root.FullName, "AUTHORIZED");
+        var source = Path.Combine(root.FullName, sourceName);
+        await File.WriteAllTextAsync(source, "media");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(source, ".nfo"),
+            mediaOverride == "movie"
+                ? "<movie><title>Conflict Movie</title><year>2020</year></movie>"
+                : "<episodedetails><showtitle>Conflict Show</showtitle><season>1</season><episode>2</episode><title>Second</title></episodedetails>");
+        var nfo = new NfoMetadataProvider();
+        var pipeline = new MatchingPipeline([nfo], [nfo]);
+        var preview = new RenamePreviewService(
+            pipeline,
+            new ScribanExpressionEngine());
+        var appSettings = new AppSettings
+        {
+            PresetStarterSeedVersion = PresetStarterCatalog.CurrentSeedVersion,
+            Presets =
+            [
+                new PresetDefinitionSettings
+                {
+                    Name = "Simple In-Place",
+                    InPlace = true
+                }
+            ]
+        };
+        var settings = new Mock<ISettingsRepository>(MockBehavior.Strict);
+        settings.Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(appSettings);
+        var executor = CreateExecutor(
+            settings.Object,
+            Mock.Of<IFileOrganizationService>(),
+            previewService: preview,
+            matchingPipeline: pipeline,
+            metadataRequestContext: new MetadataRequestContext());
+        var commandLine = new MediaMatchCommandLine(
+            executor,
+            new RegisteredDataSourceCatalog([nfo], [nfo]));
+        var output = new RecordingConsoleOutput();
+
+        try
+        {
+            var exitCode = await commandLine.InvokeAsync(
+                [
+                    "rename",
+                    "--path",
+                    source,
+                    "--media",
+                    mediaOverride,
+                    "--dry-run",
+                    "--preset",
+                    "Simple In-Place",
+                    directoryOption,
+                    outputRoot,
+                    "--json"
+                ],
+                output,
+                new RejectingInteraction(),
+                root.FullName);
+
+            exitCode.Should().Be(MediaMatchExitCodes.Success);
+            var diffs = output.Events.OfType<CommandDiffEvent>().ToArray();
+            diffs.Should().NotBeEmpty();
+            diffs.Should().OnlyContain(diff =>
+                diff.NewPath!.StartsWith(
+                    outputRoot + Path.DirectorySeparatorChar,
+                    StringComparison.OrdinalIgnoreCase));
+            Directory.Exists(outputRoot).Should().BeFalse();
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ExecuteAsync_ConfigIgnorePreviewExceptionOrCancellation_DisposesInstrumentedScope(

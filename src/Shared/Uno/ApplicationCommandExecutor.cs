@@ -1185,14 +1185,34 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         string workingDirectory)
     {
         var mediaType = ResolveMediaType(request.MediaType, file);
+        var preset = ProductionWorkflowSettings.FindPreset(settings, request.Preset);
         var configured = mediaType == MediaType.Movie
             ? request.MovieOutputRoot
             : request.EpisodeOutputRoot;
-        var configuredRoot = request.OutputRoot ??
-            configured ??
-            (mediaType == MediaType.Movie
-                ? settings.OutputFolders.MoviesRoot
-                : settings.OutputFolders.SeriesRoot);
+        var requestedRoot = request.OutputRoot ?? configured;
+        if (requestedRoot is not null)
+        {
+            return new PreviewRoot(
+                Resolve(workingDirectory, requestedRoot),
+                InPlace: false);
+        }
+        if (!string.IsNullOrWhiteSpace(preset?.OutputFolder))
+            return new PreviewRoot(
+                Resolve(workingDirectory, preset.OutputFolder),
+                InPlace: false);
+
+        if (preset?.InPlace == true)
+        {
+            return new PreviewRoot(
+                Resolve(
+                    workingDirectory,
+                    Path.GetDirectoryName(file) ?? workingDirectory),
+                InPlace: true);
+        }
+
+        var configuredRoot = mediaType == MediaType.Movie
+            ? settings.OutputFolders.MoviesRoot
+            : settings.OutputFolders.SeriesRoot;
         if (string.IsNullOrWhiteSpace(configuredRoot))
         {
             return new PreviewRoot(

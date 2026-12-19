@@ -31,7 +31,10 @@ public sealed partial class PresetManagerDialog : ContentDialog
 
     private async void AddPreset_Click(object sender, RoutedEventArgs e)
     {
-        var editor = new PresetEditorDialog
+        var editor = new PresetEditorDialog(
+            existingPreset: null,
+            _presets.Select(preset => preset.Name),
+            _presets.Select(preset => preset.KeyboardShortcut))
         {
             XamlRoot = this.XamlRoot
         };
@@ -55,7 +58,10 @@ public sealed partial class PresetManagerDialog : ContentDialog
         var index = _presets.IndexOf(preset);
         if (index < 0) return;
 
-        var editor = new PresetEditorDialog(preset)
+        var editor = new PresetEditorDialog(
+            preset,
+            _presets.Select(candidate => candidate.Name),
+            _presets.Select(candidate => candidate.KeyboardShortcut))
         {
             XamlRoot = this.XamlRoot
         };

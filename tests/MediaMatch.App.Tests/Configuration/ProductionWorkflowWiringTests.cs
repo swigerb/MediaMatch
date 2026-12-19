@@ -986,7 +986,7 @@ public sealed class ProductionWorkflowWiringTests
     }
 
     [Fact]
-    public void ProductionWorkflowSettings_PresetEmptyPatternIsExplicit()
+    public void ProductionWorkflowSettings_PresetEmptyPatternUsesMediaDefault()
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -1000,11 +1000,17 @@ public sealed class ProductionWorkflowWiringTests
                 settings,
                 "Movie.2020.mkv",
                 preset: preset)
-            .Should().BeEmpty();
+                .Should().Be(settings.RenamePatterns.MoviePattern);
         workflow.SelectRenamePattern(
                 settings,
                 "Series.S01E01.mkv")
             .Should().Be(settings.RenamePatterns.SeriesPattern);
+        workflow.SelectRenamePattern(
+                settings,
+                "Movie.2020.mkv",
+                "explicit-{n}",
+                preset)
+                .Should().Be("explicit-{n}");
     }
 
     [Fact]

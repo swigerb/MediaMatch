@@ -30,6 +30,7 @@ public sealed partial class HomePage : Page
     private readonly HomeStatusAnnouncementPolicy _statusAnnouncementPolicy = new();
     private readonly HomeNotificationState _notificationState = new();
     private string _activeMode = "rename";
+    private readonly List<KeyboardAccelerator> _presetAccelerators = [];
 
     public HomePage()
     {
@@ -113,6 +114,7 @@ public sealed partial class HomePage : Page
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
         _notificationService.ContentChanged -= _notificationContentChangedHandler;
         UnsubscribeFromPanelStatus();
+        ClearPresetAccelerators();
         HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
         EpisodesPanel.ViewModel.DetachFromLiveConfiguration();
     }
@@ -422,7 +424,9 @@ public sealed partial class HomePage : Page
 
     private void RebuildPresetsFlyout()
     {
+        ClearPresetAccelerators();
         PresetsFlyout.Items.Clear();
+        var assignedShortcutNumbers = new HashSet<int>();
 
         foreach (var preset in ViewModel.Presets)
         {
@@ -431,25 +435,32 @@ public sealed partial class HomePage : Page
             {
                 Text = preset.Name,
                 Tag = preset,
-                Icon = new FontIcon { Glyph = isActive ? "\uE73E" : "\uE762" }
+                Icon = new FontIcon { Glyph = isActive ? "\uE73E" : "\uE762" },
+                MinWidth = 280
             };
+            item.Resources["MenuFlyoutItemTextTrimming"] =
+                TextTrimming.CharacterEllipsis;
             AutomationProperties.SetName(item, item.Text);
+            AutomationProperties.SetAutomationId(
+                item,
+                $"PresetMenu{PresetAutomationId(preset.Name)}");
             var hint = PresetMenuHint(preset, ViewModel.GetDatasourceDisplayName);
             AutomationProperties.SetHelpText(item, hint);
-            ToolTipService.SetToolTip(item, hint);
-            if (!string.IsNullOrWhiteSpace(preset.KeyboardShortcut))
-                item.KeyboardAcceleratorTextOverride = preset.KeyboardShortcut;
+            ToolTipService.SetToolTip(item, $"{preset.Name}\n{hint}");
+            var canonicalShortcut =
+                Core.Configuration.PresetShortcutPolicy.Canonicalize(
+                    preset.KeyboardShortcut);
+            if (!string.IsNullOrWhiteSpace(canonicalShortcut))
+                item.KeyboardAcceleratorTextOverride = canonicalShortcut;
             if (isActive)
                 item.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             item.Click += (s, _) =>
             {
                 if (s is MenuFlyoutItem { Tag: Core.Configuration.PresetDefinitionSettings p })
-                {
-                    ViewModel.SelectedPreset = p;
-                    RebuildPresetsFlyout();
-                }
+                    ApplyPresetSelection(p);
             };
             PresetsFlyout.Items.Add(item);
+            AddPresetAccelerator(preset, assignedShortcutNumbers);
         }
 
         if (ViewModel.Presets.Count > 0)
@@ -463,6 +474,8 @@ public sealed partial class HomePage : Page
                     Text = "Clear Preset",
                     Icon = new FontIcon { Glyph = "\uE711" }
                 };
+                clearItem.Resources["MenuFlyoutItemTextTrimming"] =
+                    TextTrimming.CharacterEllipsis;
                 AutomationProperties.SetName(clearItem, clearItem.Text);
                 clearItem.Click += (_, _) =>
                 {
@@ -479,8 +492,82 @@ public sealed partial class HomePage : Page
             Icon = new FontIcon { Glyph = "\uE70F" },
             Command = ViewModel.EditPresetsCommand
         };
+        editItem.Resources["MenuFlyoutItemTextTrimming"] =
+            TextTrimming.CharacterEllipsis;
         AutomationProperties.SetName(editItem, editItem.Text);
         PresetsFlyout.Items.Add(editItem);
+    }
+
+    private void AddPresetAccelerator(
+        Core.Configuration.PresetDefinitionSettings preset,
+        HashSet<int> assignedShortcutNumbers)
+    {
+        if (!Core.Configuration.PresetShortcutPolicy.TryParseNumber(
+                preset.KeyboardShortcut,
+                out var number) ||
+            !assignedShortcutNumbers.Add(number))
+        {
+            return;
+        }
+
+        var accelerator = new KeyboardAccelerator
+        {
+            Key = (VirtualKey)((int)VirtualKey.Number1 + number - 1),
+            Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift
+        };
+        accelerator.Invoked += (_, args) =>
+        {
+            args.Handled = true;
+            if (!KeyboardShortcutPolicy.CanRunRenameCommand(
+                    IsRenameModeActive,
+                    true,
+                    IsTextEntryFocused(),
+                    App.MainWindow.IsCommandConsoleOpen,
+                    App.MainWindow.HasOpenModalDialog()) ||
+                ReferenceEquals(ViewModel.SelectedPreset, preset))
+            {
+                return;
+            }
+
+            ApplyPresetSelection(preset);
+        };
+        KeyboardAccelerators.Add(accelerator);
+        _presetAccelerators.Add(accelerator);
+    }
+
+    private void ClearPresetAccelerators()
+    {
+        foreach (var accelerator in _presetAccelerators)
+            KeyboardAccelerators.Remove(accelerator);
+        _presetAccelerators.Clear();
+    }
+
+    private static string PresetAutomationId(string? name) =>
+        new((name ?? string.Empty).Where(char.IsLetterOrDigit).ToArray());
+
+    private void OpenPresetsFlyout()
+    {
+        if (PresetsDropDown.XamlRoot is null || PresetsFlyout.IsOpen)
+            return;
+        PresetsFlyout.ShowAt(PresetsDropDown);
+    }
+
+    private void PresetsFlyout_Closed(object? sender, object e)
+    {
+        if (FocusManager.GetFocusedElement(XamlRoot) is null)
+            PresetsDropDown.Focus(FocusState.Programmatic);
+    }
+
+    private void ApplyPresetSelection(
+        Core.Configuration.PresetDefinitionSettings preset)
+    {
+        if (ReferenceEquals(ViewModel.SelectedPreset, preset))
+            return;
+
+        ViewModel.SelectedPreset = preset;
+        ViewModel.StatusMessage =
+            $"Preset \"{preset.Name}\" applied. Choose Match to create a reviewed plan.";
+        RebuildPresetsFlyout();
     }
 
     private static string PresetMenuHint(
@@ -494,7 +581,12 @@ public sealed partial class HomePage : Page
         var shortcut = string.IsNullOrWhiteSpace(preset.KeyboardShortcut)
             ? "none"
             : preset.KeyboardShortcut;
-        return $"Folder: {inputFolder} · Provider: {provider} · Shortcut: {shortcut}";
+        var output = !string.IsNullOrWhiteSpace(preset.OutputFolder)
+            ? preset.OutputFolder
+            : preset.InPlace
+                ? "in place"
+                : "Default output folders";
+        return $"Folder: {inputFolder} · Provider: {provider} · Output: {output} · Shortcut: {shortcut}";
     }
 
     private void Page_DragOver(object sender, DragEventArgs e)
@@ -978,7 +1070,7 @@ public sealed partial class HomePage : Page
             case VirtualKey.P when sender.Modifiers == VirtualKeyModifiers.Control:
                 args.Handled = true;
                 if (canRunRenameCommand(true))
-                    PresetsDropDown.Flyout.ShowAt(PresetsDropDown);
+                    OpenPresetsFlyout();
                 break;
         }
     }
