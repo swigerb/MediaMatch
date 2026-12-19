@@ -61,7 +61,7 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates current
   - **Subtitles (Preview/gated)** — Search/download contracts are covered; native panel acceptance remains open
   - **Checksums** — Calculate hashes or verify a manifest or embedded CRC32.
   - **Filter** — Search and filter by type. Counts reflect the search before category selection. **Parsed Filename** shows inferred details; use **Inspect MediaInfo** for stream data.
-  - **List** — Preview file lists as you edit the pattern. **Edit Expression** inserts tokens. **Send to Rename** sends the original files for review; it doesn't apply preview text to disk.
+  - **List** — Preview file lists as you edit the pattern. After a short typing pause, the preview updates in the background. Export is available only when the latest preview is ready. **Edit Expression** inserts tokens. **Send to Rename** sends the original files for review; it doesn't apply preview text to disk.
 
 ### Smart Matching
 - **Heuristic Engine** — Edit-distance, Jaccard similarity, and bigram overlap for accurate file identification
