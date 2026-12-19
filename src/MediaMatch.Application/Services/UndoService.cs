@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Enums;
@@ -108,7 +109,12 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 {
                     journal[duplicate] = normalized with
                     {
-                        EntryId = journal[duplicate].EntryId
+                        EntryId = journal[duplicate].EntryId,
+                        DisplacedPath = input.DisplacedPath ?? journal[duplicate].DisplacedPath,
+                        DisplacedSha256 =
+                            input.DisplacedSha256 ?? journal[duplicate].DisplacedSha256,
+                        CreatedContentSha256 =
+                            input.CreatedContentSha256 ?? journal[duplicate].CreatedContentSha256
                     };
                 }
                 else
@@ -513,6 +519,13 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
             if (!_fileSystem.FileExists(entry.NewPath))
                 return Result(entry, false, "Destination is missing.");
 
+            if (entry.DisplacedPath is not null)
+            {
+                var evidenceError = GetReplacementEvidenceError(entry);
+                if (evidenceError is not null)
+                    return Result(entry, false, evidenceError);
+            }
+
             if (entry.DestinationLength is not null &&
                 entry.DestinationLastWriteTimeUtc is not null)
             {
@@ -530,10 +543,11 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
             if (entry.Action == RenameAction.Move)
             {
                 if (_fileSystem.FileExists(entry.OriginalPath) &&
-                    !CaseSafeFileMove.IsSameFile(
-                        _fileSystem,
-                        entry.NewPath,
-                        entry.OriginalPath))
+                    (entry.DisplacedPath is not null ||
+                     !CaseSafeFileMove.IsSameFile(
+                         _fileSystem,
+                         entry.NewPath,
+                         entry.OriginalPath)))
                     return Result(entry, false, "Original path is no longer free.");
 
                 var dir = Path.GetDirectoryName(entry.OriginalPath);
@@ -545,6 +559,15 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                     entry.NewPath,
                     entry.OriginalPath,
                     entry.EntryId);
+                try
+                {
+                    RestoreDisplaced(entry);
+                }
+                catch
+                {
+                    RestoreCreatedMoveAfterFailedUndo(entry);
+                    throw;
+                }
                 CleanupOwnedDirectories(entry);
                 return Result(entry, true, "Moved destination back to the original path.");
             }
@@ -555,11 +578,49 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 or RenameAction.Reflink
                 or RenameAction.Clone)
             {
+                if (!_fileSystem.FileExists(entry.OriginalPath))
+                    return Result(
+                        entry,
+                        false,
+                        "Original source is missing; unsafe to remove the destination.");
                 if (entry.DestinationLength is null ||
                     entry.DestinationLastWriteTimeUtc is null)
                     return Result(entry, false, "Destination identity was not recorded; unsafe to delete.");
 
-                _fileSystem.DeleteFile(entry.NewPath);
+                if (entry.DisplacedPath is null)
+                {
+                    _fileSystem.DeleteFile(entry.NewPath);
+                }
+                else
+                {
+                    var recoveryPath = GetRecoveryTemporaryPath(
+                        entry.NewPath,
+                        entry.EntryId);
+                    if (_fileSystem.FileExists(recoveryPath))
+                    {
+                        return Result(
+                            entry,
+                            false,
+                            $"Undo recovery path is occupied: {recoveryPath}");
+                    }
+
+                    _fileSystem.MoveFile(entry.NewPath, recoveryPath);
+                    try
+                    {
+                        RestoreDisplaced(entry);
+                        DeleteRecoveryTemporary(entry, recoveryPath);
+                    }
+                    catch
+                    {
+                        if (!_fileSystem.FileExists(entry.NewPath) &&
+                            _fileSystem.FileExists(recoveryPath))
+                        {
+                            _fileSystem.MoveFile(recoveryPath, entry.NewPath);
+                        }
+                        throw;
+                    }
+                }
+
                 CleanupOwnedDirectories(entry);
                 return Result(entry, true, "Removed the unchanged destination; original preserved.");
             }
@@ -604,6 +665,151 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                     "Could not remove operation-owned directory {Directory}",
                     directory);
             }
+        }
+    }
+
+    private void RestoreDisplaced(UndoEntry entry)
+    {
+        if (entry.DisplacedPath is null)
+            return;
+        if (_fileSystem.FileExists(entry.NewPath))
+            throw new IOException(
+                $"Cannot restore displaced content because the destination is occupied: {entry.NewPath}");
+        if (!_fileSystem.FileExists(entry.DisplacedPath))
+            throw new IOException(
+                $"Displaced content is missing: {entry.DisplacedPath}");
+        if (string.IsNullOrWhiteSpace(entry.DisplacedSha256) ||
+            !string.Equals(
+                ComputeSha256(entry.DisplacedPath),
+                entry.DisplacedSha256,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw new IOException(
+                $"Displaced content changed and will not be restored: {entry.DisplacedPath}");
+        }
+
+        _fileSystem.MoveFile(entry.DisplacedPath, entry.NewPath);
+    }
+
+    private static string ComputeSha256(string path)
+    {
+        using var stream = new FileStream(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    private static string GetRecoveryTemporaryPath(string destination, Guid entryId) =>
+        Path.Combine(
+            Path.GetDirectoryName(Path.GetFullPath(destination))!,
+            $".mediamatch-recovery-{entryId:N}{Path.GetExtension(destination)}.tmp");
+
+    private void DeleteRecoveryTemporary(UndoEntry entry, string recoveryPath)
+    {
+        if (!_fileSystem.FileExists(recoveryPath))
+            return;
+        if (string.IsNullOrWhiteSpace(entry.CreatedContentSha256) ||
+            !PathHashMatches(recoveryPath, entry.CreatedContentSha256))
+        {
+            return;
+        }
+
+        _fileSystem.DeleteFile(recoveryPath);
+    }
+
+    private void RestoreCreatedMoveAfterFailedUndo(UndoEntry entry)
+    {
+        if (_fileSystem.FileExists(entry.NewPath) ||
+            !_fileSystem.FileExists(entry.OriginalPath) ||
+            string.IsNullOrWhiteSpace(entry.CreatedContentSha256) ||
+            !PathHashMatches(
+                entry.OriginalPath,
+                entry.CreatedContentSha256))
+        {
+            return;
+        }
+
+        _fileSystem.MoveFile(entry.OriginalPath, entry.NewPath);
+    }
+
+    private static bool IsReplacementEvidenceIntact(UndoEntry entry)
+    {
+        try
+        {
+            return !string.IsNullOrWhiteSpace(entry.DisplacedPath) &&
+                !string.IsNullOrWhiteSpace(entry.DisplacedSha256) &&
+                !string.IsNullOrWhiteSpace(entry.CreatedContentSha256) &&
+                PathHashMatches(entry.DisplacedPath, entry.DisplacedSha256) &&
+                PathHashMatches(entry.NewPath, entry.CreatedContentSha256);
+        }
+        catch (Exception ex) when (ex is
+            IOException or
+            UnauthorizedAccessException or
+            NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    private string? GetReplacementEvidenceError(UndoEntry entry)
+    {
+        if (string.IsNullOrWhiteSpace(entry.DisplacedPath))
+            return "Replacement recovery path was not recorded; unsafe to undo.";
+        if (DestinationPathSafety.PathsReferToSameLocation(
+                entry.NewPath,
+                entry.DisplacedPath))
+        {
+            return "Destination and displaced recovery paths are the same location.";
+        }
+        if (!_fileSystem.FileExists(entry.DisplacedPath))
+            return "Displaced content is missing; unsafe to undo.";
+        if (string.IsNullOrWhiteSpace(entry.DisplacedSha256) ||
+            string.IsNullOrWhiteSpace(entry.CreatedContentSha256))
+        {
+            return "Replacement content evidence is incomplete; unsafe to undo.";
+        }
+        if (!PathHashMatches(entry.NewPath, entry.CreatedContentSha256))
+            return "Created destination content changed; unsafe to undo.";
+        if (!PathHashMatches(entry.DisplacedPath, entry.DisplacedSha256))
+            return "Displaced content changed; unsafe to undo.";
+
+        if (_fileIdentityProvider is not null)
+        {
+            var sameFile = _fileIdentityProvider.AreSameFile(
+                entry.NewPath,
+                entry.DisplacedPath);
+            if (sameFile != false)
+            {
+                return "Destination and displaced file identity could not be separated; unsafe to undo.";
+            }
+        }
+
+        if (entry.Action == RenameAction.Move &&
+            _fileSystem.FileExists(entry.OriginalPath))
+        {
+            return "Original path is no longer free; unsafe to undo.";
+        }
+
+        return null;
+    }
+
+    private static bool PathHashMatches(string path, string expected)
+    {
+        try
+        {
+            return string.Equals(
+                ComputeSha256(path),
+                expected,
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is
+            IOException or
+            UnauthorizedAccessException or
+            NotSupportedException)
+        {
+            return false;
         }
     }
 
@@ -679,6 +885,9 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 
     private UndoEntry ReconcilePending(UndoEntry entry)
     {
+        if (entry.DisplacedPath is not null)
+            return ReconcilePendingReplacement(entry);
+
         if (entry.Action == RenameAction.Move &&
             CaseSafeFileMove.IsCaseOnlyRename(entry.OriginalPath, entry.NewPath))
         {
@@ -773,6 +982,9 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 
     private UndoEntry ReconcileInterruptedUndo(UndoEntry entry)
     {
+        if (entry.DisplacedPath is not null)
+            return ReconcileInterruptedReplacementUndo(entry);
+
         if (IsSameFileDestination(
                 entry.OriginalPath,
                 entry.NewPath,
@@ -890,6 +1102,9 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 
     private UndoEntry ReconcileInterruptedRollback(UndoEntry entry)
     {
+        if (entry.DisplacedPath is not null)
+            return ReconcileInterruptedReplacementRollback(entry);
+
         if (entry.Action == RenameAction.Move &&
             CaseSafeFileMove.IsCaseOnlyRename(entry.OriginalPath, entry.NewPath))
         {
@@ -1005,6 +1220,212 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         };
     }
 
+    private UndoEntry ReconcilePendingReplacement(UndoEntry entry)
+    {
+        var destinationExists = _fileSystem.FileExists(entry.NewPath);
+        var displacedExists = _fileSystem.FileExists(entry.DisplacedPath!);
+        if (destinationExists && displacedExists)
+        {
+            if (!IsReplacementEvidenceIntact(entry))
+            {
+                return entry with
+                {
+                    State = UndoEntryState.RollbackFailed,
+                    StateReason =
+                        "Interrupted replacement content does not match the reviewed bytes; both paths were retained for recovery.",
+                    MutationLeaseId = null
+                };
+            }
+
+            return CommitRecoveredMove(entry);
+        }
+
+        if (!destinationExists && displacedExists)
+        {
+            try
+            {
+                RestoreDisplaced(entry);
+                DeleteRecoveryTemporary(
+                    entry,
+                    GetRecoveryTemporaryPath(entry.NewPath, entry.EntryId));
+                return entry with
+                {
+                    State = UndoEntryState.Failed,
+                    StateReason =
+                        "Interrupted replacement was restored before the new destination was created.",
+                    MutationLeaseId = null
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Could not recover interrupted replacement {EntryId}", entry.EntryId);
+                return entry with
+                {
+                    State = UndoEntryState.Failed,
+                    StateReason = $"Displaced content requires recovery: {ex.Message}",
+                    MutationLeaseId = null
+                };
+            }
+        }
+
+        return entry with
+        {
+            State = UndoEntryState.Failed,
+            StateReason = "Interrupted replacement could not be reconciled safely; files require recovery.",
+            MutationLeaseId = null
+        };
+    }
+
+    private UndoEntry ReconcileInterruptedReplacementUndo(UndoEntry entry)
+    {
+        var destinationExists = _fileSystem.FileExists(entry.NewPath);
+        var displacedExists = _fileSystem.FileExists(entry.DisplacedPath!);
+        if (destinationExists && displacedExists)
+        {
+            if (!IsReplacementEvidenceIntact(entry))
+                return entry with
+                {
+                    State = UndoEntryState.Committed,
+                    StateReason =
+                        "Replacement undo is blocked because created or displaced bytes changed; both paths were retained.",
+                    MutationLeaseId = null
+                };
+
+            return entry with
+            {
+                State = UndoEntryState.Committed,
+                StateReason = "Replacement undo was not observed; the entry remains recoverable.",
+                MutationLeaseId = null
+            };
+        }
+
+        if (!destinationExists && displacedExists)
+        {
+            try
+            {
+                RestoreDisplaced(entry);
+                return entry with
+                {
+                    State = UndoEntryState.Undone,
+                    StateReason = "Recovered completed replacement undo after interruption.",
+                    MutationLeaseId = null
+                };
+            }
+            catch (Exception ex)
+            {
+                return entry with
+                {
+                    State = UndoEntryState.Failed,
+                    StateReason = $"Replacement undo recovery is blocked: {ex.Message}",
+                    MutationLeaseId = null
+                };
+            }
+        }
+
+        if (destinationExists && !displacedExists)
+        {
+            if (string.IsNullOrWhiteSpace(entry.DisplacedSha256) ||
+                !PathHashMatches(entry.NewPath, entry.DisplacedSha256))
+            {
+                if (!string.IsNullOrWhiteSpace(entry.CreatedContentSha256) &&
+                    PathHashMatches(entry.NewPath, entry.CreatedContentSha256))
+                {
+                    return entry with
+                    {
+                        State = UndoEntryState.Committed,
+                        StateReason =
+                            "Replacement undo is blocked because displaced content is missing; created bytes were retained.",
+                        MutationLeaseId = null
+                    };
+                }
+
+                return entry with
+                {
+                    State = UndoEntryState.Failed,
+                    StateReason =
+                        "Replacement undo completed without matching displaced bytes; recovery requires manual review.",
+                    MutationLeaseId = null
+                };
+            }
+
+            return entry with
+            {
+                State = UndoEntryState.Undone,
+                StateReason = "Recovered completed replacement undo after interruption.",
+                MutationLeaseId = null
+            };
+        }
+
+        return entry with
+        {
+            State = UndoEntryState.Failed,
+            StateReason = "Interrupted replacement undo could not be reconciled safely.",
+            MutationLeaseId = null
+        };
+    }
+
+    private UndoEntry ReconcileInterruptedReplacementRollback(UndoEntry entry)
+    {
+        var destinationExists = _fileSystem.FileExists(entry.NewPath);
+        var displacedExists = _fileSystem.FileExists(entry.DisplacedPath!);
+        if (!destinationExists && displacedExists)
+        {
+            try
+            {
+                RestoreDisplaced(entry);
+                DeleteRecoveryTemporary(
+                    entry,
+                    GetRecoveryTemporaryPath(entry.NewPath, entry.EntryId));
+                return entry with
+                {
+                    State = UndoEntryState.RolledBack,
+                    StateReason = "Recovered completed replacement rollback after interruption.",
+                    MutationLeaseId = null
+                };
+            }
+            catch (Exception ex)
+            {
+                return entry with
+                {
+                    State = UndoEntryState.RollbackFailed,
+                    StateReason = $"Replacement rollback recovery is blocked: {ex.Message}",
+                    MutationLeaseId = null
+                };
+            }
+        }
+
+        if (destinationExists && !displacedExists)
+        {
+            if (string.IsNullOrWhiteSpace(entry.DisplacedSha256) ||
+                !PathHashMatches(entry.NewPath, entry.DisplacedSha256))
+            {
+                return entry with
+                {
+                    State = UndoEntryState.RollbackFailed,
+                    StateReason =
+                        "Replacement rollback completed without matching displaced bytes; recovery requires manual review.",
+                    MutationLeaseId = null
+                };
+            }
+
+            return entry with
+            {
+                State = UndoEntryState.RolledBack,
+                StateReason = "Recovered completed replacement rollback after interruption.",
+                MutationLeaseId = null
+            };
+        }
+
+        return entry with
+        {
+            State = UndoEntryState.RollbackFailed,
+            StateReason = destinationExists
+                ? "Replacement rollback was not observed; both new and displaced content remain."
+                : "Replacement rollback could not find either destination content or displaced content.",
+            MutationLeaseId = null
+        };
+    }
+
     private static bool IsUndoable(UndoEntryState state) =>
         state is UndoEntryState.Committed or UndoEntryState.RollbackFailed;
 
@@ -1065,13 +1486,23 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
     private bool IsSameFileDestination(
         string source,
         string? destination,
-        RenameAction action) =>
-        FileOrganizationNoOp.IsSameFileDestination(
+        RenameAction action)
+    {
+        if (action is RenameAction.Hardlink or RenameAction.Symlink)
+        {
+            return !string.IsNullOrWhiteSpace(destination) &&
+                DestinationPathSafety.PathsReferToSameLocation(
+                    source,
+                    destination);
+        }
+
+        return FileOrganizationNoOp.IsSameFileDestination(
             source,
             destination,
             action,
             _fileIdentityProvider,
             _logger);
+    }
 
     private bool PathsReferToSameFile(
         string left,

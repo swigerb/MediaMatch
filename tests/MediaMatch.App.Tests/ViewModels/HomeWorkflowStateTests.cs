@@ -188,7 +188,7 @@ public sealed class HomeWorkflowStateTests
     public void UnavailableActionMessage_IsFriendlyAndOmitsIssueReferences()
     {
         HomeWorkflowState.UnavailableActionMessage.Should()
-            .Be("The selected file action isn't available. Use Move, Copy, or Symlink.");
+            .Be("The selected file action isn't available. Use Move, Copy, Hardlink, or Symlink.");
         HomeWorkflowState.UnavailableActionMessage.Should().NotMatchRegex(@"\(#\d+\)");
     }
 

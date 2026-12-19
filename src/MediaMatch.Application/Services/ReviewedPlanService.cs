@@ -66,9 +66,19 @@ public sealed class ReviewedPlanService
         {
             ct.ThrowIfCancellationRequested();
             ValidatePlanItem(reviewedPlan, item);
+            await ValidateOccupiedDestinationAsync(item, ct).ConfigureAwait(false);
             var sourceHash = await _checksumService
                 .ComputeAsync(item.OriginalPath, ChecksumAlgorithm.Sha256, ct: ct)
                 .ConfigureAwait(false);
+            if (item.ConflictResolution == ConflictResolution.Replace &&
+                !string.Equals(
+                    sourceHash,
+                    item.ReviewedSourceSha256,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ReviewedPlanValidationException(
+                    $"Reviewed replacement source changed: {item.OriginalPath}");
+            }
             items.Add(new ReviewedPlanItem(
                 item with { Candidates = null },
                 sourceHash));
@@ -232,6 +242,18 @@ public sealed class ReviewedPlanService
                     throw new ReviewedPlanValidationException(
                         $"Reviewed source changed after plan approval: {item.Result.OriginalPath}");
                 }
+                if (item.Result.ConflictResolution == ConflictResolution.Replace &&
+                    !string.Equals(
+                        currentHash,
+                        item.Result.ReviewedSourceSha256,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ReviewedPlanValidationException(
+                        $"Reviewed replacement source changed: {item.Result.OriginalPath}");
+                }
+
+                await ValidateOccupiedDestinationAsync(item.Result, ct)
+                    .ConfigureAwait(false);
             }
         }
         catch (ReviewedPlanValidationException)
@@ -401,10 +423,53 @@ public sealed class ReviewedPlanService
             throw new ReviewedPlanValidationException(error);
         }
 
-        if (File.Exists(item.NewPath))
+        if (item.ConflictResolution == ConflictResolution.Replace)
+        {
+            if (string.IsNullOrWhiteSpace(item.ExistingDestinationSha256) ||
+                item.ExistingDestinationSha256.Length != 64 ||
+                string.IsNullOrWhiteSpace(item.ReviewedSourceSha256) ||
+                item.ReviewedSourceSha256.Length != 64)
+            {
+                throw new ReviewedPlanValidationException(
+                    $"Reviewed replacement fingerprint is missing for {item.OriginalPath} or {item.NewPath}.");
+            }
+        }
+        else if (File.Exists(item.NewPath))
         {
             throw new ReviewedPlanValidationException(
                 $"Reviewed destination is now occupied: {item.NewPath}");
+        }
+    }
+
+    private async Task ValidateOccupiedDestinationAsync(
+        FileOrganizationResult item,
+        CancellationToken ct)
+    {
+        if (!File.Exists(item.NewPath))
+        {
+            if (item.ConflictResolution == ConflictResolution.Replace)
+                throw new ReviewedPlanValidationException(
+                    $"Reviewed replacement destination is now missing: {item.NewPath}");
+            return;
+        }
+
+        if (item.ConflictResolution != ConflictResolution.Replace ||
+            string.IsNullOrWhiteSpace(item.ExistingDestinationSha256))
+        {
+            throw new ReviewedPlanValidationException(
+                $"Reviewed destination is now occupied: {item.NewPath}");
+        }
+
+        var currentHash = await _checksumService
+            .ComputeAsync(item.NewPath!, ChecksumAlgorithm.Sha256, ct: ct)
+            .ConfigureAwait(false);
+        if (!string.Equals(
+                currentHash,
+                item.ExistingDestinationSha256,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ReviewedPlanValidationException(
+                $"Reviewed replacement destination changed: {item.NewPath}");
         }
     }
 
@@ -447,7 +512,13 @@ public sealed class ReviewedPlanService
                     "warnings",
                     "success"
                 ],
-                ["identity", "unitId"]);
+                [
+                    "identity",
+                    "unitId",
+                    "conflictResolution",
+                    "existingDestinationSha256",
+                    "reviewedSourceSha256"
+                ]);
             foreach (var property in new[]
             {
                 "originalPath",

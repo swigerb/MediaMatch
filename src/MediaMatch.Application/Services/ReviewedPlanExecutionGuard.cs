@@ -88,6 +88,29 @@ public sealed class ReviewedPlanExecutionGuard
             throw new ReviewedPlanValidationException(
                 $"Reviewed source changed after plan approval: {item.OriginalPath}");
         }
+
+        if (item.ConflictResolution != Core.Enums.ConflictResolution.Replace)
+            return;
+
+        if (string.IsNullOrWhiteSpace(item.ExistingDestinationSha256) ||
+            item.NewPath is null ||
+            !File.Exists(item.NewPath))
+        {
+            throw new ReviewedPlanValidationException(
+                $"Reviewed replacement destination is missing: {item.NewPath}");
+        }
+
+        var destinationHash = await _checksumService
+            .ComputeAsync(item.NewPath, ChecksumAlgorithm.Sha256, ct: ct)
+            .ConfigureAwait(false);
+        if (!string.Equals(
+                destinationHash,
+                item.ExistingDestinationSha256,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ReviewedPlanValidationException(
+                $"Reviewed replacement destination changed: {item.NewPath}");
+        }
     }
 
     private void Unregister(Guid planId, ExecutionSnapshot snapshot)
