@@ -28,8 +28,13 @@ public partial class HistoryViewModel : ViewModelBase
 
     private readonly IUndoService _undoService;
     private readonly Func<Task<bool>> _confirmClearHistory;
-    private readonly Func<HistorySessionViewModel, Task<bool>> _confirmRevertSession;
+    private readonly Func<HistorySessionViewModel, IReadOnlyList<HistoryEntryViewModel>, Task<bool>>
+        _confirmRevertSession;
+    private readonly Func<HistorySessionViewModel, IReadOnlyList<HistoryEntryViewModel>, Task<bool>>
+        _confirmRevertCheckedFiles;
     private readonly Func<HistoryEntryViewModel, Task<bool>> _revealEntry;
+    private HistorySessionViewModel? _observedSelectionSession;
+    private bool _preserveRevertResultDuringHistoryLoad;
 #if !MEDIAMATH_TESTS
     private readonly IDialogService? _dialogService;
 #endif
@@ -69,6 +74,23 @@ public partial class HistoryViewModel : ViewModelBase
     [ObservableProperty]
     public partial string LastUndoSummary { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets whether the latest revert result is visible.</summary>
+    [ObservableProperty]
+    public partial bool IsRevertResultOpen { get; set; }
+
+    /// <summary>Gets or sets the semantic severity of the latest revert result.</summary>
+    [ObservableProperty]
+    public partial Microsoft.UI.Xaml.Controls.InfoBarSeverity RevertResultSeverity { get; set; } =
+        Microsoft.UI.Xaml.Controls.InfoBarSeverity.Informational;
+
+    /// <summary>Gets or sets the heading for the latest revert result.</summary>
+    [ObservableProperty]
+    public partial string RevertResultTitle { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the detailed message for the latest revert result.</summary>
+    [ObservableProperty]
+    public partial string RevertResultMessage { get; set; } = string.Empty;
+
     /// <summary>Gets a value indicating whether the last revert attempt succeeded.</summary>
     internal bool LastRevertSucceeded { get; private set; }
 
@@ -83,11 +105,33 @@ public partial class HistoryViewModel : ViewModelBase
 
     /// <summary>Gets a value indicating whether the selected session has a stable identity.</summary>
     public bool CanRevertSelected =>
-        SelectedSession is not null && SelectedSession.SessionId != Guid.Empty;
+        SelectedSession?.HasStableIdentities == true &&
+        SelectedSession.RevertibleEntryCount > 0;
+
+    /// <summary>Gets a value indicating whether checked files can be reverted.</summary>
+    public bool CanRevertCheckedFiles =>
+        CanRevertSelected &&
+        SelectedSession!.CheckedEntries.Count > 0;
+
+    /// <summary>Gets the number of checked files in the selected session.</summary>
+    public int CheckedEntryCount => SelectedSession?.CheckedEntries.Count ?? 0;
+
+    /// <summary>Gets the scoped revert action label.</summary>
+    public string RevertCheckedFilesLabel =>
+        $"Revert Checked Files ({CheckedEntryCount})";
+
+    /// <summary>Gets the selected-session checkbox count.</summary>
+    public string CheckedSelectionSummary =>
+        $"{CheckedEntryCount} of {SelectedSession?.RevertibleEntryCount ?? 0} checked";
 
     /// <summary>Gets a value indicating whether the selection is a legacy, identity-less session.</summary>
     public bool HasLegacySelection =>
-        SelectedSession is not null && SelectedSession.SessionId == Guid.Empty;
+        SelectedSession is not null && !SelectedSession.HasStableIdentities;
+
+    /// <summary>Gets plain-language guidance for entries without safe stable identities.</summary>
+    public string LegacySelectionMessage =>
+        "This history has missing or ambiguous file identities. Revert is disabled because " +
+        "MediaMatch cannot safely determine the exact files. Clear History only if you no longer need these records.";
 
     /// <summary>Gets or sets the status message displayed on the History page.</summary>
     [ObservableProperty]
@@ -105,8 +149,11 @@ public partial class HistoryViewModel : ViewModelBase
     public HistoryViewModel(
         IUndoService undoService,
         Func<Task<bool>>? confirmClearHistory = null,
-        Func<HistorySessionViewModel, Task<bool>>? confirmRevertSession = null,
-        Func<HistoryEntryViewModel, Task<bool>>? revealEntry = null
+        Func<HistorySessionViewModel, IReadOnlyList<HistoryEntryViewModel>, Task<bool>>?
+            confirmRevertSession = null,
+        Func<HistoryEntryViewModel, Task<bool>>? revealEntry = null,
+        Func<HistorySessionViewModel, IReadOnlyList<HistoryEntryViewModel>, Task<bool>>?
+            confirmRevertCheckedFiles = null
 #if !MEDIAMATH_TESTS
         , IDialogService? dialogService = null
 #endif
@@ -120,6 +167,8 @@ public partial class HistoryViewModel : ViewModelBase
         _confirmClearHistory = confirmClearHistory ?? ConfirmClearHistoryAsync;
         _confirmRevertSession = confirmRevertSession ?? ConfirmRevertSessionAsync;
         _revealEntry = revealEntry ?? RevealEntryAsync;
+        _confirmRevertCheckedFiles =
+            confirmRevertCheckedFiles ?? ConfirmRevertCheckedFilesAsync;
         LastUndoResults.CollectionChanged += (_, _) =>
             OnPropertyChanged(nameof(HasUndoResults));
     }
@@ -135,19 +184,73 @@ public partial class HistoryViewModel : ViewModelBase
 #endif
     }
 
-    partial void OnSearchTextChanged(string value) => RefreshFilteredSessions();
+    partial void OnSearchTextChanged(string value)
+    {
+        ClearRevertResult();
+        RefreshFilteredSessions();
+    }
 
     partial void OnSelectedSessionChanged(HistorySessionViewModel? value)
     {
+        if (!_preserveRevertResultDuringHistoryLoad)
+            ClearRevertResult();
+
+        if (_observedSelectionSession is not null)
+        {
+            foreach (var entry in _observedSelectionSession.DisplayEntries)
+                entry.PropertyChanged -= OnEntrySelectionChanged;
+        }
+
+        _observedSelectionSession = value;
+        if (value is not null)
+        {
+            foreach (var entry in value.DisplayEntries)
+                entry.PropertyChanged += OnEntrySelectionChanged;
+        }
+
         OnPropertyChanged(nameof(SelectedSessionEntries));
+        NotifyRevertSelectionChanged();
+    }
+
+    private void OnEntrySelectionChanged(
+        object? sender,
+        System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(HistoryEntryViewModel.IsChecked))
+            NotifyRevertSelectionChanged();
+    }
+
+    private void NotifyRevertSelectionChanged()
+    {
         OnPropertyChanged(nameof(CanRevertSelected));
+        OnPropertyChanged(nameof(CanRevertCheckedFiles));
+        OnPropertyChanged(nameof(CheckedEntryCount));
+        OnPropertyChanged(nameof(RevertCheckedFilesLabel));
+        OnPropertyChanged(nameof(CheckedSelectionSummary));
         OnPropertyChanged(nameof(HasLegacySelection));
         RevertSelectedCommand.NotifyCanExecuteChanged();
+        RevertCheckedFilesCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand]
-    private async Task LoadHistoryAsync()
+    private Task LoadHistoryAsync() =>
+        LoadHistoryCoreAsync(preserveRevertResult: false);
+
+    private async Task LoadHistoryCoreAsync(bool preserveRevertResult)
     {
+        var selectedSessionId = SelectedSession?.SessionId;
+        var checkedIdsBySession = Sessions
+            .Where(session => session.SessionId != Guid.Empty)
+            .ToDictionary(
+                session => session.SessionId,
+                session => session.DisplayEntries
+                    .Where(entry => entry.IsChecked)
+                    .Select(entry => entry.EntryId)
+                    .ToHashSet());
+        if (!preserveRevertResult)
+            ClearRevertResult();
+
+        _preserveRevertResultDuringHistoryLoad = preserveRevertResult;
         try
         {
             var journal = await _undoService.GetJournalAsync();
@@ -166,35 +269,80 @@ public partial class HistoryViewModel : ViewModelBase
             var sessions = GroupIntoSessions(journal);
             foreach (var session in sessions)
             {
+                if (checkedIdsBySession.TryGetValue(session.SessionId, out var checkedIds))
+                {
+                    foreach (var entry in session.DisplayEntries)
+                        entry.IsChecked =
+                            entry.IsRevertible &&
+                            checkedIds.Contains(entry.EntryId);
+                }
                 Sessions.Add(session);
             }
 
             IsEmpty = false;
             RefreshFilteredSessions();
+            if (selectedSessionId is { } stableSessionId && stableSessionId != Guid.Empty)
+            {
+                SelectedSession = FilteredSessions.FirstOrDefault(
+                    session => session.SessionId == stableSessionId) ??
+                    FilteredSessions.FirstOrDefault();
+            }
             StatusMessage = FormatHistorySummary(Sessions.Count, journal.Count);
         }
         catch (Exception ex)
         {
             StatusMessage = $"Error loading history: {ex.Message}";
         }
+        finally
+        {
+            _preserveRevertResultDuringHistoryLoad = false;
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanRevertSelected))]
     private async Task RevertSelectedAsync()
     {
-        if (SelectedSession is null) return;
-        if (SelectedSession.SessionId == Guid.Empty)
+        var session = SelectedSession;
+        if (session is null || !session.HasStableIdentities)
+            return;
+
+        var entries = session.RevertibleEntries.ToList();
+        if (entries.Count == 0 || !await _confirmRevertSession(session, entries))
+            return;
+
+        await RevertEntriesAsync(session, entries);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRevertCheckedFiles))]
+    private async Task RevertCheckedFilesAsync()
+    {
+        var session = SelectedSession;
+        var selectedEntries = session?.CheckedEntries.ToList();
+        if (session is null ||
+            !session.HasStableIdentities ||
+            selectedEntries is null ||
+            selectedEntries.Count == 0)
         {
-            StatusMessage = "This legacy history session has no stable identity and cannot be safely reverted.";
             return;
         }
 
-        if (!await _confirmRevertSession(SelectedSession)) return;
+        if (!await _confirmRevertCheckedFiles(session, selectedEntries))
+            return;
 
+        await RevertEntriesAsync(session, selectedEntries);
+    }
+
+    private async Task RevertEntriesAsync(
+        HistorySessionViewModel session,
+        IReadOnlyList<HistoryEntryViewModel> entries)
+    {
         try
         {
-            var result = await _undoService.UndoSessionAsync(SelectedSession.SessionId);
-            LastRevertSucceeded = true;
+            var entryIds = entries.Select(entry => entry.EntryId).ToList();
+            var result = await _undoService.UndoSessionAsync(
+                session.SessionId,
+                entryIds);
+            LastRevertSucceeded = result.NotUndoneCount == 0;
             LastUndoResults.Clear();
             foreach (var entry in result.Entries)
             {
@@ -204,15 +352,25 @@ public partial class HistoryViewModel : ViewModelBase
 
             var revertSummary = FormatUndoSummary(result);
             LastUndoSummary = revertSummary;
+            SetRevertResult(
+                result.NotUndoneCount == 0
+                    ? Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success
+                    : Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error,
+                result.NotUndoneCount == 0 ? "Revert complete" : "Revert incomplete",
+                FormatRevertResultMessage(revertSummary, LastUndoResults));
 
-            await LoadHistoryAsync();
-            StatusMessage = revertSummary;
+            await LoadHistoryCoreAsync(preserveRevertResult: true);
             RevertCompleted?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
         {
             LastRevertSucceeded = false;
-            StatusMessage = $"Revert error: {ex.Message}";
+            LastUndoResults.Clear();
+            LastUndoSummary = "Revert failed.";
+            SetRevertResult(
+                Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error,
+                "Revert failed",
+                ex.Message);
             RevertCompleted?.Invoke(this, EventArgs.Empty);
         }
     }
@@ -262,6 +420,7 @@ public partial class HistoryViewModel : ViewModelBase
             SelectedSession = null;
             LastUndoResults.Clear();
             LastUndoSummary = string.Empty;
+            ClearRevertResult();
             SearchText = string.Empty;
             IsEmpty = true;
             StatusMessage = "History cleared.";
@@ -316,13 +475,37 @@ public partial class HistoryViewModel : ViewModelBase
         return await GetDialogService().ShowAsync(dialog) == ContentDialogResult.Secondary;
     }
 
-    private async Task<bool> ConfirmRevertSessionAsync(HistorySessionViewModel session)
+    private async Task<bool> ConfirmRevertSessionAsync(
+        HistorySessionViewModel session,
+        IReadOnlyList<HistoryEntryViewModel> entries)
     {
         var dialog = new ContentDialog
         {
-            Title = "Revert this session?",
-            Content = $"Revert {session.FileCount} operation{(session.FileCount == 1 ? string.Empty : "s")} from {session.FormattedTimestamp}? Files from other history sessions will not be changed.",
-            PrimaryButtonText = "Revert",
+            Title = "Revert Session",
+            Content = CreateRevertConfirmation(
+                $"Revert all {entries.Count} file{(entries.Count == 1 ? string.Empty : "s")} currently available in this session?",
+                entries,
+                HistoryRevertScope.Session),
+            PrimaryButtonText = "Revert Session",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close
+        };
+
+        return await GetDialogService().ShowAsync(dialog) == ContentDialogResult.Primary;
+    }
+
+    private async Task<bool> ConfirmRevertCheckedFilesAsync(
+        HistorySessionViewModel session,
+        IReadOnlyList<HistoryEntryViewModel> entries)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = $"Revert Checked Files ({entries.Count})",
+            Content = CreateRevertConfirmation(
+                $"Revert only these {entries.Count} checked file{(entries.Count == 1 ? string.Empty : "s")}?",
+                entries,
+                HistoryRevertScope.CheckedFiles),
+            PrimaryButtonText = $"Revert {entries.Count} File{(entries.Count == 1 ? string.Empty : "s")}",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close
         };
@@ -336,7 +519,14 @@ public partial class HistoryViewModel : ViewModelBase
     private static Task<bool> ConfirmClearHistoryAsync() =>
         Task.FromResult(false);
 
-    private static Task<bool> ConfirmRevertSessionAsync(HistorySessionViewModel session) =>
+    private static Task<bool> ConfirmRevertSessionAsync(
+        HistorySessionViewModel session,
+        IReadOnlyList<HistoryEntryViewModel> entries) =>
+        Task.FromResult(false);
+
+    private static Task<bool> ConfirmRevertCheckedFilesAsync(
+        HistorySessionViewModel session,
+        IReadOnlyList<HistoryEntryViewModel> entries) =>
         Task.FromResult(false);
 #endif
 
@@ -365,7 +555,7 @@ public partial class HistoryViewModel : ViewModelBase
 
     internal static string FormatUndoSummary(UndoSessionResult result)
     {
-        var summary = $"Reverted {result.SucceededCount} operation" +
+        var summary = $"Reverted {result.SucceededCount} file" +
             $"{(result.SucceededCount == 1 ? string.Empty : "s")}";
         return result.NotUndoneCount == 0
             ? $"{summary}."
@@ -375,6 +565,28 @@ public partial class HistoryViewModel : ViewModelBase
     internal static string FormatHistorySummary(int sessionCount, int operationCount) =>
         $"{sessionCount} session{(sessionCount == 1 ? string.Empty : "s")}, " +
         $"{operationCount} total operation{(operationCount == 1 ? string.Empty : "s")}";
+
+    internal static string FormatRevertConfirmation(
+        string prompt,
+        IReadOnlyList<HistoryEntryViewModel> entries,
+        HistoryRevertScope scope)
+    {
+        var paths = entries.Select(entry =>
+            $"{entry.OriginalPath}{Environment.NewLine}→ {entry.NewPath}");
+        var scopeDescription = scope switch
+        {
+            HistoryRevertScope.Session =>
+                "Every revertible file listed above is included in this session action, even if its checkbox is unchecked.",
+            HistoryRevertScope.CheckedFiles =>
+                "Only the checked files listed above are included. Unchecked entries in this session will not be changed.",
+            _ => throw new ArgumentOutOfRangeException(nameof(scope), scope, null)
+        };
+        return $"{prompt}{Environment.NewLine}{Environment.NewLine}" +
+            string.Join($"{Environment.NewLine}{Environment.NewLine}", paths) +
+            Environment.NewLine + Environment.NewLine +
+            scopeDescription +
+            " Files from other history sessions will not be changed.";
+    }
 
     private void RefreshFilteredSessions()
     {
@@ -403,6 +615,59 @@ public partial class HistoryViewModel : ViewModelBase
                 || entry.NewPath.Contains(search, StringComparison.OrdinalIgnoreCase));
     }
 
+    private void SetRevertResult(
+        Microsoft.UI.Xaml.Controls.InfoBarSeverity severity,
+        string title,
+        string message)
+    {
+        RevertResultSeverity = severity;
+        RevertResultTitle = title;
+        RevertResultMessage = message;
+        IsRevertResultOpen = true;
+    }
+
+    private void ClearRevertResult()
+    {
+        IsRevertResultOpen = false;
+        RevertResultTitle = string.Empty;
+        RevertResultMessage = string.Empty;
+        LastUndoSummary = string.Empty;
+        LastUndoResults.Clear();
+    }
+
+    private static string FormatRevertResultMessage(
+        string summary,
+        IReadOnlyList<string> results) =>
+        string.IsNullOrEmpty(summary)
+            ? string.Join(Environment.NewLine, results)
+            : string.Join(
+                Environment.NewLine,
+                new[] { summary }.Concat(results));
+
+#if !MEDIAMATH_TESTS
+    private static ScrollViewer CreateRevertConfirmation(
+        string prompt,
+        IReadOnlyList<HistoryEntryViewModel> entries,
+        HistoryRevertScope scope)
+    {
+        var scroller = new ScrollViewer
+        {
+            MaxHeight = 420,
+            IsTabStop = true,
+            UseSystemFocusVisuals = true,
+            Content = new TextBlock
+            {
+                Text = FormatRevertConfirmation(prompt, entries, scope),
+                TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
+            }
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
+            scroller,
+            "Files to revert");
+        return scroller;
+    }
+#endif
+
     private static IReadOnlyList<HistorySessionViewModel> GroupLegacyEntries(
         IReadOnlyList<UndoEntry> entries)
     {
@@ -429,4 +694,10 @@ public partial class HistoryViewModel : ViewModelBase
         sessions.Add(new HistorySessionViewModel(currentGroup));
         return sessions;
     }
+}
+
+internal enum HistoryRevertScope
+{
+    Session,
+    CheckedFiles
 }

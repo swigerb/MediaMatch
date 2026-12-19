@@ -1,11 +1,18 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 
 namespace MediaMatch.App.ViewModels;
 
 /// <summary>Provides display-friendly details for one rename history entry.</summary>
-public sealed class HistoryEntryViewModel
+public sealed partial class HistoryEntryViewModel : ObservableObject
 {
+    /// <summary>Gets the stable identity of the rename operation.</summary>
+    public Guid EntryId { get; }
+
+    /// <summary>Gets whether this journal record can be safely retried.</summary>
+    public bool IsRevertible { get; }
+
     /// <summary>Gets the original file name.</summary>
     public string OriginalFileName { get; }
 
@@ -30,11 +37,22 @@ public sealed class HistoryEntryViewModel
     /// <summary>Gets the complete original and current paths for a tooltip.</summary>
     public string FullPathTooltip => $"{OriginalPath}{Environment.NewLine}→{Environment.NewLine}{NewPath}";
 
+    /// <summary>Gets or sets whether this file is checked for a scoped revert.</summary>
+    [ObservableProperty]
+    public partial bool IsChecked { get; set; }
+
+    /// <summary>Gets an accessible label for the scoped revert checkbox.</summary>
+    public string SelectionAutomationName => $"Revert {NewFileName}";
+
     /// <summary>Initializes display details for an undo entry.</summary>
     public HistoryEntryViewModel(UndoEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
 
+        EntryId = entry.EntryId;
+        IsRevertible = entry.State is
+            UndoEntryState.Committed or
+            UndoEntryState.RollbackFailed;
         OriginalPath = entry.OriginalPath;
         NewPath = entry.NewPath;
         OriginalFileName = Path.GetFileName(entry.OriginalPath);

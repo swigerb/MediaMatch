@@ -2653,7 +2653,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     {
         if (_undoService is null || _completedBatchId is null)
         {
-            StatusMessage = "Nothing from the current completed batch can be undone.";
+            StatusMessage = "Nothing from the current completed batch can be reverted.";
             return;
         }
 
@@ -2665,15 +2665,15 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Undo failed");
-            StatusMessage = $"Undo error: {ex.Message}";
+            _logger.LogError(ex, "Revert failed");
+            StatusMessage = $"Revert error: {ex.Message}";
             CanUndo = false;
             return;
         }
 
         if (session is null)
         {
-            StatusMessage = "The completed batch is no longer safely undoable.";
+            StatusMessage = "The completed batch is no longer safely revertible.";
             CanUndo = false;
             return;
         }
@@ -2698,8 +2698,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 PreserveSourceSelectionIntent();
 
             StatusMessage = result.NotUndoneCount == 0
-                ? $"Reverted {result.SucceededCount} operation(s)."
-                : $"Reverted {result.SucceededCount} operation(s); {result.NotUndoneCount} not undone.";
+                ? $"Reverted {result.SucceededCount} file{(result.SucceededCount == 1 ? string.Empty : "s")}."
+                : $"Reverted {result.SucceededCount} file{(result.SucceededCount == 1 ? string.Empty : "s")}; {result.NotUndoneCount} not undone.";
             if (result.NotUndoneCount == 0)
                 _notificationService?.ShowSuccess(StatusMessage);
             else
@@ -2707,8 +2707,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Undo failed");
-            StatusMessage = $"Undo error: {ex.Message}";
+            _logger.LogError(ex, "Revert failed");
+            StatusMessage = $"Revert error: {ex.Message}";
         }
         finally
         {
@@ -3370,9 +3370,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     {
         var dialog = new ContentDialog
         {
-            Title = "Revert this session?",
-            Content = $"Revert {session.FileCount} operation(s) from {session.FormattedTimestamp}? Files from other history sessions will not be changed.",
-            PrimaryButtonText = "Revert",
+            Title = "Revert Batch",
+            Content = $"Revert {session.FileCount} file{(session.FileCount == 1 ? string.Empty : "s")} from {session.FormattedTimestamp}? Files from other history sessions will not be changed.",
+            PrimaryButtonText = "Revert Batch",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close
         };

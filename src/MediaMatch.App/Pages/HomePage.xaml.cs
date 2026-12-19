@@ -827,7 +827,7 @@ public sealed partial class HomePage : Page
                 if (IsRenameModeActive && ViewModel.UndoLastCommand.CanExecute(null))
                     ViewModel.UndoLastCommand.Execute(null);
                 else if (IsRenameModeActive)
-                    ViewModel.StatusMessage = "Nothing to undo.";
+                    ViewModel.StatusMessage = "Nothing to revert.";
                 args.Handled = true;
                 break;
 

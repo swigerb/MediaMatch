@@ -64,20 +64,30 @@
             IsOpen="False"
             AutomationProperties.Name="History operations toolbar">
             <AppBarButton
-                x:Name="UndoSelectedSessionButton"
-                Click="UndoSelectedSession_Click"
+                x:Name="RevertSessionButton"
+                Click="RevertSession_Click"
                 Icon="Undo"
                 IsEnabled="{x:Bind ViewModel.CanRevertSelected, Mode=OneWay}"
-                Label="Revert Selected"
+                Label="Revert Session"
                 TabIndex="1"
-                ToolTipService.ToolTip="Revert the selected session"
+                ToolTipService.ToolTip="Revert every file in the selected session"
                 AutomationProperties.Name="Revert selected session"
-                AutomationProperties.AutomationId="UndoSelectedSessionButton" />
+                AutomationProperties.AutomationId="RevertSessionButton" />
+            <AppBarButton
+                x:Name="RevertCheckedFilesButton"
+                Click="RevertCheckedFiles_Click"
+                Icon="Accept"
+                IsEnabled="{x:Bind ViewModel.CanRevertCheckedFiles, Mode=OneWay}"
+                Label="{x:Bind ViewModel.RevertCheckedFilesLabel, Mode=OneWay}"
+                TabIndex="2"
+                ToolTipService.ToolTip="Revert only checked files in the selected session"
+                AutomationProperties.Name="{x:Bind ViewModel.RevertCheckedFilesLabel, Mode=OneWay}"
+                AutomationProperties.AutomationId="RevertCheckedFilesButton" />
             <AppBarButton
                 Command="{x:Bind ViewModel.ExportCommand}"
                 Icon="Save"
                 Label="Export"
-                TabIndex="2"
+                TabIndex="3"
                 ToolTipService.ToolTip="Export history as JSON"
                 AutomationProperties.AutomationId="ExportHistoryButton"
                 AutomationProperties.Name="Export history as JSON" />
@@ -86,7 +96,7 @@
                 Command="{x:Bind ViewModel.ClearHistoryCommand}"
                 Icon="Delete"
                 Label="Clear History"
-                TabIndex="3"
+                TabIndex="4"
                 ToolTipService.ToolTip="Clear all rename history"
                 AutomationProperties.Name="Clear all rename history"
                 AutomationProperties.AutomationId="ClearHistoryButton" />
@@ -97,34 +107,18 @@
                 IsOpen="{x:Bind ViewModel.HasLegacySelection, Mode=OneWay}"
                 IsClosable="False"
                 Severity="Warning"
-                Title="Legacy session"
-                Message="This session has no stable identity and cannot be safely reverted." />
-            <Expander
-                x:Name="LastUndoResultExpander"
-                HorizontalAlignment="Stretch"
-                HorizontalContentAlignment="Stretch"
-                IsExpanded="False"
-                Visibility="{x:Bind ViewModel.HasUndoResults, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                <Expander.Header>
-                    <TextBlock
-                        x:Name="LastUndoSummaryText"
-                        Text="{x:Bind ViewModel.LastUndoSummary, Mode=OneWay}"
-                        TextWrapping="Wrap"
-                        AutomationProperties.LiveSetting="Polite" />
-                </Expander.Header>
-                <ListView
-                    ItemsSource="{x:Bind ViewModel.LastUndoResults, Mode=OneWay}"
-                    SelectionMode="None"
-                    AutomationProperties.Name="Per-entry undo results">
-                    <ListView.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock
-                                Text="{Binding}"
-                                TextWrapping="Wrap" />
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
-            </Expander>
+                Title="This history cannot be safely reverted"
+                Message="{x:Bind ViewModel.LegacySelectionMessage, Mode=OneWay}" />
+            <InfoBar
+                x:Name="HistoryRevertResultInfoBar"
+                IsOpen="{x:Bind ViewModel.IsRevertResultOpen, Mode=TwoWay}"
+                IsClosable="True"
+                Severity="{x:Bind ViewModel.RevertResultSeverity, Mode=OneWay}"
+                Title="{x:Bind ViewModel.RevertResultTitle, Mode=OneWay}"
+                Message="{x:Bind ViewModel.RevertResultMessage, Mode=OneWay}"
+                AutomationProperties.Name="{x:Bind ViewModel.RevertResultTitle, Mode=OneWay}"
+                AutomationProperties.AutomationId="HistoryRevertResultInfoBar"
+                AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
 
         <!-- Main content: master-detail or empty state -->
@@ -163,8 +157,8 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="280" />
-                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="2*" MinWidth="240" />
+                    <ColumnDefinition Width="5*" MinWidth="0" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Left panel: Session list -->
@@ -264,11 +258,22 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <TextBlock
-                        Grid.Row="0"
-                        Style="{StaticResource SubtitleTextBlockStyle}"
-                        Text="Details"
-                        AutomationProperties.HeadingLevel="Level2" />
+                    <Grid Grid.Row="0" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            Grid.Column="0"
+                            Style="{StaticResource SubtitleTextBlockStyle}"
+                            Text="Details"
+                            AutomationProperties.HeadingLevel="Level2" />
+                        <TextBlock
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind ViewModel.CheckedSelectionSummary, Mode=OneWay}" />
+                    </Grid>
 
                     <ListView
                         Grid.Row="1"
@@ -289,43 +294,65 @@
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
 
-                                    <Grid Grid.Row="0" ColumnSpacing="8">
+                                    <CheckBox
+                                        Grid.Row="0"
+                                        Grid.RowSpan="2"
+                                        Grid.Column="0"
+                                        VerticalAlignment="Center"
+                                        IsEnabled="{x:Bind IsRevertible, Mode=OneTime}"
+                                        IsChecked="{x:Bind IsChecked, Mode=TwoWay}"
+                                        ToolTipService.ToolTip="{x:Bind SelectionAutomationName, Mode=OneTime}"
+                                        AutomationProperties.Name="{x:Bind SelectionAutomationName, Mode=OneTime}"
+                                        AutomationProperties.AutomationId="HistoryEntryRevertCheckBox" />
+
+                                    <Grid Grid.Row="0" ColumnSpacing="8" Grid.Column="1">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock
-                                            Grid.Column="0"
-                                            MinWidth="0"
-                                            VerticalAlignment="Center"
-                                            Text="{x:Bind OriginalFileName, Mode=OneTime}"
-                                            TextTrimming="CharacterEllipsis" />
+                                        <StackPanel Grid.Column="0" MinWidth="0" Spacing="2">
+                                            <TextBlock
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Style="{StaticResource CaptionTextBlockStyle}"
+                                                Text="Original File" />
+                                            <TextBlock
+                                                MinWidth="0"
+                                                VerticalAlignment="Center"
+                                                Text="{x:Bind OriginalFileName, Mode=OneTime}"
+                                                TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
                                         <FontIcon
                                             Grid.Column="1"
                                             VerticalAlignment="Center"
                                             FontSize="12"
                                             Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                             Glyph="&#xE72A;" />
-                                        <TextBlock
-                                            Grid.Column="2"
-                                            MinWidth="0"
-                                            VerticalAlignment="Center"
-                                            FontWeight="SemiBold"
-                                            Text="{x:Bind NewFileName, Mode=OneTime}"
-                                            TextTrimming="CharacterEllipsis" />
+                                        <StackPanel Grid.Column="2" MinWidth="0" Spacing="2">
+                                            <TextBlock
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Style="{StaticResource CaptionTextBlockStyle}"
+                                                Text="New Name" />
+                                            <TextBlock
+                                                MinWidth="0"
+                                                VerticalAlignment="Center"
+                                                FontWeight="SemiBold"
+                                                Text="{x:Bind NewFileName, Mode=OneTime}"
+                                                TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
                                     </Grid>
 
                                     <Grid
                                         Grid.Row="1"
-                                        Grid.Column="0"
+                                        Grid.Column="1"
                                         ColumnSpacing="8">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" MaxWidth="520" />
+                                            <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
@@ -352,7 +379,7 @@
                                     <Button
                                         Grid.Row="0"
                                         Grid.RowSpan="2"
-                                        Grid.Column="1"
+                                        Grid.Column="2"
                                         Click="RevealInExplorer_Click"
                                         Tag="{x:Bind}"
                                         ToolTipService.ToolTip="Reveal in File Explorer"
