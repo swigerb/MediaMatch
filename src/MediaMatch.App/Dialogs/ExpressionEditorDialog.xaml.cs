@@ -82,9 +82,12 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
             CategoryMovies.IsSelected = true;
         else if (initialCategory == ExpressionEditorViewModel.CategoryAnime)
             CategoryAnime.IsSelected = true;
-        if (ViewModel.SelectedPreviewTarget ==
-            ExpressionEditorViewModel.PreviewTargetLoadedFile)
+        if (ViewModel.SelectedPreviewTarget == ExpressionEditorViewModel.PreviewTargetLoadedFile)
             LoadedFilePreviewTarget.IsSelected = true;
+        else
+            SyntheticPreviewTarget.IsSelected = true;
+        PreviewTargetSelector.SelectionChanged +=
+            PreviewTargetSelector_SelectionChanged;
         if (!string.IsNullOrEmpty(initialExpression))
             ViewModel.Expression = initialExpression;
     }

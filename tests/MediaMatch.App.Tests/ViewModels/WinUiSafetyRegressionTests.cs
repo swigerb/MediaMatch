@@ -1999,6 +1999,14 @@ public sealed class WinUiSafetyRegressionTests
                 "the WinUI template otherwise caps the dialog at its 548 DIP resource");
         ((string?)dialog.Attribute("PrimaryButtonStyle"))
             .Should().Be("{ThemeResource AccentButtonStyle}");
+        var previewTarget = dialog.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                    "ExpressionPreviewTargetSelector");
+        previewTarget.Attribute("SelectionChanged").Should().BeNull();
+        previewTarget.Descendants()
+            .Should().OnlyContain(element =>
+                element.Attribute("IsSelected") == null);
 
         var help = dialog.Descendants()
             .Single(element =>
@@ -2018,6 +2026,13 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("public string? InvokingFilePath => ViewModel.InvokingFilePath");
         codeBehind.Should().Contain("string? invokingFilePath = null");
         codeBehind.Should().Contain("DefaultButton = ContentDialogButton.Primary");
+        var attachPreviewHandler = codeBehind.IndexOf(
+            "PreviewTargetSelector.SelectionChanged +=",
+            StringComparison.Ordinal);
+        attachPreviewHandler.Should().BeGreaterThan(
+            codeBehind.IndexOf("InitializeComponent();", StringComparison.Ordinal));
+        attachPreviewHandler.Should().BeGreaterThan(
+            codeBehind.IndexOf("LoadedFilePreviewTarget.IsSelected = true", StringComparison.Ordinal));
 
         var presetEditor = Read(
             "src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml.cs");
@@ -2072,6 +2087,8 @@ public sealed class WinUiSafetyRegressionTests
         copyableText.Should().HaveCount(2).And.OnlyContain(element =>
                 (string?)element.Attribute("TextWrapping") == "Wrap" &&
                 (string?)element.Attribute("IsTextSelectionEnabled") == "True");
+        ((string?)usePattern.Attribute("AutomationProperties.AutomationId"))
+            .Should().Be("{x:Bind UseAutomationId, Mode=OneTime}");
         examples.Descendants()
             .Where(element =>
                 element.Name.LocalName == "TextBlock" &&

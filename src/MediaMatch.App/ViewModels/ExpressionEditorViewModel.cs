@@ -405,7 +405,6 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         {
             if (SelectedPreviewTarget == PreviewTargetLoadedFile && HasInvokingFile)
             {
-                Preview = string.Empty;
                 IsPreviewLoading = true;
                 QueueLoadedFilePreview();
             }
@@ -560,6 +559,8 @@ public partial class ExpressionEditorViewModel : ViewModelBase
 public sealed record ExpressionExample(string Name, string Expression, string Preview)
 {
     public string UseAutomationName => $"Use pattern {Expression}";
+
+    public string UseAutomationId => $"ExpressionExampleUse-{Expression}";
 
     public override string ToString() => $"{Expression} → {Preview}";
 }

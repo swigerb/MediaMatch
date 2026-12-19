@@ -58,21 +58,21 @@
                     Text="Live Preview Target" />
                 <SelectorBar
                     x:Name="PreviewTargetSelector"
-                    SelectionChanged="PreviewTargetSelector_SelectionChanged"
                     AutomationProperties.Name="Live Preview Target"
                     AutomationProperties.AutomationId="ExpressionPreviewTargetSelector">
                     <SelectorBarItem
                         x:Name="SyntheticPreviewTarget"
                         Text="Synthetic samples"
                         Tag="Synthetic samples"
-                        IsSelected="True"
-                        AutomationProperties.Name="Synthetic samples" />
+                        AutomationProperties.Name="Synthetic samples"
+                        AutomationProperties.AutomationId="ExpressionPreviewTargetSynthetic" />
                     <SelectorBarItem
                         x:Name="LoadedFilePreviewTarget"
                         Text="Loaded file"
                         Tag="Loaded file"
                         IsEnabled="{x:Bind ViewModel.HasInvokingFile, Mode=OneWay}"
                         AutomationProperties.Name="Loaded file"
+                        AutomationProperties.AutomationId="ExpressionPreviewTargetLoadedFile"
                         ToolTipService.ToolTip="{x:Bind ViewModel.InvokingFileDisplayName, Mode=OneWay}" />
                 </SelectorBar>
                 <TextBlock
@@ -80,6 +80,7 @@
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="{x:Bind ViewModel.InvokingFileDisplayName, Mode=OneWay}"
                     TextWrapping="Wrap"
+                    Visibility="{x:Bind BoolToVisibility(ViewModel.HasInvokingFile), Mode=OneWay}"
                     AutomationProperties.Name="Loaded preview file"
                     AutomationProperties.AutomationId="ExpressionInvokingFile" />
             </StackPanel>
@@ -117,6 +118,7 @@
                             Width="14"
                             Height="14"
                             IsActive="{x:Bind ViewModel.IsPreviewLoading, Mode=OneWay}"
+                            Visibility="{x:Bind BoolToVisibility(ViewModel.IsPreviewLoading), Mode=OneWay}"
                             AutomationProperties.Name="Loading preview" />
                         <TextBlock
                             x:Name="ExpressionPreviewTargetStatus"
@@ -185,11 +187,14 @@
                     AutomationProperties.Name="Category"
                     AutomationProperties.AutomationId="ExpressionCategorySelector">
                     <SelectorBarItem x:Name="CategoryTv" Text="TV Episodes" Tag="TV Episodes" IsSelected="True"
-                                     AutomationProperties.Name="TV Episodes" />
+                                     AutomationProperties.Name="TV Episodes"
+                                     AutomationProperties.AutomationId="ExpressionCategoryTv" />
                     <SelectorBarItem x:Name="CategoryMovies" Text="Movies" Tag="Movies"
-                                     AutomationProperties.Name="Movies" />
+                                     AutomationProperties.Name="Movies"
+                                     AutomationProperties.AutomationId="ExpressionCategoryMovies" />
                     <SelectorBarItem x:Name="CategoryAnime" Text="Anime" Tag="Anime"
-                                     AutomationProperties.Name="Anime" />
+                                     AutomationProperties.Name="Anime"
+                                     AutomationProperties.AutomationId="ExpressionCategoryAnime" />
                 </SelectorBar>
             </StackPanel>
 
@@ -212,6 +217,7 @@
                             <Style TargetType="ListViewItem">
                                 <Setter Property="Padding" Value="0" />
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="IsTabStop" Value="False" />
                             </Style>
                         </ListView.ItemContainerStyle>
                         <ListView.ItemTemplate>
@@ -254,6 +260,7 @@
                                         Click="UsePatternButton_Click"
                                         Tag="{x:Bind Expression, Mode=OneTime}"
                                         AutomationProperties.Name="{x:Bind UseAutomationName, Mode=OneTime}"
+                                        AutomationProperties.AutomationId="{x:Bind UseAutomationId, Mode=OneTime}"
                                         AutomationProperties.HelpText="{x:Bind Expression, Mode=OneTime}"
                                         VerticalAlignment="Center" />
                                 </Grid>
@@ -273,11 +280,16 @@
                     SelectionChanged="TokenFilterSelector_SelectionChanged"
                     AutomationProperties.Name="Filter tokens"
                     AutomationProperties.AutomationId="TokenFilterSelector">
-                    <SelectorBarItem Text="All" Tag="All" IsSelected="True" AutomationProperties.Name="All" />
-                    <SelectorBarItem Text="Common" Tag="Common" AutomationProperties.Name="Common" />
-                    <SelectorBarItem Text="Series" Tag="Series" AutomationProperties.Name="Series" />
-                    <SelectorBarItem Text="Movie" Tag="Movie" AutomationProperties.Name="Movie" />
-                    <SelectorBarItem Text="Technical" Tag="Technical" AutomationProperties.Name="Technical" />
+                    <SelectorBarItem Text="All" Tag="All" IsSelected="True" AutomationProperties.Name="All"
+                                     AutomationProperties.AutomationId="ExpressionTokenFilterAll" />
+                    <SelectorBarItem Text="Common" Tag="Common" AutomationProperties.Name="Common"
+                                     AutomationProperties.AutomationId="ExpressionTokenFilterCommon" />
+                    <SelectorBarItem Text="Series" Tag="Series" AutomationProperties.Name="Series"
+                                     AutomationProperties.AutomationId="ExpressionTokenFilterSeries" />
+                    <SelectorBarItem Text="Movie" Tag="Movie" AutomationProperties.Name="Movie"
+                                     AutomationProperties.AutomationId="ExpressionTokenFilterMovie" />
+                    <SelectorBarItem Text="Technical" Tag="Technical" AutomationProperties.Name="Technical"
+                                     AutomationProperties.AutomationId="ExpressionTokenFilterTechnical" />
                 </SelectorBar>
                 <TextBox
                     x:Name="TokenSearchBox"
