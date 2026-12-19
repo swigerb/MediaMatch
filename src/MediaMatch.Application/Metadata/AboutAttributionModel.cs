@@ -80,6 +80,30 @@ public sealed class AboutAttributionModel
                 "TheTVDB",
                 "TheTVDB website",
                 "TheTvdbSourceLink"));
+        Nfo = Create(
+            registry,
+            "nfo",
+            "NFO",
+            new AttributionLink(
+                "MediaMatch project",
+                "MediaMatch project for NFO metadata",
+                "NfoSourceLink"));
+        Xml = Create(
+            registry,
+            "xml",
+            "XML",
+            new AttributionLink(
+                "MediaMatch project",
+                "MediaMatch project for XML metadata",
+                "XmlSourceLink"));
+        AniDb = Create(
+            registry,
+            "anidb",
+            "AniDB",
+            new AttributionLink(
+                "AniDB",
+                "AniDB website",
+                "AniDbSourceLink"));
 
         var imdbProvider = registry.Find("imdb-local");
         if (imdbProvider?.IsConfigured == true)
@@ -93,6 +117,52 @@ public sealed class AboutAttributionModel
                     "IMDb Non-Commercial Datasets website",
                     "ImdbNonCommercialDatasetsLink"));
         }
+
+        var knownProviderIds = new HashSet<string>(
+            [
+                "tvmaze",
+                "wikidata",
+                "anilist",
+                "jikan",
+                "tmdb",
+                "omdb",
+                "tvdb",
+                "nfo",
+                "xml",
+                "anidb",
+                "imdb-local"
+            ],
+            StringComparer.OrdinalIgnoreCase);
+        var additionalSources = registry.Providers
+            .Where(provider =>
+                !knownProviderIds.Contains(provider.Id) &&
+                !string.IsNullOrWhiteSpace(provider.AttributionText) &&
+                !string.IsNullOrWhiteSpace(provider.AttributionUrl))
+            .Select(provider => Create(
+                registry,
+                provider.Id,
+                provider.DisplayName,
+                new AttributionLink(
+                    provider.DisplayName,
+                    $"{provider.DisplayName} source",
+                    $"{provider.DisplayName.Replace(" ", string.Empty)}SourceLink")))
+            .ToArray();
+
+        Sources =
+        [
+            TvMaze,
+            Wikidata,
+            AniList,
+            Jikan,
+            Tmdb,
+            Omdb,
+            TheTvdb,
+            Nfo,
+            Xml,
+            AniDb,
+            .. additionalSources,
+            .. OptionalSources
+        ];
     }
 
     public ProviderAttribution TvMaze { get; }
@@ -109,7 +179,15 @@ public sealed class AboutAttributionModel
 
     public ProviderAttribution TheTvdb { get; }
 
+    public ProviderAttribution Nfo { get; }
+
+    public ProviderAttribution Xml { get; }
+
+    public ProviderAttribution AniDb { get; }
+
     public ProviderAttribution? Imdb { get; }
+
+    public IReadOnlyList<ProviderAttribution> Sources { get; }
 
     public IReadOnlyList<ProviderAttribution> OptionalSources =>
         Imdb is null ? [] : [Imdb];
@@ -171,6 +249,9 @@ public sealed record ProviderAttribution(
     public AttributionLink Secondary =>
         SecondaryLink ?? throw new InvalidOperationException(
             $"Provider '{ProviderId}' has no secondary attribution link.");
+
+    public IReadOnlyList<AttributionLink> Links =>
+        SecondaryLink is null ? [PrimaryLink] : [PrimaryLink, SecondaryLink];
 }
 
 /// <summary>An accessible, stable About-page attribution link.</summary>

@@ -11,6 +11,16 @@ namespace MediaMatch.App.ViewModels;
 public partial class FileItemViewModel : ViewModelBase
 {
     private string? _completedOriginalPath;
+    private string _stableSourcePath = string.Empty;
+
+    /// <summary>
+    /// Identifies this queued file instance independently of both its original and current paths.
+    /// Source and reviewed rows share this identity; filesystem paths remain operational data.
+    /// </summary>
+    public Guid RowId { get; private set; } = Guid.NewGuid();
+
+    /// <summary>Gets the immutable command and reconciliation key for this queued file instance.</summary>
+    public string RowKey => RowId.ToString("D");
 
     /// <summary>Creates a review row exclusively from one immutable preview result.</summary>
     public static FileItemViewModel FromPreview(
@@ -40,6 +50,8 @@ public partial class FileItemViewModel : ViewModelBase
         var identity = preview.Identity;
         var newPath = preview.NewPath ?? original?.FilePath ?? preview.OriginalPath;
 
+        if (original is not null)
+            RowId = original.RowId;
         OriginalFileName = original?.OriginalFileName
             ?? Path.GetFileName(preview.OriginalPath);
         NewFileName = Path.GetFileName(newPath);
@@ -329,6 +341,20 @@ public partial class FileItemViewModel : ViewModelBase
         ? CurrentPath
         : FilePath;
 
+    /// <summary>
+    /// Gets the first observed path for history only. It is not a row or removal key.
+    /// </summary>
+    public string StableSourcePath => string.IsNullOrWhiteSpace(_stableSourcePath)
+        ? FilePath
+        : _stableSourcePath;
+
+    /// <summary>Associates a review row with an existing source row after a path-based import.</summary>
+    internal void AdoptRowIdentity(FileItemViewModel source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        RowId = source.RowId;
+    }
+
     /// <summary>Gets the current filename represented by a source row.</summary>
     public string CurrentFileName => Path.GetFileName(CurrentPath);
 
@@ -451,13 +477,25 @@ public partial class FileItemViewModel : ViewModelBase
                 return "No matched identity";
 
             var provider = string.IsNullOrWhiteSpace(ProviderId)
-                ? ProviderSource
-                : $"{ProviderSource} #{ProviderId}";
+                ? DisplayProviderSource
+                : $"{DisplayProviderSource} #{ProviderId}";
 
             return string.IsNullOrWhiteSpace(provider)
                 ? MatchIdentity
                 : $"{MatchIdentity} · {provider}";
         }
+    }
+
+    /// <summary>Gets the provider name formatted for UI display without changing provider IDs.</summary>
+    public string DisplayProviderSource => NormalizeProviderDisplayName(ProviderSource);
+
+    public static string NormalizeProviderDisplayName(string? provider)
+    {
+        if (string.IsNullOrWhiteSpace(provider))
+            return string.Empty;
+        return provider.Equals("tvmaze", StringComparison.OrdinalIgnoreCase)
+            ? "TVmaze"
+            : provider;
     }
 
     partial void OnNewFileNameChanged(string value)
@@ -488,6 +526,11 @@ public partial class FileItemViewModel : ViewModelBase
 
     partial void OnFilePathChanged(string value)
     {
+        if (string.IsNullOrWhiteSpace(_stableSourcePath) &&
+            !string.IsNullOrWhiteSpace(value))
+        {
+            _stableSourcePath = value;
+        }
         OnPropertyChanged(nameof(PreviewDestination));
         OnPropertyChanged(nameof(PreviewDestinationFileName));
         OnPropertyChanged(nameof(PreviewDestinationFolder));
@@ -506,8 +549,11 @@ public partial class FileItemViewModel : ViewModelBase
     partial void OnMatchIdentityChanged(string value) =>
         OnPropertyChanged(nameof(MatchIdentityDisplay));
 
-    partial void OnProviderSourceChanged(string value) =>
+    partial void OnProviderSourceChanged(string value)
+    {
+        OnPropertyChanged(nameof(DisplayProviderSource));
         OnPropertyChanged(nameof(MatchIdentityDisplay));
+    }
 
     partial void OnProviderIdChanged(string value) =>
         OnPropertyChanged(nameof(MatchIdentityDisplay));

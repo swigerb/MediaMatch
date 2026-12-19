@@ -16,15 +16,10 @@ public static class HomePageLayoutMetrics
     /// <summary>Upper bound so an unusually tall first row cannot force an oversized page.</summary>
     public const double ListViewportCeiling = 240;
 
-    /// <summary>Viewport limits where the paired empty-state controls cannot be reached safely.</summary>
-    public const double CompactEmptyStateMaximumWidth = 520;
-    public const double CompactEmptyStateMaximumHeight = 640;
-
-    /// <summary>Hides focusable empty-state actions only in the minimum compact layout.</summary>
+    /// <summary>Keeps both empty-state input actions available at every valid viewport size.</summary>
     public static bool ShowEmptyStateControls(double viewportWidth, double viewportHeight) =>
         double.IsFinite(viewportWidth) &&
-        double.IsFinite(viewportHeight) &&
-        (viewportWidth > CompactEmptyStateMaximumWidth || viewportHeight > CompactEmptyStateMaximumHeight);
+        double.IsFinite(viewportHeight);
 
     /// <summary>
     /// Minimum list viewport so at least one realized review row is fully visible.

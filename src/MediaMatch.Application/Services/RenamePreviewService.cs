@@ -432,7 +432,7 @@ public sealed class RenamePreviewService :
         MediaInfoResult? mediaInfo)
     {
         var warnings = new List<string>();
-        if (matchResult.Confidence < 0.5f)
+        if (matchResult.IsMatch && matchResult.Confidence < 0.5f)
             warnings.Add("Low confidence match");
 
         if (!matchResult.IsApplyReady)

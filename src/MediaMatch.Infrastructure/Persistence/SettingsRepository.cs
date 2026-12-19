@@ -203,8 +203,16 @@ public sealed class SettingsRepository :
                 ?? throw new SettingsPersistenceException("Could not serialize updated settings.");
 
             var persisted = CloneSettings(updated);
-            var previousCredentials = await PersistCredentialsAsync(persisted, ct)
-                .ConfigureAwait(false);
+            var credentialsChanged = !CredentialDictionariesEqual(
+                ExtractCredentialValues(before),
+                ExtractCredentialValues(updated));
+            IReadOnlyDictionary<string, string>? previousCredentials = null;
+            if (credentialsChanged)
+            {
+                previousCredentials =
+                    await PersistCredentialsAsync(persisted, ct)
+                        .ConfigureAwait(false);
+            }
             ClearCredentialValues(persisted);
             var persistedNode = JsonSerializer.SerializeToNode(
                     persisted,
@@ -216,12 +224,16 @@ public sealed class SettingsRepository :
             try
             {
                 await WriteDocumentAtomicallyAsync(document, ct).ConfigureAwait(false);
-                ClearCredentialRecovery();
+                if (credentialsChanged)
+                    ClearCredentialRecovery();
             }
             catch
             {
-                await TryRestoreCredentialsAsync(previousCredentials, ct)
-                    .ConfigureAwait(false);
+                if (previousCredentials is not null)
+                {
+                    await TryRestoreCredentialsAsync(previousCredentials, ct)
+                        .ConfigureAwait(false);
+                }
                 throw;
             }
         }
