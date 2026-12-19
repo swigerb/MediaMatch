@@ -1,0 +1,907 @@
+{
+  "schemaVersion": 1,
+  "candidate": "V",
+  "pc": "PC-ARM64",
+  "runId": "20261219T051805Z",
+  "priorRun": "20261219T045500Z",
+  "scope": "Fresh Windows ARM64 Candidate V preflight and installer verification. No application execution.",
+  "expected": {
+    "source": "e16a32e1d5d52328f640acc8d24efd7580640afd",
+    "tree": "ab5603c06c5402067f7c2ff94f9d122e6406b81e",
+    "channel": "win-arm64",
+    "setupSha256": "3EEAB6333476A8414F83A515C59F91413B7E7EE6CFDB0585486A9070D1A345AB",
+    "packageSha256": "2B6834D609E8D199143E1D1304EC938AFCD984302084D4DC8189CC0957C9195B",
+    "peScriptSha256": "88382CEC648A6B72426CC17302D1FA86DC3DE980ED4B6CDCDBE9150815EC607D",
+    "packageId": "MediaMatch.Desktop",
+    "setup": "MediaMatch.Desktop-win-arm64-Setup.exe",
+    "productVersion": "1.0.0+e16a32e1d5d52328f640acc8d24efd7580640afd",
+    "packageVersion": "1.0.0"
+  },
+  "source": "e16a32e1d5d52328f640acc8d24efd7580640afd",
+  "tree": "ab5603c06c5402067f7c2ff94f9d122e6406b81e",
+  "productVersion": null,
+  "installer": {
+    "name": "MediaMatch.Desktop-win-arm64-Setup.exe",
+    "sha256": "3EEAB6333476A8414F83A515C59F91413B7E7EE6CFDB0585486A9070D1A345AB",
+    "bytes": 112852260,
+    "authenticode": "NotSigned",
+    "scope": "Supplied file only; not executed",
+    "executedSha256": null
+  },
+  "fullPackage": {
+    "name": "MediaMatch.Desktop-1.0.0-win-arm64-full.nupkg",
+    "sha256": "2B6834D609E8D199143E1D1304EC938AFCD984302084D4DC8189CC0957C9195B",
+    "bytes": 106841380
+  },
+  "installed": {
+    "packageId": null,
+    "channel": null,
+    "exeVersion": null,
+    "dllVersion": null,
+    "processArch": null,
+    "pid": null
+  },
+  "nativeProof": {
+    "taskManagerEvidence": null,
+    "pwshVersion": "7.6.11",
+    "scriptOrigin": "Supplied reference only for this attempt. Prior pinned raw comparison in 20261219T045500Z. No execution.",
+    "peScriptSha256": "88382CEC648A6B72426CC17302D1FA86DC3DE980ED4B6CDCDBE9150815EC607D",
+    "scanDirectory": null,
+    "scanExit": null,
+    "scanEvidence": null
+  },
+  "cli": {
+    "artifactId": "17269600647",
+    "archiveSha256": "D63CECAB91C25D3253AF83302516857C7D878832573FE3831C29EE7762215F4F",
+    "innerSha256": "8AA772071A1349115CA7DF71FDE023BED0E9BFD62DAFC052236E4134B5B1C529",
+    "version": null,
+    "runtime": null,
+    "processArch": null
+  },
+  "environment": {
+    "windowsBuild": "Windows 11 28000.3784",
+    "hardwareFamily": "Surface Laptop for Business 15in 8th Ed Snapdragon",
+    "osArch": "Arm64",
+    "imageIds": [],
+    "display": [
+      {
+        "source": "Host only",
+        "screenPx": "3270x2180",
+        "dpi": null,
+        "textPercent": null,
+        "scale": null
+      }
+    ],
+    "tools": [
+      "Non-elevated pwsh 7.6.11",
+      "No Get-VM, Get-VMSnapshot, winapp, procmon, procmon64a or git resolved on PATH. No vmms service detected."
+    ],
+    "profileChecks": [
+      {
+        "runId": "20261219T051805Z",
+        "utc": "2026-12-19T05:18:05.7474490Z",
+        "activeApp": [],
+        "defaultProfileExists": true,
+        "installRootExists": true,
+        "testRootExists": false,
+        "settingsOverride": false,
+        "logOverride": false,
+        "osArch": "Arm64",
+        "hardware": "Surface Laptop for Business 15in 8th Ed Snapdragon",
+        "build": "28000.3784",
+        "pwsh": "7.6.11"
+      }
+    ],
+    "imageReadiness": "No approved disposable image identified. Boot entry enumeration denied; other boot images unknown. No physical-image attestation. No changes to boot configuration, profiles, accounts or installation."
+  },
+  "date": "2026-12-19",
+  "startedUtc": "2026-12-19T05:18:05.7474490Z",
+  "endedUtc": "2026-12-19T05:19:07.3954523Z",
+  "followUp": {
+    "utc": "2026-12-19T05:22:37.3010480Z",
+    "actor": "Scout",
+    "context": "User reported uninstall after intake. Read-only recheck, not a witnessed T17 trial.",
+    "activeAppCount": 0,
+    "defaultProfileExists": true,
+    "installRootExists": false,
+    "testRootExists": false,
+    "settingsOverride": false,
+    "logOverride": false,
+    "elevatedCheck": true,
+    "bootCheck": "Current Windows and recovery loaders only. Hyper-V disabled.",
+    "result": "BLOCKED",
+    "reason": "Default profile remains. No clean disposable image established. No installation attempted.",
+    "originalManifestSha256": "F029279214EA051CF62607716FA9CF01AFEFC9C0A3BEFB0D34917598276022F3"
+  },
+  "runStatus": "BLOCKED",
+  "requiredCounts": {
+    "PASS": 0,
+    "FAIL": 0,
+    "BLOCKED": 18,
+    "NOT RUN": 0
+  },
+  "steps": {
+    "ARM-ID": {
+      "requirement": "required",
+      "result": "BLOCKED",
+      "notes": "Existing roots; no verified V process, installed EXE/DLL, channel, Task Manager row or installed scan.",
+      "evidence": [
+        "PRE",
+        "KIT",
+        "OLD"
+      ]
+    },
+    "T0": {
+      "requirement": "required",
+      "result": "BLOCKED",
+      "notes": "Both default directories present; cannot establish pristine Setup, writer attribution, splash or auto-launch.",
+      "evidence": [
+        "PRE",
+        "KIT",
+        "OLD"
+      ]
+    },
+    "T1": {
+      "requirement": "required",
+      "result": "BLOCKED",
+      "notes": "No clean V Home for Add actions, guidance or disabled Match and Apply.",
+      "evidence": [
+        "PRE",
+        "GRID"
+      ]
+    },
+    "T2": {
+      "requirement": "required",
+      "result": "BLOCKED",
+      "notes": "No V window for themes, title DPI, 703 px density, shortcuts or About.",
+      "evidence": [
+        "PRE",
+        "GRID"
+      ]
+    },
+    "T4": {
+      "requirement": "required",
+      "result": "BLOCKED",
+      "notes": "No isolated V session for live Match, Test Plan, verified Copy, Move and Undo.",
+      "evidence": [
+        "PRE"
+      ]
+    },
+    "F-07": {
+      "requirement": "required",
+      "result": "BLOCKED",
+      "notes": "No observed provider counter or positive controls for either V trial. All counts and deltas unknown.",
+      "evidence": [
+        "PRE"
+      ]
+    },
+    "T5": {
+      "requirement": "required",
+      "result": "BLOCKED",
+      "notes": "In-app BLOCKED: no V console for help, help rename, help nosuch, --help or rename --help; exits and effects unknown. Terminal NOT RUN.",
+      "inApp": "BLOCKED",
+      "terminal": "NOT RUN",
+      "evidence": [
+        "PRE"
+      ]
+    },
+    "T7": {
+      "requirement": "required",
+      "result": "BLOCKED",
+      "notes": "No reviewed V movie and episode copies, no-op, mixed batch, journal or 2 to 1 to 0 proof.",
+      "evidence": [
+        "PRE"
+      ]
+    },
+    "T9": {
+      "requirement": "required",
+      "result": "BLOCKED",
+      "notes": "No V automatic or manual cancel, Ctrl+M, moved-focus, keyboard or speech samples.",
+      "evidence": [
+        "PRE",
+        "GRID"
+      ]
+    },
+    "T10": {
+      "requirement": "required",
+      "result": "BLOCKED",
+      "notes": "No V sessions for successive filtered reverts, expansion, Tab order or speech.",
+      "evidence": [
+        "PRE",
+        "GRID"
+      ]
+    },
+    "T11": {
+      "requirement": "required",
+      "result": "BLOCKED",
+      "notes": "No disposable V settings for save, reopen, lock or corruption recovery. Existing app not restarted.",
+      "evidence": [
+        "PRE"
+      ]
+    },
+    "T12": {
+      "requirement": "required",
+      "result": "BLOCKED",
+      "notes": "No two listeners or V 500-file cycles; neither per-phase event counts nor speech available.",
+      "evidence": [
+        "PRE"
+      ]
+    },
+    "U-FR": {
+      "requirement": "required",
+      "result": "BLOCKED",
+      "notes": "No genuine V onboarding or independent clean Home capture.",
+      "evidence": [
+        "PRE",
+        "GRID"
+      ]
+    },
+    "U-NAR": {
+      "requirement": "required",
+      "result": "BLOCKED",
+      "notes": "No live V load, clear or spot checks with consented audio or verbatim witness transcript.",
+      "evidence": [
+        "PRE"
+      ]
+    },
+    "V-190": {
+      "requirement": "required",
+      "result": "BLOCKED",
+      "notes": "No approved alias working set for case, short, extended, subst, link or different-file checks.",
+      "evidence": [
+        "PRE"
+      ]
+    },
+    "V-191": {
+      "requirement": "required",
+      "result": "BLOCKED",
+      "notes": "No V filtered success and separate held-lock failure or settled focus, filter and spoken error evidence.",
+      "evidence": [
+        "PRE",
+        "GRID"
+      ]
+    },
+    "T17-absent": {
+      "requirement": "required",
+      "result": "BLOCKED",
+      "notes": "No pristine image or before/during/after observer timeline. Existing installation excluded.",
+      "evidence": [
+        "PRE"
+      ]
+    },
+    "T17-seeded": {
+      "requirement": "required",
+      "result": "BLOCKED",
+      "notes": "No separately reset image, synthetic baseline or remover trace. No removal attempted.",
+      "evidence": [
+        "PRE"
+      ]
+    },
+    "U-39": {
+      "requirement": "conditional",
+      "result": "BLOCKED",
+      "notes": "Physical maintainer drag not established. Conditional requirement unresolved; no simulated substitute.",
+      "physicalDropAvailable": null,
+      "evidence": [
+        "PRE"
+      ]
+    },
+    "T6": {
+      "requirement": "optional",
+      "result": "NOT RUN",
+      "notes": "Ambiguous picker deferred until V is isolated.",
+      "evidence": []
+    },
+    "T13": {
+      "requirement": "optional",
+      "result": "BLOCKED",
+      "notes": "No physical Explorer drop into a verified V session.",
+      "evidence": [
+        "PRE"
+      ]
+    },
+    "T14": {
+      "requirement": "optional",
+      "result": "NOT RUN",
+      "notes": "Narrator and UIA tour deferred; no V session or speech witness.",
+      "evidence": []
+    },
+    "T16": {
+      "requirement": "optional",
+      "result": "NOT RUN",
+      "notes": "No disposable V console for the 10,500-file stream.",
+      "evidence": []
+    },
+    "U-B": {
+      "requirement": "optional",
+      "result": "NOT RUN",
+      "notes": "No verified console for chord, modal or minimum-layout checks.",
+      "evidence": []
+    },
+    "U-68": {
+      "requirement": "optional",
+      "result": "NOT RUN",
+      "notes": "No isolated V picker for ten UIA cancellations; zero attempts.",
+      "evidence": []
+    },
+    "V-131": {
+      "requirement": "optional",
+      "result": "NOT RUN",
+      "notes": "No authorized V index or subtitle test session and speech capture.",
+      "evidence": []
+    },
+    "V-195": {
+      "requirement": "optional",
+      "result": "NOT RUN",
+      "notes": "No reviewed V conflict destination or compact keyboard and speech test.",
+      "evidence": []
+    },
+    "ARM-CLI": {
+      "requirement": "optional",
+      "result": "NOT RUN",
+      "notes": "Archives verified only. No approved clean terminal session; earlier automation not witnessed.",
+      "evidence": [
+        "KIT",
+        "OLD"
+      ]
+    },
+    "TOUR": {
+      "requirement": "supplemental",
+      "result": "NOT RUN",
+      "notes": "No verified V app; no populated surface, picker or modal explored.",
+      "evidence": []
+    },
+    "U-UP": {
+      "requirement": "not-applicable",
+      "result": "NOT RUN",
+      "notes": "No ARM64 preview.9. No x64 substitution.",
+      "evidence": []
+    },
+    "IDENTITY-POST": {
+      "requirement": "post-landing",
+      "result": "NOT RUN",
+      "notes": "Coordinator only after landing and release-workflow identity reconciliation.",
+      "evidence": []
+    }
+  },
+  "aggregates": {
+    "ARM-SMOKE": "BLOCKED"
+  },
+  "observations": [
+    {
+      "id": "PRE",
+      "steps": [
+        "ARM-ID",
+        "T0",
+        "T1",
+        "T2",
+        "T4",
+        "F-07",
+        "T5",
+        "T7",
+        "T9",
+        "T10",
+        "T11",
+        "T12",
+        "U-FR",
+        "U-NAR",
+        "V-190",
+        "V-191",
+        "T17-absent",
+        "T17-seeded",
+        "U-39",
+        "T13"
+      ],
+      "case": "Host eligibility",
+      "utc": "2026-12-19T05:18:05.7474490Z",
+      "image": null,
+      "actor": "Scout",
+      "input": "Host eligibility",
+      "actions": [
+        "Check app process, default paths, isolation, OS and disposable image readiness"
+      ],
+      "expected": "Both default roots absent on approved image",
+      "before": null,
+      "during": null,
+      "after": "No active app detected. Both paths exist; no approved clean image identified.",
+      "theme": null,
+      "textPercent": null,
+      "dpi": null,
+      "screenPx": null,
+      "size": null,
+      "boundsPx": null,
+      "processId": null,
+      "controlId": null,
+      "roleNameState": null,
+      "keys": [],
+      "focusBeforeDuringAfter": [],
+      "visibleText": null,
+      "spokenVerbatim": null,
+      "measurements": {},
+      "evidence": [
+        "identity/intake.json"
+      ],
+      "result": "BLOCKED",
+      "reason": "Both default paths exist; no approved disposable image identified.",
+      "issues": [
+        210
+      ],
+      "prs": [
+        215
+      ]
+    },
+    {
+      "id": "KIT",
+      "steps": [
+        "ARM-ID",
+        "T0",
+        "ARM-CLI"
+      ],
+      "case": "Local input and installer payload integrity",
+      "utc": "2026-12-19T05:18:25.4674494Z",
+      "image": null,
+      "actor": "Scout",
+      "input": "Supplied files vs handoff",
+      "actions": [
+        "Verify kit and nested CLI hashes; read PE machine and SHA-256 of Setup suffix"
+      ],
+      "expected": "Supplied hashes and ARM64 Setup with matching full NUPKG",
+      "before": null,
+      "during": null,
+      "after": "52/52 entries matched; Setup machine ARM64, payload digest matches full NUPKG.",
+      "theme": null,
+      "textPercent": null,
+      "dpi": null,
+      "screenPx": null,
+      "size": null,
+      "boundsPx": null,
+      "processId": null,
+      "controlId": null,
+      "roleNameState": null,
+      "keys": [],
+      "focusBeforeDuringAfter": [],
+      "visibleText": null,
+      "spokenVerbatim": null,
+      "measurements": {
+        "utc": "2026-12-19T05:18:25.4674494Z",
+        "machine": "0xAA64",
+        "byteOffset": 6010880,
+        "length": 106841380,
+        "sha256": "2B6834D609E8D199143E1D1304EC938AFCD984302084D4DC8189CC0957C9195B",
+        "method": "Read PE machine and hash the last package-length bytes of Setup. Digest equal to full NUPKG. Not process or installed PE proof."
+      },
+      "evidence": [
+        "identity/inputs.json",
+        "identity/source.txt",
+        "identity/tree.txt",
+        "identity/arm64-setup-sha256.txt",
+        "identity/source-delta.txt"
+      ],
+      "result": "PASS",
+      "reason": "Local file checks only. Remote handoff refresh rate limited; prior comparison noted separately.",
+      "issues": [
+        210
+      ],
+      "prs": [
+        215
+      ]
+    },
+    {
+      "id": "OLD",
+      "steps": [
+        "ARM-ID",
+        "T0",
+        "ARM-CLI"
+      ],
+      "case": "Prior evidence eligibility",
+      "utc": "2026-12-19T05:18:25Z",
+      "image": null,
+      "actor": "Scout",
+      "input": "Prior evidence eligibility",
+      "actions": [
+        "Verify prior manifest, identity and supervision"
+      ],
+      "expected": "Exact witnessed V evidence",
+      "before": null,
+      "during": null,
+      "after": "Prior run 20261219T045500Z manifest and three payloads verified; 72 original entries verified. Early build and unwitnessed CLI not reused.",
+      "theme": null,
+      "textPercent": null,
+      "dpi": null,
+      "screenPx": null,
+      "size": null,
+      "boundsPx": null,
+      "processId": null,
+      "controlId": null,
+      "roleNameState": null,
+      "keys": [],
+      "focusBeforeDuringAfter": [],
+      "visibleText": null,
+      "spokenVerbatim": null,
+      "measurements": {},
+      "evidence": [
+        "identity/legacy.json"
+      ],
+      "result": "BLOCKED",
+      "reason": "No result transferable.",
+      "issues": [
+        210
+      ],
+      "prs": [
+        215
+      ]
+    },
+    {
+      "id": "GRID",
+      "steps": [
+        "T1",
+        "T2",
+        "U-FR",
+        "T9",
+        "T10",
+        "V-191"
+      ],
+      "case": "Designer coverage",
+      "utc": "2026-12-19T05:19:07.2944973Z",
+      "image": null,
+      "actor": "Scout",
+      "input": "Designer coverage",
+      "actions": [
+        "Enumerate gaps from matrix template"
+      ],
+      "expected": "24 actual captures per state",
+      "before": null,
+      "during": null,
+      "after": "No V screenshots or accessible control evidence.",
+      "theme": null,
+      "textPercent": null,
+      "dpi": null,
+      "screenPx": null,
+      "size": null,
+      "boundsPx": null,
+      "processId": null,
+      "controlId": null,
+      "roleNameState": null,
+      "keys": [],
+      "focusBeforeDuringAfter": [],
+      "visibleText": null,
+      "spokenVerbatim": null,
+      "measurements": {},
+      "evidence": [
+        "matrix/T1-Home.csv",
+        "matrix/T2-empty.csv",
+        "matrix/U-FR-onboarding.csv",
+        "matrix/U-FR-clean-Home.csv",
+        "matrix/T9-automatic.csv",
+        "matrix/T10-first-success.csv",
+        "matrix/V-191-held-lock-failure.csv",
+        "matrix/T2-populated.csv",
+        "matrix/T9-manual.csv",
+        "matrix/T10-second-success.csv",
+        "matrix/V-191-automatic.csv",
+        "matrix/V-191-manual.csv",
+        "matrix/V-191-filtered-success.csv"
+      ],
+      "result": "BLOCKED",
+      "reason": "No approved image; CSV rows document gaps only.",
+      "issues": [
+        210
+      ],
+      "prs": [
+        215
+      ]
+    }
+  ],
+  "matrix": {
+    "files": [
+      "matrix/T1-Home.csv",
+      "matrix/T2-empty.csv",
+      "matrix/U-FR-onboarding.csv",
+      "matrix/U-FR-clean-Home.csv",
+      "matrix/T9-automatic.csv",
+      "matrix/T10-first-success.csv",
+      "matrix/V-191-held-lock-failure.csv",
+      "matrix/T2-populated.csv",
+      "matrix/T9-manual.csv",
+      "matrix/T10-second-success.csv",
+      "matrix/V-191-automatic.csv",
+      "matrix/V-191-manual.csv",
+      "matrix/V-191-filtered-success.csv"
+    ],
+    "expectedCells": 312,
+    "observedCells": 0,
+    "missing": [
+      {
+        "cells": 24,
+        "state": "T1-Home",
+        "observation": "GRID",
+        "file": "matrix/T1-Home.csv"
+      },
+      {
+        "cells": 24,
+        "state": "T2-empty",
+        "observation": "GRID",
+        "file": "matrix/T2-empty.csv"
+      },
+      {
+        "cells": 24,
+        "state": "U-FR-onboarding",
+        "observation": "GRID",
+        "file": "matrix/U-FR-onboarding.csv"
+      },
+      {
+        "cells": 24,
+        "state": "U-FR-clean-Home",
+        "observation": "GRID",
+        "file": "matrix/U-FR-clean-Home.csv"
+      },
+      {
+        "cells": 24,
+        "state": "T9-automatic",
+        "observation": "GRID",
+        "file": "matrix/T9-automatic.csv"
+      },
+      {
+        "cells": 24,
+        "state": "T10-first-success",
+        "observation": "GRID",
+        "file": "matrix/T10-first-success.csv"
+      },
+      {
+        "cells": 24,
+        "state": "V-191-held-lock-failure",
+        "observation": "GRID",
+        "file": "matrix/V-191-held-lock-failure.csv"
+      },
+      {
+        "cells": 24,
+        "state": "T2-populated",
+        "observation": "GRID",
+        "file": "matrix/T2-populated.csv"
+      },
+      {
+        "cells": 24,
+        "state": "T9-manual",
+        "observation": "GRID",
+        "file": "matrix/T9-manual.csv"
+      },
+      {
+        "cells": 24,
+        "state": "T10-second-success",
+        "observation": "GRID",
+        "file": "matrix/T10-second-success.csv"
+      },
+      {
+        "cells": 24,
+        "state": "V-191-automatic",
+        "observation": "GRID",
+        "file": "matrix/V-191-automatic.csv"
+      },
+      {
+        "cells": 24,
+        "state": "V-191-manual",
+        "observation": "GRID",
+        "file": "matrix/V-191-manual.csv"
+      },
+      {
+        "cells": 24,
+        "state": "V-191-filtered-success",
+        "observation": "GRID",
+        "file": "matrix/V-191-filtered-success.csv"
+      }
+    ],
+    "minimumGroupCells": 168
+  },
+  "providerTrials": [
+    {
+      "matchDelta": null,
+      "beforeApply": null,
+      "beforeMatch": null,
+      "afterMatch": null,
+      "result": "BLOCKED",
+      "applyDelta": null,
+      "afterApply": null,
+      "reason": "No observed provider counter or positive controls for either V trial. All counts and deltas unknown.",
+      "action": "Copy"
+    },
+    {
+      "matchDelta": null,
+      "beforeApply": null,
+      "beforeMatch": null,
+      "afterMatch": null,
+      "result": "BLOCKED",
+      "applyDelta": null,
+      "afterApply": null,
+      "reason": "No observed provider counter or positive controls for either V trial. All counts and deltas unknown.",
+      "action": "Move"
+    }
+  ],
+  "cancelAttempts": [],
+  "findings": [
+    {
+      "evidence": [
+        "PRE",
+        "OLD"
+      ],
+      "repro": "Check both default paths",
+      "id": "ENV-01",
+      "step": "T0",
+      "severity": "P0",
+      "prs": [
+        215
+      ],
+      "expected": "Absent",
+      "actual": "Both present",
+      "build": "V target, pre-install",
+      "retest": "Fresh approved image; repeat preflight",
+      "impact": "No desktop run",
+      "issues": [
+        210
+      ],
+      "repeatability": "Both paths present in this preflight and 20261219T045500Z.",
+      "category": "Environment only; not a product defect",
+      "recovery": "Preserve this host"
+    }
+  ],
+  "blockedInputs": [
+    "Both default paths exist; no approved disposable image identified.",
+    "No watched V setup, installed proof, observer baseline or independent speech evidence.",
+    "No authorized separate results checkout established."
+  ],
+  "priorFindings": [
+    {
+      "id": "F-01",
+      "disposition": "not comparable",
+      "reason": "No installed V observation; no earlier score transferred."
+    },
+    {
+      "id": "F-02",
+      "disposition": "not comparable",
+      "reason": "No installed V observation; no earlier score transferred."
+    },
+    {
+      "id": "F-03",
+      "disposition": "not comparable",
+      "reason": "No installed V observation; no earlier score transferred."
+    },
+    {
+      "id": "F-04",
+      "disposition": "not comparable",
+      "reason": "No installed V observation; no earlier score transferred."
+    },
+    {
+      "id": "F-05",
+      "disposition": "not comparable",
+      "reason": "No installed V observation; no earlier score transferred."
+    },
+    {
+      "id": "F-06",
+      "disposition": "not comparable",
+      "reason": "No installed V observation; no earlier score transferred."
+    },
+    {
+      "id": "F-07",
+      "disposition": "not comparable",
+      "reason": "No installed V observation; no earlier score transferred."
+    },
+    {
+      "id": "F-08",
+      "disposition": "not comparable",
+      "reason": "No installed V observation; no earlier score transferred."
+    },
+    {
+      "id": "F-09",
+      "disposition": "not comparable",
+      "reason": "No installed V observation; no earlier score transferred."
+    },
+    {
+      "id": "F-10",
+      "disposition": "not comparable",
+      "reason": "No installed V observation; no earlier score transferred."
+    }
+  ],
+  "privateEntriesChecked": null,
+  "evidenceArchive": {
+    "locator": "evidence-redacted.zip",
+    "sha256": "23A8845B96CAB648033E1B248105477705B0291538713DD8D65B4B625690998D",
+    "bytes": 9438,
+    "withheld": [
+      "Earlier report and original artifacts remain separate. No V screen, UIA, speech, inventory or removal trace exists for this intake."
+    ]
+  },
+  "scoutExecution": {
+    "scope": [
+      "Existing-run inventory",
+      "Host preflight",
+      "Kit hashes and provenance",
+      "Prior evidence integrity",
+      "Report preparation"
+    ],
+    "status": "BLOCKED",
+    "utc": "2026-12-19T05:18:05.7474490Z"
+  },
+  "maintainerWitness": {
+    "decision": "PENDING",
+    "utc": null,
+    "scope": [],
+    "statement": null,
+    "reference": null
+  },
+  "independentUX": {
+    "decision": "MISSING_SIGNOFF",
+    "route": null,
+    "reviewer": null,
+    "utc": null,
+    "source": null,
+    "tree": null,
+    "architecture": null,
+    "setupSha256": null,
+    "reference": null
+  },
+  "shareApproval": "User permits technical-only sanitized sharing. No joint review or transfer recorded.",
+  "issueRecommendations": [
+    "#210: require native evidence and separate published feed verification.",
+    "#181, #74, #167, #191, #195, #225: prioritize historical repros only."
+  ],
+  "prRecommendations": [
+    "#215: withhold ARM64 acceptance. No closure or landing recommendation."
+  ],
+  "nextActions": [
+    "Verify receipt of the reviewed technical files on the evidence branch.",
+    "Provide an approved disposable physical Snapdragon image with both roots absent, isolated settings and logs, a watching maintainer and Process Monitor before Setup.",
+    "Rehash staged V Setup. Capture auto-launch, Task Manager ARM64 PID, package and installed PE scan before feature work. Arrange a separate seeded image and independent review."
+  ],
+  "operator": "Scout",
+  "delivery": {
+    "proposedBranch": "evidence/scout-v-arm64-20261219T051805Z",
+    "relativePath": "docs\\validation\\scout\\candidate-v-e16a32e1\\PC-ARM64\\20261219T051805Z",
+    "created": true,
+    "status": "Local branch prepared; see separate receipt for delivery.",
+    "verifiedCandidateCommitAndTree": true,
+    "commit": null
+  },
+  "countsByRequirement": {
+    "required": {
+      "PASS": 0,
+      "FAIL": 0,
+      "BLOCKED": 18,
+      "NOT RUN": 0
+    },
+    "conditional": {
+      "PASS": 0,
+      "FAIL": 0,
+      "BLOCKED": 1,
+      "NOT RUN": 0
+    },
+    "optional": {
+      "PASS": 0,
+      "FAIL": 0,
+      "BLOCKED": 1,
+      "NOT RUN": 8
+    },
+    "supplemental": {
+      "PASS": 0,
+      "FAIL": 0,
+      "BLOCKED": 0,
+      "NOT RUN": 1
+    },
+    "deferred": {
+      "PASS": 0,
+      "FAIL": 0,
+      "BLOCKED": 0,
+      "NOT RUN": 0
+    },
+    "not-applicable": {
+      "PASS": 0,
+      "FAIL": 0,
+      "BLOCKED": 0,
+      "NOT RUN": 1
+    },
+    "post-landing": {
+      "PASS": 0,
+      "FAIL": 0,
+      "BLOCKED": 0,
+      "NOT RUN": 1
+    }
+  }
+}
