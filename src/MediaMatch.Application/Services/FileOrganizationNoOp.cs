@@ -90,7 +90,7 @@ public static class FileOrganizationNoOp
                 StringComparison.OrdinalIgnoreCase));
 
     private static bool UsesIdentityForNoOp(RenameAction action) =>
-        action is not (RenameAction.Hardlink or RenameAction.Symlink);
+        action != RenameAction.Symlink;
 
     public static FileOrganizationResult MarkAlreadyOrganized(
         FileOrganizationResult result,

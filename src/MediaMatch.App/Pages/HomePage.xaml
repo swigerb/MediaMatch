@@ -551,17 +551,74 @@
                             AutomationProperties.Name="Copy files"
                             AutomationProperties.AutomationId="RenameActionCopyMenuItem" />
                         <RadioMenuFlyoutItem
+                            Text="Hardlink"
+                            GroupName="RenameAction"
+                            IsChecked="{x:Bind ViewModel.IsHardlinkRenameAction, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.SelectRenameActionCommand}"
+                            CommandParameter="Hardlink"
+                            AutomationProperties.Name="Hardlink: create hard links on the same volume"
+                            AutomationProperties.AutomationId="RenameActionHardlinkMenuItem" />
+                        <RadioMenuFlyoutItem
                             Text="Symlink"
                             GroupName="RenameAction"
                             IsChecked="{x:Bind ViewModel.IsSymlinkRenameAction, Mode=OneWay}"
                             Command="{x:Bind ViewModel.SelectRenameActionCommand}"
                             CommandParameter="Symlink"
-                            AutomationProperties.Name="Create symbolic links"
+                            AutomationProperties.Name="Symlink: create symbolic links"
                             AutomationProperties.AutomationId="RenameActionSymlinkMenuItem" />
                     </MenuFlyout>
                 </AppBarButton.Flyout>
             </AppBarButton>
             <CommandBar.SecondaryCommands>
+                <AppBarButton
+                    Label="{x:Bind ViewModel.ConflictPolicyButtonLabel, Mode=OneWay}"
+                    Icon="Repair"
+                    IsEnabled="{x:Bind ViewModel.HasDestinationConflicts, Mode=OneWay}"
+                    AutomationProperties.Name="{x:Bind ViewModel.ConflictPolicyButtonLabel, Mode=OneWay}"
+                    AutomationProperties.AutomationId="BatchConflictPolicySelector">
+                    <AppBarButton.Flyout>
+                        <MenuFlyout Placement="Bottom">
+                            <RadioMenuFlyoutItem
+                                Text="Ask"
+                                GroupName="BatchConflictPolicy"
+                                IsChecked="{x:Bind ViewModel.IsAskConflictPolicy, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.SelectBatchConflictPolicyCommand}"
+                                CommandParameter="Ask"
+                                AutomationProperties.Name="Ask: resolve each conflict individually"
+                                AutomationProperties.AutomationId="BatchConflictAskMenuItem" />
+                            <RadioMenuFlyoutItem
+                                Text="Skip"
+                                GroupName="BatchConflictPolicy"
+                                IsChecked="{x:Bind ViewModel.IsSkipConflictPolicy, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.SelectBatchConflictPolicyCommand}"
+                                CommandParameter="Skip"
+                                AutomationProperties.Name="Skip: skip all selected destination conflicts"
+                                AutomationProperties.AutomationId="BatchConflictSkipMenuItem" />
+                            <RadioMenuFlyoutItem
+                                Text="Auto-number"
+                                GroupName="BatchConflictPolicy"
+                                IsChecked="{x:Bind ViewModel.IsAutoNumberConflictPolicy, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.SelectBatchConflictPolicyCommand}"
+                                CommandParameter="Auto-number"
+                                AutomationProperties.Name="Auto-number: choose available numbered paths"
+                                AutomationProperties.AutomationId="BatchConflictAutoNumberMenuItem" />
+                            <RadioMenuFlyoutItem
+                                Text="Replace"
+                                GroupName="BatchConflictPolicy"
+                                IsChecked="{x:Bind ViewModel.IsReplaceConflictPolicy, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.SelectBatchConflictPolicyCommand}"
+                                CommandParameter="Replace"
+                                AutomationProperties.Name="Replace: review replacement for all selected conflicts"
+                                AutomationProperties.AutomationId="BatchConflictReplaceMenuItem" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem
+                                Text="{x:Bind ViewModel.ApplyConflictPolicyLabel, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.ApplyBatchConflictPolicyCommand}"
+                                AutomationProperties.Name="{x:Bind ViewModel.ApplyConflictPolicyLabel, Mode=OneWay}"
+                                AutomationProperties.AutomationId="ApplyBatchConflictPolicyMenuItem" />
+                        </MenuFlyout>
+                    </AppBarButton.Flyout>
+                </AppBarButton>
                 <AppBarButton
                     Icon="Sort"
                     Label="Sort source files"
@@ -633,6 +690,13 @@
                     Text="{x:Bind ViewModel.BatchProgress.CurrentFile, Mode=OneWay, FallbackValue=''}"
                     TextTrimming="CharacterEllipsis" />
             </Grid>
+            <Button
+                x:Name="CancelBatchButton"
+                HorizontalAlignment="Right"
+                Content="Cancel"
+                Command="{x:Bind ViewModel.CancelBatchCommand}"
+                AutomationProperties.Name="Cancel current file operation"
+                AutomationProperties.AutomationId="CancelBatchButton" />
         </StackPanel>
         </Grid>
 
@@ -979,6 +1043,7 @@
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
                                         <CheckBox
                                             Grid.RowSpan="2"
@@ -1064,36 +1129,93 @@
                                             MaxLines="2"
                                             TextTrimming="CharacterEllipsis"
                                             Visibility="{x:Bind HasPreviewWarning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
-                                        <StackPanel
+                                        <Grid
                                             Grid.Column="1"
                                             Grid.ColumnSpan="2"
                                             Grid.Row="3"
                                             Margin="0,2,0,0"
-                                            Orientation="Horizontal"
-                                            Spacing="4"
+                                            ColumnSpacing="12"
                                             Visibility="{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="Existing" FontWeight="SemiBold" Style="{ThemeResource CaptionTextBlockStyle}" />
+                                                <TextBlock
+                                                    Text="{x:Bind ExistingFileSummary, Mode=OneWay}"
+                                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                                    TextWrapping="WrapWholeWords" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="2">
+                                                <TextBlock Text="Incoming" FontWeight="SemiBold" Style="{ThemeResource CaptionTextBlockStyle}" />
+                                                <TextBlock
+                                                    Text="{x:Bind IncomingFileSummary, Mode=OneWay}"
+                                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                                    TextWrapping="WrapWholeWords" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid
+                                            Grid.Column="1"
+                                            Grid.ColumnSpan="2"
+                                            Grid.Row="4"
+                                            Margin="0,2,0,0"
+                                            ColumnSpacing="4"
+                                            RowSpacing="4"
+                                            Visibility="{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
                                             <Button
-                                                MinHeight="28"
+                                                MinHeight="32"
                                                 Padding="6,2"
                                                 Content="Edit filename"
                                                 Click="EditDestinationFileName_Click"
-                                                AutomationProperties.Name="Edit destination filename"
+                                                AutomationProperties.Name="Edit filename for this destination"
                                                 AutomationProperties.AutomationId="EditConflictFileNameButton" />
                                             <Button
-                                                MinHeight="28"
+                                                Grid.Column="1"
+                                                MinHeight="32"
                                                 Padding="6,2"
                                                 Content="Choose folder"
                                                 Click="ChooseDestinationFolder_Click"
-                                                AutomationProperties.Name="Choose another destination folder"
+                                                AutomationProperties.Name="Choose folder for this destination"
                                                 AutomationProperties.AutomationId="ChooseConflictFolderButton" />
                                             <Button
-                                                MinHeight="28"
+                                                Grid.Row="1"
+                                                MinHeight="32"
+                                                Padding="6,2"
+                                                Content="Auto-number"
+                                                Click="AutoNumberReviewedUnit_Click"
+                                                IsEnabled="{x:Bind CanAutoNumberConflict, Mode=OneWay}"
+                                                AutomationProperties.Name="Auto-number this conflicted unit"
+                                                AutomationProperties.AutomationId="AutoNumberConflictButton" />
+                                            <Button
+                                                Grid.Column="1"
+                                                Grid.Row="1"
+                                                MinHeight="32"
+                                                Padding="6,2"
+                                                Content="Replace"
+                                                Click="ReplaceReviewedUnit_Click"
+                                                IsEnabled="{x:Bind CanReplaceConflict, Mode=OneWay}"
+                                                AutomationProperties.Name="Replace reviewed existing file after confirmation"
+                                                AutomationProperties.AutomationId="ReplaceConflictButton" />
+                                            <Button
+                                                Grid.Row="2"
+                                                Grid.ColumnSpan="2"
+                                                MinHeight="32"
                                                 Padding="6,2"
                                                 Content="Skip"
                                                 Click="SkipReviewedUnit_Click"
                                                 AutomationProperties.Name="Skip this reviewed file and companions"
                                                 AutomationProperties.AutomationId="SkipConflictButton" />
-                                        </StackPanel>
+                                        </Grid>
                                     </Grid>
                                 </Grid>
                             </DataTemplate>

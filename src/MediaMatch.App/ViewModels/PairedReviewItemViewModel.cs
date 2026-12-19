@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using MediaMatch.Core.Enums;
 
 namespace MediaMatch.App.ViewModels;
 
@@ -80,6 +81,13 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     public string MatchByProviderIdHelpText => _review?.MatchByProviderIdHelpText ??
         "No configured exact-ID provider is available for this reviewed unit";
     public bool CanResolveConflict => _review?.CanResolveConflict == true;
+    public bool CanAutoNumberConflict => _review?.CanAutoNumberConflict == true;
+    public bool CanReplaceConflict => _review?.CanReplaceConflict == true;
+    public string IncomingFileSummary =>
+        _review?.IncomingFileSummary ?? "Size unavailable · Resolution unavailable";
+    public string ExistingFileSummary =>
+        _review?.ExistingFileSummary ?? "Size unavailable · Resolution unavailable";
+    public bool IsReplaceReviewed => _review?.IsReplaceReviewed == true;
     public bool ShowMatchActions =>
         _review?.ShowMatchActions == true &&
         (CanChooseMatch || CanMatchByProviderId);
@@ -93,18 +101,29 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
             if (_review.IsCompleted)
                 return _review.DisplayDestination;
 
-            var location = string.Equals(
+            var isInPlace = string.Equals(
                     _review.NewFolder,
                     _source?.OriginalFolder,
-                    StringComparison.OrdinalIgnoreCase)
-                ? "In place"
-                : _review.PreviewDestinationFolder;
+                    StringComparison.OrdinalIgnoreCase);
+            var location = (_review.PlannedAction ?? RenameAction.Move) switch
+            {
+                RenameAction.Copy => isInPlace ? "Copy in place" : "Copy to output folder",
+                RenameAction.Hardlink => isInPlace
+                    ? "Hardlink in place"
+                    : "Hardlink to output folder",
+                RenameAction.Symlink => isInPlace
+                    ? "Symlink in place"
+                    : "Symlink to output folder",
+                _ => isInPlace ? "In-place move" : "Move to output folder"
+            };
+            var destination = _review.PreviewDestinationFolder;
             var provider = string.IsNullOrWhiteSpace(_review.ProviderId)
                 ? _review.ProviderSource
                 : $"{_review.ProviderSource} #{_review.ProviderId}";
             return string.Join(
                 " · ",
-                new[] { location, provider }.Where(value => !string.IsNullOrWhiteSpace(value)));
+                new[] { location, destination, provider }
+                    .Where(value => !string.IsNullOrWhiteSpace(value)));
         }
     }
 

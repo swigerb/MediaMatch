@@ -8,6 +8,62 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class FileItemViewModelTests
 {
+    [Fact]
+    public void ConflictComparison_StaleCompletion_DoesNotOverwriteChangedDestination()
+    {
+        var source = @"C:\Media\Incoming\episode.mkv";
+        var first = CreateConflictPreview(
+            source,
+            @"D:\Library\episode.mkv");
+        var second = first with
+        {
+            NewPath = @"E:\Library\episode.mkv"
+        };
+        var item = FileItemViewModel.FromPreview(first);
+        item.TryBeginConflictComparison().Should().BeTrue();
+        var staleKey = item.ConflictComparisonKey!;
+
+        item.UpdateFromPreview(second);
+        item.TryBeginConflictComparison().Should().BeTrue();
+        var currentKey = item.ConflictComparisonKey!;
+
+        item.TryCompleteConflictComparison(
+            staleKey,
+            true,
+            "old incoming",
+            "old existing").Should().BeFalse();
+        item.IncomingFileSummary.Should().StartWith("Loading");
+        item.TryCompleteConflictComparison(
+            currentKey,
+            false,
+            "new incoming",
+            "new existing").Should().BeTrue();
+        item.IncomingFileSummary.Should().Be("new incoming");
+        item.ExistingFileSummary.Should().Be("new existing");
+        item.DestinationFileExists.Should().BeFalse();
+    }
+
+    private static FileOrganizationResult CreateConflictPreview(
+        string source,
+        string destination) =>
+        new(
+            source,
+            destination,
+            1,
+            MediaType.Movie,
+            ["Destination already exists."],
+            false,
+            new MatchIdentity(
+                MediaType.Movie,
+                "Episode",
+                2026,
+                null,
+                null,
+                null,
+                "fixture",
+                "episode-1",
+                ProviderKey: "fixture"));
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

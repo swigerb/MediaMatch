@@ -330,15 +330,16 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void HomePage_ConflictRow_OffersOnlyNoOverwriteRecoveryActions()
+    public void HomePage_ConflictRow_OffersExplicitRecoveryActions()
     {
         var document = XDocument.Parse(
             Read("src/MediaMatch.App/Pages/HomePage.xaml"));
         var conflictRow = document.Descendants()
             .Single(element =>
-                element.Name.LocalName == "StackPanel" &&
-                ((string?)element.Attribute("Visibility")) ==
-                    "{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+                element.Name.LocalName == "Grid" &&
+                element.Elements().Any(child =>
+                    (string?)child.Attribute("AutomationProperties.AutomationId") ==
+                    "AutoNumberConflictButton"));
         var conflictButtons = conflictRow.Elements()
             .Where(element => element.Name.LocalName == "Button")
             .ToList();
@@ -351,8 +352,10 @@ public sealed class WinUiSafetyRegressionTests
             .Should().Equal(
                 ("EditConflictFileNameButton", "Edit filename", "EditDestinationFileName_Click", null),
                 ("ChooseConflictFolderButton", "Choose folder", "ChooseDestinationFolder_Click", null),
+                ("AutoNumberConflictButton", "Auto-number", "AutoNumberReviewedUnit_Click", null),
+                ("ReplaceConflictButton", "Replace", "ReplaceReviewedUnit_Click", null),
                 ("SkipConflictButton", "Skip", "SkipReviewedUnit_Click", null));
-        conflictRow.Elements().Should().HaveCount(3);
+        conflictButtons.Should().HaveCount(5);
         conflictButtons.Should().OnlyContain(element =>
             ((string?)element.Attribute("AutomationProperties.Name"))
                 != null);
@@ -361,6 +364,42 @@ public sealed class WinUiSafetyRegressionTests
             .Should()
             .NotContain(attribute =>
                 attribute.Value.Contains("Overwrite", StringComparison.OrdinalIgnoreCase));
+        conflictRow.Descendants()
+            .Where(element =>
+                element.Name.LocalName == "TextBlock" &&
+                ((string?)element.Attribute("Text"))?.Contains(
+                    "Summary",
+                    StringComparison.Ordinal) == true)
+            .Should()
+            .OnlyContain(element =>
+                element.Attribute("AutomationProperties.Name") == null,
+                "static UIA names must not hide the bound comparison summary");
+    }
+
+    [Fact]
+    public void HomePage_ConflictPolicyAndCancellation_AreExplicitAndAccessible()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var document = XDocument.Parse(xaml);
+
+        document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "ApplyBatchConflictPolicyMenuItem")
+            .Attribute("Command")!
+            .Value.Should().Be("{x:Bind ViewModel.ApplyBatchConflictPolicyCommand}");
+        document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "CancelBatchButton")
+            .Attribute("Command")!
+            .Value.Should().Be("{x:Bind ViewModel.CancelBatchCommand}");
+
+        var source = Read("src/MediaMatch.App/ViewModels/HomeViewModel.cs");
+        source.Should().Contain("Severity = InfoBarSeverity.Error");
+        source.Should().Contain("AutomationProperties.GetDescribedBy(textBox).Add(validation)");
+        source.Should().Contain("DefaultButton = ContentDialogButton.Primary");
+        source.Should().NotContain("Application.Current.Resources[");
     }
 
     [Fact]
@@ -410,11 +449,11 @@ public sealed class WinUiSafetyRegressionTests
                 "DatasourceAniListMenuItem",
                 "DatasourceJikanMenuItem"
             ]);
-        actionRadios.Should().HaveCount(3).And.OnlyContain(radio =>
+        actionRadios.Should().HaveCount(4).And.OnlyContain(radio =>
             (string?)radio.Attribute("Command") ==
             "{x:Bind ViewModel.SelectRenameActionCommand}");
         actionRadios.Select(radio => (string?)radio.Attribute("Text"))
-            .Should().Equal(["Move", "Copy", "Symlink"]);
+            .Should().Equal(["Move", "Copy", "Hardlink", "Symlink"]);
         actionRadios.Select(radio => (string?)radio.Attribute("IsChecked"))
             .Should().OnlyContain(binding =>
                 binding != null &&
@@ -430,6 +469,8 @@ public sealed class WinUiSafetyRegressionTests
             "MatchByProviderIdButton",
             "EditConflictFileNameButton",
             "ChooseConflictFolderButton",
+            "AutoNumberConflictButton",
+            "ReplaceConflictButton",
             "SkipConflictButton"
         ]);
 
