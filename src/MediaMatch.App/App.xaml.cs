@@ -24,8 +24,7 @@ public partial class App : Microsoft.UI.Xaml.Application
 {
     private static IServiceProvider _serviceProvider = null!;
     private static ThemeSettings? _themeSettings;
-    private static bool _isClosingAfterSettingsFlush;
-    private static bool _isSettingsFlushStarted;
+    private static readonly SettingsCloseFlushGate _settingsCloseFlushGate = new();
 
     /// <summary>
     /// Gets the main window instance for HWND access (folder pickers, etc.).
@@ -136,14 +135,13 @@ public partial class App : Microsoft.UI.Xaml.Application
         AppWindow sender,
         AppWindowClosingEventArgs args)
     {
-        if (_isClosingAfterSettingsFlush)
+        if (!_settingsCloseFlushGate.ShouldCancelClose)
             return;
 
         args.Cancel = true;
-        if (_isSettingsFlushStarted)
+        if (!_settingsCloseFlushGate.TryBeginFlush())
             return;
 
-        _isSettingsFlushStarted = true;
         try
         {
             await _serviceProvider
@@ -156,8 +154,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         }
         finally
         {
-            _isSettingsFlushStarted = false;
-            _isClosingAfterSettingsFlush = true;
+            _settingsCloseFlushGate.AllowClose();
             MainWindow.Close();
         }
     }

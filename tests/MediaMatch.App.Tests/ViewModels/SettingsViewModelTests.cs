@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using MediaMatch.App.Services;
@@ -8,6 +10,7 @@ using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Configuration;
 using MediaMatch.Infrastructure.Persistence;
+using Microsoft.Extensions.Logging;
 using Moq;
 
 namespace MediaMatch.App.Tests.ViewModels;
@@ -520,6 +523,41 @@ public sealed class SettingsViewModelTests
         }
     }
 
+    private sealed class PumpingSynchronizationContext :
+        SynchronizationContext
+    {
+        private readonly ConcurrentQueue<(
+            SendOrPostCallback Callback,
+            object? State)> _callbacks = new();
+        private readonly AutoResetEvent _available = new(false);
+
+        public override void Post(
+            SendOrPostCallback callback,
+            object? state)
+        {
+            _callbacks.Enqueue((callback, state));
+            _available.Set();
+        }
+
+        public void PumpUntil(Task task)
+        {
+            var timeout = Stopwatch.StartNew();
+            while (!task.IsCompleted)
+            {
+                if (_callbacks.TryDequeue(out var work))
+                {
+                    work.Callback(work.State);
+                    continue;
+                }
+
+                _available.WaitOne(10);
+                if (timeout.Elapsed > TimeSpan.FromSeconds(5))
+                    throw new TimeoutException(
+                        "The settings persistence task did not complete.");
+            }
+        }
+    }
+
     [Fact]
     public async Task ProviderConfiguration_ReflectsWhetherClearActionsAreNeeded()
     {
@@ -842,6 +880,220 @@ public sealed class SettingsViewModelTests
         await closeFlush;
 
         settings.OutputFolders.MoviesRoot.Should().Be(@"D:\Movies");
+    }
+
+    [Fact]
+    public async Task InstantApplyBurst_CoalescesDelayAndPersistsLatestSnapshot()
+    {
+        var delayEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDelay = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var delayCount = 0;
+        var coordinator = new SettingsPersistenceCoordinator(_ =>
+        {
+            Interlocked.Increment(ref delayCount);
+            delayEntered.TrySetResult();
+            return releaseDelay.Task;
+        });
+        var persisted = new List<int>();
+
+        for (var value = 0; value < 8; value++)
+        {
+            var snapshot = value;
+            _ = coordinator.ScheduleAsync(
+                SettingsPersistenceScope.Patterns,
+                TimeSpan.FromMilliseconds(250),
+                () =>
+                {
+                    persisted.Add(snapshot);
+                    return Task.CompletedTask;
+                });
+        }
+
+        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        Volatile.Read(ref delayCount).Should().Be(1);
+        var flush = coordinator.FlushAsync();
+        flush.IsCompleted.Should().BeFalse();
+
+        releaseDelay.TrySetResult();
+        await flush;
+
+        persisted.Should().Equal(7);
+        Volatile.Read(ref delayCount).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task InstantApplyNotifications_UseCapturedUiSynchronizationContext()
+    {
+        var settings = new AppSettings();
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>(
+                (update, _) => update(settings))
+            .Returns(Task.CompletedTask);
+        var delayEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDelay = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var coordinator = new SettingsPersistenceCoordinator(_ =>
+        {
+            delayEntered.TrySetResult();
+            return releaseDelay.Task;
+        });
+        var uiContext = new PumpingSynchronizationContext();
+        var previousContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(uiContext);
+        try
+        {
+            var viewModel = new SettingsViewModel(
+                repository.Object,
+                settingsPersistenceCoordinator: coordinator);
+            await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+            var notificationContexts = new List<SynchronizationContext?>();
+            viewModel.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName is
+                    nameof(SettingsViewModel.StatusMessage) or
+                    nameof(SettingsViewModel.NeedsSettingsLoadRetry))
+                {
+                    notificationContexts.Add(SynchronizationContext.Current);
+                    if (!ReferenceEquals(
+                            SynchronizationContext.Current,
+                            uiContext))
+                    {
+                        throw new InvalidOperationException(
+                            "Settings notification was raised off the UI thread.");
+                    }
+                }
+            };
+
+            viewModel.MovieRenamePattern = "{n} ({y}){extension}";
+            await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            releaseDelay.TrySetResult();
+            var flush = viewModel.WaitForPendingSettingsSavesAsync();
+            uiContext.PumpUntil(flush);
+            await flush;
+
+            notificationContexts.Should().NotBeEmpty();
+            notificationContexts.Should().OnlyContain(context =>
+                ReferenceEquals(context, uiContext));
+            viewModel.StatusMessage.Should().Be("Patterns saved.");
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previousContext);
+        }
+    }
+
+    [Fact]
+    public async Task CoordinatedRepository_LoadAsync_WaitsForNonViewModelWrite()
+    {
+        var settings = new AppSettings();
+        var loadCount = 0;
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                Interlocked.Increment(ref loadCount);
+                return settings;
+            });
+        var delayEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDelay = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var coordinator = new SettingsPersistenceCoordinator(_ =>
+        {
+            delayEntered.TrySetResult();
+            return releaseDelay.Task;
+        });
+        var coordinated = new CoordinatedSettingsRepository(
+            repository.Object,
+            coordinator);
+        _ = coordinator.ScheduleAsync(
+            SettingsPersistenceScope.OutputFolders,
+            TimeSpan.FromMilliseconds(250),
+            () =>
+            {
+                settings.OutputFolders.MoviesRoot = @"D:\Movies";
+                return Task.CompletedTask;
+            });
+        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        var load = coordinated.LoadAsync();
+        load.IsCompleted.Should().BeFalse();
+        Volatile.Read(ref loadCount).Should().Be(0);
+        releaseDelay.TrySetResult();
+        var loaded = await load;
+
+        loaded.OutputFolders.MoviesRoot.Should().Be(@"D:\Movies");
+        Volatile.Read(ref loadCount).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task CoordinatorFault_ReportsErrorAndAllowsLaterSave()
+    {
+        var settings = new AppSettings();
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        var logger = new Mock<ILogger<SettingsPersistenceCoordinator>>();
+        var coordinator = new SettingsPersistenceCoordinator(
+            _ => Task.CompletedTask,
+            logger.Object);
+        await coordinator.ScheduleAsync(
+            SettingsPersistenceScope.Appearance,
+            TimeSpan.Zero,
+            () => throw new InvalidOperationException("first write failed"));
+        var saved = 0;
+        await coordinator.ScheduleAsync(
+            SettingsPersistenceScope.Appearance,
+            TimeSpan.Zero,
+            () =>
+            {
+                saved++;
+                return Task.CompletedTask;
+            });
+
+        await coordinator.FlushAsync();
+        var loaded = await new CoordinatedSettingsRepository(
+            repository.Object,
+            coordinator).LoadAsync();
+
+        saved.Should().Be(1);
+        loaded.Should().BeSameAs(settings);
+        logger.Verify(
+            item => item.Log(
+                LogLevel.Error,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, _) =>
+                    state != null &&
+                    state.ToString()!.Contains(
+                        "scope remains available",
+                        StringComparison.Ordinal)),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public void SettingsCloseFlushGate_CancelsReentrantCloseUntilFlushCompletes()
+    {
+        var gate = new SettingsCloseFlushGate();
+
+        gate.ShouldCancelClose.Should().BeTrue();
+        gate.TryBeginFlush().Should().BeTrue();
+        gate.ShouldCancelClose.Should().BeTrue();
+        gate.TryBeginFlush().Should().BeFalse();
+
+        gate.AllowClose();
+
+        gate.ShouldCancelClose.Should().BeFalse();
+        gate.TryBeginFlush().Should().BeFalse();
     }
 
     [Fact]

@@ -778,7 +778,7 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("args.Cancel = true")
             .And.Contain("GetRequiredService<SettingsPersistenceCoordinator>()")
             .And.Contain(".FlushAsync()")
-            .And.Contain("_isClosingAfterSettingsFlush = true")
+            .And.Contain("_settingsCloseFlushGate.AllowClose()")
             .And.Contain("MainWindow.Close()");
         page.Should()
             .Contain("override async void OnNavigatedFrom")
@@ -787,6 +787,12 @@ public sealed class WinUiSafetyRegressionTests
             "TryAddSingleton<SettingsPersistenceCoordinator>()");
         coordinator.Should().Contain(
             "await _coordinator.FlushAsync().ConfigureAwait(false)");
+
+        var smoke = Read("scripts/release/smoke-windows.ps1");
+        smoke.Should()
+            .Contain("\"SettingsTmdbApiKey\"")
+            .And.Contain("\"SettingsSaveTmdbApiKey\"")
+            .And.NotContain("\"SettingsSaveButton\"");
     }
 
     [Fact]

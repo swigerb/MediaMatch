@@ -196,7 +196,7 @@ try {
             "UndoSelectedSessionButton",
             "ClearHistoryButton",
             "SettingsTmdbApiKey",
-            "SettingsSaveButton"
+            "SettingsSaveTmdbApiKey"
         )
     }
 
@@ -213,7 +213,7 @@ try {
                 "RenameApplyButton"
             )
             History = @("UndoSelectedSessionButton", "ClearHistoryButton")
-            Settings = @("SettingsTmdbApiKey", "SettingsSaveButton")
+            Settings = @("SettingsTmdbApiKey", "SettingsSaveTmdbApiKey")
         }
     }
     else {
