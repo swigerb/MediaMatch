@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Application.Detection;
@@ -1512,8 +1513,22 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         }
 
         var parser = new ReleaseInfoParser();
-        var sourceYear = parser.ParseYear(Path.GetFileName(source.OriginalPath));
-        var targetYear = parser.ParseYear(Path.GetFileName(target.OriginalPath));
+        var sourceScope = GetSeriesFolderScope(source.OriginalPath, sourceSeries, parser);
+        var targetScope = GetSeriesFolderScope(target.OriginalPath, targetSeries, parser);
+        if (sourceScope.HasConflictingYears ||
+            targetScope.HasConflictingYears ||
+            (sourceScope.LibrarySeriesFolder is { } sourceFolder &&
+             targetScope.LibrarySeriesFolder is { } targetFolder &&
+             !string.Equals(
+                 Normalization.NormalizeName(sourceFolder),
+                 Normalization.NormalizeName(targetFolder),
+                 StringComparison.Ordinal)))
+        {
+            return false;
+        }
+
+        var sourceYear = sourceScope.Year;
+        var targetYear = targetScope.Year;
         var selectedYear = selectedIdentity.Year ?? selection.Year;
         if (sourceYear.HasValue &&
             selectedYear.HasValue &&
@@ -1543,6 +1558,53 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                  selection.ProviderName,
                  StringComparison.OrdinalIgnoreCase)));
     }
+
+    /// <summary>
+    /// Resolves the series year from the filename, or from the series folder when the
+    /// filename has none: the grandparent of a Season folder (Plex/Kodi layout), or a
+    /// parent folder whose title matches the file's series title.
+    /// </summary>
+    private static SeriesFolderScope GetSeriesFolderScope(
+        string path,
+        string seriesTitle,
+        ReleaseInfoParser parser)
+    {
+        var fileYear = parser.ParseYear(Path.GetFileName(path));
+        var directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (string.IsNullOrEmpty(directory))
+            return new SeriesFolderScope(fileYear, null, false);
+
+        var folder = new DirectoryInfo(directory);
+        string? librarySeriesFolder = null;
+        int? folderYear = null;
+        if (SeasonFolderRegex().IsMatch(folder.Name) && folder.Parent is { } seriesFolder)
+        {
+            librarySeriesFolder = seriesFolder.Name;
+            folderYear = parser.ParseYear(seriesFolder.Name);
+        }
+        else if (string.Equals(
+                     Normalization.NormalizeName(parser.CleanTitle(folder.Name)),
+                     Normalization.NormalizeName(seriesTitle),
+                     StringComparison.Ordinal))
+        {
+            folderYear = parser.ParseYear(folder.Name);
+        }
+
+        return new SeriesFolderScope(
+            fileYear ?? folderYear,
+            librarySeriesFolder,
+            fileYear.HasValue && folderYear.HasValue && fileYear.Value != folderYear.Value);
+    }
+
+    private readonly record struct SeriesFolderScope(
+        int? Year,
+        string? LibrarySeriesFolder,
+        bool HasConflictingYears);
+
+    [GeneratedRegex(
+        @"^(?:(?:season|series|s)[\s._-]*\d{1,4}|specials?)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SeasonFolderRegex();
 
     private static bool IsUnresolvedCandidatePrimary(
         FileOrganizationPlan plan,

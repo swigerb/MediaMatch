@@ -1242,6 +1242,215 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Theory]
+    [InlineData("filename-year")]
+    [InlineData("season-folder-year")]
+    [InlineData("series-folder-year")]
+    [InlineData("filename-source-folder-targets")]
+    [InlineData("distinct-season-library-folders")]
+    [InlineData("conflicting-file-and-folder-year")]
+    public async Task MatchCommand_ApplySeriesChoice_HonorsSeriesFolderIdentity(string layout)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_series_layout_").FullName;
+        try
+        {
+            var fixture = await SeriesLayoutFixture.CreateAsync(root, layout);
+            var vm = CreateProductionSelectionViewModel(fixture.Preview.Object, fixture.Output);
+            vm.MatchReviewSelector = (path, _, _) =>
+                Task.FromResult(path == fixture.Source
+                    ? (Selection: (MatchSelection?)MatchSelection.FromIdentity(fixture.Chosen),
+                        ApplySeriesChoice: true)
+                    : (Selection: (MatchSelection?)null, ApplySeriesChoice: false));
+            vm.AddFiles([fixture.Source, fixture.SameSeries, fixture.OtherSeries]);
+
+            await vm.MatchCommand.ExecuteAsync(null);
+
+            fixture.AssertPropagatedOnlyToSameSeries(vm);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("filename-year")]
+    [InlineData("season-folder-year")]
+    [InlineData("series-folder-year")]
+    [InlineData("filename-source-folder-targets")]
+    [InlineData("distinct-season-library-folders")]
+    [InlineData("conflicting-file-and-folder-year")]
+    public async Task EditMatch_ApplySeriesChoice_HonorsSeriesFolderIdentity(string layout)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_series_layout_edit_").FullName;
+        try
+        {
+            var fixture = await SeriesLayoutFixture.CreateAsync(root, layout);
+            var vm = CreateProductionSelectionViewModel(fixture.Preview.Object, fixture.Output);
+            vm.MatchReviewSelector = (_, _, _) =>
+                Task.FromResult((Selection: (MatchSelection?)null, ApplySeriesChoice: false));
+            vm.AddFiles([fixture.Source, fixture.SameSeries, fixture.OtherSeries]);
+            await vm.MatchCommand.ExecuteAsync(null);
+            vm.MatchReviewSelector = (_, _, _) =>
+                Task.FromResult((
+                    Selection: (MatchSelection?)MatchSelection.FromIdentity(fixture.Chosen),
+                    ApplySeriesChoice: true));
+
+            await vm.EditMatchCommand.ExecuteAsync(
+                vm.MatchedFiles.Single(row => row.FilePath == fixture.Source));
+
+            fixture.AssertPropagatedOnlyToSameSeries(vm);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private sealed record SeriesLayoutFixture(
+        string Output,
+        string Source,
+        string SameSeries,
+        string OtherSeries,
+        MatchIdentity Chosen,
+        Mock<IRenamePreviewService> Preview)
+    {
+        public static async Task<SeriesLayoutFixture> CreateAsync(string root, string layout)
+        {
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            string Season(string series, string file) =>
+                Path.Combine(root, series, "Season 01", file);
+            var (source, sameSeries, otherSeries) = layout switch
+            {
+                "filename-year" => (
+                    Path.Combine(root, "Doctor.Who.2005.S01E01.mkv"),
+                    Path.Combine(root, "Doctor.Who.2005.S01E03.mkv"),
+                    Path.Combine(root, "Doctor.Who.1963.S01E02.mkv")),
+                "season-folder-year" => (
+                    Season("Doctor Who (2005)", "Doctor Who - S01E01.mkv"),
+                    Season("Doctor Who (2005)", "Doctor Who - S01E03.mkv"),
+                    Season("Doctor Who (1963)", "Doctor Who - S01E02.mkv")),
+                "series-folder-year" => (
+                    Path.Combine(root, "Doctor Who (2005)", "Doctor Who - S01E01.mkv"),
+                    Path.Combine(root, "Doctor Who (2005)", "Doctor Who - S01E03.mkv"),
+                    Path.Combine(root, "Doctor Who (1963)", "Doctor Who - S01E02.mkv")),
+                "filename-source-folder-targets" => (
+                    Path.Combine(root, "Doctor.Who.2005.S01E01.mkv"),
+                    Season("Doctor Who (2005)", "Doctor Who - S01E03.mkv"),
+                    Season("Doctor Who (1963)", "Doctor Who - S01E02.mkv")),
+                "distinct-season-library-folders" => (
+                    Season("Doctor Who", "Doctor Who - S01E01.mkv"),
+                    Season("Doctor Who", "Doctor Who - S01E03.mkv"),
+                    Season("Doctor Who Classic", "Doctor Who - S01E02.mkv")),
+                "conflicting-file-and-folder-year" => (
+                    Path.Combine(root, "Doctor.Who.2005.S01E01.mkv"),
+                    Path.Combine(root, "Doctor.Who.2005.S01E03.mkv"),
+                    Path.Combine(root, "Doctor Who (1963)", "Doctor.Who.2005.S01E02.mkv")),
+                _ => throw new ArgumentOutOfRangeException(nameof(layout))
+            };
+            foreach (var path in new[] { source, sameSeries, otherSeries })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                await File.WriteAllTextAsync(path, Path.GetFileName(path));
+            }
+
+            MatchIdentity Identity(int year, string providerId, int episode) =>
+                new(
+                    MediaType.TvSeries,
+                    "Doctor Who",
+                    year,
+                    1,
+                    episode,
+                    $"Episode {episode}",
+                    "TVmaze",
+                    providerId,
+                    PremiereYear: year,
+                    ProviderKey: "tvmaze");
+            var resolved = new Dictionary<string, MatchIdentity>(StringComparer.OrdinalIgnoreCase)
+            {
+                [source] = Identity(2005, "210", 1),
+                [sameSeries] = Identity(2005, "210", 3),
+                [otherSeries] = Identity(2005, "210", 2)
+            };
+            FileOrganizationResult Ambiguous(string path, int episode) =>
+                new(
+                    path,
+                    null,
+                    0,
+                    MediaType.TvSeries,
+                    ["Ambiguous match requires explicit manual selection"],
+                    false,
+                    null,
+                    [Identity(1963, "766", episode), Identity(2005, "210", episode)]);
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                output,
+                RenameAction.Move,
+                [Ambiguous(source, 1), Ambiguous(sameSeries, 3), Ambiguous(otherSeries, 2)]);
+            var preview = new Mock<IRenamePreviewService>();
+            preview
+                .Setup(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(plan);
+            preview.As<IMatchSelectionPreviewService>()
+                .Setup(service => service.PreviewSelectedAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<MatchSelection>(),
+                    It.IsAny<string>(),
+                    output,
+                    It.IsAny<CancellationToken>()))
+                .Returns((string path, MatchSelection _, string _, string _, CancellationToken _) =>
+                    Task.FromResult(new FileOrganizationResult(
+                        path,
+                        Path.Combine(output, Path.GetFileName(path)),
+                        1,
+                        MediaType.TvSeries,
+                        [],
+                        true,
+                        resolved[path])));
+            return new SeriesLayoutFixture(
+                output,
+                source,
+                sameSeries,
+                otherSeries,
+                resolved[source],
+                preview);
+        }
+
+        public void AssertPropagatedOnlyToSameSeries(HomeViewModel vm)
+        {
+            var selection = Preview.As<IMatchSelectionPreviewService>();
+            selection.Verify(
+                service => service.PreviewSelectedAsync(
+                    SameSeries,
+                    It.Is<MatchSelection>(choice =>
+                        choice.ProviderId == "210" &&
+                        choice.ProviderName == "tvmaze"),
+                    It.IsAny<string>(),
+                    Output,
+                    It.IsAny<CancellationToken>()),
+                Times.Once,
+                "the same series must still receive the propagated choice");
+            vm.MatchedFiles.Single(row => row.FilePath == SameSeries)
+                .ProviderId.Should().Be("210");
+            selection.Verify(
+                service => service.PreviewSelectedAsync(
+                    OtherSeries,
+                    It.IsAny<MatchSelection>(),
+                    It.IsAny<string>(),
+                    Output,
+                    It.IsAny<CancellationToken>()),
+                Times.Never,
+                "a file from a distinct series folder must not receive the selected series ID");
+            vm.MatchedFiles.Single(row => row.FilePath == OtherSeries)
+                .IsMatched.Should().BeFalse();
+        }
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
