@@ -1107,7 +1107,6 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Theory]
-    [InlineData("MediaMatch.App")]
     [InlineData("MediaMatch.App.Linux")]
     [InlineData("MediaMatch.App.macOS")]
     [InlineData("MediaMatch.App.Web")]
@@ -1155,6 +1154,43 @@ public sealed class WinUiSafetyRegressionTests
                 element.Name.LocalName == "TextBlock" &&
                 (string?)element.Attribute("Text") == "Data sources & attribution");
         heading.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void AboutPage_GroupsAccessibleAttributionsInScrollableNativeExpander()
+    {
+        var document = XDocument.Parse(
+            Read("src/MediaMatch.App/Pages/AboutPage.xaml"));
+        var scrollViewer = document.Descendants()
+            .Single(element => element.Name.LocalName == "ScrollViewer");
+        var layout = scrollViewer.Elements()
+            .Single(element => element.Name.LocalName == "StackPanel");
+        var expander = document.Descendants()
+            .Single(element => element.Name.LocalName == "SettingsExpander");
+        var link = document.Descendants()
+            .Single(element => element.Name.LocalName == "HyperlinkButton" &&
+                (string?)element.Attribute("NavigateUri") == "{Binding Uri}");
+
+        ((string?)scrollViewer.Attribute("VerticalScrollBarVisibility")).Should().Be("Auto");
+        ((string?)layout.Attribute("Margin")).Should().Be("24,16,24,32");
+        ((string?)layout.Attribute("MaxWidth")).Should().Be("720");
+        ((string?)expander.Attribute("Header")).Should().Be("Data sources & attribution");
+        ((string?)expander.Attribute("ItemsSource")).Should()
+            .Be("{Binding Attributions.Sources}");
+        ((string?)expander.Attribute("AutomationProperties.AutomationId")).Should()
+            .Be("AboutDataSourcesExpander");
+        ((string?)link.Attribute("AutomationProperties.AutomationId")).Should()
+            .Be("{Binding AutomationId}");
+        ((string?)link.Attribute("AutomationProperties.Name")).Should()
+            .Be("{Binding AutomationName}");
+        ((string?)link.Attribute("ToolTipService.ToolTip")).Should()
+            .Be("{Binding Text}");
+
+        document.Descendants()
+            .Where(element =>
+                (string?)element.Attribute("Foreground") is string foreground &&
+                foreground.StartsWith('#'))
+            .Should().BeEmpty();
     }
 
     [Fact]
