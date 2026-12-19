@@ -80,6 +80,38 @@ public sealed class PairedReviewTests
     }
 
     [Fact]
+    public void SourceOnlyRowCommands_TargetTheInvokingSourceBeforeMatch()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_source_row_actions_").FullName;
+        try
+        {
+            var firstPath = Path.Combine(root, "first.mkv");
+            var secondPath = Path.Combine(root, "second.mkv");
+            File.WriteAllText(firstPath, "first");
+            File.WriteAllText(secondPath, "second");
+            var vm = new HomeViewModel();
+            vm.AddFiles([firstPath, secondPath]);
+            var first = vm.PairedReviewRows.Single(pair => pair.Key == firstPath);
+            var second = vm.PairedReviewRows.Single(pair => pair.Key == secondPath);
+
+            first.Review.Should().BeNull();
+            vm.MoveReviewRowDownCommand.CanExecute(first.Source).Should().BeTrue();
+            vm.RevealReviewRowCommand.CanExecute(first.Source).Should().BeTrue();
+            vm.RemoveReviewRowCommand.CanExecute(second.Source).Should().BeTrue();
+
+            vm.MoveReviewRowDownCommand.Execute(first.Source);
+            vm.OriginalFiles.Select(row => row.FilePath)
+                .Should().Equal(secondPath, firstPath);
+            vm.RemoveReviewRowCommand.Execute(second.Source);
+            vm.OriginalFiles.Select(row => row.FilePath).Should().Equal(firstPath);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void CompanionSelection_ChangesWholeUnitAndAggregateCounts()
     {
         var unitId = Guid.NewGuid();
@@ -115,6 +147,28 @@ public sealed class PairedReviewTests
 
         review.ReviewState = MatchReviewState.Skipped;
         new PairedReviewItemViewModel(source, review).ShowMatchActions.Should().BeFalse();
+    }
+
+    [Fact]
+    public void SourceOnlyPair_DisablesReviewActionsWithoutAResolvedIdentity()
+    {
+        var source = Source(@"C:\Incoming\movie.mkv");
+        var unresolved = Review(
+            source.FilePath,
+            "Unresolved.mkv",
+            Guid.Empty);
+        unresolved.MatchIdentity = string.Empty;
+        var sourceOnly = new PairedReviewItemViewModel(source, null);
+        var reviewPair = new PairedReviewItemViewModel(source, unresolved);
+
+        sourceOnly.CanEditMatch.Should().BeFalse();
+        sourceOnly.CanEditDestination.Should().BeFalse();
+        sourceOnly.CanRematch.Should().BeFalse();
+        sourceOnly.CanEditFormat.Should().BeTrue();
+        sourceOnly.CanMoveUp.Should().BeFalse();
+        sourceOnly.CanReveal.Should().BeTrue();
+        sourceOnly.CanRemove.Should().BeTrue();
+        reviewPair.CanEditDestination.Should().BeFalse();
     }
 
     [Fact]

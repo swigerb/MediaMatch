@@ -84,19 +84,25 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     {
         IsCompleted: false,
         IsSkipped: false
-    };
+    } && !string.IsNullOrWhiteSpace(_review.MatchIdentity);
     public bool CanEditMatch => _review is
     {
         IsCompleted: false,
         IsSkipped: false
     };
+    public bool CanEditFormat => _review?.IsCompleted != true ||
+        _source?.IsCompleted != true;
     public bool CanRematch => _review is
     {
         IsCompleted: false,
         IsSkipped: false
     };
-    public bool CanRemove => _source is not null && _review?.IsCompleted != true;
-    public bool CanReveal => !string.IsNullOrWhiteSpace(Key);
+    public bool CanRemove =>
+        _source?.IsCompleted != true &&
+        _source is not null &&
+        _review?.IsCompleted != true;
+    public bool CanReveal =>
+        !string.IsNullOrWhiteSpace(_source?.CurrentPath ?? _review?.CurrentPath);
     public bool CanMoveUp { get; private set; }
     public bool CanMoveDown { get; private set; }
     public int RowIndex { get; private set; }

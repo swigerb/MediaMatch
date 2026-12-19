@@ -366,6 +366,8 @@ public sealed class MatchingPipeline :
             return [];
 
         var candidates = new List<MatchIdentity>();
+        var attemptedProviders = 0;
+        var successfulProviders = 0;
         var registeredProviders = _providerRegistry?.GetProviders(
                 detection.MediaType == MediaType.Movie
                     ? MediaKinds.Movie
@@ -381,11 +383,10 @@ public sealed class MatchingPipeline :
             foreach (var provider in _movieProviders.Where(IsConfigured))
             {
                 ct.ThrowIfCancellationRequested();
+                attemptedProviders++;
                 try
                 {
                     var key = GetProviderId(provider);
-                    if (!string.IsNullOrWhiteSpace(key))
-                        legacyKeys.Add(key);
                     var movies = await provider
                         .SearchAsync(query.Trim(), detection.ReleaseInfo.Year, ct)
                         .ConfigureAwait(false);
@@ -424,6 +425,9 @@ public sealed class MatchingPipeline :
                             PremiereYear: movie.Year,
                             ProviderKey: key));
                     }
+                    if (!string.IsNullOrWhiteSpace(key))
+                        legacyKeys.Add(key);
+                    successfulProviders++;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -440,11 +444,10 @@ public sealed class MatchingPipeline :
             foreach (var provider in _episodeProviders.Where(IsConfigured))
             {
                 ct.ThrowIfCancellationRequested();
+                attemptedProviders++;
                 try
                 {
                     var key = GetProviderId(provider);
-                    if (!string.IsNullOrWhiteSpace(key))
-                        legacyKeys.Add(key);
                     var seriesResults = await provider
                         .SearchAsync(query.Trim(), ct)
                         .ConfigureAwait(false);
@@ -494,6 +497,9 @@ public sealed class MatchingPipeline :
                             info?.Status,
                             ProviderKey: key));
                     }
+                    if (!string.IsNullOrWhiteSpace(key))
+                        legacyKeys.Add(key);
+                    successfulProviders++;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -509,6 +515,7 @@ public sealed class MatchingPipeline :
                      !legacyKeys.Contains(provider.Id)))
         {
             ct.ThrowIfCancellationRequested();
+            attemptedProviders++;
             try
             {
                 var kind = detection.MediaType == MediaType.Movie
@@ -585,6 +592,7 @@ public sealed class MatchingPipeline :
                         ExternalIds: candidate.Ids,
                         ProviderKey: provider.Id));
                 }
+                successfulProviders++;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -593,6 +601,14 @@ public sealed class MatchingPipeline :
                     "Unified provider {Provider} failed manual title search",
                     provider.DisplayName);
             }
+        }
+
+        if (attemptedProviders > 0 &&
+            successfulProviders == 0 &&
+            candidates.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "All configured metadata providers failed the manual title search.");
         }
 
         return candidates

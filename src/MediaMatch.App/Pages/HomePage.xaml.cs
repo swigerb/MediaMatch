@@ -1047,8 +1047,13 @@ public sealed partial class HomePage : Page
 
     private async void InspectMediaInfo_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: string { Length: > 0 } filePath })
-            await ShowMediaInfoInspectorAsync(filePath);
+        if (TryGetReviewPair(sender, out var pair))
+        {
+            var filePath = pair.Source?.CurrentPath ??
+                pair.Review?.CurrentPath;
+            if (!string.IsNullOrWhiteSpace(filePath))
+                await ShowMediaInfoInspectorAsync(filePath);
+        }
     }
 
     private async void EditMatch_Click(object sender, RoutedEventArgs args)
@@ -1076,7 +1081,7 @@ public sealed partial class HomePage : Page
     private async void EditFormat_Click(object sender, RoutedEventArgs args)
     {
         if (TryGetReviewPair(sender, out var pair) &&
-            pair.Review is { } row &&
+            (pair.Source ?? pair.Review) is { } row &&
             ViewModel.EditFormatForRowCommand.CanExecute(row))
         {
             await ViewModel.EditFormatForRowCommand.ExecuteAsync(row);
@@ -1098,7 +1103,7 @@ public sealed partial class HomePage : Page
     private void MoveRowUp_Click(object sender, RoutedEventArgs args)
     {
         if (TryGetReviewPair(sender, out var pair) &&
-            pair.Review is { } row &&
+            (pair.Source ?? pair.Review) is { } row &&
             ViewModel.MoveReviewRowUpCommand.CanExecute(row))
         {
             ViewModel.MoveReviewRowUpCommand.Execute(row);
@@ -1109,7 +1114,7 @@ public sealed partial class HomePage : Page
     private void MoveRowDown_Click(object sender, RoutedEventArgs args)
     {
         if (TryGetReviewPair(sender, out var pair) &&
-            pair.Review is { } row &&
+            (pair.Source ?? pair.Review) is { } row &&
             ViewModel.MoveReviewRowDownCommand.CanExecute(row))
         {
             ViewModel.MoveReviewRowDownCommand.Execute(row);
@@ -1120,7 +1125,7 @@ public sealed partial class HomePage : Page
     private async void RevealInExplorer_Click(object sender, RoutedEventArgs args)
     {
         if (TryGetReviewPair(sender, out var pair) &&
-            pair.Review is { } row &&
+            (pair.Source ?? pair.Review) is { } row &&
             ViewModel.RevealReviewRowCommand.CanExecute(row))
         {
             await ViewModel.RevealReviewRowCommand.ExecuteAsync(row);
@@ -1131,7 +1136,7 @@ public sealed partial class HomePage : Page
     private void RemoveFromList_Click(object sender, RoutedEventArgs args)
     {
         if (TryGetReviewPair(sender, out var pair) &&
-            pair.Review is { } row &&
+            (pair.Source ?? pair.Review) is { } row &&
             ViewModel.RemoveReviewRowCommand.CanExecute(row))
         {
             ViewModel.RemoveReviewRowCommand.Execute(row);

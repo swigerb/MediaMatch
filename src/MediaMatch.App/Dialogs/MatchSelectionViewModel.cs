@@ -482,8 +482,22 @@ public partial class MatchSelectionViewModel : ObservableObject
         OnPropertyChanged(nameof(CanApplySeriesChoice));
     }
 
-    partial void OnManualSearchQueryChanged(string value) =>
+    partial void OnManualSearchQueryChanged(string value)
+    {
+        if (_isLoadingSuggestions)
+        {
+            OnPropertyChanged(nameof(CanSearch));
+            return;
+        }
+
+        CancelManualSearch();
+        SearchStatus = string.Empty;
+        SelectedMatch = null;
+        SelectedSelection = null;
+        Suggestions.Clear();
+        OnPropertyChanged(nameof(CanUsePrimaryButton));
         OnPropertyChanged(nameof(CanSearch));
+    }
 
     partial void OnValidationMessageChanged(string value) =>
         OnPropertyChanged(nameof(ProviderIdAccessibleHelp));
@@ -754,7 +768,19 @@ public partial class MatchSuggestionItem : ObservableObject
             ? artworkUri
             : null;
 
-    public bool HasArtwork => ArtworkUri is not null;
+    public bool HasArtwork => ArtworkUri is not null && !_artworkFailed;
+
+    private bool _artworkFailed;
+
+    /// <summary>Replaces artwork that could not be decoded with the accessible placeholder.</summary>
+    public void MarkArtworkFailed()
+    {
+        if (_artworkFailed)
+            return;
+
+        _artworkFailed = true;
+        OnPropertyChanged(nameof(HasArtwork));
+    }
 
     public string AccessibleName
     {

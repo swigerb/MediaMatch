@@ -81,6 +81,71 @@ public sealed class MatchingPipelineTests
     }
 
     [Fact]
+    public async Task SearchByTitleAsync_AllProvidersFail_ThrowsInsteadOfReportingNoMatches()
+    {
+        _movieProvider.SetupGet(provider => provider.Name).Returns("Broken");
+        SetProviderId(_movieProvider, "broken");
+        _movieProvider
+            .Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Provider unavailable"));
+
+        var act = () => ((IManualMatchSearchPipeline)CreatePipeline())
+            .SearchByTitleAsync("Movie.2020.mkv", "Movie");
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*providers*failed*");
+    }
+
+    [Fact]
+    public async Task SearchByTitleAsync_SuccessfulProviderWithNoHits_ReturnsEmpty()
+    {
+        _movieProvider.SetupGet(provider => provider.Name).Returns("Empty");
+        SetProviderId(_movieProvider, "empty");
+        _movieProvider
+            .Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        var candidates = await ((IManualMatchSearchPipeline)CreatePipeline())
+            .SearchByTitleAsync("Movie.2020.mkv", "Movie");
+
+        candidates.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SearchByTitleAsync_PartialProviderFailure_PreservesSuccessfulEmpty()
+    {
+        var failing = new Mock<IMovieProvider>();
+        failing.SetupGet(provider => provider.Name).Returns("Broken");
+        SetProviderId(failing, "broken");
+        failing
+            .Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Provider unavailable"));
+        _movieProvider.SetupGet(provider => provider.Name).Returns("Empty");
+        SetProviderId(_movieProvider, "empty");
+        _movieProvider
+            .Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        var pipeline = new MatchingPipeline([], [failing.Object, _movieProvider.Object]);
+
+        var candidates = await ((IManualMatchSearchPipeline)pipeline)
+            .SearchByTitleAsync("Movie.2020.mkv", "Movie");
+
+        candidates.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task ProcessAsync_TvEpisode_MatchesViaEpisodeProvider()
     {
         var searchResults = new List<SearchResult>

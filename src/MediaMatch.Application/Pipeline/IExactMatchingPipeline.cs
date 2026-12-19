@@ -20,7 +20,11 @@ public interface IExactMatchingPipeline
 /// <summary>Supports reviewed title searches while preserving the file's episode identity.</summary>
 public interface IManualMatchSearchPipeline
 {
-    /// <summary>Searches providers by custom title without resolving or writing a selection.</summary>
+    /// <summary>
+    /// Searches providers by custom title without resolving or writing a selection.
+    /// Returns an empty list after a successful search with no hits and throws when
+    /// every attempted provider fails.
+    /// </summary>
     Task<IReadOnlyList<MatchIdentity>> SearchByTitleAsync(
         string filePath,
         string query,

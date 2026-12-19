@@ -105,6 +105,12 @@ public sealed partial class MatchSelectionDialog : ContentDialog
             SuggestionsList.SelectedItem = null;
     }
 
+    private void ArtworkImage_Failed(object sender, ExceptionRoutedEventArgs args)
+    {
+        if (sender is FrameworkElement { DataContext: MatchSuggestionItem item })
+            item.MarkArtworkFailed();
+    }
+
     private async void ManualSearch_Click(object sender, RoutedEventArgs args) =>
         await RunManualSearchAsync();
 

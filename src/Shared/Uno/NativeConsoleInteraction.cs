@@ -92,7 +92,7 @@ public sealed class NativeConsoleInteraction : ICommandInteraction
                     SelectionMode = ListViewSelectionMode.Single,
                     SelectedIndex = 0,
                     IsItemClickEnabled = false,
-                    MinWidth = 440,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
                     MaxHeight = 360
                 };
                 var content = new StackPanel { Spacing = 12 };
@@ -140,11 +140,26 @@ public sealed class NativeConsoleInteraction : ICommandInteraction
         };
         if (Uri.TryCreate(option.PosterUrl, UriKind.Absolute, out var posterUri))
         {
-            thumbnail.Children.Add(new Image
+            var image = new Image
             {
                 Source = new BitmapImage(posterUri),
                 Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill
-            });
+            };
+            var fallback = new FontIcon
+            {
+                Glyph = "\uE8B9",
+                FontSize = 20,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = Visibility.Collapsed
+            };
+            image.ImageFailed += (_, _) =>
+            {
+                image.Visibility = Visibility.Collapsed;
+                fallback.Visibility = Visibility.Visible;
+            };
+            thumbnail.Children.Add(image);
+            thumbnail.Children.Add(fallback);
         }
         else
         {

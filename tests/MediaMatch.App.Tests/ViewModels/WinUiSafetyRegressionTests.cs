@@ -883,6 +883,32 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void MatchSelection_ArtworkFailureKeepsFallbackAndCompactDetailsReachable()
+    {
+        var xaml = Read("src/MediaMatch.App/Dialogs/MatchSelectionDialog.xaml");
+        var console = Read("src/Shared/Uno/NativeConsoleInteraction.cs");
+
+        xaml.Should().Contain("ImageFailed=\"ArtworkImage_Failed\"")
+            .And.Contain("<ScrollViewer")
+            .And.NotContain("MinWidth=\"440\"");
+        console.Should().Contain("image.ImageFailed")
+            .And.NotContain("MinWidth = 440");
+        xaml.Should().NotContain("TextTrimming=\"CharacterEllipsis\"");
+    }
+
+    [Fact]
+    public void HomePage_SourceOnlyRowActionsKeepTheInvokingRowTarget()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+
+        xaml.Should().Contain(
+            "IsEnabled=\"{x:Bind CanEditFormat, Mode=OneWay}\"");
+        codeBehind.Should().Contain("pair.Source ?? pair.Review")
+            .And.Contain("pair.Source?.CurrentPath");
+    }
+
+    [Fact]
     public void SfvPanel_UsesControlLocalVisibilityWithoutSwallowingBindingErrors()
     {
         var xaml = Read("src/MediaMatch.App/Controls/SfvPanel.xaml");

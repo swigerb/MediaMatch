@@ -15,7 +15,12 @@
     AutomationProperties.AutomationId="MatchRecoveryDialog"
     mc:Ignorable="d">
 
-    <StackPanel MinWidth="0" MaxWidth="560" Spacing="12">
+    <ScrollViewer
+        MaxWidth="560"
+        MaxHeight="500"
+        HorizontalScrollBarVisibility="Disabled"
+        VerticalScrollBarVisibility="Auto">
+    <StackPanel MinWidth="0" Spacing="12">
         <TextBlock
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             Style="{StaticResource BodyTextBlockStyle}"
@@ -104,16 +109,17 @@
                             CornerRadius="{ThemeResource ControlCornerRadius}">
                             <Grid>
                                 <Image
+                                    ImageFailed="ArtworkImage_Failed"
                                     Source="{x:Bind local:MatchSelectionDialog.CreateImageSource(ArtworkUrl), Mode=OneTime}"
                                     Stretch="UniformToFill"
-                                    Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibility(HasArtwork), Mode=OneTime}" />
+                                    Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibility(HasArtwork), Mode=OneWay}" />
                                 <FontIcon
                                     HorizontalAlignment="Center"
                                     VerticalAlignment="Center"
                                     FontSize="24"
                                     Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                     Glyph="&#xE8B9;"
-                                    Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibilityInverse(HasArtwork), Mode=OneTime}" />
+                                    Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibilityInverse(HasArtwork), Mode=OneWay}" />
                             </Grid>
                         </Border>
 
@@ -122,18 +128,18 @@
                             <TextBlock
                                 FontWeight="SemiBold"
                                 Text="{x:Bind Title, Mode=OneTime}"
-                                TextTrimming="CharacterEllipsis" />
+                                TextWrapping="WrapWholeWords" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Text="{x:Bind DetailsText, Mode=OneTime}"
-                                TextTrimming="CharacterEllipsis"
+                                TextWrapping="WrapWholeWords"
                                 Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibility(HasDetails), Mode=OneTime}" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Text="{x:Bind EpisodeTitle, Mode=OneTime}"
-                                TextTrimming="CharacterEllipsis"
+                                TextWrapping="WrapWholeWords"
                                 Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibility(HasEpisodeTitle), Mode=OneTime}" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -144,7 +150,6 @@
                                 MaxLines="2"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Text="{x:Bind Description, Mode=OneTime}"
-                                TextTrimming="CharacterEllipsis"
                                 TextWrapping="Wrap" />
                         </StackPanel>
 
@@ -244,4 +249,5 @@
             </StackPanel>
         </Expander>
     </StackPanel>
+    </ScrollViewer>
 </ContentDialog>

@@ -76,6 +76,59 @@ public sealed class MatchSelectionViewModelTests
     }
 
     [Fact]
+    public async Task ManualSearch_QueryEditDuringUncancellableRequest_InvalidatesOldResultWithoutNewInvocation()
+    {
+        var oldSearchResult = new TaskCompletionSource<IReadOnlyList<MatchIdentity>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var invocationCount = 0;
+        var sut = new MatchSelectionViewModel();
+        sut.LoadSuggestions("source.mkv", [], MediaType.Movie);
+        sut.ConfigureManualSearch((_, query, _) =>
+            ++invocationCount == 1
+                ? oldSearchResult.Task
+                : Task.FromResult<IReadOnlyList<MatchIdentity>>(
+                [
+                    new MatchIdentity(
+                        MediaType.Movie,
+                        "Replacement Result",
+                        2026,
+                        null,
+                        null,
+                        null,
+                        "TMDb",
+                        "2",
+                        ProviderKey: "tmdb")
+                ]));
+        sut.ManualSearchQuery = "old";
+        var oldSearch = sut.SearchAsync();
+
+        sut.ManualSearchQuery = "replacement";
+
+        sut.CanSearch.Should().BeTrue(
+            "editing the box must re-enable the UI-reachable search action");
+        (await sut.SearchAsync()).Should().BeTrue();
+        oldSearchResult.SetResult(
+        [
+            new MatchIdentity(
+                MediaType.Movie,
+                "Obsolete Result",
+                2020,
+                null,
+                null,
+                null,
+                "TMDb",
+                "1",
+                ProviderKey: "tmdb")
+        ]);
+        (await oldSearch).Should().BeFalse();
+        invocationCount.Should().Be(2);
+        sut.Suggestions.Should().ContainSingle()
+            .Which.Title.Should().Be("Replacement Result");
+        sut.SelectedMatch.Should().BeNull();
+        sut.SearchStatus.Should().Be("Found 1 match(es) for \"replacement\".");
+    }
+
+    [Fact]
     public async Task ManualSearch_ObsoleteQueryCannotReplaceNewerResults()
     {
         var first = new TaskCompletionSource<IReadOnlyList<MatchIdentity>>(
@@ -149,6 +202,25 @@ public sealed class MatchSelectionViewModelTests
 
         pilot.ToString().Should().Be("The Office (2005), TVmaze #526, Pilot");
         other.ToString().Should().Be("The Office, TVmaze #99");
+    }
+
+    [Fact]
+    public void SuggestionArtwork_FailedDecodeExposesFallbackState()
+    {
+        var item = new MatchSuggestionItem(new(
+            "TVmaze",
+            0.95,
+            "The Office",
+            2005,
+            null,
+            "526",
+            PosterUrl: "https://example.test/missing.jpg"));
+
+        item.HasArtwork.Should().BeTrue();
+        item.MarkArtworkFailed();
+
+        item.HasArtwork.Should().BeFalse();
+        item.ArtworkUri.Should().NotBeNull();
     }
 
     [Theory]

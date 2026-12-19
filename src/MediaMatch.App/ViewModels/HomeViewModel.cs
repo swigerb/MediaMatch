@@ -1410,13 +1410,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         for (var index = 0; index < reviewedItems.Count; index++)
         {
             var preview = reviewedItems[index];
-            if (preview.Success ||
-                preview.Candidates is not { Count: > 1 })
+            if (!IsUnresolvedCandidatePrimary(
+                    plan with { Items = reviewedItems },
+                    preview))
                 continue;
 
             var selection = await SelectMatchSelectionAsync(
                     preview.OriginalPath,
-                    preview.Candidates,
+                    preview.Candidates!,
                     preview.MediaType,
                     ct)
                 .ConfigureAwait(true);
@@ -1444,7 +1445,11 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             for (var targetIndex = 0; targetIndex < reviewedItems.Count; targetIndex++)
             {
                 if (targetIndex == index ||
-                    !MatchesSeriesSelection(reviewedItems[targetIndex], selection.Selection))
+                    !CanPropagateSeriesSelection(
+                        plan with { Items = reviewedItems },
+                        preview,
+                        reviewedItems[targetIndex],
+                        selection.Selection))
                 {
                     continue;
                 }
@@ -1466,13 +1471,45 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         return plan with { Items = reviewedItems };
     }
 
-    private static bool MatchesSeriesSelection(
-        FileOrganizationResult item,
-        MatchSelection selection) =>
-        !item.Success &&
-        selection.ProviderId is not null &&
-        item.MediaType is MediaType.TvSeries or MediaType.Anime &&
-        item.Candidates?.Any(candidate =>
+    private static bool CanPropagateSeriesSelection(
+        FileOrganizationPlan plan,
+        FileOrganizationResult source,
+        FileOrganizationResult target,
+        MatchSelection selection)
+    {
+        if (target.Success ||
+            selection.ProviderId is null ||
+            target.MediaType is not (MediaType.TvSeries or MediaType.Anime) ||
+            target.Candidates is not { Count: > 0 } ||
+            target.Warnings.Any(warning =>
+                warning.Contains("Skipped by user", StringComparison.OrdinalIgnoreCase) ||
+                warning.Contains("conflict", StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        if (!TryResolveRecoveryTarget(plan, target.OriginalPath, out var targetPrimary) ||
+            !string.Equals(
+                targetPrimary.OriginalPath,
+                target.OriginalPath,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var sourceSeries = EpisodeIdentityHint.Parse(source.OriginalPath).SeriesTitle;
+        var targetSeries = EpisodeIdentityHint.Parse(target.OriginalPath).SeriesTitle;
+        if (string.IsNullOrWhiteSpace(sourceSeries) ||
+            string.IsNullOrWhiteSpace(targetSeries) ||
+            !string.Equals(
+                Normalization.NormalizeName(sourceSeries),
+                Normalization.NormalizeName(targetSeries),
+                StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return target.Candidates.Any(candidate =>
             string.Equals(
                 candidate.ProviderId,
                 selection.ProviderId,
@@ -1484,7 +1521,31 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
              string.Equals(
                  candidate.ProviderSource,
                  selection.ProviderName,
-                 StringComparison.OrdinalIgnoreCase))) == true;
+                 StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static bool IsUnresolvedCandidatePrimary(
+        FileOrganizationPlan plan,
+        FileOrganizationResult item)
+    {
+        if (item.Success ||
+            item.Candidates is not { Count: > 1 } ||
+            item.Warnings.Any(warning =>
+                warning.Contains("Skipped by user", StringComparison.OrdinalIgnoreCase) ||
+                warning.Contains("conflict", StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        return TryResolveRecoveryTarget(
+                   plan,
+                   item.OriginalPath,
+                   out var primary) &&
+               string.Equals(
+                   primary.OriginalPath,
+                   item.OriginalPath,
+                   StringComparison.OrdinalIgnoreCase);
+    }
 
     private async Task<ReviewedMatchSelection?> SelectMatchSelectionAsync(
         string filePath,
@@ -1713,9 +1774,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private void RemoveReviewRow(FileItemViewModel? row)
     {
         if (row is not null &&
-            TryResolveRecoveryTarget(row, out var primary))
+            TryResolveActionPath(row, out var originalPath))
         {
-            RemoveFromList(new[] { primary.OriginalPath });
+            RemoveFromList(new[] { originalPath });
         }
     }
 
@@ -1724,27 +1785,36 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private async Task RevealReviewRowAsync(FileItemViewModel? row)
     {
         if (row is null ||
-            !TryResolveRecoveryTarget(row, out var primary))
+            !TryResolveActionPath(row, out var originalPath, preferCurrent: true))
         {
             return;
         }
 
-        var startInfo = new System.Diagnostics.ProcessStartInfo
+        try
         {
-            FileName = "explorer.exe",
-            UseShellExecute = true
-        };
-        startInfo.ArgumentList.Add($"/select,{primary.OriginalPath}");
-        using var process = System.Diagnostics.Process.Start(startInfo);
-        if (process is null)
+            var startInfo = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                UseShellExecute = true
+            };
+            startInfo.ArgumentList.Add($"/select,{originalPath}");
+            using var process = System.Diagnostics.Process.Start(startInfo);
+            if (process is null)
+                throw new InvalidOperationException("Explorer did not start.");
+
+            StatusMessage = $"Revealed {Path.GetFileName(originalPath)} in File Explorer.";
+            await Task.CompletedTask;
+        }
+        catch (Exception ex) when (
+            ex is InvalidOperationException
+                or System.ComponentModel.Win32Exception
+                or UnauthorizedAccessException
+                or FileNotFoundException)
         {
-            StatusMessage = $"Could not reveal {Path.GetFileName(primary.OriginalPath)}.";
+            _logger.LogWarning(ex, "Could not reveal {FilePath}", originalPath);
+            StatusMessage = $"Could not reveal {Path.GetFileName(originalPath)}.";
             _notificationService?.ShowError(StatusMessage);
-            return;
         }
-
-        StatusMessage = $"Revealed {Path.GetFileName(primary.OriginalPath)} in File Explorer.";
-        await Task.CompletedTask;
     }
 #else
     [RelayCommand(CanExecute = nameof(CanRevealReviewRow))]
@@ -1840,7 +1910,11 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 var targets = _approvedPlan.Items
                     .Where(item =>
                         !IsSameUnit(_approvedPlan, item, primary) &&
-                        MatchesSeriesSelection(item, selection.Selection))
+                        CanPropagateSeriesSelection(
+                            _approvedPlan,
+                            primary,
+                            item,
+                            selection.Selection))
                     .ToList();
                 foreach (var target in targets)
                 {
@@ -1948,12 +2022,12 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private bool CanRemoveReviewRow(FileItemViewModel? row) =>
         row is { IsCompleted: false } &&
         !IsProcessing &&
-        TryResolveRecoveryTarget(row, out _);
+        TryResolveActionPath(row, out _);
 
     private bool CanRevealReviewRow(FileItemViewModel? row) =>
         row is not null &&
-        TryResolveRecoveryTarget(row, out var primary) &&
-        !string.IsNullOrWhiteSpace(primary.OriginalPath);
+        TryResolveActionPath(row, out var originalPath, preferCurrent: true) &&
+        !string.IsNullOrWhiteSpace(originalPath);
 
     private bool CanResolveReviewedConflict(FileItemViewModel? row) =>
         row is not null &&
@@ -1973,7 +2047,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     {
         if (row is null ||
             IsProcessing ||
-            !TryResolveRecoveryTarget(row, out var primary))
+            !TryResolveActionPath(row, out var originalPath))
         {
             return false;
         }
@@ -1983,7 +2057,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             .ToList()
             .FindIndex(path => string.Equals(
                 path,
-                primary.OriginalPath,
+                originalPath,
                 StringComparison.OrdinalIgnoreCase));
         var target = index + offset;
         return index >= 0 && target >= 0 && target < OriginalFiles.Count;
@@ -1993,7 +2067,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     {
         if (!CanMoveReviewRow(row, offset) ||
             row is null ||
-            !TryResolveRecoveryTarget(row, out var primary))
+            !TryResolveActionPath(row, out var originalPath))
         {
             return;
         }
@@ -2002,7 +2076,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             .ToList()
             .FindIndex(source => string.Equals(
                 source.FilePath,
-                primary.OriginalPath,
+                originalPath,
                 StringComparison.OrdinalIgnoreCase));
         OriginalFiles.Move(index, index + offset);
         SyncPairedReviewRows();
@@ -2013,7 +2087,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             RefreshPreviewRows(validated.Plan, new HashSet<string>());
         }
         StatusMessage =
-            $"Moved {Path.GetFileName(primary.OriginalPath)} {(offset < 0 ? "up" : "down")} in the review list.";
+            $"Moved {Path.GetFileName(originalPath)} {(offset < 0 ? "up" : "down")} in the review list.";
         NotifyReviewStateChanged();
     }
 
@@ -2095,6 +2169,29 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         primary = null!;
         return _approvedPlan is not null &&
             TryResolveRecoveryTarget(_approvedPlan, row.FilePath, out primary);
+    }
+
+    private bool TryResolveActionPath(
+        FileItemViewModel row,
+        out string originalPath,
+        bool preferCurrent = false)
+    {
+        var source = OriginalFiles.FirstOrDefault(
+            candidate => ReferenceEquals(candidate, row));
+        if (source is not null)
+        {
+            originalPath = preferCurrent ? source.CurrentPath : source.FilePath;
+            return !string.IsNullOrWhiteSpace(originalPath);
+        }
+
+        if (TryResolveRecoveryTarget(row, out var primary))
+        {
+            originalPath = primary.OriginalPath;
+            return true;
+        }
+
+        originalPath = string.Empty;
+        return !string.IsNullOrWhiteSpace(originalPath);
     }
 
     private static bool TryResolveRecoveryTarget(
@@ -2607,8 +2704,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private Task EditFormatForRowAsync(FileItemViewModel? row)
     {
         var invokingFilePath = row is not null &&
-                               TryResolveRecoveryTarget(row, out var primary)
-            ? primary.OriginalPath
+                               TryResolveActionPath(row, out var originalPath)
+            ? originalPath
             : row?.FilePath;
         return EditFormatCoreAsync(invokingFilePath);
     }

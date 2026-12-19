@@ -937,6 +937,7 @@
                                             <MenuFlyoutItem
                                                 Text="Edit Format…"
                                                 Tag="{x:Bind Key, Mode=OneWay}"
+                                                IsEnabled="{x:Bind CanEditFormat, Mode=OneWay}"
                                                 Click="EditFormat_Click"
                                                 ToolTipService.ToolTip="Open the rename expression editor"
                                                 AutomationProperties.Name="Edit Format…"
