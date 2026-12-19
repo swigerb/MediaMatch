@@ -39,11 +39,11 @@ publishes the unsigned per-user `MediaMatch.Desktop` installer for `win-x64`
 and native `win-arm64`. It uses the `<RID>-preview` channel for prerelease
 versions and the `<RID>` channel (`win-x64` or `win-arm64`) for label-less
 stable versions, and writes `SHA256SUMS.txt` (x64) or
-`SHA256SUMS.win-arm64.txt` (ARM64) next to the release files. A matching
-checksum confirms that a download is intact and matches the published checksum
-file; it is not a code signature. The
-[1.0.0 release notes](../releases/windows-1.0.0.md) explain checksum
-verification and the SmartScreen prompt for the unsigned installers.
+`SHA256SUMS.win-arm64.txt` (ARM64) next to the release files. Follow the
+[PowerShell examples for each architecture](../../README.md#windows-11-package-status).
+If the installer's entry is missing or the hashes don't match, stop and don't
+run the installer. A matching checksum is not a code signature. SmartScreen
+may warn you, and Smart App Control may block the unsigned installer.
 
 The Store route never enables `MediaMatchVelopack`, excludes the Velopack
 package reference, and does not run `VelopackApp.Build().Run()`. Microsoft
@@ -74,30 +74,36 @@ identity is intentionally marked pending; the owner must compare any final
 `Identity/Publisher` value with MediaMatch's own Partner Center identity page,
 even if it is expected to match another product in the same seller account.
 
-## Partner Center values still required
+## Confirm the reserved product identity
 
 The Media Match app name is already reserved under `MightyB`; do not reserve
-another product. The owner must copy the following exact, case-sensitive values
-from the reserved Media Match product's
+another product. The owner must confirm the exact reserved display name in
+Partner Center and copy these case-sensitive values from Media Match's
 [Product identity](https://learn.microsoft.com/windows/apps/publish/view-app-identity-details)
 page. Supply only these non-secret values, never credentials or certificates:
 
 | Required value | Current state |
 | --- | --- |
-| Reserved display name | Name reserved; exact value pending owner confirmation |
 | Store product ID | Pending owner confirmation |
 | `Identity/Name` | Pending owner confirmation |
 | `Identity/Publisher` | Pending owner confirmation |
 | `Properties/PublisherDisplayName` | `MightyB` verified from PodWin; confirm on Media Match's Product identity page |
-| Package family name / publisher ID | Pending owner confirmation |
-| Package version for first submission | Pending; must be non-zero and end in `.0` |
-| Store-supported architectures | Decide x64 only or x64 + ARM64 |
-| Privacy policy URL | Pending |
-| Listing category, screenshots, description, price, and age rating | Pending |
-| `runFullTrust` certification justification | Draft required |
+| Package family name (PFN) | Pending owner confirmation |
 
 Do not derive an identity from the display name. The display name can be
 `Media Match` while Partner Center assigns a distinct package identity.
+
+## Submission plans and listing requirements
+
+These are separate from the Product identity values.
+
+| Item | Current state |
+| --- | --- |
+| Package version for first submission | Pending; must be non-zero and end in `.0` |
+| Store architectures | x64 and native ARM64 are planned, subject to qualification and owner approval ([#246](https://github.com/swigerb/MediaMatch/issues/246), [#247](https://github.com/swigerb/MediaMatch/issues/247)) |
+| Privacy policy URL | Pending |
+| Listing category, screenshots, description, price, and age rating | Pending |
+| `runFullTrust` certification justification | Draft required |
 
 ## Build contract
 
@@ -164,8 +170,8 @@ Before a real submission:
 1. Confirm that every app claim, privacy statement, and declared capability
    matches the final binary.
 2. Confirm the package's supported Windows floor on actual clean machines.
-3. Build both selected architectures in Release and create one Store bundle if
-   both architectures are supported.
+3. Build x64 and native ARM64 in Release. Create one Store bundle if both
+   architectures qualify and the owner approves both.
 4. Run Windows App Certification Kit against a locally signed **copy** on a
    clean, disposable Windows 11 environment.
 5. Test install, first launch, rename workflows, update UI, accessibility, and

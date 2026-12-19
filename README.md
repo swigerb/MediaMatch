@@ -174,7 +174,7 @@ Neither channel updates the other, and moving between them hasn't been tested ye
 | **CLI win-arm64 / linux-arm64** | Build-only | Cross-published builds exist, but no runtime-support claim is made. |
 | **macOS/Linux GUI heads** | Preview | Uno Platform preview heads; Home Rename is disabled. |
 | **Web GUI head** | Preview | Build/use support is not included in the supported matrix. |
-| **Microsoft Store MSIX** | Planned — name reserved | Official Windows channel; not available or certified yet. See [Windows channels](#windows-channels). |
+| **Microsoft Store MSIX** | Planned — name reserved | x64 and native ARM64 are planned, subject to qualification and owner approval. The [official Windows channel](#windows-channels) is not yet available or certified. |
 | **Shell extension** | Not included | Deferred separately ([#20](https://github.com/swigerb/MediaMatch/issues/20)); no package claim is made. |
 
 Historical distribution: v0.2.0 published a [Windows CLI ZIP](https://github.com/swigerb/MediaMatch/releases/download/v0.2.0/MediaMatch-CLI-0.2.0-win-x64.zip) and [Synology SPK/QNAP QPKG assets](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0). Those assets are historical and are not 1.0 distribution commitments.
@@ -212,15 +212,24 @@ device architecture. Package metadata and shortcuts use
 **Media Match**, while the technical package identity remains `MediaMatch.Desktop`. The
 per-user Setup.exe shows Velopack progress rather than MSI pages. Uninstall removes the
 `%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and undo data remain under
-`%LOCALAPPDATA%\MediaMatch\` unless independently changed. The installer is unsigned. Before
-running it, compare its SHA-256 hash with the checksum file from the same release:
-`SHA256SUMS.txt` for x64 or `SHA256SUMS.win-arm64.txt` for ARM64. In PowerShell, run
-`Get-FileHash .\<installer name>` and compare the result with that installer's line; letter case
-doesn't matter. A match confirms that the download is intact and matches the published checksum
-file; it isn't a code signature. SmartScreen can warn before installation; execution requires
-maintainer consent and native UX acceptance remains open. If Smart App Control is on, Windows
-blocks unsigned apps; Media Match doesn't ask you to turn it off. Updates are manual: download
-and run the new Setup.exe for the same architecture.
+`%LOCALAPPDATA%\MediaMatch\` unless independently changed.
+
+Before running the unsigned installer, download the checksum file from the same release.
+Open PowerShell in the download folder and run the command for your architecture:
+
+| Architecture | Checksum file | PowerShell command |
+|---|---|---|
+| x64 | `SHA256SUMS.txt` | `(Get-FileHash -Algorithm SHA256 -LiteralPath '.\MediaMatch.Desktop-win-x64-Setup.exe').Hash` |
+| ARM64 | `SHA256SUMS.win-arm64.txt` | `(Get-FileHash -Algorithm SHA256 -LiteralPath '.\MediaMatch.Desktop-win-arm64-Setup.exe').Hash` |
+
+Compare the result with the hash next to the exact installer filename. Letter case doesn't
+matter. **If the entry is missing or the hashes don't match, stop. Don't run the installer.**
+A match confirms that the download matches the checksum file, not who published it.
+
+SmartScreen may warn you, and Smart App Control may block the unsigned installer. Don't
+disable these protections. Execution requires maintainer consent and native UX acceptance
+remains open. For manual updates, download, verify and run the new Setup.exe for the same
+architecture.
 
 Both architectures use the same `MediaMatch.Desktop` package identity. A clean cross-architecture
 replacement path is not yet verified, so uninstall the existing MediaMatch desktop package before
