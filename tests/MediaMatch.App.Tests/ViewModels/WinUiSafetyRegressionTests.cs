@@ -2556,6 +2556,11 @@ public sealed class WinUiSafetyRegressionTests
     [InlineData("add-Default")]
     [InlineData("change-Key")]
     [InlineData("change-DarkBrush")]
+    [InlineData("nest-all-before-XamlControlsResources")]
+    [InlineData("nest-all-after-XamlControlsResources")]
+    [InlineData("nest-Light-before-XamlControlsResources")]
+    [InlineData("nest-Dark-before-XamlControlsResources")]
+    [InlineData("nest-HighContrast-before-XamlControlsResources")]
     public void App_LightDismissFallbackContractRejectsMutations(string mutation)
     {
         var document = XDocument.Parse(Read("src/MediaMatch.App/App.xaml"));
@@ -2588,6 +2593,36 @@ public sealed class WinUiSafetyRegressionTests
                 element => (string?)element.Attribute(xamlNamespace + "Key") == "Dark");
             dark.Elements().Single().Attribute("ResourceKey")!.Value =
                 "SystemControlPageBackgroundMediumAltMediumBrush";
+        }
+        else if (mutation.StartsWith("nest-", StringComparison.Ordinal))
+        {
+            var parts = mutation.Split('-');
+            var presentationNamespace = document.Root!.Name.Namespace;
+            var controlsResources = document.Descendants()
+                .Single(element => element.Name.LocalName == "XamlControlsResources");
+            XElement movedThemes;
+            if (parts[1] == "all")
+            {
+                movedThemes = themeDictionaries[0].Parent!;
+                movedThemes.Remove();
+            }
+            else
+            {
+                var theme = themeDictionaries.Single(
+                    element => (string?)element.Attribute(xamlNamespace + "Key") == parts[1]);
+                theme.Remove();
+                movedThemes = new XElement(
+                    presentationNamespace + "ResourceDictionary.ThemeDictionaries",
+                    theme);
+            }
+
+            var nested = new XElement(
+                presentationNamespace + "ResourceDictionary",
+                movedThemes);
+            if (parts[2] == "before")
+                controlsResources.AddBeforeSelf(nested);
+            else
+                controlsResources.AddAfterSelf(nested);
         }
 
         LightDismissFallbackContractErrors(document).Should().NotBeEmpty(
@@ -3338,6 +3373,20 @@ public sealed class WinUiSafetyRegressionTests
         var themeDictionaries = document.Descendants()
             .Where(element => element.Parent?.Name.LocalName == "ResourceDictionary.ThemeDictionaries")
             .ToList();
+        // WinUI resolves a dictionary's own theme resources before any merged dictionary, so only
+        // top-level ownership makes each override win over XamlControlsResources in every theme.
+        var topLevelThemeBlocks = document.Root?.Name.LocalName == "Application"
+            ? document.Root.Elements()
+                .Where(element => element.Name.LocalName == "Application.Resources")
+                .Elements()
+                .Where(element => element.Name.LocalName == "ResourceDictionary")
+                .Elements()
+                .Where(element =>
+                    element.Name.LocalName == "ResourceDictionary.ThemeDictionaries")
+                .ToList()
+            : [];
+        var topLevelThemeDictionaries =
+            topLevelThemeBlocks.Count == 1 ? topLevelThemeBlocks[0] : null;
         var errors = new List<string>();
         var expectedThemes = new[] { "Light", "Dark", "HighContrast" };
         var themes = themeDictionaries
@@ -3369,6 +3418,13 @@ public sealed class WinUiSafetyRegressionTests
             {
                 errors.Add($"{theme} dictionary count was {matchingDictionaries.Count}.");
                 continue;
+            }
+
+            if (!ReferenceEquals(matchingDictionaries[0].Parent, topLevelThemeDictionaries))
+            {
+                errors.Add(
+                    $"{theme} overlay alias must be owned by the top-level Application.Resources " +
+                    "ThemeDictionaries so it takes precedence over XamlControlsResources.");
             }
 
             var resources = matchingDictionaries[0].Elements().ToList();
