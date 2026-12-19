@@ -23,11 +23,12 @@ public sealed class FocusReturnUiRegressionTests
             .Be("MatchPreviewButton_Click");
         ((string?)matchButton.Attribute(xamlNamespace + "Name")).Should()
             .Be("MatchPreviewButton");
-        ((string?)matchButton.Attribute("IsEnabled")).Should().Contain(
-            "ViewModel.CanMatchFiles");
+        matchButton.Attribute("IsEnabled").Should().BeNull(
+            "the native SplitButton flyout remains usable before files are loaded");
         var compactCode = string.Concat(
             code.Where(character => !char.IsWhiteSpace(character)));
         code.Should().Contain("await ViewModel.MatchCommand.ExecuteAsync(null);")
+            .And.Contain("ViewModel.MatchCommand.CanExecute(null)")
             .And.Contain(
                 "FocusManager.GetFocusedElement(XamlRoot) as Control")
             .And.Contain(

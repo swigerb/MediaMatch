@@ -191,13 +191,14 @@ try {
             "AddFilesButton",
             "MatchPreviewButton",
             "RenameActionSelector",
-            "RenamePreviewList",
+            "PairedReviewDropArea",
+            "EmptyStateArea",
             "RenameApplyButton",
             "RevertSessionButton",
             "RevertCheckedFilesButton",
             "ClearHistoryButton",
             "SettingsTmdbApiKey",
-            "SettingsSaveButton"
+            "SettingsSaveTmdbApiKey"
         )
     }
 
@@ -210,7 +211,8 @@ try {
                 "AddFilesButton",
                 "MatchPreviewButton",
                 "RenameActionSelector",
-                "RenamePreviewList",
+                "PairedReviewDropArea",
+                "EmptyStateArea",
                 "RenameApplyButton"
             )
             History = @(
@@ -218,7 +220,7 @@ try {
                 "RevertCheckedFilesButton",
                 "ClearHistoryButton"
             )
-            Settings = @("SettingsTmdbApiKey", "SettingsSaveButton")
+            Settings = @("SettingsTmdbApiKey", "SettingsSaveTmdbApiKey")
         }
     }
     else {
@@ -227,6 +229,17 @@ try {
 
     if ($ReleaseGate) {
         $navigationDeadline = [DateTimeOffset]::UtcNow.AddSeconds($TimeoutSeconds)
+        $windowPattern = $null
+        if ($window.TryGetCurrentPattern(
+            [System.Windows.Automation.WindowPatternIdentifiers]::Pattern,
+            [ref]$windowPattern)) {
+            $windowPattern = [System.Windows.Automation.WindowPattern]$windowPattern
+            if ($windowPattern.Current.CanMaximize) {
+                $windowPattern.SetWindowVisualState(
+                    [System.Windows.Automation.WindowVisualState]::Maximized)
+            }
+        }
+
         $homeItem = Wait-ForAutomationId -Root $window -AutomationId "MainNavigationHome" -Deadline $navigationDeadline
         Select-NavigationItem -Element $homeItem
         foreach ($automationId in $pageIds.Home) {

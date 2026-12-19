@@ -17,13 +17,13 @@ public sealed class V5MatchAllGuidanceRegressionTests
     [Theory]
     [InlineData(1, "Choose Match to preview 1 file.")]
     [InlineData(2, "Choose Match to preview all 2 files.")]
-    public async Task FreshImplicitSelection_ExplainsAndPreservesMatchAllScope(
+    public async Task FreshExplicitSelection_ExplainsAndPreservesMatchAllScope(
         int fileCount,
         string expectedGuidance)
     {
         using var fixture = await Fixture.CreateAsync(fileCount);
 
-        fixture.ViewModel.OriginalFiles.Should().OnlyContain(row => !row.IsSelected);
+        fixture.ViewModel.OriginalFiles.Should().OnlyContain(row => row.IsSelected);
         fixture.ViewModel.CanMatchFiles.Should().BeTrue();
         fixture.ViewModel.MatchCommand.CanExecute(null).Should().BeTrue();
         fixture.ViewModel.WorkflowStepTitle.Should().Be("Step 2 of 4: Match");
