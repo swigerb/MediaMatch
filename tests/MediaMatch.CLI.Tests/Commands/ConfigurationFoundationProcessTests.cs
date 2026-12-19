@@ -14,11 +14,11 @@ public sealed class ConfigurationFoundationProcessTests
     {
         using var fixture = new ConfigurationProcessFixture();
         var invocation = Directory.CreateDirectory(Path.Combine(fixture.Root, "invocation")).FullName;
-        var file = Path.Combine(fixture.Root, "synthetic.json");
+        var file = Path.Combine(fixture.Root, "synthetic config.json");
         await File.WriteAllTextAsync(file,
             "{\"tmdb_api_key\":\"SYNTHETIC-FILE-KEY\",\"movie_pattern\":\"SYNTHETIC-FILE-PATTERN\"}");
         var response = Path.Combine(invocation, "configuration.rsp");
-        await File.WriteAllTextAsync(response, $"--config-path\n{file}");
+        await File.WriteAllTextAsync(response, $"--config-path\n\"{file}\"");
 
         var direct = await fixture.RunAsync(
             invocation,
@@ -44,6 +44,12 @@ public sealed class ConfigurationFoundationProcessTests
             "config", "get", "movie_pattern", "--config-path", file, "--format", "json");
         directPattern.ExitCode.Should().Be(0, directPattern.StandardError);
         GetJsonValue(directPattern).Should().Be("SYNTHETIC-FILE-PATTERN");
+
+        var responsePattern = await fixture.RunAsync(
+            invocation,
+            "config", "get", "movie_pattern", "@configuration.rsp", "--format", "json");
+        responsePattern.ExitCode.Should().Be(0, responsePattern.StandardError);
+        GetJsonValue(responsePattern).Should().Be("SYNTHETIC-FILE-PATTERN");
     }
 
     [Fact]

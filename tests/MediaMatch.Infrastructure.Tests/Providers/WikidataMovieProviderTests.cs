@@ -712,7 +712,10 @@ public sealed class WikidataMovieProviderTests
             NullLogger<WikidataMovieProvider>.Instance);
 
         var results = await provider.SearchAsync("The Matrix", 1999);
-        var movie = results.Should().ContainSingle().Subject;
+        results.Select(candidate => candidate.ProviderId).Should().OnlyHaveUniqueItems();
+        var movie = results.Should().ContainSingle(candidate =>
+            candidate.Name == "The Matrix" && candidate.Year == 1999).Which;
+        results[0].Should().Be(movie);
         movie.ProviderId.Should().Be("Q83495");
         movie.TmdbId.Should().Be(603);
         movie.ImdbId.Should().Be("tt0133093");
