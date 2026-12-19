@@ -2511,7 +2511,7 @@ public sealed class WinUiSafetyRegressionTests
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
 
-        liveRegions.Should().HaveCount(30,
+        liveRegions.Should().HaveCount(29,
             "the Subtitle panel delegates search status to Home instead of owning a duplicate live region");
         liveRegions.Select(region =>
                 (string?)region.Attribute(xamlNamespace + "Name"))
@@ -2608,14 +2608,11 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void SubtitlePanel_UsesOneHomeStatusLineAndNativeSummaryAnnouncement()
+    public void SubtitlePanel_UsesOneHomeStatusLineAndCriticalFailureInfoBar()
     {
         var xaml = Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml");
         var document = XDocument.Parse(xaml);
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
-        var summary = document.Descendants().Single(element =>
-                (string?)element.Attribute(xamlNamespace + "Name") ==
-                "SubtitleDownloadSummaryInfoBar");
         var failure = document.Descendants().Single(element =>
                 (string?)element.Attribute(xamlNamespace + "Name") ==
                 "SubtitleFailureInfoBar");
@@ -2623,8 +2620,8 @@ public sealed class WinUiSafetyRegressionTests
         xaml.Should().NotContain("SubtitleStatusMessage",
                 "the Home status bar is the only visible workflow status line");
         ((string?)failure.Attribute("Severity")).Should().Be("Error");
-        ((string?)summary.Attribute("AutomationProperties.LiveSetting")).Should()
-            .Be("Polite");
+        xaml.Should().NotContain("SubtitleDownloadSummaryInfoBar",
+            "a duplicate panel-local completion notification must not appear below the Home status line");
         Regex.Matches(
                 Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml.cs"),
                 @"LiveRegionAnnouncer\.Raise\(\s*SubtitleDownloadSummaryInfoBar,")

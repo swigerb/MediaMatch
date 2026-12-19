@@ -43,7 +43,6 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -225,6 +224,11 @@
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                 <TextBlock Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
                                 <TextBlock
+                                    Text="{x:Bind SourceLabel, Mode=OneWay}"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <TextBlock
                                     Text="{x:Bind OutputPath, Mode=OneWay}"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Style="{ThemeResource CaptionTextBlockStyle}"
@@ -281,16 +285,5 @@
                 AutomationProperties.LiveSetting="Polite" />
         </Grid>
 
-        <!-- Download completion is the only panel-local summary; Home owns search status. -->
-        <StackPanel Grid.Row="5" Spacing="4">
-            <InfoBar
-                x:Name="SubtitleDownloadSummaryInfoBar"
-                IsOpen="{x:Bind ViewModel.HasVisibleDownloadSummary, Mode=OneWay}"
-                IsClosable="True"
-                Severity="{x:Bind local:SubtitlePanel.GetSummarySeverity(ViewModel.DownloadSummary), Mode=OneWay}"
-                Title="Subtitle download"
-                Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
-                AutomationProperties.LiveSetting="Polite" />
-        </StackPanel>
     </Grid>
 </UserControl>

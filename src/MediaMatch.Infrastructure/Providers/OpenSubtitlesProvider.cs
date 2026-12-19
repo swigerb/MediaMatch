@@ -170,7 +170,13 @@ public sealed partial class OpenSubtitlesProvider :
                 ct,
                 throwOnRateLimit: true).ConfigureAwait(false);
             if (response?.Data is null)
+            {
+                RecordRequestFailure(null);
+                _logger.LogWarning(
+                    "OpenSubtitles returned an invalid search response envelope for {Url}",
+                    SensitiveDataRedactor.RedactUrl(url));
                 return [];
+            }
 
             var results = new List<SubtitleDescriptor>();
 

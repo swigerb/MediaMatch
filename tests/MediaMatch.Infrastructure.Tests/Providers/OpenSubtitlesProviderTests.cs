@@ -174,6 +174,42 @@ public sealed class OpenSubtitlesProviderTests
         requestedUri!.Query.Should().NotContain("languages=");
     }
 
+    [Fact]
+    public async Task SearchAsync_LegitimateEmptyEnvelope_RemainsSuccessfulEmptyResult()
+    {
+        var diagnostics = new ProviderFailureDiagnostics();
+        var handler = CreateVerifiableMockHandler(
+            HttpStatusCode.OK,
+            """{"data":[]}""");
+        var provider = CreateProvider(handler.Object, diagnostics: diagnostics);
+        using var scope = diagnostics.BeginScope();
+
+        var results = await provider.SearchAsync("test", "en");
+
+        results.Should().BeEmpty();
+        scope.Failures.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("""{"data":null}""")]
+    public async Task SearchAsync_MalformedEnvelope_RecordsRequestFailure(
+        string responseBody)
+    {
+        var diagnostics = new ProviderFailureDiagnostics();
+        var handler = CreateVerifiableMockHandler(HttpStatusCode.OK, responseBody);
+        var provider = CreateProvider(handler.Object, diagnostics: diagnostics);
+        using var scope = diagnostics.BeginScope();
+
+        var results = await provider.SearchAsync("test", "en");
+
+        results.Should().BeEmpty();
+        scope.Failures.Should().ContainSingle()
+            .Which.Kind.Should().Be(
+                Core.Providers.ProviderFailureKind.RequestError);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized, Core.Providers.ProviderFailureKind.Authentication)]
     [InlineData(HttpStatusCode.Forbidden, Core.Providers.ProviderFailureKind.Authentication)]
@@ -276,5 +312,29 @@ public sealed class OpenSubtitlesProviderTests
         requestedUris.Select(uri => uri.Host).Should().Equal(
             "api.opensubtitles.com",
             "download.test");
+    }
+
+    [Fact]
+    public async Task DownloadAsync_AuthenticationFailure_RecordsActionableFailure()
+    {
+        var diagnostics = new ProviderFailureDiagnostics();
+        var handler = CreateVerifiableMockHandler(
+            HttpStatusCode.Unauthorized,
+            """{"error":"unauthorized"}""");
+        var provider = CreateProvider(handler.Object, diagnostics: diagnostics);
+        using var scope = diagnostics.BeginScope();
+
+        var act = () => provider.DownloadAsync(
+            new Core.Models.SubtitleDescriptor(
+                "Test",
+                "en",
+                Core.Models.SubtitleFormat.SubRip,
+                "OpenSubtitles",
+                "42"));
+
+        await act.Should().ThrowAsync<HttpRequestException>();
+        scope.Failures.Should().ContainSingle()
+            .Which.Kind.Should().Be(
+                Core.Providers.ProviderFailureKind.Authentication);
     }
 }

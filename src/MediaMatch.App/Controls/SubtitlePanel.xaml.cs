@@ -50,15 +50,6 @@ public sealed partial class SubtitlePanel : UserControl
         }
     }
 
-    public static InfoBarSeverity GetSummarySeverity(SubtitleDownloadSummary summary) =>
-        summary switch
-        {
-            SubtitleDownloadSummary.Success => InfoBarSeverity.Success,
-            SubtitleDownloadSummary.Warning => InfoBarSeverity.Warning,
-            SubtitleDownloadSummary.Error => InfoBarSeverity.Error,
-            _ => InfoBarSeverity.Informational
-        };
-
     public static Visibility ShowDownloadHint(bool canDownload) =>
         canDownload ? Visibility.Collapsed : Visibility.Visible;
 
