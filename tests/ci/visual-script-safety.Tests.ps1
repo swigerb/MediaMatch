@@ -101,6 +101,81 @@ Describe 'Windows visual script safety decisions' {
         $windowIdentity | Should -BeGreaterThan $launch
     }
 
+    It 'checks release-gate Home selectors against production XAML controllers' {
+        $source = Get-Content -LiteralPath $script:SmokeScript -Raw
+        $homeXamlPath = Join-Path $script:RepoRoot 'src/MediaMatch.App/Pages/HomePage.xaml'
+        $homeXaml = [xml](Get-Content -LiteralPath $homeXamlPath -Raw)
+        $controllerIds = @(
+            $homeXaml.SelectNodes('//*') | ForEach-Object {
+                foreach ($attribute in $_.Attributes) {
+                    if (
+                        $attribute.Name -eq 'AutomationProperties.AutomationId' -or
+                        ($attribute.Prefix -eq 'x' -and $attribute.LocalName -eq 'Name')
+                    ) {
+                        $attribute.Value
+                    }
+                }
+            }
+        )
+        $expectedPageIds = @(
+            'AddFilesButton',
+            'MatchPreviewButton',
+            'RenameActionSelector',
+            'PairedReviewDropArea',
+            'EmptyStateArea',
+            'RenameApplyButton'
+        )
+        $expectedPageIds | ForEach-Object {
+            $controllerIds | Should -Contain $_
+        }
+
+        $navigationMarkup = @(
+            Get-Content -LiteralPath (
+                Join-Path $script:RepoRoot 'src/MediaMatch.App/MainWindow.xaml'
+            ) -Raw
+            Get-Content -LiteralPath (
+                Join-Path $script:RepoRoot 'src/MediaMatch.App/MainWindow.xaml.cs'
+            ) -Raw
+        ) -join "`n"
+        $expectedNavigationIds = @(
+            'MainNavigationHome',
+            'MainNavigationSettings',
+            'MainNavigationHistory'
+        )
+        $expectedNavigationIds | ForEach-Object {
+            $navigationMarkup | Should -Match "`"$_`""
+        }
+
+        $expectedHomeIds = @(
+            $expectedNavigationIds
+            $expectedPageIds
+        )
+        $homeBlock = [regex]::Match(
+            $source,
+            '(?s)Home\s*=\s*@\((?<ids>.*?)\)\s*History\s*='
+        )
+        $homeBlock.Success | Should -BeTrue
+        $smokeHomeIds = @(
+            [regex]::Matches($homeBlock.Groups['ids'].Value, '"([^"]+)"') |
+                ForEach-Object { $_.Groups[1].Value }
+        )
+        $smokeHomeIds | Should -Be $expectedHomeIds
+        $controllerIds | Should -Not -Contain 'RenamePreviewList'
+        $source | Should -Match (
+            '(?s)\$applyButton = Find-ByAutomationId.*?' +
+            '"RenameApplyButton".*?if \(\$applyButton\.Current\.IsEnabled\)'
+        )
+
+        $maximize = $source.IndexOf(
+            '$windowPattern.SetWindowVisualState(',
+            [StringComparison]::Ordinal)
+        $homeWait = $source.IndexOf(
+            '-AutomationId "MainNavigationHome"',
+            [StringComparison]::Ordinal)
+        $maximize | Should -BeGreaterThan -1
+        $maximize | Should -BeLessThan $homeWait
+    }
+
     It 'validates the sandbox capture plan before visual setup' {
         $result = Invoke-HostSafeScript `
             -Path $script:VisualScript `
