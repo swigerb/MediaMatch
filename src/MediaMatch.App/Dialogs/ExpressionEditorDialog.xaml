@@ -51,7 +51,9 @@
                 TextWrapping="Wrap"
                 AutomationProperties.AutomationId="ExpressionSaveDestination" />
 
-            <StackPanel Spacing="4">
+            <StackPanel
+                Spacing="4"
+                Visibility="{x:Bind BoolToVisibility(ViewModel.HasInvokingFile), Mode=OneWay}">
                 <TextBlock
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -119,7 +121,8 @@
                             Height="14"
                             IsActive="{x:Bind ViewModel.IsPreviewLoading, Mode=OneWay}"
                             Visibility="{x:Bind BoolToVisibility(ViewModel.IsPreviewLoading), Mode=OneWay}"
-                            AutomationProperties.Name="Loading preview" />
+                            AutomationProperties.Name="Loading preview"
+                            AutomationProperties.AutomationId="ExpressionPreviewLoading" />
                         <TextBlock
                             x:Name="ExpressionPreviewTargetStatus"
                             Grid.Column="1"
@@ -212,7 +215,8 @@
                         x:Name="ExamplesListView"
                         SelectionMode="None"
                         ItemsSource="{x:Bind ViewModel.ExampleExpressions, Mode=OneWay}"
-                        AutomationProperties.Name="Format examples">
+                        AutomationProperties.Name="Format examples"
+                        AutomationProperties.AutomationId="ExpressionExamplesList">
                         <ListView.ItemContainerStyle>
                             <Style TargetType="ListViewItem">
                                 <Setter Property="Padding" Value="0" />
@@ -244,7 +248,8 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            Text="→" />
+                                            Text="→"
+                                            AutomationProperties.AccessibilityView="Raw" />
                                         <TextBlock
                                             Grid.Column="1"
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -327,6 +332,7 @@
                                         Click="TokenButton_Click"
                                         Tag="{x:Bind Name, Mode=OneTime}"
                                         AutomationProperties.Name="{x:Bind Name, Mode=OneTime}"
+                                        AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
                                         AutomationProperties.HelpText="{x:Bind Description, Mode=OneTime}"
                                         ToolTipService.ToolTip="{x:Bind Description, Mode=OneTime}">
                                         <StackPanel Spacing="2">

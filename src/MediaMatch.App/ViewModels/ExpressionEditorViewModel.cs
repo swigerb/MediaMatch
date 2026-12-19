@@ -333,10 +333,14 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         if (!_categoryExamples.TryGetValue(SelectedCategory, out var exprs))
             return;
 
+        var index = 1;
         foreach (var expr in exprs)
         {
             var preview = SafeEvaluate(expr, _activeBindings);
-            ExampleExpressions.Add(new ExpressionExample(expr, expr, preview));
+            ExampleExpressions.Add(new ExpressionExample(
+                $"Example-{index++:D2}",
+                expr,
+                preview));
         }
     }
 
@@ -560,7 +564,7 @@ public sealed record ExpressionExample(string Name, string Expression, string Pr
 {
     public string UseAutomationName => $"Use pattern {Expression}";
 
-    public string UseAutomationId => $"ExpressionExampleUse-{Expression}";
+    public string UseAutomationId => $"ExpressionExampleUse-{Name}";
 
     public override string ToString() => $"{Expression} → {Preview}";
 }
