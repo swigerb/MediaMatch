@@ -157,6 +157,39 @@ public sealed class SettingsStartupStateTests
         }
     }
 
+    [Theory]
+    [InlineData("""{"presets":null}""")]
+    [InlineData("""{"presets":[null,{"name":"Valid"}]}""")]
+    [InlineData("""{"presets":[{"name":null,"keyboardShortcut":"Ctrl+1"}]}""")]
+    [InlineData("""{"presets":[{"name":null}],"presetStarterSeedVersion":1}""")]
+    [InlineData("""{"presets":[{"name":"A","keyboardShortcut":"Ctrl+1"}],"Presets":[{"name":"B","keyboardShortcut":"Ctrl+2","futureField":7}]}""")]
+    public async Task Load_InvalidPresetShape_ReturnsRecoveryStateWithoutReplacingFile(
+        string contents)
+    {
+        var directory = Directory.CreateTempSubdirectory(
+            "mediamatch_startup_presets_").FullName;
+        var path = Path.Combine(directory, "settings.json");
+        try
+        {
+            await File.WriteAllTextAsync(path, contents);
+            var original = await File.ReadAllBytesAsync(path);
+            using var repository = new SettingsRepository(
+                new PassthroughEncryption(),
+                directory);
+
+            var result = SettingsStartupLoader.Load(repository);
+
+            result.LoadFailed.Should().BeTrue();
+            result.LoadError.Should().BeOfType<SettingsPersistenceException>();
+            result.Settings.ThemeMode.Should().Be(ThemeMode.System);
+            (await File.ReadAllBytesAsync(path)).Should().Equal(original);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task Load_LockedSettings_ReturnsRecoverableFailure()
     {

@@ -64,15 +64,26 @@ public static class PresetShortcutPolicy
     }
 
     public static bool Migrate(
-        IList<PresetDefinitionSettings> presets)
+        IList<PresetDefinitionSettings>? presets)
     {
-        ArgumentNullException.ThrowIfNull(presets);
+        if (presets is null)
+            throw new SettingsPersistenceException(
+                "Preset settings must contain an array.");
 
         var changed = false;
         var assigned = new HashSet<int>();
 
         foreach (var preset in presets)
         {
+            if (preset is null || preset.Name is null)
+                throw new SettingsPersistenceException(
+                    "Preset settings contain an invalid preset.");
+            if (preset.KeyboardShortcut is null)
+            {
+                preset.KeyboardShortcut = string.Empty;
+                changed = true;
+            }
+
             if (!TryParseNumber(preset.KeyboardShortcut, out var number) ||
                 IsReserved(preset.KeyboardShortcut))
                 continue;

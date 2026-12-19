@@ -121,6 +121,90 @@ public sealed class SettingsRepositoryTests
         }
     }
 
+    [Theory]
+    [InlineData("""{"presets":null}""")]
+    [InlineData("""{"presets":[null,{"name":"Valid"}]}""")]
+    [InlineData("""{"presets":[{"name":null,"keyboardShortcut":"Ctrl+1"}]}""")]
+    [InlineData("""{"presets":[{"name":null}],"presetStarterSeedVersion":1}""")]
+    [InlineData("""{"presets":[{"name":"A","keyboardShortcut":"Ctrl+1"}],"Presets":[{"name":"B","keyboardShortcut":"Ctrl+2","futureField":7}]}""")]
+    [InlineData("""{"presets":[{"name":"A","Name":"B","keyboardShortcut":"Ctrl+1"}]}""")]
+    public async Task LoadAsync_InvalidPresetShape_FailsWithoutReplacingSettingsOrCredentials(
+        string contents)
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            var path = Path.Combine(dir, "settings.json");
+            await File.WriteAllTextAsync(path, contents);
+            var original = await File.ReadAllBytesAsync(path);
+            var encryption = new PassthroughEncryption();
+            var store = new FileSecureCredentialStore(encryption, dir);
+            await store.SaveAsync(new Dictionary<string, string>
+            {
+                [SecureCredentialKeys.TmdbApiKey] = "stored-credential"
+            });
+            var credentialPath = Path.Combine(dir, "credentials.dat");
+            var originalCredentials = await File.ReadAllBytesAsync(credentialPath);
+            using var repo = new SettingsRepository(
+                encryption,
+                dir,
+                credentialStore: store);
+
+            var action = () => repo.LoadAsync();
+
+            await action.Should().ThrowAsync<SettingsPersistenceException>();
+            (await File.ReadAllBytesAsync(path)).Should().Equal(original);
+            (await File.ReadAllBytesAsync(credentialPath)).Should()
+                .Equal(originalCredentials);
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
+    [Fact]
+    public async Task LoadAsync_NullableShortcut_PreservesValidDataCredentialsAndUnknownFields()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            var path = Path.Combine(dir, "settings.json");
+            await File.WriteAllTextAsync(
+                path,
+                """{"presets":[{"name":"Mine","keyboardShortcut":null,"futureField":{"exact":["user",42,null]}}],"presetStarterSeedVersion":1,"futureRoot":true}""");
+            var encryption = new PassthroughEncryption();
+            var store = new FileSecureCredentialStore(encryption, dir);
+            await store.SaveAsync(new Dictionary<string, string>
+            {
+                [SecureCredentialKeys.TmdbApiKey] = "stored-credential"
+            });
+            var credentialPath = Path.Combine(dir, "credentials.dat");
+            var originalCredentials = await File.ReadAllBytesAsync(credentialPath);
+            using var repo = new SettingsRepository(
+                encryption,
+                dir,
+                credentialStore: store);
+
+            var settings = await repo.LoadAsync();
+
+            settings.ApiKeys.TmdbApiKey.Should().Be("stored-credential");
+            settings.Presets.Should().ContainSingle()
+                .Which.KeyboardShortcut.Should().BeEmpty();
+            var persisted = JsonNode.Parse(
+                await File.ReadAllTextAsync(path))!.AsObject();
+            persisted["futureRoot"]!.GetValue<bool>().Should().BeTrue();
+            persisted["presets"]![0]!["futureField"]!.ToJsonString()
+                .Should().Be("""{"exact":["user",42,null]}""");
+            (await File.ReadAllBytesAsync(credentialPath)).Should()
+                .Equal(originalCredentials);
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
     [Fact]
     public async Task LoadAsync_NoLegacyPresetShortcut_SeedsInMemoryWithoutChangingBytes()
     {

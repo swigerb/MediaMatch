@@ -351,6 +351,7 @@ public sealed class SettingsRepository :
                     stream,
                     cancellationToken: ct).ConfigureAwait(false) as JsonObject
                     ?? throw new JsonException("Settings document must be a JSON object.");
+                ValidatePresetSettingsDocument(document);
                 var settings = document.Deserialize(
                         SettingsJsonSerializerContext.Default.AppSettings)
                     ?? throw new JsonException("Settings document could not be deserialized.");
@@ -651,6 +652,73 @@ public sealed class SettingsRepository :
             "presetStarterSeedVersion",
             canonical["presetStarterSeedVersion"]?.DeepClone());
         return true;
+    }
+
+    private static void ValidatePresetSettingsDocument(JsonObject document)
+    {
+        var seedVersionProperties = document
+            .Where(property => property.Key.Equals(
+                "presetStarterSeedVersion",
+                StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (seedVersionProperties.Length > 1)
+            throw new SettingsPersistenceException(
+                "Settings contain ambiguous preset seed version properties.");
+
+        var presetsProperties = document
+            .Where(property => property.Key.Equals(
+                "presets",
+                StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (presetsProperties.Length > 1)
+            throw new SettingsPersistenceException(
+                "Settings contain ambiguous presets properties.");
+        if (presetsProperties.Length == 0)
+            return;
+
+        var presets = presetsProperties[0].Value as JsonArray
+            ?? throw new SettingsPersistenceException(
+                "Settings presets must be an array.");
+        foreach (var (preset, index) in presets.Select((preset, index) => (preset, index)))
+        {
+            if (preset is not JsonObject presetObject)
+                throw new SettingsPersistenceException(
+                    $"Settings preset at index {index} must be an object.");
+
+            ValidateUniquePresetProperty(
+                presetObject,
+                "name",
+                index,
+                rejectNull: true);
+            ValidateUniquePresetProperty(
+                presetObject,
+                "keyboardShortcut",
+                index,
+                rejectNull: false);
+        }
+    }
+
+    private static void ValidateUniquePresetProperty(
+        JsonObject preset,
+        string propertyName,
+        int presetIndex,
+        bool rejectNull)
+    {
+        var matchingProperties = preset
+            .Where(property => property.Key.Equals(
+                propertyName,
+                StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (matchingProperties.Length > 1)
+            throw new SettingsPersistenceException(
+                $"Settings preset at index {presetIndex} contains ambiguous '{propertyName}' properties.");
+        if (rejectNull &&
+            matchingProperties.Length == 1 &&
+            matchingProperties[0].Value is null)
+        {
+            throw new SettingsPersistenceException(
+                $"Settings preset at index {presetIndex} contains an invalid '{propertyName}' property.");
+        }
     }
 
     private static bool MigrateLegacyPattern(
