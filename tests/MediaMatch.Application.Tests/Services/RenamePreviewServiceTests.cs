@@ -22,6 +22,109 @@ public sealed class RenamePreviewServiceTests
     private RenamePreviewService CreateService() =>
         new(_pipeline.Object, _expressionEngine);
 
+    [Fact]
+    public async Task PreviewAsync_ProbedTechnicalTokens_UseContainerValuesNotFilename()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_probe_preview_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Barry.1080p.10bit.mkv");
+            var mediaInfo = new Mock<IMediaInfoService>();
+            mediaInfo
+                .Setup(service => service.GetMediaInfoAsync(
+                    source,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MediaInfoResult
+                {
+                    FilePath = source,
+                    VideoStreams =
+                    [
+                        new Dictionary<string, string>
+                        {
+                            ["Height"] = "720",
+                            ["PixFmt"] = "yuv420p"
+                        }
+                    ],
+                    AudioStreams =
+                    [
+                        new Dictionary<string, string>
+                        {
+                            ["Channels"] = "6"
+                        }
+                    ]
+                });
+            _pipeline
+                .Setup(pipeline => pipeline.ProcessAsync(
+                    source,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MatchResult(
+                    MediaType.Movie,
+                    0.95f,
+                    "Fixture",
+                    Movie: new Movie("Barry", 2018)));
+            var sut = new RenamePreviewService(
+                _pipeline.Object,
+                _expressionEngine,
+                mediaInfoService: mediaInfo.Object);
+
+            var results = await sut.PreviewAsync(
+                [source],
+                "{n} [{resolution} {acf} {bitdepth}] {plex}");
+
+            results.Should().ContainSingle();
+            results[0].Success.Should().BeTrue();
+            results[0].NewPath.Should().Be(
+                Path.Combine(root, "Barry [720p 5.1 8bit] Barry (2018).mkv"));
+            results[0].NewPath.Should().NotContain("1080p");
+            results[0].NewPath.Should().NotContain("10bit");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PreviewAsync_MissingProbe_DoesNotInventTechnicalValues()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_missing_probe_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Barry.1080p.mkv");
+            var mediaInfo = new Mock<IMediaInfoService>();
+            mediaInfo
+                .Setup(service => service.GetMediaInfoAsync(
+                    source,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync((MediaInfoResult?)null);
+            _pipeline
+                .Setup(pipeline => pipeline.ProcessAsync(
+                    source,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MatchResult(
+                    MediaType.Movie,
+                    0.95f,
+                    "Fixture",
+                    Movie: new Movie("Barry", 2018)));
+            var sut = new RenamePreviewService(
+                _pipeline.Object,
+                _expressionEngine,
+                mediaInfoService: mediaInfo.Object);
+
+            var results = await sut.PreviewAsync([source], "{n} [{resolution}]");
+
+            results.Should().ContainSingle();
+            results[0].Success.Should().BeFalse();
+            results[0].Warnings.Should().Contain(warning =>
+                warning.Contains("resolution", StringComparison.OrdinalIgnoreCase));
+            results[0].NewPath.Should().BeNull();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("Fate/Zero", "{n}", "Fate-Zero")]
     [InlineData("Name. ", "{n}", "Name")]

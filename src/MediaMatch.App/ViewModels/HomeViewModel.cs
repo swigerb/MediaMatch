@@ -2180,14 +2180,15 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// Opens the standalone expression sandbox and optionally saves to Settings.
     /// </summary>
     [RelayCommand]
-    private async Task EditFormatAsync()
+    private Task EditFormatAsync() =>
+        EditFormatCoreAsync(invokingFilePath: null);
+
+    private async Task EditFormatCoreAsync(string? invokingFilePath)
     {
         try
         {
             var expressionEngine = App.GetService<Core.Expressions.IExpressionEngine>();
-            var dialog = new ExpressionEditorDialog(
-                expressionEngine,
-                SelectedPreset?.RenamePattern);
+            var dialog = new ExpressionEditorDialog(expressionEngine, SelectedPreset?.RenamePattern, invokingFilePath: invokingFilePath);
             var result = await GetDialogService().ShowAsync(dialog);
             if (result != Microsoft.UI.Xaml.Controls.ContentDialogResult.Primary)
                 return;
@@ -2201,6 +2202,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
             await _settingsRepository.UpdateAsync(
                 settings => dialog.ViewModel.SaveToSettings(settings.RenamePatterns));
+            InvalidateApprovedPlan();
             StatusMessage =
                 $"Saved expression to Settings > Patterns > {dialog.ViewModel.SaveTarget}.";
             _notificationService?.ShowSuccess(StatusMessage);

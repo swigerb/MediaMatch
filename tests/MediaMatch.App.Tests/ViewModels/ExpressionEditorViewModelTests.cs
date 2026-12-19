@@ -1,7 +1,10 @@
 using FluentAssertions;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Enums;
 using MediaMatch.Core.Expressions;
+using MediaMatch.Core.Models;
+using MediaMatch.Core.Services;
 using Moq;
 
 namespace MediaMatch.App.Tests.ViewModels;
@@ -24,11 +27,20 @@ public sealed class ExpressionEditorViewModelTests
                 It.IsAny<IMediaBindings>(),
                 out defaultError))
             .Returns(true);
+        _engine.Setup(e => e.Validate(
+                It.IsAny<string>(),
+                out defaultError))
+            .Returns(true);
         _engine.Setup(e => e.Evaluate(It.IsAny<string>(), It.IsAny<IMediaBindings>()))
                .Returns<string, IMediaBindings>((expr, _) => expr);
     }
 
     private ExpressionEditorViewModel CreateViewModel() => new(_engine.Object);
+
+    private ExpressionEditorViewModel CreateViewModel(
+        IRenamePreviewService previewService,
+        string filePath) =>
+        new(_engine.Object, renamePreviewService: previewService, invokingFilePath: filePath);
 
     [Fact]
     public void Expression_WhenValid_SetsIsValidTrue()
@@ -277,6 +289,234 @@ public sealed class ExpressionEditorViewModelTests
 
         vm.SelectedTokenFilter = "Technical";
         vm.FilteredTokens.Should().OnlyContain(t => t.Category == "Technical");
+    }
+
+    [Fact]
+    public void TokenSearch_CombinesWithCategoryFilterAndCanBeCleared()
+    {
+        var vm = CreateViewModel();
+        vm.SelectedTokenFilter = ExpressionEditorViewModel.TokenFilterAll;
+
+        vm.TokenSearchText = "zero-padded";
+
+        vm.FilteredTokens.Select(token => token.Name)
+            .Should().BeEquivalentTo(["{s00}", "{e00}"]);
+
+        vm.SelectedTokenFilter = "Technical";
+        vm.FilteredTokens.Should().BeEmpty();
+        vm.HasNoFilteredTokens.Should().BeTrue();
+
+        vm.TokenSearchText = string.Empty;
+        vm.FilteredTokens.Should().OnlyContain(token => token.Category == "Technical");
+        vm.HasNoFilteredTokens.Should().BeFalse();
+    }
+
+    [Fact]
+    public void ExamplesAndTokens_IncludePlexParityBinding()
+    {
+        var vm = CreateViewModel();
+
+        vm.ExampleExpressions.Should().Contain(example =>
+            example.Expression.Contains("{plex}", StringComparison.Ordinal));
+        vm.AvailableTokens.Should().Contain(token =>
+            token.Name == "{plex}" &&
+            token.Description == "Plex-compatible name");
+    }
+
+    [Fact]
+    public async Task LoadedFileTarget_UsesProductionRelativePreview()
+    {
+        var preview = new Mock<IRenamePreviewService>();
+        var filePath = Path.Combine(Path.GetTempPath(), "MediaMatch Loaded", "Source.mkv");
+        preview.Setup(service => service.PreviewAsync(
+                It.IsAny<IReadOnlyList<string>>(),
+                "{n} {resolution}",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new FileOrganizationResult(
+                    filePath,
+                    Path.Combine(Path.GetDirectoryName(filePath)!, "Movie 720p.mkv"),
+                    0.95f,
+                    MediaType.Movie,
+                    [],
+                    true)
+            ]);
+        var vm = CreateViewModel(preview.Object, filePath);
+
+        vm.SelectedPreviewTarget.Should().Be(
+            ExpressionEditorViewModel.PreviewTargetLoadedFile);
+        vm.HasInvokingFile.Should().BeTrue();
+        vm.InvokingFileDisplayName.Should().Be("Source.mkv");
+
+        vm.Expression = "{n} {resolution}";
+        await vm.RefreshPreviewAsync();
+
+        vm.Preview.Should().Be("Movie 720p.mkv");
+        vm.PreviewTargetStatus.Should().Contain("production preview");
+        vm.IsPreviewLoading.Should().BeFalse();
+        preview.Verify(service => service.PreviewAsync(
+            It.Is<IReadOnlyList<string>>(paths =>
+                paths.SequenceEqual(new[] { filePath })),
+            "{n} {resolution}",
+            It.IsAny<CancellationToken>()));
+    }
+
+    [Fact]
+    public async Task LoadedFileTarget_Typing_DebouncesAndOnlyProbesLatestExpression()
+    {
+        var preview = new Mock<IRenamePreviewService>();
+        preview.Setup(service => service.PreviewAsync(
+                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        var vm = CreateViewModel(preview.Object, @"C:\Loaded\Source.mkv");
+
+        vm.Expression = "first";
+        vm.Expression = "latest";
+        await vm.RefreshPreviewAsync();
+
+        preview.Verify(service => service.PreviewAsync(
+            It.IsAny<IReadOnlyList<string>>(),
+            "first",
+            It.IsAny<CancellationToken>()), Times.Never);
+        preview.Verify(service => service.PreviewAsync(
+            It.IsAny<IReadOnlyList<string>>(),
+            "latest",
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task LoadedFileTarget_UnexpectedException_ShowsActionableMessage()
+    {
+        var preview = new Mock<IRenamePreviewService>();
+        preview.Setup(service => service.PreviewAsync(
+                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("private provider detail"));
+        var vm = CreateViewModel(preview.Object, @"C:\Loaded\Source.mkv");
+
+        vm.Expression = "{n}";
+        await vm.RefreshPreviewAsync();
+
+        vm.Preview.Should().BeEmpty();
+        vm.PreviewTargetStatus.Should()
+            .Be("Loaded-file preview failed. Check the file and try again.");
+        vm.PreviewTargetStatus.Should().NotContain("private provider detail");
+        vm.IsPreviewLoading.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task LoadedFileTarget_MissingPreview_ShowsFailureWithoutFakeName()
+    {
+        var preview = new Mock<IRenamePreviewService>();
+        preview.Setup(service => service.PreviewAsync(
+                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                FileOrganizationResult.Failed(
+                    @"C:\Loaded\Missing.mkv",
+                    "Could not read media information from this file.")
+            ]);
+        var vm = CreateViewModel(preview.Object, @"C:\Loaded\Missing.mkv");
+
+        vm.Expression = "{n}";
+        await vm.RefreshPreviewAsync();
+
+        vm.Preview.Should().BeEmpty();
+        vm.PreviewTargetStatus.Should().Contain("Could not read");
+        vm.IsValid.Should().BeTrue("the expression remains valid even when target probing fails");
+    }
+
+    [Fact]
+    public async Task LoadedFileTarget_ChangingExpression_CancelsAndIgnoresStalePreview()
+    {
+        var preview = new Mock<IRenamePreviewService>();
+        var oldResult = new TaskCompletionSource<IReadOnlyList<FileOrganizationResult>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var oldStarted = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken oldToken = default;
+        preview.Setup(service => service.PreviewAsync(
+                It.IsAny<IReadOnlyList<string>>(),
+                "old",
+                It.IsAny<CancellationToken>()))
+            .Returns((IReadOnlyList<string> _, string _, CancellationToken token) =>
+            {
+                oldToken = token;
+                oldStarted.TrySetResult();
+                return oldResult.Task;
+            });
+        preview.Setup(service => service.PreviewAsync(
+                It.IsAny<IReadOnlyList<string>>(),
+                "new",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new FileOrganizationResult(
+                    @"C:\Loaded\Source.mkv",
+                    @"C:\Loaded\New preview.mkv",
+                    0.95f,
+                    MediaType.Movie,
+                    [],
+                    true)
+            ]);
+        var vm = CreateViewModel(preview.Object, @"C:\Loaded\Source.mkv");
+
+        vm.Expression = "old";
+        await oldStarted.Task;
+        vm.Expression = "new";
+        await vm.RefreshPreviewAsync();
+        oldResult.SetResult(
+        [
+            new FileOrganizationResult(
+                @"C:\Loaded\Source.mkv",
+                @"C:\Loaded\Old stale.mkv",
+                0.95f,
+                MediaType.Movie,
+                [],
+                true)
+        ]);
+
+        oldToken.IsCancellationRequested.Should().BeTrue();
+        vm.Preview.Should().Be("New preview.mkv");
+        vm.IsPreviewLoading.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task SwitchingToSynthetic_CancelsLoadedPreviewAndRestoresSample()
+    {
+        var preview = new Mock<IRenamePreviewService>();
+        var result = new TaskCompletionSource<IReadOnlyList<FileOrganizationResult>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken requestToken = default;
+        preview.Setup(service => service.PreviewAsync(
+                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((IReadOnlyList<string> _, string _, CancellationToken token) =>
+            {
+                requestToken = token;
+                started.TrySetResult();
+                return result.Task;
+            });
+        var vm = CreateViewModel(preview.Object, @"C:\Loaded\Source.mkv");
+        vm.Expression = "{n}";
+        await started.Task;
+
+        vm.SelectedPreviewTarget = ExpressionEditorViewModel.PreviewTargetSynthetic;
+        result.SetResult([]);
+
+        requestToken.IsCancellationRequested.Should().BeTrue();
+        vm.Preview.Should().Be("{n}");
+        vm.PreviewTargetStatus.Should().Contain("synthetic");
+        vm.IsPreviewLoading.Should().BeFalse();
     }
 
     [Fact]

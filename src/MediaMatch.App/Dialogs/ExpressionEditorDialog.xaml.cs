@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Expressions;
+using MediaMatch.Core.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -20,14 +21,22 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
 
     public string Expression => ViewModel.Expression;
 
+    public string? InvokingFilePath => ViewModel.InvokingFilePath;
+
     public ExpressionEditorDialog(
         IExpressionEngine expressionEngine,
         string? initialExpression = null,
         bool applyMode = false,
-        string? initialCategory = null)
+        string? initialCategory = null,
+        string? invokingFilePath = null)
     {
-        ViewModel = new ExpressionEditorViewModel(expressionEngine, applyMode);
+        ViewModel = new ExpressionEditorViewModel(
+            expressionEngine,
+            applyMode,
+            App.GetService<IRenamePreviewService>(),
+            invokingFilePath);
         InitializeComponent();
+        Closed += (_, _) => ViewModel.CancelPendingPreview();
         PrimaryButtonText = applyMode ? "Apply" : "Save to Settings…";
         SecondaryButtonText = applyMode ? string.Empty : "Copy Expression";
         IsPrimaryButtonEnabled = ViewModel.IsValid;
@@ -54,6 +63,7 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
         else
         {
             Title = "Expression Sandbox";
+            DefaultButton = ContentDialogButton.Primary;
             ExpressionEditorHelpText.Text =
                 "Build and preview a naming expression. Copy it anywhere, or save it to the selected Settings pattern.";
         }
@@ -64,12 +74,17 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
         {
             if (e.PropertyName == nameof(ExpressionEditorViewModel.ValidationMessage))
                 AnnounceValidationChange();
+            if (e.PropertyName == nameof(ExpressionEditorViewModel.PreviewTargetStatus))
+                AnnouncePreviewStatusChange();
         };
 
         if (initialCategory == ExpressionEditorViewModel.CategoryMovies)
-            CategoryMoviesRadio.IsChecked = true;
+            CategoryMovies.IsSelected = true;
         else if (initialCategory == ExpressionEditorViewModel.CategoryAnime)
-            CategoryAnimeRadio.IsChecked = true;
+            CategoryAnime.IsSelected = true;
+        if (ViewModel.SelectedPreviewTarget ==
+            ExpressionEditorViewModel.PreviewTargetLoadedFile)
+            LoadedFilePreviewTarget.IsSelected = true;
         if (!string.IsNullOrEmpty(initialExpression))
             ViewModel.Expression = initialExpression;
     }
@@ -78,6 +93,11 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
         LiveRegionAnnouncer.Raise(
             ExpressionValidationMessage,
             ViewModel.ValidationMessage);
+
+    private void AnnouncePreviewStatusChange() =>
+        LiveRegionAnnouncer.Raise(
+            ExpressionPreviewTargetStatus,
+            ViewModel.PreviewTargetStatus);
 
     private void TokenButton_Click(object sender, RoutedEventArgs e)
     {
@@ -127,29 +147,41 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
             ExpressionEditorHelpText.Text);
     }
 
-    private void ExamplesListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void UsePatternButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is ListView list && list.SelectedItem is ExpressionExample example)
+        if (sender is Button { Tag: string expression })
         {
-            ViewModel.Expression = example.Expression;
-            // Allow the same example to be re-clicked later.
-            list.SelectedItem = null;
+            ViewModel.Expression = expression;
+            ExpressionTextBox.Focus(FocusState.Programmatic);
+            ExpressionTextBox.SelectionStart = ExpressionTextBox.Text.Length;
         }
     }
 
-    private void CategoryRadio_Checked(object sender, RoutedEventArgs e)
+    private void CategorySelector_SelectionChanged(
+        SelectorBar sender,
+        SelectorBarSelectionChangedEventArgs args)
     {
-        if (sender is RadioButton rb && rb.Tag is string category)
+        if (sender.SelectedItem is SelectorBarItem { Tag: string category })
             ViewModel.SelectedCategory = category;
     }
 
-    private void TokenFilterRadio_Checked(object sender, RoutedEventArgs e)
+    private void TokenFilterSelector_SelectionChanged(
+        SelectorBar sender,
+        SelectorBarSelectionChangedEventArgs args)
     {
-        if (sender is RadioButton rb && rb.Tag is string filter)
+        if (sender.SelectedItem is SelectorBarItem { Tag: string filter })
             ViewModel.SelectedTokenFilter = filter;
     }
 
-    // x:Bind helpers — return validation indicator glyph and theme-aware style
+    private void PreviewTargetSelector_SelectionChanged(
+        SelectorBar sender,
+        SelectorBarSelectionChangedEventArgs args)
+    {
+        if (sender.SelectedItem is SelectorBarItem { Tag: string target })
+            ViewModel.SelectedPreviewTarget = target;
+    }
+
+    // x:Bind helpers return validation indicators with theme-aware styles.
     public string ValidationGlyph(bool isValid) =>
         isValid ? "\uE73E" : "\uE711";
 
@@ -158,4 +190,7 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
 
     public Style ValidationMessageStyle(bool isValid) =>
         (Style)Resources[isValid ? "ValidMessageStyle" : "InvalidMessageStyle"];
+
+    public Visibility BoolToVisibility(bool isVisible) =>
+        isVisible ? Visibility.Visible : Visibility.Collapsed;
 }
