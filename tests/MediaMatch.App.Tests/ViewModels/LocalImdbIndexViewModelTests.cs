@@ -31,6 +31,42 @@ public sealed class LocalImdbIndexViewModelTests
     }
 
     [Fact]
+    public async Task LoadAsync_CorruptIndex_OffersSafeRepairAndRemoval()
+    {
+        var settings = new AppSettings();
+        var index = new Mock<ILocalImdbIndexService>();
+        index.SetupGet(service => service.IsInstalled).Returns(true);
+        index.Setup(service => service.GetStatusAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidDataException(
+                @"SQLite Error 26 at C:\private\profile\imdb.db"));
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(service => service.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        var live = new Mock<ILiveSettingsService>();
+        var commands = new LocalImdbIndexCommandService(
+            index.Object,
+            repository.Object,
+            live.Object);
+        var viewModel = new LocalImdbIndexViewModel(
+            index.Object,
+            commands,
+            repository.Object);
+
+        await viewModel.LoadAsync();
+
+        viewModel.HasError.Should().BeTrue();
+        viewModel.NeedsRepair.Should().BeTrue();
+        viewModel.IsInstalled.Should().BeTrue();
+        viewModel.CanRemove.Should().BeTrue();
+        viewModel.DownloadActionText.Should().Be("Repair / Re-download");
+        viewModel.ErrorText.Should()
+            .Contain("damaged")
+            .And.NotContain("SQLite")
+            .And.NotContain(".db")
+            .And.NotContain(@"C:\");
+    }
+
+    [Fact]
     public async Task DownloadIndexAsync_TermsAccepted_RefreshesInstalledStatusAndSettings()
     {
         var fixture = CreateFixture(

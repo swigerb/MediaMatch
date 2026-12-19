@@ -389,12 +389,18 @@ if ($fullPackage.Count -ne 1) {
 }
 
 $architectureVerification = $null
-if ($RuntimeIdentifier -eq 'win-arm64') {
+if ($RuntimeIdentifier -in @('win-x64', 'win-arm64')) {
     $peArchitectureScript = Join-Path $PSScriptRoot 'Assert-WindowsPeArchitecture.ps1'
+    $architectureLabel = if ($RuntimeIdentifier -eq 'win-arm64') {
+        'ARM64'
+    }
+    else {
+        'x64'
+    }
     $portablePackages = @(Get-ChildItem -LiteralPath $OutputDirectory -File `
         -Filter '*-Portable.zip')
     if ($portablePackages.Count -ne 1) {
-        throw "Expected exactly one portable ZIP for ARM64 PE scanning, found $(
+        throw "Expected exactly one portable ZIP for $architectureLabel PE scanning, found $(
             $portablePackages.Count)."
     }
     $publishPeFiles = @(& $peArchitectureScript `
@@ -405,7 +411,8 @@ if ($RuntimeIdentifier -eq 'win-arm64') {
         -RuntimeIdentifier $RuntimeIdentifier)
 
     $packageExtractDirectory = Join-Path ([System.IO.Path]::GetTempPath()) (
-        'mediamatch-arm64-package-' + [guid]::NewGuid().ToString('N'))
+        "mediamatch-$($RuntimeIdentifier.Substring('win-'.Length))-package-" +
+        [guid]::NewGuid().ToString('N'))
     try {
         $fullPackageExtractDirectory = Join-Path $packageExtractDirectory 'full'
         $portableExtractDirectory = Join-Path $packageExtractDirectory 'portable'
@@ -730,7 +737,7 @@ $verification = [ordered]@{
     publishFiles = $publishFiles
     payloadFiles = $payloadFiles
 }
-if ($RuntimeIdentifier -eq 'win-arm64') {
+if ($null -ne $architectureVerification) {
     $verification.runtimeIdentifier = $RuntimeIdentifier
     $verification.architecture = $architectureVerification
 }

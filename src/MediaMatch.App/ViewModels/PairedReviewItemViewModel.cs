@@ -18,11 +18,21 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     /// <summary>Gets the review row that owns the right side of this pair.</summary>
     public FileItemViewModel? Review => _review;
 
-    public string Key => _source?.FilePath ?? _review?.ReviewSourcePath ?? string.Empty;
+    /// <summary>
+    /// Stable row-instance key used by reconciliation and removal commands. It is never a path.
+    /// </summary>
+    public string Key => _source?.RowKey ??
+        _review?.RowKey ??
+        string.Empty;
     public bool HasReview => _review is not null;
     public bool HasNoReview => !HasReview;
     public string SourceFileName => _source?.OriginalFileName ?? _review?.OriginalFileName ?? string.Empty;
     public string CurrentFileName => _source?.IsCompleted == true ? _source.CurrentFileName : SourceFileName;
+
+    /// <summary>
+    /// Real current filesystem path for Inspect, Reveal and reviewed actions. Never use Key as a path.
+    /// </summary>
+    public string CurrentPath => _source?.CurrentPath ?? _review?.CurrentPath ?? string.Empty;
     public string SourceAutomationName => _source?.SourceAutomationName ??
         _review?.SourceAutomationName ?? SourceFileName;
     public string SourceSelectionAutomationName => _source?.SourceSelectionAutomationName ??
@@ -55,6 +65,28 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
                 _review.IsSelected = value;
         }
     }
+
+    /// <summary>Gets the one inclusion state shown for this row.</summary>
+    public bool IsIncluded
+    {
+        get => HasReview ? IsReviewSelected : IsSourceSelected;
+        set
+        {
+            if (HasReview)
+                IsReviewSelected = value;
+            else
+                IsSourceSelected = value;
+        }
+    }
+
+    /// <summary>Gets whether the row can be included in the current workflow stage.</summary>
+    public bool CanChangeInclusion => !HasReview || IsReviewMatched;
+
+    /// <summary>Gets the accessible name of the unified row inclusion control.</summary>
+    public string InclusionAutomationName => HasReview
+        ? MatchSelectionAutomationName
+        : SourceSelectionAutomationName;
+    public string RemoveAutomationName => $"Remove {CurrentFileName} from the list";
 
     public string ReviewAutomationName => _review?.AutomationName ?? $"{SourceFileName}, not matched";
     public string MatchSelectionAutomationName => _review?.MatchSelectionAutomationName ??
@@ -100,8 +132,8 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
                 ? "In place"
                 : _review.PreviewDestinationFolder;
             var provider = string.IsNullOrWhiteSpace(_review.ProviderId)
-                ? _review.ProviderSource
-                : $"{_review.ProviderSource} #{_review.ProviderId}";
+                ? _review.DisplayProviderSource
+                : $"{_review.DisplayProviderSource} #{_review.ProviderId}";
             return string.Join(
                 " · ",
                 new[] { location, provider }.Where(value => !string.IsNullOrWhiteSpace(value)));
@@ -118,6 +150,13 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
             _source.PropertyChanged -= OnChildPropertyChanged;
         if (_review is not null)
             _review.PropertyChanged -= OnChildPropertyChanged;
+
+        if (source is not null &&
+            review is not null &&
+            source.RowId != review.RowId)
+        {
+            review.AdoptRowIdentity(source);
+        }
 
         _source = source;
         _review = review;

@@ -191,4 +191,30 @@ Describe 'pack-windows package validation' {
         }).Count |
             Should -Be 1
     }
+
+    It 'checks the Velopack package channel outside the publish-file loop' {
+        $channelCalls = @($script:PackAst.FindAll({
+            param($node)
+            $node -is [Management.Automation.Language.CommandAst] -and
+                $node.GetCommandName() -eq 'Assert-VelopackPackageChannel'
+        }, $true))
+        $channelCalls.Count | Should -Be 1
+
+        $ancestor = $channelCalls[0].Parent
+        $foreachAncestors = while ($null -ne $ancestor) {
+            if ($ancestor -is [Management.Automation.Language.ForEachStatementAst]) {
+                $ancestor
+            }
+            $ancestor = $ancestor.Parent
+        }
+
+        @($foreachAncestors).Count |
+            Should -Be 0 -Because 'package-only metadata is not a publish file'
+    }
+
+    It 'scans both supported Windows architectures' {
+        $script:PackAst.Extent.Text |
+            Should -Match '\$RuntimeIdentifier -in @\(' +
+                "'win-x64', 'win-arm64'\)"
+    }
 }
