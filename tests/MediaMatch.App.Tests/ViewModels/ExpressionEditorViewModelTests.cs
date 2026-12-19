@@ -365,6 +365,54 @@ public sealed class ExpressionEditorViewModelTests
     }
 
     [Fact]
+    public async Task LoadedFileTarget_SerialTypingAndClose_NeverFaultsAnInFlightRefresh()
+    {
+        using var input = new TemporaryFile();
+        var preview = new Mock<IRenamePreviewService>();
+        preview.Setup(p => p.PreviewAsync(It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        var vm = CreateViewModel(preview.Object, input.Path);
+        var tasks = new List<Task>();
+        for (var i = 0; i < 2500; i++)
+        {
+            vm.Expression = $"edit {i}";
+            tasks.Add(vm.RefreshPreviewAsync());
+        }
+        vm.CancelPendingPreview();
+        await Task.WhenAll(tasks);
+        vm.IsPreviewLoading.Should().BeFalse();
+        vm.TryValidateForCommit().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task LoadedFileTarget_ProviderTimeout_DoesNotStayOnPreviewing()
+    {
+        using var input = new TemporaryFile();
+        var preview = new Mock<IRenamePreviewService>();
+        preview.Setup(p => p.PreviewAsync(It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TaskCanceledException("timeout"));
+        var vm = new ExpressionEditorViewModel(
+            _engine.Object,
+            isEmbedded: true,
+            renamePreviewService: preview.Object,
+            invokingFilePath: input.Path);
+        vm.Expression = "{n}";
+        await vm.RefreshPreviewAsync();
+        vm.IsPreviewLoading.Should().BeFalse();
+        vm.IsValid.Should().BeFalse();
+        vm.TryValidateForCommit().Should().BeFalse();
+        vm.TryGetAppliedExpression(true, out var applied).Should().BeFalse();
+        applied.Should().BeEmpty();
+        Action save = () => vm.SaveToSettings(new RenameSettings());
+        save.Should().Throw<InvalidOperationException>();
+        vm.PreviewTargetStatus.Should()
+            .Be("Loaded-file preview timed out. Check the file and try again.");
+        vm.ValidationMessage.Should().NotStartWith("Previewing ");
+    }
+
+    [Fact]
     public async Task LoadedFileTarget_Typing_DebouncesAndOnlyProbesLatestExpression()
     {
         using var input = new TemporaryFile();

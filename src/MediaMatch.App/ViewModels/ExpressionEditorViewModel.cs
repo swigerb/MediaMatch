@@ -39,6 +39,7 @@ public partial class ExpressionEditorViewModel : ViewModelBase
     private readonly Dictionary<string, IMediaBindings> _categoryBindings;
     private readonly Dictionary<string, IReadOnlyList<string>> _categoryExamples;
     private readonly Dictionary<string, string> _categoryTokenGroup;
+    private readonly object _previewCancellationLock = new();
     private IMediaBindings _activeBindings;
     private CancellationTokenSource? _previewCancellation;
     private int _previewVersion;
@@ -325,8 +326,13 @@ public partial class ExpressionEditorViewModel : ViewModelBase
     /// <summary>Cancels an in-flight loaded-file preview when the dialog is dismissed.</summary>
     public void CancelPendingPreview()
     {
-        _previewCancellation?.Cancel();
-        Interlocked.Increment(ref _previewVersion);
+        lock (_previewCancellationLock)
+        {
+            Interlocked.Increment(ref _previewVersion);
+            var cancellation = _previewCancellation;
+            _previewCancellation = null;
+            cancellation?.Cancel();
+        }
         IsPreviewLoading = false;
     }
 
@@ -483,11 +489,17 @@ public partial class ExpressionEditorViewModel : ViewModelBase
             return;
         }
 
-        _previewCancellation?.Cancel();
-        var cts = new CancellationTokenSource();
-        _previewCancellation = cts;
-        var version = Interlocked.Increment(ref _previewVersion);
-        IsPreviewLoading = true;
+        CancellationTokenSource cts;
+        int version;
+        lock (_previewCancellationLock)
+        {
+            var previous = _previewCancellation;
+            cts = new CancellationTokenSource();
+            _previewCancellation = cts;
+            version = Interlocked.Increment(ref _previewVersion);
+            IsPreviewLoading = true;
+            previous?.Cancel();
+        }
 
         try
         {
@@ -495,9 +507,14 @@ public partial class ExpressionEditorViewModel : ViewModelBase
             if (!TryCreateLoadedPreviewIdentity(out var beforeProbe) ||
                 beforeProbe != expectedIdentity)
             {
-                if (!cts.IsCancellationRequested && version == _previewVersion)
+                TryPublishLoadedPreview(version, cts, () =>
                     MarkLoadedPreviewUnavailable(
-                        "The loaded file changed before previewing. Select the file again.");
+                        "The loaded file changed before previewing. Select the file again."));
+                return;
+            }
+
+            if (!IsLoadedPreviewCurrent(version, cts))
+            {
                 return;
             }
 
@@ -506,55 +523,88 @@ public partial class ExpressionEditorViewModel : ViewModelBase
                     (string[])[expectedIdentity.FilePath],
                     expectedIdentity.Expression,
                     cts.Token);
-            if (cts.IsCancellationRequested || version != _previewVersion)
-                return;
 
             if (!TryCreateLoadedPreviewIdentity(out var afterProbe) ||
                 afterProbe != expectedIdentity)
             {
-                MarkLoadedPreviewUnavailable(
-                    "The loaded file changed or was removed during preview.");
+                TryPublishLoadedPreview(version, cts, () =>
+                    MarkLoadedPreviewUnavailable(
+                        "The loaded file changed or was removed during preview."));
                 return;
             }
 
             var result = results.FirstOrDefault();
             if (result is not { Success: true, NewPath: { Length: > 0 } newPath })
             {
-                MarkLoadedPreviewUnavailable(
-                    result?.Warnings.FirstOrDefault() ??
-                    "The loaded file could not be previewed.");
+                TryPublishLoadedPreview(version, cts, () =>
+                    MarkLoadedPreviewUnavailable(
+                        result?.Warnings.FirstOrDefault() ??
+                        "The loaded file could not be previewed."));
                 return;
             }
 
             var root = Path.GetDirectoryName(
                 Path.GetFullPath(expectedIdentity.FilePath));
-            Preview = root is null
-                ? Path.GetFileName(newPath)
-                : Path.GetRelativePath(root, newPath);
-            PreviewTargetStatus = result.Warnings.Count > 0
-                ? string.Join(Environment.NewLine, result.Warnings)
-                : $"Showing production preview for {Path.GetFileName(expectedIdentity.FilePath)}.";
-            _validLoadedPreview = afterProbe;
-            IsValid = true;
-            ValidationMessage = "Valid expression for the loaded file";
+            TryPublishLoadedPreview(version, cts, () =>
+            {
+                Preview = root is null
+                    ? Path.GetFileName(newPath)
+                    : Path.GetRelativePath(root, newPath);
+                PreviewTargetStatus = result.Warnings.Count > 0
+                    ? string.Join(Environment.NewLine, result.Warnings)
+                    : $"Showing production preview for {Path.GetFileName(expectedIdentity.FilePath)}.";
+                _validLoadedPreview = afterProbe;
+                IsValid = true;
+                ValidationMessage = "Valid expression for the loaded file";
+            });
         }
         catch (OperationCanceledException)
         {
+            TryPublishLoadedPreview(version, cts, () =>
+                MarkLoadedPreviewUnavailable(
+                    "Loaded-file preview timed out. Check the file and try again."));
         }
         catch (Exception)
         {
-            if (cts.IsCancellationRequested || version != _previewVersion)
-                return;
-            MarkLoadedPreviewUnavailable(
-                "Loaded-file preview failed. Check the file and try again.");
+            TryPublishLoadedPreview(version, cts, () =>
+                MarkLoadedPreviewUnavailable(
+                    "Loaded-file preview failed. Check the file and try again."));
         }
         finally
         {
-            if (version == _previewVersion)
-                IsPreviewLoading = false;
-            cts.Dispose();
-            if (ReferenceEquals(_previewCancellation, cts))
-                _previewCancellation = null;
+            lock (_previewCancellationLock)
+            {
+                if (version == _previewVersion)
+                    IsPreviewLoading = false;
+                if (ReferenceEquals(_previewCancellation, cts))
+                    _previewCancellation = null;
+                cts.Dispose();
+            }
+        }
+    }
+
+    private bool IsLoadedPreviewCurrent(
+        int version,
+        CancellationTokenSource cancellation)
+    {
+        lock (_previewCancellationLock)
+        {
+            return version == _previewVersion && !cancellation.IsCancellationRequested;
+        }
+    }
+
+    private bool TryPublishLoadedPreview(
+        int version,
+        CancellationTokenSource cancellation,
+        Action publish)
+    {
+        lock (_previewCancellationLock)
+        {
+            if (version != _previewVersion || cancellation.IsCancellationRequested)
+                return false;
+
+            publish();
+            return true;
         }
     }
 
