@@ -82,9 +82,9 @@ def main():
             page.goto(APP_URL, wait_until="domcontentloaded")
             enable_accessibility(page)
 
-            home = control(page, "MainNavigationHome", "Home page")
-            expect(home).to_have_attribute("aria-label", "Home page")
-            activate(home)
+            rename = control(page, "MainNavigationHome", "Rename page")
+            expect(rename).to_have_attribute("aria-label", "Rename page")
+            activate(rename)
 
             upload = control(page, "UploadFilesButton", "Upload files")
             with page.expect_file_chooser(timeout=30_000) as chooser_info:
