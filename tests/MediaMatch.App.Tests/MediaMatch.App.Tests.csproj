@@ -70,6 +70,8 @@
     <Compile Include="..\..\src\MediaMatch.App\Services\LiveRegionAnnouncementPolicy.cs" Link="LinkedSources\LiveRegionAnnouncementPolicy.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\LiveRegionAnnouncementObserver.cs" Link="LinkedSources\LiveRegionAnnouncementObserver.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\HomeStatusAnnouncementPolicy.cs" Link="LinkedSources\HomeStatusAnnouncementPolicy.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\HomeNotificationState.cs" Link="LinkedSources\HomeNotificationState.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\HomeShellStatusLayoutPolicy.cs" Link="LinkedSources\HomeShellStatusLayoutPolicy.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\SettingsStartupState.cs" Link="LinkedSources\SettingsStartupState.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\SettingsPersistenceCoordinator.cs" Link="LinkedSources\SettingsPersistenceCoordinator.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\CoordinatedSettingsRepository.cs" Link="LinkedSources\CoordinatedSettingsRepository.cs" />

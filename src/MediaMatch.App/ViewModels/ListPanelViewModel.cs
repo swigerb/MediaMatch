@@ -129,6 +129,8 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
                 ? $"{Files.Count} generated item(s) | {StartNumber}-{ToNumber}"
                 : $"Sequence | Start {StartNumber} | Step {StepNumber}";
 
+    public bool ShellHasLoadedItems => Files.Count > 0;
+
     public bool ShellIsBusy => false;
 
     /// <summary>

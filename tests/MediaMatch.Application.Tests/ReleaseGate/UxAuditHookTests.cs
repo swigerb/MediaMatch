@@ -176,7 +176,7 @@ public sealed class UxAuditHookTests
             .Where(command => command.GetProperty("arguments")[1].GetString() == "invoke")
             .ToArray();
         invokeCommands.Should().ContainSingle(
-            "first-run Settings must be replaced by deliberately selecting Home while its item is visible");
+            "an alternate startup state must be replaced by deliberately selecting Rename while its item is visible");
         result.RootElement.GetProperty("commands")[0].GetProperty("arguments")[1].GetString()
             .Should().Be(@"fixture folder\MediaMatch.App.csproj");
         var launchArguments = result.RootElement.GetProperty("commands")[0].GetProperty("arguments")
@@ -519,7 +519,7 @@ public sealed class UxAuditHookTests
         using var result = JsonDocument.Parse(process.Stdout);
         var firstRunSettings = result.RootElement.GetProperty("firstRunSettings");
         firstRunSettings.GetProperty("ready").GetBoolean().Should().BeFalse(
-            "a usable pane toggle over first-run Settings is not a loaded Home screen");
+            "a usable pane toggle over an alternate startup state is not a loaded Rename screen");
         firstRunSettings.GetProperty("detail").GetString().Should().Contain("Home page");
         result.RootElement.GetProperty("homeCommandsOffscreen").GetProperty("ready").GetBoolean()
             .Should().BeFalse();

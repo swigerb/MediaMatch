@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using FluentAssertions;
@@ -63,14 +65,13 @@ public sealed class WinUiSafetyRegressionTests
         var trigger = minimum.Descendants(presentationNamespace + "AdaptiveTrigger").Single();
         ((string?)trigger.Attribute("MinWindowWidth")).Should().Be("520");
 
-        var selectorScroll = document.Descendants()
-            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "SelectorBarScrollViewer");
-        ((string?)selectorScroll.Attribute("HorizontalScrollBarVisibility")).Should().Be("Auto");
-        ((string?)selectorScroll.Attribute("HorizontalScrollMode")).Should().Be("Enabled");
-
-        var selector = document.Descendants()
-            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "ModeSelectorBar");
-        ((string?)selector.Attribute("AutomationProperties.Name")).Should().Be("Modes");
+        document.Descendants().Should().NotContain(element =>
+            element.Name.LocalName == "SelectorBar" ||
+            element.Name.LocalName == "SelectorBarItem");
+        minimum.Descendants().Should().Contain(element =>
+            element.Name.LocalName == "Setter" &&
+            (string?)element.Attribute("Target") == "PresetsPanel.HorizontalAlignment" &&
+            (string?)element.Attribute("Value") == "Left");
     }
 
     [Fact]
@@ -308,25 +309,25 @@ public sealed class WinUiSafetyRegressionTests
     {
         var panel = XDocument.Parse(
             Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml"));
-        var home = XDocument.Parse(
-            Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var shell = XDocument.Parse(
+            Read("src/MediaMatch.App/MainWindow.xaml"));
 
         panel.Descendants()
             .Attributes()
             .Should()
             .NotContain(attribute =>
                 attribute.Value.Contains("StatusMessage", StringComparison.Ordinal));
-        var liveRegion = home
+        var liveRegion = shell
             .Descendants()
             .Single(element =>
                 (string?)element.Attributes()
                     .SingleOrDefault(attribute => attribute.Name.LocalName == "Name") ==
-                "NotificationBar");
+                "StatusMessageText");
         var liveSetting = liveRegion.Attribute("AutomationProperties.LiveSetting");
         liveSetting.Should().NotBeNull();
         liveSetting!.Value.Should().Be(
-            "Assertive",
-            "the one HomePage InfoBar owns native status announcements");
+            "Polite",
+            "Episodes delegates status to the shared shell footer");
     }
 
     [Fact]
@@ -1399,14 +1400,25 @@ public sealed class WinUiSafetyRegressionTests
     public void HomePage_ActivePanelOwnsShellChromeStatusAndKeyboard()
     {
         var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var shell = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
         var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
 
-        var modeIds = document.Descendants()
-            .Where(element => element.Name.LocalName == "SelectorBarItem")
+        var modeIds = shell.Descendants()
+            .Where(element => element.Name.LocalName == "NavigationViewItem" &&
+                element.Attribute("Tag") is not null)
             .Select(element => (string?)element.Attribute("AutomationProperties.AutomationId"))
             .ToList();
-        modeIds.Should().HaveCount(6).And.OnlyHaveUniqueItems().And.NotContainNulls();
+        modeIds.Should().ContainInOrder(
+            "MainNavigationHome",
+            "MainNavigationEpisodes",
+            "MainNavigationSubtitles",
+            "MainNavigationChecksums",
+            "MainNavigationFilter",
+            "MainNavigationList",
+            "MainNavigationHistory",
+            "MainNavigationAbout");
+        modeIds.Should().OnlyHaveUniqueItems().And.NotContainNulls();
 
         var commandBar = document.Descendants()
             .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
@@ -1429,14 +1441,13 @@ public sealed class WinUiSafetyRegressionTests
                 "RenameActionSelector");
         ((string?)commandBar.Attribute("IsDynamicOverflowEnabled")).Should().Be("True");
 
-        var status = document.Descendants()
+        var statusMessage = shell.Descendants()
             .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
-                "NotificationBar");
-        status.Attribute("AutomationProperties.AutomationId")!.Value
-            .Should().Be("WorkflowGuidanceBar");
+                "StatusMessageText");
+        statusMessage.Attribute("AutomationProperties.LiveSetting")?.Value.Should().Be("Polite");
         codeBehind.Should().Contain("ActivePanelStatusProvider()")
-            .And.Contain("NotificationBar.Message = provider.ShellStatusMessage")
-            .And.NotContain("StatusBarGrid");
+            .And.Contain("App.MainWindow.UpdateShellStatus(")
+            .And.Contain("App.MainWindow.AnnounceShellStatus(announcement)");
 
         foreach (var shellName in new[]
                  {
@@ -1448,6 +1459,8 @@ public sealed class WinUiSafetyRegressionTests
         {
             codeBehind.Should().Contain($"{shellName}.Visibility = renameVisibility");
         }
+        codeBehind.Should().Contain("IsRenameModeActive ? string.Empty : provider.ShellStatusMessage")
+            .And.NotContain("WorkflowGuidanceArea");
 
         codeBehind.Should().Contain("if (!IsRenameModeActive)")
             .And.Contain("PageKeyboardAccelerator_Invoked")
@@ -1465,10 +1478,12 @@ public sealed class WinUiSafetyRegressionTests
         var notification = document.Descendants()
             .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
                 "NotificationBar");
-        ((string?)notification.Attribute("Title"))
-            .Should().Contain("WorkflowStepTitle");
-        ((string?)notification.Attribute("Message"))
-            .Should().Contain("WorkflowGuidance");
+        notification.Attribute("Title").Should().BeNull("an unconditional binding can overwrite a newer operation");
+        notification.Attribute("Message").Should().BeNull();
+        var code = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        code.Should().Contain("NotificationBar.Title = ViewModel.WorkflowStepTitle;")
+            .And.Contain("NotificationBar.Message = ViewModel.WorkflowGuidance;")
+            .And.Contain("_notificationState.IsWelcomeActive || _notificationService.HasActiveNotification");
         ((string?)notification.Attribute("AutomationProperties.AutomationId"))
             .Should().Be("WorkflowGuidanceBar");
         ((string?)notification.Attribute("IsClosable")).Should().Be("True",
@@ -1649,6 +1664,7 @@ public sealed class WinUiSafetyRegressionTests
     {
         var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
         var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        var mainCode = Read("src/MediaMatch.App/MainWindow.xaml.cs");
         var document = XDocument.Parse(xaml);
         var accelerators = document.Descendants()
             .Where(element => element.Name.LocalName == "KeyboardAccelerator")
@@ -1656,7 +1672,7 @@ public sealed class WinUiSafetyRegressionTests
                 element.Ancestors().Any(ancestor => ancestor.Name.LocalName == "Page.KeyboardAccelerators"))
             .ToList();
 
-        accelerators.Should().HaveCount(14);
+        accelerators.Should().HaveCount(8);
         accelerators.Should().OnlyContain(element =>
             (string?)element.Attribute("Invoked") == "PageKeyboardAccelerator_Invoked");
         accelerators.Select(element =>
@@ -1670,13 +1686,7 @@ public sealed class WinUiSafetyRegressionTests
                 ("Control", "O"),
                 ("Control", "M"),
                 ("Control,Shift", "T"),
-                ("Control", "P"),
-                ("Control", "Number1"),
-                ("Control", "Number2"),
-                ("Control", "Number3"),
-                ("Control", "Number4"),
-                ("Control", "Number5"),
-                ("Control", "Number6")
+                ("Control", "P")
             ]);
         codeBehind.Should().Contain("PageKeyboardAccelerator_Invoked");
         codeBehind.Should().Contain("IsTextEntryFocused");
@@ -1685,6 +1695,9 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("\"Nothing to undo.\"");
         xaml.Should().Contain("AutomationProperties.AutomationId=\"UndoBatchButton\"");
         xaml.Should().Contain("Command=\"{x:Bind ViewModel.UndoLastCommand}\"");
+        mainCode.Should().Contain("VirtualKey.Number1")
+            .And.Contain("VirtualKey.Number6")
+            .And.Contain("NavigateToHome(HomeModeKey(");
     }
 
     [Fact]
@@ -1708,7 +1721,8 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("ViewModel.RenameCommand.ExecuteAsync(null)")
             .And.Contain("ViewModel.TestPlanCommand.ExecuteAsync(null)")
             .And.Contain("PresetsDropDown.Flyout.ShowAt(PresetsDropDown)")
-            .And.Contain("SelectModeByShortcut");
+            .And.NotContain("SelectModeByShortcut");
+        main.Should().Contain("HomeModeKey");
         home.Should().NotContain("ShowKeyboardShortcutsAsync");
 
         foreach (var label in new[]
@@ -2807,8 +2821,198 @@ public sealed class WinUiSafetyRegressionTests
         mainCode.Should().Contain("NavigateToSettings");
         mainCode.Should().Contain("_isProgrammaticSelection");
         appCode.Should().Contain("MainWindow.NavigateToSettings();");
-        appCode.Should().Contain("MainWindow.NavigateToSettings(firstRun: true);");
+        appCode.Should().Contain("MainWindow.NavigateToHome(firstRun: true);");
+        appCode.Should().NotContain("MainWindow.NavigateToSettings(firstRun: true);");
         appCode.Should().Contain("MainWindow.NavigateToHome();");
+    }
+
+    [Fact]
+    public void ShellNavigation_UnifiesHomeModesAndPreservesCachedBackState()
+    {
+        var xaml = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));
+        var code = Read("src/MediaMatch.App/MainWindow.xaml.cs");
+        var homeXaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+
+        var rename = xaml.Descendants()
+            .Single(element => (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "MainNavigationHome");
+        ((string?)rename.Attribute("Content")).Should().Be("Rename");
+        ((string?)rename.Attribute(xamlNamespace + "Name")).Should().Be("HomeNavigationItem");
+
+        var tools = xaml.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
+                "ToolsNavigationItem");
+        ((string?)tools.Attribute("SelectsOnInvoked")).Should().Be("False");
+        tools.Descendants()
+            .Where(element => element.Name.LocalName == "NavigationViewItem")
+            .Select(element => (string?)element.Attribute("Content"))
+            .Should().Equal("Checksums", "Filter", "List");
+
+        xaml.Descendants().Should().ContainSingle(element =>
+            element.Name.LocalName == "NavigationViewItemSeparator");
+        homeXaml.Should().NotContain("SelectorBar");
+        homeXaml.Should().Contain("NavigationCacheMode=\"Required\"");
+
+        var frame = xaml.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "NavFrame");
+        ((string?)frame.Attribute("AutomationProperties.AutomationId")).Should().Be("NavFrame");
+        ((int?)frame.Attribute("CacheSize")).Should().Be(4);
+        code.Should().Contain("NavFrame.GoBack()")
+            .And.Contain("NavFrame_Navigated")
+            .And.Contain("NavigationMode.Back")
+            .And.Contain("selected.Focus(FocusState.Programmatic)")
+            .And.Contain("FocusManager.FindFirstFocusableElement(NavFrame)")
+            .And.Contain("pageTarget.Focus(FocusState.Programmatic)")
+            .And.NotContain("NavFrame.Focus(FocusState.Programmatic)")
+            .And.Contain("!firstRun &&")
+            .And.Contain("string.Equals(_currentHomeMode, mode, StringComparison.Ordinal)");
+    }
+
+    [Fact]
+    public void FirstRunWelcome_UsesHomeInfoBarAndPersistsDismissal()
+    {
+        var app = Read("src/MediaMatch.App/App.xaml.cs");
+        var homeXaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var homeCode = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        var settingsXaml = Read("src/MediaMatch.App/Pages/SettingsPage.xaml");
+        var homeDocument = XDocument.Parse(homeXaml);
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var welcomeSettingsButton = homeDocument.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "WelcomeSettingsButton");
+        welcomeSettingsButton.Attribute("Style").Should().BeNull(
+            "the welcome Settings action must remain secondary");
+
+        app.Should().Contain("MainWindow.NavigateToHome(firstRun: true);")
+            .And.NotContain("NavigateToSettings(firstRun:");
+        homeCode.Should().Contain("SetAutomationId(NotificationBar, \"HomeNotificationBar\")");
+        homeXaml.Should().Contain("AutomationProperties.AutomationId=\"WorkflowGuidanceBar\"")
+            .And.Contain("CloseButtonClick=\"NotificationBar_CloseButtonClick\"")
+            .And.Contain("AutomationProperties.AutomationId=\"WelcomeOpenSettingsButton\"");
+        homeCode.Should().Contain("InfoBarSeverity.Informational")
+            .And.Contain("BYOK")
+            .And.Contain("BeginWelcomeDismissal()")
+            .And.Contain("PersistWelcomeDismissalAsync(dismissal.Value)")
+            .And.Contain("UpdateAsync(_ => { })")
+            .And.Contain("_notificationContentChangedHandler")
+            .And.Contain("ConsumeForOperationNotification()")
+            .And.Contain("AddFilesButton.Focus(FocusState.Programmatic)");
+
+        var normalizedHomeCode = homeCode
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n');
+        Regex.Matches(normalizedHomeCode,
+                @"\bClearNotificationForNavigation\s*\(\s*\)\s*;")
+            .Count.Should().Be(2,
+                "the navigation and mode-switch paths must clear the notification");
+
+        var navigatingFromStart = normalizedHomeCode.IndexOf(
+            "protected override void OnNavigatingFrom",
+            StringComparison.Ordinal);
+        var showWelcomeStart = normalizedHomeCode.IndexOf(
+            "private void ShowFirstRunWelcome",
+            StringComparison.Ordinal);
+        navigatingFromStart.Should().BeGreaterThanOrEqualTo(0);
+        showWelcomeStart.Should().BeGreaterThan(navigatingFromStart);
+        normalizedHomeCode.Substring(
+                navigatingFromStart,
+                showWelcomeStart - navigatingFromStart)
+            .Should().Contain("ClearNotificationForNavigation();");
+
+        var setActiveModeStart = normalizedHomeCode.IndexOf(
+            "private void SetActiveMode",
+            StringComparison.Ordinal);
+        var applyActiveModeStart = normalizedHomeCode.IndexOf(
+            "private void ApplyActiveMode",
+            StringComparison.Ordinal);
+        setActiveModeStart.Should().BeGreaterThanOrEqualTo(0);
+        applyActiveModeStart.Should().BeGreaterThan(setActiveModeStart);
+        normalizedHomeCode.Substring(
+                setActiveModeStart,
+                applyActiveModeStart - setActiveModeStart)
+            .Should().Contain("ClearNotificationForNavigation();");
+
+        settingsXaml.Should().NotContain("SettingsWelcomeBanner");
+    }
+
+    [Fact]
+    public void Branding_UsesTransparentMarkAndThemeAwareNativeText()
+    {
+        var splash = Read("src/MediaMatch.App/MainWindow.xaml");
+        var about = Read("src/MediaMatch.App/Pages/AboutPage.xaml");
+        splash.Should().Contain("Assets/MediaMatch_Mark.png")
+            .And.Contain("TextFillColorPrimaryBrush")
+            .And.Contain("AutomationProperties.AccessibilityView=\"Raw\"")
+            .And.NotContain("AccentTextFillColorPrimaryBrush")
+            .And.NotContain("MinWidth=\"540\"");
+        about.Should().Contain("Assets/MediaMatch_Mark.png")
+            .And.Contain("TextFillColorPrimaryBrush")
+            .And.Contain("AutomationProperties.AccessibilityView=\"Raw\"")
+            .And.NotContain("AccentTextFillColorPrimaryBrush");
+
+        var markPath = Path.Combine(
+            FindRepositoryRoot(),
+            "src",
+            "MediaMatch.App",
+            "Assets",
+            "MediaMatch_Mark.png");
+        var header = File.ReadAllBytes(markPath).Take(26).ToArray();
+        header.Should().StartWith([0x89, 0x50, 0x4e, 0x47]);
+        new byte[] { 4, 6 }.Should().Contain(header[25],
+            "the extracted mark must include an alpha channel");
+        var (_, _, pixels) = ReadRgbaPng(markPath);
+        var darkFringePixels = 0;
+        for (var offset = 0; offset < pixels.Length; offset += 4)
+        {
+            var alpha = pixels[offset + 3];
+            if (alpha <= 64 || alpha >= 250)
+                continue;
+
+            if (Math.Max(
+                    Math.Max(pixels[offset], pixels[offset + 1]),
+                    pixels[offset + 2]) < 80)
+            {
+                darkFringePixels++;
+            }
+        }
+        darkFringePixels.Should().Be(0,
+            "partially transparent edge pixels must retain the neighboring brand color");
+    }
+
+    [Fact]
+    public void ShellStatus_HasOneOwnerAndNoPermanentVersion()
+    {
+        var shell = Read("src/MediaMatch.App/MainWindow.xaml");
+        var home = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+
+        Regex.Matches(shell, "AutomationProperties.AutomationId=\"HomeStatusBar\"")
+            .Should().ContainSingle();
+        home.Should().NotContain("HomeStatusBar")
+            .And.NotContain("StatusMessageText");
+        shell.Should().NotContain("x:Name=\"VersionText\"")
+            .And.NotContain("MaxWidth=\"280\"")
+            .And.Contain("ToolTipService.ToolTip=\"Logs &amp; Diagnostics\"")
+            .And.Contain("ToolTipService.Placement=\"Left\"")
+            .And.Contain("Glyph=\"&#xE9D9;\"");
+    }
+
+    [Fact]
+    public void BrowserPickerSmoke_UsesRenameRouteWithoutWeakeningWorkflow()
+    {
+        var smoke = Read("scripts/smoke/browser-picker-preview.py");
+
+        smoke.Should().Contain(
+                "control(page, \"MainNavigationHome\", \"Rename page\")")
+            .And.Contain(
+                "to_have_attribute(\"aria-label\", \"Rename page\")")
+            .And.Contain("activate(rename)")
+            .And.Contain("chooser_info.value.set_files(sample_path)")
+            .And.Contain("activate(preview)")
+            .And.Contain("No match found from any provider")
+            .And.Contain("Browser preview failed:")
+            .And.Contain("os.unlink(sample_path)")
+            .And.NotContain("Home page");
     }
 
     [Theory]
@@ -2828,7 +3032,7 @@ public sealed class WinUiSafetyRegressionTests
         var history = items.Single(element => (string?)element.Attribute("Tag") == "history");
 
         ((string?)home.Attribute(xamlNamespace + "Name")).Should().Be("HomeNavigationItem");
-        ((string?)home.Attribute("AutomationProperties.Name")).Should().Be("Home page");
+        ((string?)home.Attribute("AutomationProperties.Name")).Should().Be("Rename page");
         ((string?)home.Attribute("AutomationProperties.AutomationId")).Should()
             .Be("MainNavigationHome");
         ((string?)history.Attribute("AutomationProperties.Name")).Should().Be("History page");
@@ -2843,9 +3047,15 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("SetSelectedItem(HomeNavigationItem);");
         codeBehind.Should().Contain("SetSelectedItem(NavView.SettingsItem);");
         codeBehind.Should().Contain("if (_isProgrammaticSelection)");
-        normalizedCodeBehind.Should().Contain(
-            "SetSelectedItem(HomeNavigationItem);\n        ContentFrame.Navigate(typeof(HomePage));");
+        normalizedCodeBehind.Should().Contain("SetSelectedItem(HomeNavigationItem);")
+            .And.Contain("ContentFrame.Navigate(typeof(HomePage));")
+            .And.Contain("home.ShowFirstRunWelcome();");
         codeBehind.Should().Contain("NavView.SelectedItem = item;");
+
+        var appCode = Read($"src/{appName}/App.xaml.cs");
+        appCode.Should().Contain("MainWindow.NavigateToHome(firstRun: true);");
+        var homeXaml = Read($"src/{appName}/Pages/HomePage.xaml");
+        homeXaml.Should().Contain("AutomationProperties.AutomationId=\"HomeWelcomeInfoBar\"");
     }
 
     [Fact]
@@ -2962,21 +3172,34 @@ public sealed class WinUiSafetyRegressionTests
             string.Empty);
 
         code.Should()
-            .Contain("NotificationBar.Message=provider.ShellStatusMessage;")
-            .And.Contain("AutomationProperties.SetLiveSetting(NotificationBar,AutomationLiveSetting.Polite);")
+            .Contain("App.MainWindow.UpdateShellStatus(")
+            .And.Contain(
+                "if(_statusAnnouncementPolicy.TryGetAnnouncement(provider,provider.ShellIsBusy,provider.ShellIsLoading,provider.ShellStatusMessage,outvarannouncement))")
+            .And.Contain("App.MainWindow.AnnounceShellStatus(announcement);")
             .And.NotContain(
-                "LiveRegionAnnouncer.Raise(NotificationBar,provider.ShellStatusMessage);");
+                "App.MainWindow.AnnounceShellStatus(provider.ShellStatusMessage);");
     }
 
     [Fact]
     public void HomeStatusAnnouncements_HaveOneExplicitLiveRegionOwner()
     {
-        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var document = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
-        var status = document.Descendants()
+        var statusMessage = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
+                "StatusMessageText");
+        var status = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml")).Descendants()
             .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
                 "NotificationBar");
 
+        ((string?)statusMessage.Attribute("AutomationProperties.LiveSetting")).Should().Be(
+            "Polite",
+            "the explicit raise pairs with a polite live region");
+        Regex.Matches(
+                Read("src/MediaMatch.App/Pages/HomePage.xaml.cs"),
+                @"App\.MainWindow\.AnnounceShellStatus\(\s*announcement\)")
+            .Should()
+            .ContainSingle();
         ((string?)status.Attribute("AutomationProperties.LiveSetting")).Should().Be(
             "Assertive",
             "the single InfoBar owns operation and workflow announcements");
@@ -3430,6 +3653,93 @@ public sealed class WinUiSafetyRegressionTests
 
         var text = (string?)element.Attribute("Text");
         return $"Text={text}";
+    }
+
+    private static (int Width, int Height, byte[] Pixels) ReadRgbaPng(string path)
+    {
+        using var stream = File.OpenRead(path);
+        var signature = new byte[8];
+        stream.ReadExactly(signature);
+        signature.AsSpan()
+            .SequenceEqual(new byte[] { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a })
+            .Should().BeTrue();
+
+        var width = 0;
+        var height = 0;
+        using var compressed = new MemoryStream();
+        Span<byte> lengthBytes = stackalloc byte[4];
+        Span<byte> chunkType = stackalloc byte[4];
+        while (true)
+        {
+            stream.ReadExactly(lengthBytes);
+            stream.ReadExactly(chunkType);
+            var length = checked((int)BinaryPrimitives.ReadUInt32BigEndian(lengthBytes));
+            var data = new byte[length];
+            stream.ReadExactly(data);
+            stream.Position += 4;
+
+            if (chunkType.SequenceEqual("IHDR"u8))
+            {
+                width = checked((int)BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(0, 4)));
+                height = checked((int)BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(4, 4)));
+                data[8].Should().Be(8);
+                data[9].Should().Be(6);
+                data[12].Should().Be(0);
+            }
+            else if (chunkType.SequenceEqual("IDAT"u8))
+            {
+                compressed.Write(data);
+            }
+            else if (chunkType.SequenceEqual("IEND"u8))
+            {
+                break;
+            }
+        }
+
+        var stride = checked(width * 4);
+        var filtered = new byte[checked((stride + 1) * height)];
+        compressed.Position = 0;
+        using (var zlib = new ZLibStream(compressed, CompressionMode.Decompress))
+            zlib.ReadExactly(filtered);
+
+        var pixels = new byte[checked(stride * height)];
+        for (var row = 0; row < height; row++)
+        {
+            var filter = filtered[row * (stride + 1)];
+            var source = row * (stride + 1) + 1;
+            var target = row * stride;
+            for (var column = 0; column < stride; column++)
+            {
+                var left = column >= 4 ? pixels[target + column - 4] : (byte)0;
+                var above = row > 0 ? pixels[target + column - stride] : (byte)0;
+                var upperLeft = row > 0 && column >= 4
+                    ? pixels[target + column - stride - 4]
+                    : (byte)0;
+                var predictor = filter switch
+                {
+                    0 => 0,
+                    1 => left,
+                    2 => above,
+                    3 => (left + above) / 2,
+                    4 => Paeth(left, above, upperLeft),
+                    _ => throw new InvalidDataException($"Unsupported PNG filter {filter}.")
+                };
+                pixels[target + column] = (byte)(filtered[source + column] + predictor);
+            }
+        }
+
+        return (width, height, pixels);
+    }
+
+    private static byte Paeth(byte left, byte above, byte upperLeft)
+    {
+        var estimate = left + above - upperLeft;
+        var leftDistance = Math.Abs(estimate - left);
+        var aboveDistance = Math.Abs(estimate - above);
+        var upperLeftDistance = Math.Abs(estimate - upperLeft);
+        if (leftDistance <= aboveDistance && leftDistance <= upperLeftDistance)
+            return left;
+        return aboveDistance <= upperLeftDistance ? above : upperLeft;
     }
 
     private static string Read(string relativePath) =>

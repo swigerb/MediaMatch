@@ -82,6 +82,8 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
     public string ShellStatusMetrics =>
         $"{Results.Count} result(s) | {Results.Count(result => result.IsSelected)} selected";
 
+    public bool ShellHasLoadedItems => Results.Count > 0;
+
     public bool ShellIsBusy => IsSearching || IsDownloading;
 
     /// <summary>Gets a value indicating whether download can start.</summary>

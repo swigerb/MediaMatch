@@ -126,6 +126,8 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
 
     public bool ShellIsBusy => _pendingAnalysisCount > 0;
 
+    public bool ShellHasLoadedItems => Files.Count > 0;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="FilterPanelViewModel"/> class for design-time use.
     /// </summary>

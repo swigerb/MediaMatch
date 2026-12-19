@@ -22,6 +22,41 @@ public sealed partial class HomePage : Page
         InitializeComponent();
     }
 
+    public void ShowFirstRunWelcome()
+    {
+        WelcomeInfoBar.Severity = InfoBarSeverity.Informational;
+        WelcomeInfoBar.IsOpen = true;
+    }
+
+    private async void WelcomeInfoBar_CloseButtonClick(InfoBar sender, object args) =>
+        await PersistWelcomeDismissalAsync();
+
+    private async void WelcomeSettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (await PersistWelcomeDismissalAsync())
+        {
+            WelcomeInfoBar.IsOpen = false;
+            App.MainWindow.NavigateToSettings();
+        }
+    }
+
+    private async Task<bool> PersistWelcomeDismissalAsync()
+    {
+        try
+        {
+            await App.GetService<ISettingsRepository>().UpdateAsync(_ => { });
+            return true;
+        }
+        catch (SettingsPersistenceException)
+        {
+            WelcomeInfoBar.Severity = InfoBarSeverity.Warning;
+            WelcomeInfoBar.Message =
+                "The welcome was dismissed, but this preference could not be saved. It may appear again next time.";
+            WelcomeInfoBar.IsOpen = true;
+            return false;
+        }
+    }
+
     private async void LoadFiles_Click(object sender, RoutedEventArgs e)
     {
         var picker = new Windows.Storage.Pickers.FileOpenPicker();
