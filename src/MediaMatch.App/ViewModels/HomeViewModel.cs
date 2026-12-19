@@ -1803,15 +1803,35 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 OperatingSystem.IsWindows()
                     ? StringComparer.OrdinalIgnoreCase
                     : StringComparer.Ordinal);
-            var workingPlan = _approvedPlan;
+            var autoNumberedPaths = policy == ConflictResolution.AutoNumber
+                ? ConflictResolutionService.FindAutoNumberedUnitPaths(
+                    _approvedPlan,
+                    unit,
+                    primary)
+                : null;
             foreach (var item in unit)
             {
                 if (item.NewPath is null)
                     continue;
 
+                if (policy == ConflictResolution.AutoNumber)
+                {
+                    var path = autoNumberedPaths![item.OriginalPath];
+                    resolved[item.OriginalPath] = item with
+                    {
+                        NewPath = path,
+                        Success = true,
+                        ConflictResolution = policy,
+                        ExistingDestinationSha256 = null,
+                        ReviewedSourceSha256 = null,
+                        Warnings = RemoveSafetyWarnings(item.Warnings)
+                    };
+                    continue;
+                }
+
                 var conflicts =
                     await Task.Run(
-                        () => File.Exists(item.NewPath),
+                        () => File.Exists(item.NewPath) || Directory.Exists(item.NewPath),
                         ct) &&
                     !PathsReferToSameLocation(item.OriginalPath, item.NewPath);
                 if (!conflicts)
@@ -1825,32 +1845,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     continue;
                 }
 
-                if (policy == ConflictResolution.AutoNumber)
-                {
-                    var path = ConflictResolutionService.FindAutoNumberedPath(
-                        workingPlan,
-                        item);
-                    var numbered = item with
-                    {
-                        NewPath = path,
-                        Success = true,
-                        ConflictResolution = policy,
-                        ExistingDestinationSha256 = null,
-                        ReviewedSourceSha256 = null,
-                        Warnings = RemoveSafetyWarnings(item.Warnings)
-                    };
-                    resolved[item.OriginalPath] = numbered;
-                    workingPlan = workingPlan with
-                    {
-                        Items = workingPlan.Items
-                            .Select(candidate =>
-                                ReferenceEquals(candidate, item)
-                                    ? numbered
-                                    : candidate)
-                            .ToList()
-                    };
-                }
-                else if (policy == ConflictResolution.Replace)
+                if (policy == ConflictResolution.Replace)
                 {
                     string existingHash;
                     string sourceHash;
@@ -2517,6 +2512,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 item.NewPath!,
                 out var error))
                 errors[item.OriginalPath] = error;
+            else if (Directory.Exists(item.NewPath!))
+                errors[item.OriginalPath] =
+                    $"Destination is a directory: {item.NewPath}";
             else if (plan.Items.Any(other =>
                 !ReferenceEquals(other, item) &&
                 PathsReferToSameLocation(

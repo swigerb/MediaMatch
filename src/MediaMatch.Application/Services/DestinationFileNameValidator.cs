@@ -47,6 +47,9 @@ public static class DestinationFileNameValidator
         if (conflict is not null)
             return $"This filename is already used by another planned destination: {destination}";
 
+        if (Directory.Exists(destination))
+            return $"A directory already uses this destination name: {Path.GetFileName(destination)}";
+
         if (File.Exists(destination) &&
             !DestinationPathSafety.PathsReferToSameLocation(item.OriginalPath, destination))
         {
