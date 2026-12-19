@@ -145,6 +145,53 @@ public sealed class MatchingPipelineTests
         candidates.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SearchByTitleAsync_OfflineIndexWithRemoteOutage_NeverCountsLocalAnswerAsSuccess(
+        bool localHit)
+    {
+        _movieProvider.SetupGet(provider => provider.Name).Returns("Broken");
+        SetProviderId(_movieProvider, "broken");
+        _movieProvider
+            .Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Provider unavailable"));
+        var localIndex = new Mock<IMediaMetadataProvider>();
+        localIndex.SetupGet(provider => provider.Id).Returns("imdb-local");
+        localIndex.SetupGet(provider => provider.DisplayName).Returns("IMDb (offline)");
+        localIndex.SetupGet(provider => provider.SupportedKinds).Returns(MediaKinds.Movie);
+        localIndex.SetupGet(provider => provider.AuthMode).Returns(ProviderAuthMode.LocalIndex);
+        localIndex.SetupGet(provider => provider.IsConfigured).Returns(true);
+        localIndex
+            .Setup(provider => provider.SearchAsync(
+                It.IsAny<MediaSearchQuery>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(localHit
+                ? [new MediaCandidate("tt0000001", "Movie", MediaKinds.Movie, PremiereYear: 2020)]
+                : []);
+        var pipeline = new MatchingPipeline(
+            [],
+            [_movieProvider.Object],
+            providerRegistry: new MediaProviderRegistry([localIndex.Object]));
+
+        var act = () => ((IManualMatchSearchPipeline)pipeline)
+            .SearchByTitleAsync("Movie.2020.mkv", "Movie");
+
+        if (localHit)
+        {
+            (await act()).Should().ContainSingle()
+                .Which.ProviderId.Should().Be("tt0000001");
+        }
+        else
+        {
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("*remote*providers*failed*");
+        }
+    }
+
     [Fact]
     public async Task ProcessAsync_TvEpisode_MatchesViaEpisodeProvider()
     {

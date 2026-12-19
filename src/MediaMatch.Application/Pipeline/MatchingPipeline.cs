@@ -390,10 +390,13 @@ public sealed class MatchingPipeline :
             foreach (var provider in _movieProviders.Where(IsConfigured))
             {
                 ct.ThrowIfCancellationRequested();
-                attemptedProviders++;
                 var key = GetProviderId(provider);
                 if (!string.IsNullOrWhiteSpace(key))
                     legacyKeys.Add(key);
+                if (!CanSearchByTitle(provider))
+                    continue;
+
+                attemptedProviders++;
                 var failuresBefore = failureScope?.Failures.Count ?? 0;
                 try
                 {
@@ -456,10 +459,13 @@ public sealed class MatchingPipeline :
             foreach (var provider in _episodeProviders.Where(IsConfigured))
             {
                 ct.ThrowIfCancellationRequested();
-                attemptedProviders++;
                 var key = GetProviderId(provider);
                 if (!string.IsNullOrWhiteSpace(key))
                     legacyKeys.Add(key);
+                if (!CanSearchByTitle(provider))
+                    continue;
+
+                attemptedProviders++;
                 var failuresBefore = failureScope?.Failures.Count ?? 0;
                 try
                 {
@@ -532,7 +538,11 @@ public sealed class MatchingPipeline :
                      !legacyKeys.Contains(provider.Id)))
         {
             ct.ThrowIfCancellationRequested();
-            attemptedProviders++;
+            // Offline indexes may contribute hits, but an empty local answer must not
+            // hide an outage of every remote provider.
+            var isRemoteSearch = provider.AuthMode != ProviderAuthMode.LocalIndex;
+            if (isRemoteSearch)
+                attemptedProviders++;
             var failuresBefore = failureScope?.Failures.Count ?? 0;
             try
             {
@@ -610,8 +620,9 @@ public sealed class MatchingPipeline :
                         ExternalIds: candidate.Ids,
                         ProviderKey: provider.Id));
                 }
-                if (failureScope is null ||
-                    failureScope.Failures.Count == failuresBefore)
+                if (isRemoteSearch &&
+                    (failureScope is null ||
+                     failureScope.Failures.Count == failuresBefore))
                 {
                     successfulProviders++;
                 }
@@ -630,7 +641,7 @@ public sealed class MatchingPipeline :
             candidates.Count == 0)
         {
             throw new InvalidOperationException(
-                "All configured metadata providers failed the manual title search.");
+                "All configured remote metadata providers failed the manual title search.");
         }
 
         return candidates
@@ -1095,5 +1106,10 @@ public sealed class MatchingPipeline :
 
     private static bool CanResolveExactId(object provider) =>
         provider is IExactIdMetadataProvider && IsConfigured(provider);
+
+    // Sidecar providers read metadata only from files next to the media file;
+    // their free-text search is a no-op, so it is neither an attempt nor a success.
+    private static bool CanSearchByTitle(object provider) =>
+        provider is not ILocalMetadataProvider;
 
 }
