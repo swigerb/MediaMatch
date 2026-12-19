@@ -367,6 +367,8 @@ public sealed class FileIdentityProviderTests
                 .Should().Contain("same file");
             (await File.ReadAllTextAsync(source)).Should().Be("keep");
             File.Exists(destination).Should().BeTrue();
+            (await undo.GetJournalAsync()).Should().ContainSingle()
+                .Which.State.Should().Be(UndoEntryState.Failed);
         }
         finally
         {

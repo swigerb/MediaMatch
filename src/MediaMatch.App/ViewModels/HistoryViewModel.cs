@@ -272,7 +272,9 @@ public partial class HistoryViewModel : ViewModelBase
                 if (checkedIdsBySession.TryGetValue(session.SessionId, out var checkedIds))
                 {
                     foreach (var entry in session.DisplayEntries)
-                        entry.IsChecked = checkedIds.Contains(entry.EntryId);
+                        entry.IsChecked =
+                            entry.IsRevertible &&
+                            checkedIds.Contains(entry.EntryId);
                 }
                 Sessions.Add(session);
             }

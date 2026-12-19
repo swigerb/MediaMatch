@@ -193,7 +193,8 @@ try {
             "RenameActionSelector",
             "RenamePreviewList",
             "RenameApplyButton",
-            "UndoSelectedSessionButton",
+            "RevertSessionButton",
+            "RevertCheckedFilesButton",
             "ClearHistoryButton",
             "SettingsTmdbApiKey",
             "SettingsSaveButton"
@@ -212,7 +213,11 @@ try {
                 "RenamePreviewList",
                 "RenameApplyButton"
             )
-            History = @("UndoSelectedSessionButton", "ClearHistoryButton")
+            History = @(
+                "RevertSessionButton",
+                "RevertCheckedFilesButton",
+                "ClearHistoryButton"
+            )
             Settings = @("SettingsTmdbApiKey", "SettingsSaveButton")
         }
     }

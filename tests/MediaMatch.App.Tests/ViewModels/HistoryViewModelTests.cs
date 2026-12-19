@@ -463,6 +463,72 @@ public sealed class HistoryViewModelTests
     }
 
     [Fact]
+    public async Task CheckedRevert_ReloadDropsNonRevertibleCheckAndPreservesValidCheck()
+    {
+        var sessionId = Guid.NewGuid();
+        var failedEntry = CreateEntry(
+            DateTimeOffset.UtcNow,
+            "failed",
+            sessionId);
+        var validEntry = CreateEntry(
+            DateTimeOffset.UtcNow.AddSeconds(-1),
+            "valid",
+            sessionId);
+        var journal = new List<UndoEntry> { failedEntry, validEntry };
+        var requestedSelections = new List<IReadOnlyCollection<Guid>>();
+        _undoServiceMock.Setup(service => service.GetJournalAsync())
+            .ReturnsAsync(() => journal.ToList());
+        _undoServiceMock.Setup(service => service.UndoSessionAsync(
+                sessionId,
+                It.IsAny<IReadOnlyCollection<Guid>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((
+                Guid _,
+                IReadOnlyCollection<Guid> entryIds,
+                CancellationToken _) =>
+            {
+                requestedSelections.Add(entryIds.ToArray());
+                failedEntry = failedEntry with
+                {
+                    State = UndoEntryState.Failed,
+                    StateReason = "same file refusal"
+                };
+                journal = [failedEntry, validEntry];
+                return new UndoSessionResult(
+                [
+                    new UndoEntryResult(
+                        failedEntry.EntryId,
+                        failedEntry.OriginalPath,
+                        failedEntry.NewPath,
+                        false,
+                        "same file refusal")
+                ]);
+            });
+        var vm = new App.ViewModels.HistoryViewModel(
+            _undoServiceMock.Object,
+            confirmRevertCheckedFiles: (_, _) => Task.FromResult(true));
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+        foreach (var entry in vm.SelectedSessionEntries)
+            entry.IsChecked = true;
+
+        await vm.RevertCheckedFilesCommand.ExecuteAsync(null);
+
+        vm.SelectedSessionEntries.Single(entry => entry.EntryId == failedEntry.EntryId)
+            .IsChecked.Should().BeFalse();
+        vm.SelectedSessionEntries.Single(entry => entry.EntryId == validEntry.EntryId)
+            .IsChecked.Should().BeTrue();
+        vm.CheckedEntryCount.Should().Be(1);
+        vm.RevertCheckedFilesCommand.CanExecute(null).Should().BeTrue();
+
+        await vm.RevertCheckedFilesCommand.ExecuteAsync(null);
+
+        requestedSelections.Should().HaveCount(2);
+        requestedSelections[0].Should().BeEquivalentTo(
+            [failedEntry.EntryId, validEntry.EntryId]);
+        requestedSelections[1].Should().Equal(validEntry.EntryId);
+    }
+
+    [Fact]
     public async Task RevertCheckedFiles_NoSelection_IsDisabledAndDoesNotUndo()
     {
         var entry = CreateEntry(

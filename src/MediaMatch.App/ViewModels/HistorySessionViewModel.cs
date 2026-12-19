@@ -24,7 +24,9 @@ public sealed class HistorySessionViewModel
 
     /// <summary>Gets the entries checked for a scoped revert.</summary>
     public IReadOnlyList<HistoryEntryViewModel> CheckedEntries =>
-        DisplayEntries.Where(entry => entry.IsChecked).ToList();
+        DisplayEntries
+            .Where(entry => entry.IsRevertible && entry.IsChecked)
+            .ToList();
 
     /// <summary>Gets the entries that can currently be reverted.</summary>
     public IReadOnlyList<HistoryEntryViewModel> RevertibleEntries =>
