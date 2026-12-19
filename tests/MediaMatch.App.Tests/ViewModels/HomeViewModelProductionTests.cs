@@ -627,7 +627,8 @@ public sealed class HomeViewModelProductionTests
             {
                 Name = "Barry preset",
                 RenamePattern = "{n} - {s00e00}",
-                OutputFolder = presetRoot
+                OutputFolder = presetRoot,
+                InPlace = true
             };
             vm.SelectedRenameActionIndex = 1;
             vm.AddFiles([source]);
@@ -648,6 +649,51 @@ public sealed class HomeViewModelProductionTests
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task LoadPresetsAsync_ClearsActivePresetWithoutAutoApplyingReloadedPreset()
+    {
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(candidate => candidate.LoadAsync())
+            .ReturnsAsync(new AppSettings
+            {
+                Presets =
+                [
+                    new PresetDefinitionSettings
+                    {
+                        Name = "Reloaded",
+                        Datasource = "tmdb_tv",
+                        MatchMode = "strict",
+                        RenameActionType = RenameAction.Copy
+                    }
+                ]
+            });
+        var vm = new HomeViewModel(
+            null,
+            null,
+            null,
+            NullLogger<HomeViewModel>.Instance,
+            repository.Object);
+        vm.SelectedPreset = new PresetDefinitionSettings
+        {
+            Name = "Deleted",
+            Datasource = "tmdb",
+            MatchMode = "strict",
+            RenameActionType = RenameAction.Copy,
+            OutputFolder = @"C:\stale"
+        };
+        vm.PresetDatasourceWarning = "stale warning";
+
+        await vm.LoadPresetsAsync();
+
+        vm.SelectedPreset.Should().BeNull();
+        vm.HasActivePreset.Should().BeFalse();
+        vm.Presets.Should().ContainSingle().Which.Name.Should().Be("Reloaded");
+        vm.ActiveDatasource.Should().Be("auto");
+        vm.SelectedModeIndex.Should().Be(0);
+        vm.SelectedRenameActionIndex.Should().Be(0);
+        vm.PresetDatasourceWarning.Should().BeEmpty();
     }
 
     [Fact]
@@ -735,6 +781,131 @@ public sealed class HomeViewModelProductionTests
                 Path.Combine(season03, "Barry - S03E01 - Pilot.mkv"));
             Directory.GetDirectories(season04).Should().BeEmpty();
             Directory.GetDirectories(season03).Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task MatchCommand_SimpleInPlaceName_UsesOnlyExplicitUserDestinationPolicy(
+        bool useSingleLibraryRoot,
+        bool seededInPlace)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_simple_in_place_").FullName;
+        try
+        {
+            var movieFolder = Directory.CreateDirectory(Path.Combine(root, "incoming", "movies")).FullName;
+            var episodeFolder = Directory.CreateDirectory(Path.Combine(root, "incoming", "episodes")).FullName;
+            var movieOutput = Directory.CreateDirectory(Path.Combine(root, "library", "movies")).FullName;
+            var seriesOutput = useSingleLibraryRoot
+                ? movieOutput
+                : Directory.CreateDirectory(Path.Combine(root, "library", "series")).FullName;
+            var movie = Path.Combine(movieFolder, "Dune.2021.avi");
+            var episode = Path.Combine(episodeFolder, "Barry.S01E01.avi");
+            await File.WriteAllTextAsync(movie, "movie");
+            await File.WriteAllTextAsync(episode, "episode");
+
+            var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
+            movieProvider.SetupGet(provider => provider.Name).Returns("fixture-movie");
+            movieProvider.Setup(provider => provider.SearchAsync(
+                    "Dune",
+                    2021,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync([new Movie("Dune", 2021, TmdbId: 1)]);
+            movieProvider.Setup(provider => provider.GetMovieInfoAsync(
+                    It.IsAny<Movie>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(MovieInfo("Dune", 2021, 1));
+
+            var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+            episodeProvider.SetupGet(provider => provider.Name).Returns("fixture-tv");
+            episodeProvider.Setup(provider => provider.SearchAsync(
+                    "Barry",
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync([new SearchResult("Barry", 42)]);
+            episodeProvider.Setup(provider => provider.GetEpisodesAsync(
+                    It.IsAny<SearchResult>(),
+                    It.IsAny<SortOrder>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync([new Episode("Barry", 1, 1, "Pilot")]);
+            episodeProvider.Setup(provider => provider.GetSeriesInfoAsync(
+                    It.IsAny<SearchResult>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new SeriesInfo(
+                    "Barry",
+                    "42",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    []));
+
+            var pipeline = new MatchingPipeline(
+                [episodeProvider.Object],
+                [movieProvider.Object]);
+            var preview = new RenamePreviewService(
+                pipeline,
+                new ScribanExpressionEngine());
+            var settings = new Mock<ISettingsRepository>();
+            settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings
+            {
+                OutputFolders = new OutputFolderSettings
+                {
+                    MoviesRoot = movieOutput,
+                    SeriesRoot = seriesOutput
+                }
+            });
+            var batch = new Mock<IBatchOperationService>(MockBehavior.Strict);
+            var viewModel = new HomeViewModel(
+                batch.Object,
+                null,
+                pipeline,
+                NullLogger<HomeViewModel>.Instance,
+                settings.Object,
+                preview)
+            {
+                SelectedPreset = seededInPlace
+                    ? PresetStarterCatalog.Create()
+                        .Single(candidate => candidate.Name == "Simple In-Place")
+                    : new PresetDefinitionSettings
+                    {
+                        Name = "Simple In-Place",
+                        RenamePattern = string.Empty,
+                        InPlace = false,
+                        IncludeFilter = "*.avi"
+                    }
+            };
+            viewModel.AddFiles([movie, episode]);
+
+            await viewModel.MatchCommand.ExecuteAsync(null);
+
+            var movieRow = viewModel.MatchedFiles.Single(row => row.FilePath == movie);
+            var episodeRow = viewModel.MatchedFiles.Single(row => row.FilePath == episode);
+            movieRow.NewFileName.Should().Be("Dune (2021).avi");
+            episodeRow.NewFileName.Should().Be("Barry - S01E01 - Pilot.avi");
+            if (seededInPlace)
+            {
+                movieRow.NewFolder.Should().Be(movieFolder);
+                episodeRow.NewFolder.Should().Be(episodeFolder);
+            }
+            else
+            {
+                movieRow.NewFolder.Should().StartWith(
+                    movieOutput + Path.DirectorySeparatorChar);
+                episodeRow.NewFolder.Should().StartWith(
+                    seriesOutput + Path.DirectorySeparatorChar);
+            }
+            (await File.ReadAllTextAsync(movie)).Should().Be("movie");
+            (await File.ReadAllTextAsync(episode)).Should().Be("episode");
+            Directory.GetFiles(movieFolder).Should().Equal(movie);
+            Directory.GetFiles(episodeFolder).Should().Equal(episode);
+            batch.VerifyNoOtherCalls();
         }
         finally
         {

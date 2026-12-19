@@ -21,10 +21,17 @@ public sealed partial class PresetEditorDialog : ContentDialog
     /// Creates a new preset editor dialog.
     /// Pass an existing preset to edit, or null to create a new one.
     /// </summary>
-    public PresetEditorDialog(PresetDefinitionSettings? existingPreset = null)
+    public PresetEditorDialog(
+        PresetDefinitionSettings? existingPreset = null,
+        IEnumerable<string>? existingPresetNames = null,
+        IEnumerable<string?>? existingPresetShortcuts = null)
     {
         ViewModel = new PresetEditorViewModel(
-            App.GetService<IMediaProviderRegistry>());
+            App.GetService<IMediaProviderRegistry>(),
+            existingPresetNames,
+            existingPreset?.Name,
+            existingPresetShortcuts,
+            existingPreset?.KeyboardShortcut);
         InitializeComponent();
 
         if (existingPreset is not null)

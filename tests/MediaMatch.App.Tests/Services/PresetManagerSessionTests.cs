@@ -374,6 +374,8 @@ public sealed class PresetManagerSessionTests
         update!(settings);
 
         settings.Presets.Should().ContainSingle().Which.Name.Should().Be("New");
+        settings.PresetStarterSeedVersion.Should()
+            .Be(PresetStarterCatalog.CurrentSeedVersion);
         settings.RenamePatterns.MoviePattern.Should().Be("keep-movie");
         settings.RenamePatterns.SeriesPattern.Should().Be("keep-series");
     }

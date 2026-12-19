@@ -9,6 +9,7 @@
     Title="Edit Preset"
     CloseButtonText="Cancel"
     DefaultButton="Primary"
+    IsPrimaryButtonEnabled="{Binding ViewModel.CanSave, Mode=OneWay, ElementName=ThisDialog}"
     PrimaryButtonText="Save"
     mc:Ignorable="d">
 
@@ -25,6 +26,12 @@
                     Text="{Binding ViewModel.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ElementName=ThisDialog}"
                     PlaceholderText="e.g., TV Shows → Plex"
                     AutomationProperties.Name="Preset name" />
+                <TextBlock
+                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                    Text="{Binding ViewModel.NameValidationMessage, Mode=OneWay, ElementName=ThisDialog}"
+                    TextWrapping="Wrap"
+                    AutomationProperties.AutomationId="PresetNameValidation"
+                    AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
 
             <!-- Input Folder -->
@@ -110,7 +117,8 @@
                                 HorizontalAlignment="Stretch"
                                 ItemsSource="{Binding ViewModel.DatasourceOptions, ElementName=ThisDialog}"
                                 SelectedIndex="{Binding ViewModel.SelectedDatasourceIndex, Mode=TwoWay, ElementName=ThisDialog}"
-                                AutomationProperties.Name="Datasource" />
+                                AutomationProperties.Name="Datasource; current selection"
+                                AutomationProperties.HelpText="{Binding ViewModel.SelectedDatasourceText, Mode=OneWay, ElementName=ThisDialog}" />
                             <InfoBar
                                 IsClosable="False"
                                 IsOpen="{Binding ViewModel.HasDatasourceRecovery, Mode=OneWay, ElementName=ThisDialog}"
@@ -180,12 +188,20 @@
                 <TextBlock
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="Keyboard Shortcut" />
+                    Text="Keyboard Shortcut (Windows only)" />
                 <ComboBox
                     ItemsSource="{Binding ViewModel.KeyboardShortcutOptions, ElementName=ThisDialog}"
                     SelectedIndex="{Binding ViewModel.SelectedShortcutIndex, Mode=TwoWay, ElementName=ThisDialog}"
-                    AutomationProperties.Name="Keyboard shortcut"
+                    IsEnabled="False"
+                    AutomationProperties.Name="Keyboard shortcut (Windows only)"
                     MinWidth="200" />
+                <TextBlock
+                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                    Text="{Binding ViewModel.KeyboardShortcutValidationMessage, Mode=OneWay, ElementName=ThisDialog}"
+                    TextWrapping="Wrap"
+                    AutomationProperties.AutomationId="PresetShortcutValidation"
+                    AutomationProperties.LiveSetting="Assertive"
+                    Visibility="Collapsed" />
             </StackPanel>
 
             <!-- Output Folder -->

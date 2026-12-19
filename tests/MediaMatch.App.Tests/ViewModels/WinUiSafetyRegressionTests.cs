@@ -243,11 +243,89 @@ public sealed class WinUiSafetyRegressionTests
         var home = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
 
         home.Should().Contain("AutomationProperties.SetHelpText(item, hint)");
-        home.Should().Contain("ToolTipService.SetToolTip(item, hint)");
-        home.Should().Contain("KeyboardAcceleratorTextOverride = preset.KeyboardShortcut");
+        home.Should().Contain(
+            "item.Resources[\"MenuFlyoutItemTextTrimming\"] =")
+            .And.Contain("TextTrimming.CharacterEllipsis");
+        home.Should().Contain("ToolTipService.SetToolTip(item, $\"{preset.Name}\\n{hint}\")");
+        home.Should().Contain("KeyboardAcceleratorTextOverride = canonicalShortcut");
+        home.Should().Contain("AddPresetAccelerator");
         home.Should().Contain("Folder: {inputFolder}");
         home.Should().Contain("Provider: {provider}");
         home.Should().Contain("Shortcut: {shortcut}");
+    }
+
+    [Fact]
+    public void PresetFlyout_IsTriggerAnchoredAndRegistersOwnedAccelerators()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var document = XDocument.Parse(xaml);
+        var flyout = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(XNamespace.Get(
+                    "http://schemas.microsoft.com/winfx/2006/xaml") + "Name") ==
+                "PresetsFlyout");
+
+        ((string?)flyout.Attribute("Placement"))
+            .Should().Be("BottomEdgeAlignedRight");
+        ((string?)flyout.Attribute("Closed"))
+            .Should().Be("PresetsFlyout_Closed");
+        ((string?)flyout.Descendants()
+                .Single(element => element.Name.LocalName == "Style")
+                .Elements()
+                .First(element =>
+                    (string?)element.Attribute("Property") == "MaxWidth")
+                .Attribute("Value"))
+            .Should().Be("520");
+
+        var code = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        code.Should().Contain("PresetsFlyout.ShowAt(PresetsDropDown)")
+            .And.Contain("FocusManager.GetFocusedElement(XamlRoot) is null")
+            .And.Contain("PresetsDropDown.Focus(FocusState.Programmatic)")
+            .And.Contain("PresetShortcutPolicy.TryParseNumber")
+            .And.Contain("VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift")
+            .And.Contain("KeyboardShortcutPolicy.CanRunRenameCommand")
+            .And.Contain("ReferenceEquals(ViewModel.SelectedPreset, preset)")
+            .And.Contain("ViewModel.StatusMessage =");
+        code.Should().NotContain("PresetsFlyout.XamlRoot =");
+    }
+
+    [Fact]
+    public void PresetEditor_ExposesDatasourceChevronAndCriticalValidation()
+    {
+        var xaml = Read("src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml");
+
+        xaml.Should().Contain("AutomationProperties.AutomationId=\"PresetDatasource\"");
+        xaml.Should().Contain("Glyph=\"&#xE70D;\"");
+        xaml.Should().Contain(
+            "AutomationProperties.AutomationId=\"PresetShortcutValidation\"");
+        xaml.Should().Contain("{ThemeResource SystemFillColorCriticalBrush}");
+        xaml.Should().Contain("PresetDatasourceFlyout");
+        xaml.Should().Contain("InverseBoolToVisibility(ViewModel.HasRenamePatternValidationError)")
+            .And.Contain("DatasourceAutomationName(ViewModel.SelectedDatasourceText)")
+            .And.Contain("DatasourceHelpText(ViewModel.SelectedDatasourceText)");
+
+        var code = Read("src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml.cs");
+        code.Should().Contain("AnnounceShortcutValidationChange")
+            .And.Contain("PresetShortcutValidationMessage,")
+            .And.Contain("ViewModel.KeyboardShortcutValidationMessage");
+    }
+
+    [Fact]
+    public void UnoShortcutHelp_IsNotAdvertisedAndStoredWindowsValueIsReadOnly()
+    {
+        foreach (var head in new[] { "Linux", "macOS", "Web" })
+        {
+            var help = Read(
+                $"src/MediaMatch.App.{head}/Dialogs/KeyboardShortcutsDialog.xaml");
+            help.Should().NotContain("Ctrl + Shift + 1–9");
+
+            var editor = Read(
+                $"src/MediaMatch.App.{head}/Dialogs/PresetEditorDialog.xaml");
+            editor.Should().Contain("Keyboard Shortcut (Windows only)")
+                .And.Contain("IsEnabled=\"False\"")
+                .And.Contain(
+                    "SelectedIndex=\"{Binding ViewModel.SelectedShortcutIndex, Mode=TwoWay, ElementName=ThisDialog}\"");
+        }
     }
 
     [Fact]
@@ -1707,7 +1785,7 @@ public sealed class WinUiSafetyRegressionTests
         home.Should().Contain("ViewModel.MatchCommand.ExecuteAsync(null)")
             .And.Contain("ViewModel.RenameCommand.ExecuteAsync(null)")
             .And.Contain("ViewModel.TestPlanCommand.ExecuteAsync(null)")
-            .And.Contain("PresetsDropDown.Flyout.ShowAt(PresetsDropDown)")
+            .And.Contain("PresetsFlyout.ShowAt(PresetsDropDown)")
             .And.Contain("SelectModeByShortcut");
         home.Should().NotContain("ShowKeyboardShortcutsAsync");
 

@@ -46,6 +46,9 @@ public sealed class AppSettings
     /// </summary>
     public List<PresetDefinitionSettings> Presets { get; set; } = [];
 
+    /// <summary>Latest starter preset seed version applied to this settings profile.</summary>
+    public int PresetStarterSeedVersion { get; set; }
+
     /// <summary>Prefer local metadata (NFO/XML) over online providers.</summary>
     public bool PreferLocalMetadata { get; set; } = true;
 
@@ -150,6 +153,9 @@ public sealed class PresetDefinitionSettings
     /// <summary>Target output folder.</summary>
     public string OutputFolder { get; set; } = string.Empty;
 
+    /// <summary>Whether this preset always writes beside the source files.</summary>
+    public bool InPlace { get; set; }
+
     /// <summary>Optional post-rename actions.</summary>
     public List<string> PostActions { get; set; } = [];
 
@@ -177,7 +183,7 @@ public sealed class PresetDefinitionSettings
     /// <summary>Exact directory names to exclude relative to the scan root.</summary>
     public List<string> ExcludeDirectories { get; set; } = [];
 
-    /// <summary>Keyboard shortcut (e.g., "Ctrl+1").</summary>
+    /// <summary>Keyboard shortcut (e.g., "Ctrl+Shift+1").</summary>
     public string KeyboardShortcut { get; set; } = string.Empty;
 }
 

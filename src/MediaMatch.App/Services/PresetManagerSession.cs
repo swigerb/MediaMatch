@@ -117,7 +117,12 @@ public static class PresetManagerSession
 
         var updatedPresets = presets.ToList();
         return settingsRepository.UpdateAsync(
-            current => current.Presets = updatedPresets,
+            current =>
+            {
+                current.Presets = updatedPresets;
+                current.PresetStarterSeedVersion =
+                    PresetStarterCatalog.CurrentSeedVersion;
+            },
             cancellationToken);
     }
 }
