@@ -2962,8 +2962,10 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)openButton.Attribute("AutomationProperties.AutomationId")).Should()
             .Be("OpenFileButton");
         ((string?)openButton.Attribute("AutomationProperties.Name")).Should().Be("Open file");
-        ((string?)openButton.Attribute("Style")).Should()
-            .Be("{ThemeResource AccentButtonStyle}");
+        ((string?)document.Root!.Attribute("DefaultButton")).Should().Be("Close");
+        document.Descendants().Should().NotContain(element =>
+            (string?)element.Attribute("Style") == "{ThemeResource AccentButtonStyle}",
+            "Close is already the dialog's accent action");
         document.Descendants()
             .Should().Contain(element =>
                 element.Name.LocalName == "TextBlock" &&
@@ -2994,10 +2996,12 @@ public sealed class WinUiSafetyRegressionTests
             "src/MediaMatch.App/Controls/FilterPanel.xaml",
             "InspectFilterFileMediaInfo",
             "FilePath");
-        AssertMediaInfoContextMenu(
-            "src/MediaMatch.App/Controls/SfvPanel.xaml",
-            "InspectSfvFileMediaInfo",
-            "FilePath");
+        var checksumMenu = XDocument.Parse(Read("src/MediaMatch.App/Controls/SfvPanel.xaml"))
+            .Descendants().Single(element => element.Name.LocalName == "Grid.ContextFlyout");
+        var actions = checksumMenu.Descendants().Where(element => element.Name.LocalName == "MenuFlyoutItem").ToArray();
+        actions.Select(element => (string?)element.Attribute("Click"))
+            .Should().Equal("CopyHash_Click", "RevealFile_Click", "RemoveFile_Click");
+        actions.Should().OnlyContain(element => (string?)element.Attribute("Tag") == "{x:Bind}");
         AssertMediaInfoContextMenu(
             "src/MediaMatch.App/Controls/ListPanel.xaml",
             "InspectListFileMediaInfo",
@@ -3394,8 +3398,7 @@ public sealed class WinUiSafetyRegressionTests
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
 
-        liveRegions.Should().HaveCount(29,
-            "the Subtitle panel delegates search status to Home instead of owning a duplicate live region");
+        liveRegions.Should().HaveCount(30);
         liveRegions.Select(region =>
                 (string?)region.Attribute(xamlNamespace + "Name"))
             .Should().OnlyContain(name => name != null,

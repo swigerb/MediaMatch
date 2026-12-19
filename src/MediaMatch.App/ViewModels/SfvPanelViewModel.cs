@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Core.Services;
@@ -28,6 +29,8 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
 
     /// <summary>Gets or sets a value indicating whether verification is in progress.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChangeAlgorithm))]
+    [NotifyPropertyChangedFor(nameof(CanModifyFiles))]
     public partial bool IsVerifying { get; set; }
 
     /// <summary>Gets or sets the overall verification progress percentage (0–100).</summary>
@@ -100,6 +103,8 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
     /// <summary>Gets a value indicating whether files can be added or replaced.</summary>
     public bool CanModifyFiles => !IsVerifying;
 
+    public bool CanChangeAlgorithm => !IsVerifying && !Files.Any(file => file.FromManifest);
+
     /// <summary>
     /// Initializes a new instance of the <see cref="SfvPanelViewModel"/> class for design-time use.
     /// </summary>
@@ -121,6 +126,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
             OnPropertyChanged(nameof(ShowEmptyState));
             OnPropertyChanged(nameof(CanProcess));
             OnPropertyChanged(nameof(CanExportSfv));
+            OnPropertyChanged(nameof(CanChangeAlgorithm));
             OnPropertyChanged(nameof(VerifyActionLabel));
             VerifyAllCommand.NotifyCanExecuteChanged();
             ExportSfvCommand.NotifyCanExecuteChanged();
@@ -134,7 +140,6 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
     {
         OnPropertyChanged(nameof(CanProcess));
         OnPropertyChanged(nameof(CanClear));
-        OnPropertyChanged(nameof(CanModifyFiles));
         OnPropertyChanged(nameof(CanExportSfv));
         VerifyAllCommand.NotifyCanExecuteChanged();
         ExportSfvCommand.NotifyCanExecuteChanged();
@@ -145,6 +150,10 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
 
     partial void OnSelectedAlgorithmIndexChanged(int value)
     {
+        foreach (var file in Files.Where(file => !file.FromManifest))
+            file.ResetAlgorithm(value == 0);
+        StatusMessage = string.Empty;
+        OnPropertyChanged(nameof(VerifyActionLabel));
         OnPropertyChanged(nameof(CanProcess));
         OnPropertyChanged(nameof(CanExportSfv));
         VerifyAllCommand.NotifyCanExecuteChanged();
@@ -162,13 +171,22 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
             var fi = new FileInfo(path);
             if (!fi.Exists) continue;
 
-            Files.Add(new SfvFileItemViewModel
+            var item = new SfvFileItemViewModel
             {
                 FileName = fi.Name,
-                FilePath = fi.FullName,
-                State = SfvState.Pending
-            });
+                FilePath = fi.FullName
+            };
+            item.ResetAlgorithm(SelectedAlgorithmIndex == 0);
+            Files.Add(item);
         }
+    }
+
+    public void RemoveFile(SfvFileItemViewModel file)
+    {
+        if (!CanModifyFiles)
+            StatusMessage = "Cancel verification before removing files.";
+        else if (Files.Remove(file))
+            StatusMessage = $"Removed {file.FileName} from the list.";
     }
 
 #if MEDIAMATH_TESTS
@@ -276,13 +294,14 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
                 {
                     FileName = relativeName,
                     FilePath = file.FullName,
+                    FromManifest = true,
                     ExpectedHash = expected,
                     State = file.Exists ? SfvState.Pending : SfvState.Missing
                 });
             }
 
-            SelectedAlgorithmIndex = algorithmIndex;
             Files.Clear();
+            SelectedAlgorithmIndex = algorithmIndex;
             foreach (var file in parsedFiles)
                 Files.Add(file);
             StatusMessage = $"{parsedFiles.Count} checksum manifest entries loaded.";
@@ -331,6 +350,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
                 }
 
                 file.State = SfvState.InProgress;
+                file.HashValue = string.Empty;
                 file.Progress = 0;
 
                 var progress = new Progress<double>(p =>
@@ -395,6 +415,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
     {
         _cts?.Cancel();
         Files.Clear();
+        StatusMessage = string.Empty;
         TotalProgress = 0;
         TotalProgressText = string.Empty;
     }
@@ -506,6 +527,38 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
 /// </summary>
 public partial class SfvFileItemViewModel : ViewModelBase
 {
+    private bool _invalidCrc;
+
+    internal bool FromManifest { get; init; }
+
+    [GeneratedRegex(@"\[([a-zA-Z0-9]{8})\]", RegexOptions.RightToLeft)]
+    private static partial Regex FilenameCode();
+
+    internal void ResetAlgorithm(bool crc32)
+    {
+        HashValue = string.Empty;
+        ExpectedHash = string.Empty;
+        _invalidCrc = false;
+        if (crc32)
+        {
+            // Use the last valid code, not an unrelated release group or resolution tag.
+            foreach (Match match in FilenameCode().Matches(Path.GetFileNameWithoutExtension(FileName)))
+            {
+                var code = match.Groups[1].Value;
+                if (code.All(char.IsAsciiHexDigit))
+                {
+                    ExpectedHash = code.ToUpperInvariant();
+                    _invalidCrc = false;
+                    break;
+                }
+                _invalidCrc |= code.Count(char.IsAsciiHexDigit) == 7;
+            }
+        }
+        State = SfvState.Pending;
+        OnPropertyChanged(nameof(StateLabel));
+        OnPropertyChanged(nameof(AutomationName));
+    }
+
     /// <summary>Gets or sets the file name.</summary>
     [ObservableProperty]
     public partial string FileName { get; set; } = string.Empty;
@@ -519,11 +572,17 @@ public partial class SfvFileItemViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(StateIcon))]
     [NotifyPropertyChangedFor(nameof(StateLabel))]
     [NotifyPropertyChangedFor(nameof(AutomationName))]
+    [NotifyPropertyChangedFor(nameof(CanCopyHash))]
     public partial SfvState State { get; set; } = SfvState.Pending;
 
     /// <summary>Gets or sets the computed hash value.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCopyHash))]
+    [NotifyPropertyChangedFor(nameof(AutomationName))]
     public partial string HashValue { get; set; } = string.Empty;
+
+    public bool CanCopyHash => HashValue.Length > 0 &&
+        State is SfvState.Match or SfvState.Mismatch or SfvState.Calculated;
 
     /// <summary>Gets or sets the expected checksum loaded from a manifest.</summary>
     [ObservableProperty]
@@ -547,12 +606,15 @@ public partial class SfvFileItemViewModel : ViewModelBase
     /// <summary>Gets a visible label for the checksum state.</summary>
     public string StateLabel => State switch
     {
+        SfvState.Calculated when _invalidCrc => "Calculated only (invalid filename CRC32)",
         SfvState.Calculated => "Calculated",
         SfvState.Match => "Match",
         SfvState.Mismatch => "Mismatch",
         SfvState.Missing => "Missing",
         SfvState.Failed => "Error",
         SfvState.InProgress => "Working",
+        _ when _invalidCrc => "Invalid filename CRC32",
+        _ when !FromManifest && ExpectedHash.Length > 0 => "Filename CRC32",
         _ => "Pending"
     };
 
@@ -561,7 +623,7 @@ public partial class SfvFileItemViewModel : ViewModelBase
     {
         get
         {
-            var actual = string.IsNullOrEmpty(HashValue) ? string.Empty : $", actual {HashValue}";
+            var actual = CanCopyHash ? $", actual {HashValue}" : string.Empty;
             var expected = State == SfvState.Mismatch && !string.IsNullOrEmpty(ExpectedHash)
                 ? $", expected {ExpectedHash}"
                 : string.Empty;

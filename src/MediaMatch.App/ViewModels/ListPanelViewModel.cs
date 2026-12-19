@@ -19,6 +19,7 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
     private const int MaxGeneratedItems = 10_000;
     private readonly IExpressionEngine? _expressionEngine;
     private readonly ILogger<ListPanelViewModel> _logger;
+    private string? _previewError;
 
     /// <summary>Gets the collection of generated or real file list entries.</summary>
     public ObservableCollection<ListFileItemViewModel> Files { get; } = [];
@@ -49,8 +50,8 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
     /// <summary>Gets a value indicating whether any list entries exist.</summary>
     public bool HasFiles => Files.Count > 0;
 
-    /// <summary>Gets a value indicating whether the collection contains existing files.</summary>
-    public bool HasRealFiles => Files.Any(file => !file.IsGenerated && File.Exists(file.FilePath));
+    /// <summary>Real rows stay in file mode even if the source disappears during editing.</summary>
+    public bool HasRealFiles => Files.Count > 0 && !Files[0].IsGenerated;
 
     /// <summary>Gets a value indicating whether the collection contains generated entries.</summary>
     public bool IsGeneratedList => Files.Count > 0 && !HasRealFiles;
@@ -100,27 +101,27 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
                     out var error))
                 return error ?? "Invalid pattern.";
 
-            return GetSequenceValidationMessage();
+            return _previewError ?? GetSequenceValidationMessage();
         }
     }
 
     /// <summary>Gets a value indicating whether the sequence can be generated.</summary>
     public bool CanGenerate =>
-        IsPatternValid &&
-        string.IsNullOrEmpty(GetSequenceValidationMessage());
+        string.IsNullOrEmpty(PatternValidationMessage);
 
     /// <summary>Gets a value indicating whether real files can be sent to Rename.</summary>
-    public bool CanSendToRename => GetRealFilePaths().Count > 0;
+    public bool CanSendToRename => Files.Any(file => !file.IsGenerated && File.Exists(file.FilePath));
 
     /// <summary>Gets a value indicating whether list output can be exported.</summary>
     public bool CanExport =>
-        Files.Count > 0 &&
+        !ShellIsBusy && Files.Count > 0 && CanGenerate &&
         Files.All(file => !string.IsNullOrWhiteSpace(file.Output));
 
     public string ShellStatusMessage =>
-        string.IsNullOrWhiteSpace(StatusMessage)
-            ? "Load files, or generate a sequence to export."
-            : StatusMessage;
+        ShellIsBusy ? "Updating preview..." :
+        !string.IsNullOrWhiteSpace(StatusMessage) ? StatusMessage :
+        HasRealFiles ? "Preview only. Send the source files to Rename to review changes." :
+        "Load files, or generate a sequence to export.";
 
     public string ShellStatusMetrics =>
         HasRealFiles
@@ -131,7 +132,7 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
 
     public bool ShellHasLoadedItems => Files.Count > 0;
 
-    public bool ShellIsBusy => false;
+    public bool ShellIsBusy { get; private set; }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ListPanelViewModel"/> class for design-time use.
@@ -147,17 +148,15 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
     {
         _expressionEngine = expressionEngine;
         _logger = logger ?? NullLogger<ListPanelViewModel>.Instance;
-
-        Files.CollectionChanged += (_, _) => NotifyListStateChanged();
     }
 
-    partial void OnPatternChanged(string value) => NotifyValidationChanged();
+    partial void OnPatternChanged(string value) => RefreshPreview();
 
-    partial void OnStartNumberChanged(int value) => NotifyValidationChanged();
+    partial void OnStartNumberChanged(int value) => RefreshPreview();
 
-    partial void OnStepNumberChanged(int value) => NotifyValidationChanged();
+    partial void OnStepNumberChanged(int value) => RefreshPreview();
 
-    partial void OnToNumberChanged(int value) => NotifyValidationChanged();
+    partial void OnToNumberChanged(int value) => RefreshPreview();
 
     /// <summary>Adds existing files and removes generated placeholders.</summary>
     public void AddFiles(IEnumerable<string> filePaths)
@@ -178,8 +177,7 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
             {
                 FileName = file.Name,
                 FilePath = file.FullName,
-                FolderName = file.Directory?.Name ?? string.Empty,
-                Output = file.Name
+                FolderName = file.Directory?.Name ?? string.Empty
             });
         }
 
@@ -198,34 +196,77 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
             if (existing.Add(file.FilePath))
                 Files.Add(file);
         }
+        NotifyFilesChanged();
+        RefreshPreview();
     }
 
-    [RelayCommand(CanExecute = nameof(CanGenerate))]
-    private void ApplyPattern()
+    private void RefreshPreview()
     {
-        if (!CanGenerate)
+        _previewError = null;
+        StatusMessage = string.Empty;
+        if (HasRealFiles)
         {
-            StatusMessage = PatternValidationMessage;
+            ApplyPatternCommand.Execute(null);
             return;
         }
+        if (IsGeneratedList)
+        {
+            // Generated sequences require an explicit action; don't export stale output.
+            Files.Clear();
+            NotifyFilesChanged();
+        }
 
-        if (_expressionEngine is null)
+        NotifyListStateChanged();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanGenerate), AllowConcurrentExecutions = true)]
+    private async Task ApplyPatternAsync(CancellationToken cancellationToken)
+    {
+        _previewError = null;
+        if (!ShellIsBusy)
+        {
+            foreach (var file in Files)
+                file.Output = string.Empty;
+        }
+        if (!CanGenerate)
+        {
+            ShellIsBusy = false;
+            NotifyListStateChanged();
             return;
+        }
 
         try
         {
             if (HasRealFiles)
             {
-                var output = Files
-                    .Where(file => !file.IsGenerated)
-                    .Select((file, index) => (
-                        File: file,
-                        Output: Render(
-                            file,
-                            checked(StartNumber + index * StepNumber))))
-                    .ToArray();
-                foreach (var item in output)
-                    item.File.Output = item.Output;
+                ShellIsBusy = true;
+                NotifyListStateChanged();
+                // A new command cancels the previous edit. Only the UI thread touches bound rows.
+                await Task.Delay(150, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                var pattern = Pattern;
+                var start = StartNumber;
+                var step = StepNumber;
+                var sources = Files.Select(file => (file.FileName, file.FilePath, file.FolderName)).ToArray();
+                var output = await Task.Run(() =>
+                {
+                    var results = new string[sources.Length];
+                    for (var index = 0; index < sources.Length; index++)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var source = sources[index];
+                        results[index] = Evaluate(pattern, CreateBindings(
+                            source.FileName,
+                            Path.GetFileNameWithoutExtension(source.FilePath),
+                            Path.GetExtension(source.FilePath),
+                            source.FolderName,
+                            checked(start + index * step)));
+                    }
+                    return results;
+                }, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                for (var index = 0; index < output.Length; index++)
+                    Files[index].Output = output[index];
             }
             else
             {
@@ -240,18 +281,26 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
                 Files.Clear();
                 foreach (var item in output)
                     Files.Add(item);
+                NotifyFilesChanged();
+                StatusMessage = "Sequence ready to export.";
             }
-
-            StatusMessage = IsGeneratedList
-                ? $"Generated {Files.Count} list item(s)."
-                : $"Applied pattern to {Files.Count} file(s).";
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
         }
         catch (Exception ex) when (
-            ex is ArgumentException or InvalidOperationException or OverflowException)
+            ex is ArgumentException or InvalidOperationException or OverflowException
+                or Scriban.Syntax.ScriptRuntimeException)
         {
+            if (cancellationToken.IsCancellationRequested)
+                return;
+
             _logger.LogWarning(ex, "List pattern could not be applied");
-            StatusMessage = ex.Message;
+            _previewError = ex is OverflowException ? "The sequence number is too large." : ex.Message;
         }
+        ShellIsBusy = false;
+        NotifyListStateChanged();
     }
 
     [RelayCommand(CanExecute = nameof(CanSendToRename))]
@@ -260,7 +309,9 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
         var paths = GetRealFilePaths();
         if (paths.Count == 0)
         {
-            StatusMessage = "Generate entries can be exported but not sent to Rename.";
+            StatusMessage = HasRealFiles
+                ? "The source files are no longer available."
+                : "Generated entries can be exported but not sent to Rename.";
             return;
         }
 
@@ -277,8 +328,13 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
     [RelayCommand]
     private void Clear()
     {
+        ApplyPatternCommand.Cancel();
+        ShellIsBusy = false;
         Files.Clear();
+        _previewError = null;
         StatusMessage = string.Empty;
+        NotifyFilesChanged();
+        NotifyListStateChanged();
     }
 
 #if WINDOWS
@@ -320,6 +376,7 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
     [RelayCommand(CanExecute = nameof(CanExport))]
     private async Task ExportAsync()
     {
+        var preview = FormatList();
         var picker = new FileSavePicker
         {
             SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
@@ -332,10 +389,15 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
         var file = await picker.PickSaveFileAsync();
         if (file is null)
             return;
+        if (!CanExport || preview != FormatList())
+        {
+            StatusMessage = "The preview changed. Review it before exporting again.";
+            return;
+        }
 
         try
         {
-            await File.WriteAllTextAsync(file.Path, FormatList());
+            await File.WriteAllTextAsync(file.Path, preview);
             StatusMessage = $"List exported to {file.Name}.";
         }
         catch (Exception ex) when (
@@ -346,14 +408,6 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
         }
     }
 #endif
-
-    private string Render(ListFileItemViewModel file, int sequence) =>
-        Evaluate(Pattern, CreateBindings(
-            file.FileName,
-            Path.GetFileNameWithoutExtension(file.FilePath),
-            Path.GetExtension(file.FilePath),
-            file.FolderName,
-            sequence));
 
     private string RenderGenerated(int sequence) =>
         Evaluate(Pattern, CreateBindings(
@@ -415,27 +469,26 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
             .Select(file => file.FilePath)
             .ToArray();
 
-    private void NotifyValidationChanged()
-    {
-        OnPropertyChanged(nameof(IsPatternValid));
-        OnPropertyChanged(nameof(PatternValidationMessage));
-        OnPropertyChanged(nameof(CanGenerate));
-        ApplyPatternCommand.NotifyCanExecuteChanged();
-    }
-
-    private void NotifyListStateChanged()
+    private void NotifyFilesChanged()
     {
         OnPropertyChanged(nameof(HasFiles));
         OnPropertyChanged(nameof(HasRealFiles));
         OnPropertyChanged(nameof(IsGeneratedList));
         OnPropertyChanged(nameof(ShowToNumber));
         OnPropertyChanged(nameof(CanSendToRename));
+        SendToRenameCommand.NotifyCanExecuteChanged();
+    }
+
+    private void NotifyListStateChanged()
+    {
+        OnPropertyChanged(nameof(ShellIsBusy));
+        OnPropertyChanged(nameof(ShellStatusMessage));
+        OnPropertyChanged(nameof(IsPatternValid));
         OnPropertyChanged(nameof(CanExport));
         OnPropertyChanged(nameof(ShellStatusMetrics));
         OnPropertyChanged(nameof(PatternValidationMessage));
         OnPropertyChanged(nameof(CanGenerate));
         ApplyPatternCommand.NotifyCanExecuteChanged();
-        SendToRenameCommand.NotifyCanExecuteChanged();
 #if WINDOWS
         ExportCommand.NotifyCanExecuteChanged();
 #endif

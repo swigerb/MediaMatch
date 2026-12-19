@@ -133,6 +133,29 @@ public sealed class MediaInfoInspectorViewModelTests
         copiedText.Should().Contain("File: C:\\video\\sample.mkv");
         copiedText.Should().Contain("Format: Matroska");
         copiedText.Should().Contain("Codec: HEVC");
+        vm.CopyStatus.Should().Be("Copied!");
+        await vm.LoadFileCommand.ExecuteAsync(@"C:\video\another.mkv");
+        vm.CopyStatus.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CopyToClipboard_BusyClipboard_ReplacesSuccessAndRetainsInspection()
+    {
+        _mediaInfoServiceMock.Setup(s => s.IsAvailableAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _mediaInfoServiceMock.Setup(s => s.GetMediaInfoAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateSampleResult());
+        var busy = false;
+        var vm = new TestableMediaInfoInspectorViewModel(_mediaInfoServiceMock.Object, _ =>
+        {
+            if (busy)
+                throw new System.Runtime.InteropServices.COMException();
+        });
+        await vm.LoadFileCommand.ExecuteAsync(@"C:\video\sample.mkv");
+        vm.CopyToClipboardCommand.Execute(null);
+        busy = true;
+        vm.CopyToClipboardCommand.Execute(null);
+        vm.CopyStatus.Should().Contain("Could not copy").And.NotContain("Copied!");
+        vm.HasResult.Should().BeTrue();
     }
 
     [Fact]
@@ -249,11 +272,12 @@ public sealed class MediaInfoInspectorViewModelTests
             FilePath = @"C:\video\raw.mkv",
             General = new Dictionary<string, string>
             {
+                ["NbStreams"] = "3",
                 ["Size"] = "685624",
                 ["Duration"] = "2.000000",
                 ["Tags.Title"] = "Sample title"
             },
-            VideoStreams = [],
+            VideoStreams = [new Dictionary<string, string> { ["PixFmt"] = "yuv420p" }],
             AudioStreams = [],
             TextStreams = []
         };
@@ -268,6 +292,8 @@ public sealed class MediaInfoInspectorViewModelTests
 
         vm.ShowRawValues = true;
 
+        vm.GeneralProperties.Should().Contain(item => item.Key == "NbStreams" && item.Value == "3");
+        vm.VideoStreams.Single().Properties.Should().Contain(item => item.Key == "PixFmt" && item.Value == "yuv420p");
         vm.GeneralProperties.Should().ContainSingle(item =>
             item.Key == "Size" && item.Value == "685624");
         vm.GeneralProperties.Should().ContainSingle(item =>
@@ -277,6 +303,8 @@ public sealed class MediaInfoInspectorViewModelTests
 
         vm.ShowRawValues = false;
 
+        vm.GeneralProperties.Should().Contain(item => item.Key == "Stream count" && item.Value == "3");
+        vm.VideoStreams.Single().Properties.Should().Contain(item => item.Key == "Pixel format" && item.Value == "yuv420p");
         vm.GeneralProperties.Should().ContainSingle(item =>
             item.Key == "File size" && item.Value == "669.6 KB");
         vm.GeneralProperties.Should().ContainSingle(item =>
