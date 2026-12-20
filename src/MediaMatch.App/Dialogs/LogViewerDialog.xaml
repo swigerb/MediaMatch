@@ -272,11 +272,14 @@
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="local:TraceEntryViewModel">
                         <Grid Padding="8,4" ColumnSpacing="8">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="62" />
-                                <ColumnDefinition Width="2*" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock
                                 Grid.Column="0"
@@ -298,7 +301,8 @@
                                 FontSize="11"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock
-                                Grid.Column="3"
+                                Grid.Row="1"
+                                Grid.ColumnSpan="3"
                                 Text="{x:Bind Tags, Mode=OneTime}"
                                 FontFamily="Cascadia Mono,Consolas"
                                 FontSize="11"

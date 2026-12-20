@@ -3211,6 +3211,24 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void LogViewer_TraceTagsCanUseTheFullRowAtMinimumWidth()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/LogViewerDialog.xaml"));
+        var tags = document.Descendants().Single(element =>
+            ((string?)element.Attribute("Text"))?.StartsWith("{x:Bind Tags,", StringComparison.Ordinal) == true);
+        var grid = tags.Parent!;
+        var columns = grid.Element(grid.Name.Namespace + "Grid.ColumnDefinitions")!.Elements().Count();
+        var row = (int?)tags.Attribute("Grid.Row") ?? 0;
+
+        ((int?)tags.Attribute("Grid.Column") ?? 0).Should().Be(0);
+        ((int?)tags.Attribute("Grid.ColumnSpan") ?? 1).Should().Be(columns,
+            "a single star column clips provider.id=tvmaze at the minimum window width");
+        grid.Elements().Where(element => element != tags && element.Name.LocalName == "TextBlock")
+            .Should().NotContain(element => ((int?)element.Attribute("Grid.Row") ?? 0) == row);
+        ((string?)tags.Attribute("TextWrapping")).Should().Be("WrapWholeWords");
+    }
+
+    [Fact]
     public void LogViewer_UsesOneResponsiveToolbarAndSuccessfulExportOnlyOpenAction()
     {
         var xaml = Read("src/MediaMatch.App/Dialogs/LogViewerDialog.xaml");
