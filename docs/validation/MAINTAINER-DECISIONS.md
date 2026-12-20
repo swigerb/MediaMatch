@@ -5,7 +5,7 @@
 ## Authorize native review
 
 - [x] Both [review environments](https://github.com/swigerb/MediaMatch/settings/environments) restrict deployments to the `master` branch. `ux-designer-review` requires the repository owner and has no secrets; `ux-designer-review-token` has no second reviewer gate. The [active master ruleset](https://github.com/swigerb/MediaMatch/rules/30052969) requires **Overall Gate Evaluation** from GitHub Actions.
-- [ ] In `ux-designer-review-token` only, set the `COPILOT_REVIEWER_TOKEN` environment secret: fine-grained, this repository only, **Copilot Requests** only. Enter it directly in GitHub; never put the value in chat, the VM, source or a command line.
+- [x] GitHub lists `COPILOT_REVIEWER_TOKEN` in [ux-designer-review-token](https://github.com/swigerb/MediaMatch/settings/environments/31492848717/edit) only, not at repository level or in the approval environment. This verifies placement, not authentication. Only the protected hosted job can confirm use. [Setup and rotation](../ux-review-gate.md#3-protect-the-github-environments).
 - [ ] Inspect the complete diff. Confirm exclusive custody and a **shut-down** `MediaMatch-UX-Review` and `Clean-Golden` (both last observed **Saved**). Don't discard saved work. In elevated PowerShell on the trusted `master` checkout, run the following for #215. Enter the guest credential only in the local prompt. [Approve the matching deployment](../ux-review-gate.md#day-to-day-maintainer-flow) after checking PR, SHA and run ID. Require Kobayashi `SIGNED_OFF` and a green **Overall Gate Evaluation** for each qualifying head. Never reuse an approval after a push.
 
 ```powershell

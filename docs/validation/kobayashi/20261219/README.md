@@ -41,6 +41,19 @@ Release solution and x64 WinUI: zero warnings or errors. Nine suites including l
 | Extracted: console keys in [Light](../20261220/v1-console-light.txt) and [Dark](../20261220/v1-console-dark.txt) | At default and minimum, Ctrl+Shift+C from the source checkbox reached the input and returned to that checkbox. The draft survived reopening. Closing from Input, Copy or Clear returned focus to the console toggle. F1 kept focus in the shortcut dialog and suppressed the chord. No media or journal writes. |
 | Extracted: Settings | Light → Dark autosaved. Extra Large (18px) exposed Save, and both choices survived restart. With the settings file locked before launch, Retry appeared and Save remained hidden even after a font change. Malformed JSON also showed Retry. Both launches stayed responsive and preserved the input bytes. The isolated fixture was restored. |
 
+### Console and CLI replays | 20 December
+
+**Current master, not a transferred candidate result.** For [#68](https://github.com/swigerb/MediaMatch/issues/68), [the presentation fix](https://github.com/swigerb/MediaMatch/commit/9b2a56698473edaaf752c43ec19582ac2383e5fa) is an ancestor of [the tested source](https://github.com/swigerb/MediaMatch/commit/2b3c159e64892c67b15b752f0a1d9898f57a71cf). Windows 11 x64, Light, isolated self-contained `0.3.0-preview.9+2b3c159e64892c67b15b752f0a1d9898f57a71cf`, not the original preview installer. The synthetic `The.Office.S01E01.1080p.mp4` exercised `match "<file>" --episode-api tvmaze`.
+
+- [Ten consecutive window-targeted InvokePattern calls](../20261220/master-68-cycles.csv) on `CloseButton` in one process and window: the same five numbered choices on every trial, including two Pilot entries distinguished by TVmaze IDs 526 and 57168. Observed exit 130 in 0.46–0.52 seconds. After 31.39–31.59 seconds each time, the dialog was gone and the app remained responsive. Normal window close exited 0.
+- [Separate input trials](../20261220/master-68-inputs.txt) used Escape from the fourth choice, Enter on Cancel and a synthesized pointer click on Cancel (not InvokePattern). All 13 attempts reported cancellation, preserved the one source file and created no undo journal. The second process also closed normally. This tests the reported stall, not installation or speech.
+
+**Corrected #215** (`1d128272`), not master:
+
+- [Six standalone archives](https://github.com/swigerb/MediaMatch/issues/45#issuecomment-7893014152), [two x64 runtime replays](https://github.com/swigerb/MediaMatch/issues/45#issuecomment-7893158412) and [live TV and movie results](https://github.com/swigerb/MediaMatch/issues/41#issuecomment-7893171325). With .NET Core runtime 11.0.1 and no SDK in either runtime root, Windows selected Wikidata Q83495; network-isolated Linux attempted remote lookup, then selected local NFO. Both moved and restored the synthetic movie and sidecar. Windows also moved and restored the reviewed TVmaze 169 Pilot file.
+- Windows terminal and extracted WinUI console: `help` matched `--help`, and `help rename` matched `rename --help` within each host (exit 0). `help nosuch` returned usage guidance and exit 2. No media or journal change. The installed console is still unverified.
+- Linux Uno, isolated offline X11 at 1024 × 640: [opened by pointer](../20261220/v1-linux-click.png), [submitted a one-file scan with Enter](../20261220/v1-linux-scan.png), then [closed with Ctrl+Shift+C](../20261220/v1-linux-toggle.png). Six entries, exit 0, unchanged input SHA-256, no journal. This covers detection and presentation, not live matching, native Apply, macOS or a protected verdict.
+
 ### Combined UX engineering before the V merge
 
 These are isolated self-contained x64 comparisons for #245, **not** sign-off on the final combined tree. The [original integration decision](#final-integration-decision) remains limited to `be8239a5`.

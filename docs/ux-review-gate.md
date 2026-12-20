@@ -86,8 +86,24 @@ Create a second environment named `ux-designer-review-token` with:
 - Deployment branches restricted to the repository default branch (`master` now).
 - No additional required-reviewer approval. The `ux-designer-review` approval already authorized
   the exact revision before the self-hosted job can run.
-- The repository-scoped `COPILOT_REVIEWER_TOKEN` environment secret. It should be a fine-grained PAT
-  limited to **Copilot Requests**. This environment is used only by the clean hosted sign-off job.
+- The `COPILOT_REVIEWER_TOKEN` environment secret, used only by the clean hosted sign-off job.
+
+To create or rotate the reviewer secret:
+
+1. Open the [fine-grained token form](https://github.com/settings/personal-access-tokens/new).
+   Choose your personal account as **Resource owner**, set an expiration, and choose
+   **Only select repositories** > **swigerb/MediaMatch**.
+2. In **Permissions** on that form, select **Account** if there are two tabs. If you see
+   **No account permissions added yet**, you're already there. The number is a count.
+   Click **+ Add permissions** on the right and select **Copilot Requests** only.
+   Don't add **Copilot agent settings** or extra repository permissions. This is an
+   [account permission](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli#authenticating-with-environment-variables),
+   not a setting on your profile's Account page.
+3. Generate the token. In a separate tab, open [MediaMatch environments](https://github.com/swigerb/MediaMatch/settings/environments)
+   > **ux-designer-review-token** > **Environment secrets**. Choose **Add environment secret**
+   or edit the existing secret. Set **Name** to `COPILOT_REVIEWER_TOKEN`, paste the token only
+   in **Value**, and save. Never put it in chat, source, a screenshot or a command line.
+   Seeing the name in the list confirms storage, not that the reviewer can authenticate.
 
 The token cannot be replaced by `GITHUB_TOKEN`; repository checkout steps persist no credentials.
 Do not place a PAT in the VM, runner configuration, or the `ux-designer-review` environment.

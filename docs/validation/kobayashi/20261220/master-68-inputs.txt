@@ -1,0 +1,4 @@
+Escape pid=21976 choices=5 Cancelled (exit 130) responsive=True one unchanged file=BA93327F642302B8956A937AA21E809887C13F17FCB0128AA61D3F11DAF43DF6 journal=False
+Enter pid=21976 choices=5 Cancelled (exit 130) responsive=True one unchanged file=BA93327F642302B8956A937AA21E809887C13F17FCB0128AA61D3F11DAF43DF6 journal=False
+Pointer pid=21976 choices=5 Cancelled (exit 130) responsive=True one unchanged file=BA93327F642302B8956A937AA21E809887C13F17FCB0128AA61D3F11DAF43DF6 journal=False
+NormalClose=True code=0
