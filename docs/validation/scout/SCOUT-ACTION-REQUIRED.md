@@ -2,6 +2,8 @@
 
 **Microsoft Scout: Windows 11 x64 only, watched by the maintainer.** This list replaces the broad task list in the old kit. Preserve [the 131-file preflight](https://github.com/swigerb/MediaMatch/issues/138#issuecomment-7868254986). Do **not** repeat preflight as a run, retest ARM64/Surface, reset a personal device, rerun Squad checks, test UX branches or certify Store packages. Seven assignments are **not** seven passes or a waiver of the other original rows.
 
+**Wait for owner confirmation that V is still the target before starting.** [Known x64 failures](../kobayashi/20261219/README.md) are with engineering, not Scout. If V is replaced, stop: do not substitute another installer or reuse this return folder.
+
 ## One target for every row
 
 [PR #215](https://github.com/swigerb/MediaMatch/pull/215#issuecomment-7853857908), `swigerb-integration-1-1`, source `e16a32e1d5d52328f640acc8d24efd7580640afd`, tree `ab5603c06c5402067f7c2ff94f9d122e6406b81e`. Unsigned `MediaMatch.Desktop`, `win-x64`, installed EXE and DLL ProductVersion **`1.0.0+e16a32e1d5d52328f640acc8d24efd7580640afd`**.

@@ -1,0 +1,41 @@
+{
+  "id": "KOB-PR245-X64-20261219",
+  "target": "PR #245 (artifacts/combined; includes #231/#236/#237/#239/#243/#244, excludes rejected #235)",
+  "architecture": "x64",
+  "sha": "80839189feeb9f17685b96f363da9e800466ebf0",
+  "tree": "0ad5582d5884f559c1718d5015e474036efe788e",
+  "productVersion": "1.0.0+80839189feeb9f17685b96f363da9e800466ebf0 (verified from artifacts/pair/pr245/MediaMatch.App.exe)",
+  "date": "2026-12-19",
+  "evidence": [
+    "artifacts/pair/retest-pr245 (compare-pr245 not used; its history.json is empty)",
+    "artifacts/pair/key10-pr245 (pane/page/checked/sent at 520x640 DIP)"
+  ],
+  "designVerdict": "NOT_SIGNED_OFF",
+  "ownerSignoff": "BLOCKED / not verified",
+  "verdict": "NOT_SIGNED_OFF",
+  "blockers": [
+    "R5-clip-minimum-episodes-footer (from #234, EpisodesPanel.xaml:340)",
+    "R5-overlap-toggleswitch-header (inherited; confirmed in retest-pr245/settings.png)"
+  ],
+  "passedObservations": [
+    "Keyboard flow as in #234; after Send, Rename shows 'Episode preview: 1/1 valid' with Pilot Matched/Ready, and the source is unchanged.",
+    "Cold welcome InfoBar is correct.",
+    "At minimum, toolbar commands overflow to '...'."
+  ],
+  "majorFindings": [
+    "R3-focus-landing-after-send-to-rename (also after resize in retest-pr245/minimum.png)"
+  ],
+  "limitations": [
+    "The integrated #231/#236/#237/#239/#243/#244 surfaces are only covered as far as the retest-pr245 state set shows them.",
+    "#238 InfoBar error state not exercised.",
+    "#240, #241 and #242 dialog and conflict surfaces not captured.",
+    "Dark only.",
+    "No Uno evidence."
+  ],
+  "requiredRetest": [
+    "Footer and LocalImdb fixes, then a full retest-pr245 state set plus key10 in Light, Dark and HighContrast at default, minimum and maximized.",
+    "History lock-failure state on this head.",
+    "The dialog and conflict-policy captures listed under #232/#240/#241/#242.",
+    "Owner-hosted signoff."
+  ]
+}

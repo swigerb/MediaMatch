@@ -1,0 +1,26 @@
+{
+  "id": "KOB-PR241-X64-20261219",
+  "target": "PR #241 (artifacts/fix241)",
+  "architecture": "x64",
+  "sha": "04520601cfd139393084744d72c3c5168d34d1ae",
+  "tree": "8f13826b5926f9082553409e421265928f2d43c2",
+  "productVersion": "1.0.0+04520601cfd139393084744d72c3c5168d34d1ae (verified from artifacts/pair/pr241/MediaMatch.App.exe)",
+  "date": "2026-12-19",
+  "evidence": [
+    "artifacts/pair/compare-pr241"
+  ],
+  "designVerdict": "NOT_SIGNED_OFF",
+  "ownerSignoff": "BLOCKED / not verified",
+  "verdict": "NOT_SIGNED_OFF",
+  "blockers": [
+    "R5-overlap-toggleswitch-header (inherited; not introduced by #241)"
+  ],
+  "limitations": [
+    "ExpressionEditorDialog, the changed surface, was not captured.",
+    "Dark only."
+  ],
+  "requiredRetest": [
+    "ExpressionEditorDialog valid, invalid and preview states with PNG + UIA and a keyboard pass.",
+    "Owner-hosted signoff."
+  ]
+}

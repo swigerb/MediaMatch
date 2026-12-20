@@ -1,0 +1,29 @@
+{
+  "id": "KOB-PR232-X64-20261219",
+  "target": "PR #232 (artifacts/fix232)",
+  "architecture": "x64",
+  "sha": "2c16f093613d0a9a4e9feaa8a43224403c6aa003",
+  "tree": "b3664e87ae8440fec788d610b51364f7b08420f8",
+  "productVersion": "1.0.0+2c16f093613d0a9a4e9feaa8a43224403c6aa003 (verified from artifacts/pair/pr232/MediaMatch.App.exe)",
+  "date": "2026-12-19",
+  "environment": "Windows 11, 144 DPI, synthetic data, self-contained; compared with corrected diagnostic control ae45f3ee5f3568aead26360acb44f39db76300dd (not the exact baseline eca7444, which crashes on first-run Settings with 0x800F1000)",
+  "evidence": [
+    "artifacts/pair/compare-pr232",
+    "artifacts/pair/compare-control"
+  ],
+  "designVerdict": "NOT_SIGNED_OFF",
+  "ownerSignoff": "BLOCKED / not verified",
+  "verdict": "NOT_SIGNED_OFF",
+  "blockers": [
+    "R5-overlap-toggleswitch-header (inherited from control; not introduced by #232)"
+  ],
+  "limitations": [
+    "Dark only.",
+    "Filter, List, MediaInfoInspectorDialog and KeyboardShortcutsDialog were not captured."
+  ],
+  "requiredRetest": [
+    "After the LocalImdb fix: Settings at default, minimum and maximized in Light, Dark and HighContrast.",
+    "PNG + UIA of FilterPanel, ListPanel, SfvPanel, MediaInfoInspectorDialog and KeyboardShortcutsDialog.",
+    "Owner-hosted signoff."
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "id": "KOB-PR234-X64-20261219",
+  "target": "PR #234 (artifacts/fix234)",
+  "architecture": "x64",
+  "sha": "e39772ba83351ce748119509251ed544d6be3701",
+  "tree": "febb51ed251e3b2f73fa730fee7de1ebc89a3f91",
+  "productVersion": "1.0.0+e39772ba83351ce748119509251ed544d6be3701 (verified from artifacts/pair/pr234/MediaMatch.App.exe)",
+  "date": "2026-12-19",
+  "evidence": [
+    "artifacts/pair/compare-pr234",
+    "artifacts/pair/key9-pr234 (pane/page/checked/sent at 520x640 DIP)"
+  ],
+  "designVerdict": "NOT_SIGNED_OFF",
+  "ownerSignoff": "BLOCKED / not verified",
+  "verdict": "NOT_SIGNED_OFF",
+  "blockers": [
+    "R5-clip-minimum-episodes-footer (introduced by #234, EpisodesPanel.xaml:340)",
+    "R5-overlap-toggleswitch-header (inherited; not introduced by #234)"
+  ],
+  "passedObservations": [
+    "Keyboard: the results pane takes focus with a visible rectangle, Page Down scrolls, Tab reaches the checkbox, Space selects Pilot ('1 episode selected'), Enter on Send stages Pilot as Matched/Ready, and the source file is unchanged."
+  ],
+  "majorFindings": [
+    "R3-focus-landing-after-send-to-rename (pre-existing in control)"
+  ],
+  "limitations": [
+    "The Shift-Tab to Sort and Tab-stop order was not saved to a file (inferred from PNG focus rectangles).",
+    "Dark only.",
+    "SubtitlePanel was not captured."
+  ],
+  "requiredRetest": [
+    "key9 rerun after the footer fix at 520x640 with 0, 1 and N selections, with the focus sequence saved as a file.",
+    "SubtitlePanel PNG + UIA.",
+    "Light and HighContrast.",
+    "Owner-hosted signoff."
+  ]
+}
