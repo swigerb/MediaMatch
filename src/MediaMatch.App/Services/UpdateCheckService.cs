@@ -40,6 +40,13 @@ public sealed class UpdateCheckService : IUpdateCheckService
     }
 
     /// <inheritdoc />
+#if MEDIAMATCH_STORE
+    public Task DownloadAndApplyAsync(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.CompletedTask; // Microsoft Store owns updates.
+    }
+#else
     public async Task DownloadAndApplyAsync(CancellationToken ct = default)
     {
         if (!IsUpdateAvailable)
@@ -61,4 +68,5 @@ public sealed class UpdateCheckService : IUpdateCheckService
             throw;
         }
     }
+#endif
 }

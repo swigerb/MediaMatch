@@ -1,5 +1,9 @@
 # MediaMatch Microsoft Store preparation
 
+**Current packaging instructions:** [unsigned x64 + ARM64 build and verification](store-package-build.md)
+supersedes the reservation, manifest-edit and symbol-tool instructions below.
+The name is already reserved; use the existing Media Match product only.
+
 ## Status
 
 MediaMatch is **not Store-submission ready**. The repository now has a separate

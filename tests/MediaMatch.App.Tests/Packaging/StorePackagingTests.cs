@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Text.Json;
 using System.Xml.Linq;
 using FluentAssertions;
 
@@ -121,42 +122,169 @@ public sealed class StorePackagingTests : IDisposable
         File.ReadAllText(sentinel).Should().Be("preserve");
     }
 
-    private string CreatePayloadFixture(
-        string name, string publisher, string version, string? extraEntry = null)
+    [Theory]
+    [InlineData("10.0.26100.0", "10.0.17763.0", "qualification floor")]
+    [InlineData("Windows.FullTrustApplication", "Other.EntryPoint", "desktop entry point")]
+    [InlineData("runFullTrust", "otherCapability", "restricted capability")]
+    [InlineData("Assets\\StoreLogo.png", "Assets\\Missing.png", "asset references")]
+    [InlineData("PublisherDisplayName>MightyB<", "PublisherDisplayName>Other<", "PublisherDisplayName")]
+    public async Task ValidatePayload_SyntheticManifestDrift_RefusesPackage(string before, string after, string error)
     {
-        var path = Path.Combine(_tempDirectory, "payload.msix");
+        var path = CreatePayloadFixture("MediaMatch.StoreIdentityPending", "CN=AppPublisher", "1.0.0.0");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var manifest = zip.GetEntry("AppxManifest.xml")!;
+            string text;
+            using (var reader = new StreamReader(manifest.Open()))
+                text = reader.ReadToEnd();
+            manifest.Delete();
+            WriteText(zip, "AppxManifest.xml", text.Replace(before, after, StringComparison.Ordinal));
+        }
+        var result = await ValidateAsync(path, "-AllowUnreservedIdentity");
+        result.ExitCode.Should().NotBe(0);
+        result.Output.Should().Contain(error);
+    }
+
+    [Theory]
+    [InlineData("valid", null)]
+    [InlineData("missing-arm", "member count")]
+    [InlineData("extra", "member count")]
+    [InlineData("extra-upload", "member count")]
+    [InlineData("mixed-version", "version must be")]
+    [InlineData("wrong-machine", "native architecture")]
+    [InlineData("swapped-package", "Substituted archive member")]
+    [InlineData("swapped-bundle", "Substituted archive member")]
+    public async Task VerifyUpload_SyntheticArchive_RequiresExactPair(string scenario, string? error)
+    {
+        const string product = "Synthetic.MediaMatchFixture";
+        const string version = "1.2.3.0";
+        const string bundleName = "MediaMatch-unsigned.msixbundle";
+        var x64 = CreatePayloadFixture(product, MightyBPublisher, version);
+        var arm = CreatePayloadFixture(product, MightyBPublisher,
+            scenario == "mixed-version" ? "1.2.2.0" : version, architecture: "arm64",
+            wrongMachine: scenario == "wrong-machine");
+        // Policy fixtures only: neither archive is deployable or named .msixupload.
+        var bundle = Path.Combine(_tempDirectory, "synthetic-bundle.zip");
+        using (var zip = ZipFile.Open(bundle, ZipArchiveMode.Create))
+        {
+            WriteText(zip, "AppxMetadata/AppxBundleManifest.xml", $"""
+                <Bundle xmlns="http://schemas.microsoft.com/appx/2013/bundle">
+                  <Identity Name="{product}" Publisher="{MightyBPublisher}" Version="{version}"/>
+                  <Packages>
+                    <Package Type="application" Architecture="x64" FileName="MediaMatch-x64.msix" Version="{version}"/>
+                    <Package Type="application" Architecture="arm64" FileName="MediaMatch-arm64.msix" Version="{version}"/>
+                  </Packages>
+                </Bundle>
+                """);
+            WriteText(zip, "[Content_Types].xml", "fixture");
+            WriteText(zip, "AppxBlockMap.xml", "fixture");
+            zip.CreateEntryFromFile(x64, "MediaMatch-x64.msix");
+            if (scenario != "missing-arm")
+                zip.CreateEntryFromFile(scenario == "swapped-package" ? x64 : arm, "MediaMatch-arm64.msix");
+            if (scenario == "extra")
+                WriteText(zip, "unexpected.msix", "fixture");
+        }
+        var upload = Path.Combine(_tempDirectory, "synthetic-upload.zip");
+        using (var zip = ZipFile.Open(upload, ZipArchiveMode.Create))
+        {
+            zip.CreateEntryFromFile(scenario == "swapped-bundle" ? x64 : bundle, bundleName);
+            if (scenario == "extra-upload")
+                WriteText(zip, "extra.msixbundle", "fixture");
+        }
+        var result = await RunScriptAsync("Test-StoreUpload.ps1", "-X64Package", x64, "-Arm64Package", arm,
+            "-Bundle", bundle, "-Upload", upload, "-ExpectedPackageName", product,
+            "-ExpectedPublisher", MightyBPublisher, "-ExpectedVersion", version,
+            "-ExpectedDisplayName", "Media Match", "-ExpectedPublisherDisplayName", "MightyB");
+        if (error is null)
+            result.ExitCode.Should().Be(0, result.Output);
+        else
+        {
+            result.ExitCode.Should().NotBe(0);
+            result.Output.Should().Contain(error);
+        }
+    }
+
+    [Theory]
+    [InlineData("1.2.3.0", "1.2.2.0", "d0y5j9g26c5nc", null)]
+    [InlineData("1.2.3.0", "1.2.2.0", "different", "family name")]
+    [InlineData("1.2.3.0", "1.2.3.0", "d0y5j9g26c5nc", "increase")]
+    [InlineData("1.2.65536.0", "1.2.2.0", "d0y5j9g26c5nc", "version range")]
+    [InlineData(null, "0.0.0.0", "d0y5j9g26c5nc", "owner-approved")]
+    public async Task ReadIdentity_SyntheticMetadata_ValidatesFamilyAndVersion(
+        string? version, string previousVersion, string publisherId, string? error)
+    {
+        var path = Path.Combine(_tempDirectory, "synthetic-identity.json");
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(new
+        {
+            displayName = "TEST ONLY", packageName = "TestOnly.Package", publisher = MightyBPublisher,
+            publisherDisplayName = "TEST ONLY", packageFamilyName = $"TestOnly.Package_{publisherId}",
+            storeId = "TESTONLY0000", version, previousVersion
+        }));
+        var result = await RunScriptAsync("Get-StoreIdentity.ps1", "-Path", path);
+        if (error is null)
+            result.ExitCode.Should().Be(0, result.Output);
+        else
+        {
+            result.ExitCode.Should().NotBe(0);
+            result.Output.Should().Contain(error);
+        }
+    }
+
+    private string CreatePayloadFixture(
+        string name, string publisher, string version, string? extraEntry = null,
+        string architecture = "x64", bool wrongMachine = false)
+    {
+        var path = Path.Combine(_tempDirectory, $"synthetic-{architecture}.msix");
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
-        WriteEntry("AppxManifest.xml", $"""
+        WriteText(archive, "AppxManifest.xml", $"""
             <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
                      xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
                      xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities">
-              <Identity Name="{name}" Publisher="{publisher}" Version="{version}" ProcessorArchitecture="x64" />
-              <Properties><DisplayName>Media Match</DisplayName><PublisherDisplayName>MightyB</PublisherDisplayName></Properties>
-              <Dependencies><TargetDeviceFamily Name="Windows.Desktop" /></Dependencies>
-              <Applications><Application Id="App"><uap:VisualElements DisplayName="Media Match" /></Application></Applications>
+              <Identity Name="{name}" Publisher="{publisher}" Version="{version}" ProcessorArchitecture="{architecture}" />
+              <Properties><DisplayName>Media Match</DisplayName><PublisherDisplayName>MightyB</PublisherDisplayName>
+                <Logo>Assets\StoreLogo.png</Logo></Properties>
+              <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.26100.0" /></Dependencies>
+              <Applications><Application Id="App" Executable="MediaMatch.App.exe" EntryPoint="Windows.FullTrustApplication">
+                <uap:VisualElements DisplayName="Media Match" Square44x44Logo="Assets\Square44x44Logo.png"
+                  Square150x150Logo="Assets\Square150x150Logo.png">
+                  <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png"/>
+                  <uap:SplashScreen Image="Assets\SplashScreen.png"/>
+                </uap:VisualElements></Application></Applications>
               <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
             </Package>
             """);
         // These fixtures exercise the payload policy, not SDK package or binary validity.
         foreach (var entry in new[]
         {
-            "resources.pri", "MediaMatch.App.exe", "MediaMatch.App.dll", "MediaMatch.App.deps.json",
+            "resources.pri", "coreclr.dll", "Microsoft.ui.xaml.dll", "MediaMatch.App.dll",
+            "Assets/StoreLogo.png", "Assets/Square150x150Logo.scale-200.png", "Assets/Square44x44Logo.scale-200.png",
+            "Assets/Wide310x150Logo.scale-200.png", "Assets/SplashScreen.scale-200.png",
             "MediaMatch.App.runtimeconfig.json", "LICENSE.txt", "THIRD_PARTY_NOTICES.md"
         })
         {
-            WriteEntry(entry, "payload fixture");
+            WriteText(archive, entry, "payload fixture");
+        }
+        WriteText(archive, "MediaMatch.App.deps.json",
+            JsonSerializer.Serialize(new { runtimeTarget = new { name = $".NETCoreApp,Version=v11.0/win-{architecture}" } }));
+        using (var writer = new BinaryWriter(archive.CreateEntry("MediaMatch.App.exe").Open()))
+        {
+            writer.Write((ushort)0x5a4d);
+            writer.Write(new byte[58]);
+            writer.Write(64);
+            writer.Write(0x4550);
+            writer.Write((ushort)(architecture == "arm64" && !wrongMachine ? 0xaa64 : 0x8664));
         }
         if (extraEntry is not null)
         {
-            WriteEntry(extraEntry, "unexpected content");
+            WriteText(archive, extraEntry, "unexpected content");
         }
         return path;
+    }
 
-        void WriteEntry(string entry, string content)
-        {
-            using var writer = new StreamWriter(archive.CreateEntry(entry).Open());
-            writer.Write(content);
-        }
+    private static void WriteText(ZipArchive archive, string entry, string content)
+    {
+        using var writer = new StreamWriter(archive.CreateEntry(entry).Open());
+        writer.Write(content);
     }
 
     private static Task<(int ExitCode, string Output)> ValidateAsync(string package, params string[] arguments) =>

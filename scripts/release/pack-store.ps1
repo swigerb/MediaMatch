@@ -55,10 +55,15 @@ if (-not $LocalValidation) {
     if ($ExpectedPublisher -cnotmatch '\ACN=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\z') {
         throw 'Reserved Store packaging requires a Partner Center Publisher of the form CN=<GUID>.'
     }
-    if ($manifest.Package.Identity.Name -cne $ExpectedPackageName -or
-        $manifest.Package.Identity.Publisher -cne $ExpectedPublisher) {
-        throw 'The source manifest does not match the supplied Partner Center reservation.'
+    $approved = & (Join-Path $PSScriptRoot 'Get-StoreIdentity.ps1')
+    if ($approved.packageName -cne $ExpectedPackageName -or $approved.publisher -cne $ExpectedPublisher -or
+        ($ExpectedVersion -and $approved.version -cne $ExpectedVersion)) {
+        throw 'Requested identity or version differs from the reviewed Media Match reservation.'
     }
+}
+if ($manifest.Package.Identity.Name -cne 'MediaMatch.StoreIdentityPending' -or
+    $manifest.Package.Identity.Publisher -cne 'CN=AppPublisher') {
+    throw 'Expected an explicit local-validation template; never build a reserved identity in local mode.'
 }
 
 if (-not (Test-Path -LiteralPath $DotNetPath -PathType Leaf)) {
@@ -70,7 +75,7 @@ $artifactRoot = if ([string]::IsNullOrWhiteSpace($ArtifactRoot)) {
     Join-Path $RepositoryRoot "artifacts\$folder"
 }
 else {
-    [System.IO.Path]::GetFullPath($ArtifactRoot)
+    $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ArtifactRoot)
 }
 $packageDirectory = Join-Path $artifactRoot $RuntimeIdentifier
 
@@ -78,6 +83,16 @@ if (Test-Path -LiteralPath $packageDirectory) {
     throw "Store output already exists; choose a fresh ArtifactRoot to preserve prior artifacts: $packageDirectory"
 }
 New-Item -ItemType Directory -Path $packageDirectory -Force | Out-Null
+if (-not $LocalValidation) {
+    $manifest.Package.Identity.SetAttribute('Name', $approved.packageName)
+    $manifest.Package.Identity.SetAttribute('Publisher', $approved.publisher)
+    $manifest.Package.Identity.SetAttribute('Version', $approved.version)
+    $manifest.Package.Properties.DisplayName = $approved.displayName
+    $manifest.Package.Properties.PublisherDisplayName = $approved.publisherDisplayName
+    $manifest.Package.Applications.Application.VisualElements.SetAttribute('DisplayName', $approved.displayName)
+}
+$stagedManifest = Join-Path $packageDirectory 'Package.appxmanifest'
+$manifest.Save($stagedManifest)
 
 function Invoke-DotNet {
     param([Parameter(Mandatory)][string[]]$Arguments)
@@ -108,6 +123,8 @@ Invoke-DotNet -Arguments @(
     "-p:Platform=$architecture",
     '-p:MediaMatchStore=true',
     '-p:AppxPackageSigningEnabled=false',
+    '-p:AppxSymbolPackageEnabled=false',
+    "-p:MediaMatchStoreManifest=$stagedManifest",
     "-p:AppxPackageDir=$($packageDirectory.TrimEnd('\'))\"
 )
 
@@ -122,16 +139,14 @@ $validatorArguments = @{
 }
 if ($LocalValidation) {
     $validatorArguments.AllowUnreservedIdentity = $true
+    $validatorArguments.ExpectedVersion = $manifestVersion
 }
 else {
     $validatorArguments.ExpectedPackageName = $ExpectedPackageName
     $validatorArguments.ExpectedPublisher = $ExpectedPublisher
-    if (-not [string]::IsNullOrWhiteSpace($ExpectedVersion)) {
-        $validatorArguments.ExpectedVersion = $ExpectedVersion
-    }
-    else {
-        $validatorArguments.ExpectedVersion = $manifestVersion
-    }
+    $validatorArguments.ExpectedVersion = $approved.version
+    $validatorArguments.ExpectedDisplayName = $approved.displayName
+    $validatorArguments.ExpectedPublisherDisplayName = $approved.publisherDisplayName
 }
 
 & $ValidatorPath @validatorArguments
