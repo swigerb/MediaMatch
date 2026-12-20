@@ -9,6 +9,7 @@ on:
       - '**/Themes/**'
       - '**/Styles/**'
       - '**/Resources/**'
+      - 'docs/validation/**'
       - '.github/hooks/**'
       - '.github/workflows/ux-audit*.yml'
       - '.github/workflows/ux-designer-review.yml'

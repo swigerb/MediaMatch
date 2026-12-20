@@ -102,10 +102,14 @@ Configure a repository ruleset for the protected default branch:
 - Require approval for workflows from all outside collaborators, including forks, before they can
   run.
 
-`CODEOWNERS` is advisory without the ruleset. The public repository currently does not have these
-settings, and this change intentionally does not create or modify repository settings. The pull
-request cannot self-satisfy the gate: `ux-designer-review.yml` must exist on the default branch
-before an authorized run can produce trusted evidence.
+`CODEOWNERS` is advisory without the ruleset. The pull request cannot satisfy its own gate:
+`ux-designer-review.yml` must exist on the default branch before an authorized run can produce
+trusted evidence.
+
+Changes under `docs/validation/` also start the PR audit, even if the PR contains only release
+evidence. This gives the protected review a PR run to re-evaluate. Neither a `NOT_APPLICABLE`
+static result nor the manual `ux-audit / overall-gate` status replaces the required GitHub
+Actions check.
 
 ## Day-to-day maintainer flow
 
@@ -204,7 +208,7 @@ After this PR is on the default branch, use an active UX PR such as #96:
 - [ ] Inspect the active PR diff and record the exact live head SHA.
 - [ ] Run the Hyper-V command and approve the protected environment deployment.
 - [ ] Verify all six captures are present and `review.scope` is `full`.
-- [ ] Verify `ux-audit / overall-gate` is green for that SHA.
+- [ ] Verify the `Overall Gate Evaluation` job in the pull request's `UX audit` run is green for that SHA.
 - [ ] Push a follow-up commit to the test PR.
 - [ ] Verify the former approval produces `STALE_EVIDENCE`.
 - [ ] Re-run the review for the new head and obtain a new `SIGNED_OFF` artifact.
