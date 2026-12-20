@@ -1,10 +1,15 @@
 using MediaMatch.App.ViewModels;
+using Microsoft.Extensions.Logging;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 
 namespace MediaMatch.App.Controls;
 
 public sealed partial class EpisodesPanel : UserControl
 {
+    private int _searchRequest;
+
     public EpisodesPanelViewModel ViewModel { get; private set; }
 
     public event EventHandler<EpisodesRenameHandoffEventArgs>? RenameHandoffRequested;
@@ -13,6 +18,7 @@ public sealed partial class EpisodesPanel : UserControl
     {
         ViewModel = new EpisodesPanelViewModel();
         InitializeComponent();
+        Unloaded += (_, _) => _searchRequest++;
     }
 
     public void SetViewModel(EpisodesPanelViewModel vm)
@@ -35,10 +41,40 @@ public sealed partial class EpisodesPanel : UserControl
     public void NotifyLoadedFilesChanged() =>
         ViewModel.NotifyLoadedFilesChanged();
 
-    private async void Candidate_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    private async void LoadEpisodes_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { DataContext: SeriesCandidate candidate })
-            await ViewModel.SelectSeriesCommand.ExecuteAsync(candidate);
+        var vm = ViewModel;
+        var candidate = (sender as Button)?.DataContext as SeriesCandidate;
+        if (candidate is null && (!ReferenceEquals(sender, FindEpisodesButton) ||
+            string.IsNullOrWhiteSpace(vm.SearchQuery)))
+            return;
+
+        var command = candidate is null ? vm.FindCommand : vm.SelectSeriesCommand;
+        if (!command.CanExecute(candidate))
+            return;
+
+        // Selecting a series removes its button synchronously. Park focus on Find
+        // so WinUI doesn't advance into the shell while the episodes load.
+        var request = ++_searchRequest;
+        var focused = FocusManager.GetFocusedElement(XamlRoot);
+        if (ReferenceEquals(focused, sender) || ReferenceEquals(focused, EpisodeResultsScrollViewer))
+            FindEpisodesButton.Focus(FocusState.Keyboard);
+
+        await command.ExecuteAsync(candidate);
+        if (!DispatcherQueue.TryEnqueue(() =>
+        {
+            if (request == _searchRequest && ReferenceEquals(vm, ViewModel) && IsLoaded &&
+                Visibility == Visibility.Visible && ViewModel.HasEpisodes && !ViewModel.IsSearching &&
+                !App.MainWindow.HasOpenModalDialog() &&
+                ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), FindEpisodesButton) &&
+                !EpisodeResultsScrollViewer.Focus(FocusState.Keyboard))
+            {
+                App.GetService<ILogger<EpisodesPanel>>().LogWarning("Unable to focus episode results");
+            }
+        }))
+        {
+            App.GetService<ILogger<EpisodesPanel>>().LogWarning("Unable to queue episode results focus");
+        }
     }
 
     private void OnRenameHandoffRequested(

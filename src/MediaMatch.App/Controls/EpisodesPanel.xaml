@@ -54,8 +54,9 @@
                 MinWidth="160" />
 
             <Button
+                x:Name="FindEpisodesButton"
                 Grid.Column="1"
-                Command="{x:Bind ViewModel.FindCommand}"
+                Click="LoadEpisodes_Click"
                 AutomationProperties.Name="Find episodes"
                 AutomationProperties.AutomationId="FindEpisodesButton"
                 Style="{ThemeResource AccentButtonStyle}">
@@ -138,7 +139,7 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Button
-                                Click="Candidate_Click"
+                                Click="LoadEpisodes_Click"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Stretch"
                                 Margin="0,0,0,8"

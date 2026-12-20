@@ -1760,6 +1760,33 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void EpisodesResults_SearchAndSeriesSelection_KeepFocusInThePanelWithoutStealingItBack()
+    {
+        var panel = XDocument.Parse(Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml"));
+        var buttons = panel.Descendants().Where(element =>
+            element.Name.LocalName == "Button" &&
+            (string?)element.Attribute("AutomationProperties.AutomationId") is
+                "FindEpisodesButton" or "{Binding AutomationId}").ToArray();
+        buttons.Should().HaveCount(2).And.OnlyContain(button =>
+            (string?)button.Attribute("Click") == "LoadEpisodes_Click" && button.Attribute("Command") == null,
+            "both paths must await a single command before handing off keyboard focus");
+
+        var code = Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml.cs");
+        var handler = code[code.IndexOf("private async void LoadEpisodes_Click", StringComparison.Ordinal)..];
+        var steps = new[]
+        {
+            "FindEpisodesButton.Focus(FocusState.Keyboard)",
+            "await command.ExecuteAsync(candidate)",
+            "DispatcherQueue.TryEnqueue",
+            "ViewModel.HasEpisodes",
+            "ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), FindEpisodesButton)",
+            "EpisodeResultsScrollViewer.Focus(FocusState.Keyboard)"
+        };
+        steps.Select(step => handler.IndexOf(step, StringComparison.Ordinal)).Should()
+            .OnlyContain(index => index >= 0).And.BeInAscendingOrder();
+    }
+
+    [Fact]
     public void EpisodesResults_ScrollStopIsReachableAndItsUidKeepsTheAccessibleName()
     {
         const string uid = "EpisodeResultsScrollViewer";
