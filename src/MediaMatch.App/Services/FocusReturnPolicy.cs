@@ -96,6 +96,12 @@ internal sealed class FocusReturnPolicy
         where T : class =>
         isShortcut && focused is not null ? focused : button;
 
+    // If Match disabled the origin, start with a cancellable editor, not a conflict decision.
+    public static bool IsReviewFallback(PairedReviewItemViewModel? affectedRow, string? automationId) =>
+        affectedRow is { CanResolveConflict: true }
+            ? automationId is "EditConflictFileNameButton" or "ChooseConflictFolderButton"
+            : automationId is "ChooseMatchButton" or "MatchByProviderIdButton" or "PairedInclusionCheckBox";
+
     public static bool IsUsableFocusedElement(
         bool hasElement,
         bool isControl,

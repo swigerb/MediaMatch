@@ -2388,11 +2388,20 @@ public sealed class HomeViewModelProductionTests
             var plan = CreatePlan(output, RenameAction.Move, [source], [destination]);
             var (vm, _) = CreateViewModel(output, plan);
             vm.AddFiles([source, subtitle]);
+            var origin = vm.PairedReviewRows.Single(pair => pair.CurrentPath == source);
+            var shortcut = new ReviewShortcutOrigin(origin, "PairedInclusionCheckBox");
 
             await vm.MatchCommand.ExecuteAsync(null);
 
             vm.MatchedFiles.Should().HaveCount(2);
             vm.MatchedFiles.Should().OnlyContain(row => !row.IsMatched && row.IsConflict);
+            var affectedRow = shortcut.ResolveRow(vm.PairedReviewRows);
+            affectedRow.Should().BeSameAs(origin);
+            origin.CanChangeInclusion.Should().BeFalse();
+            origin.ShowMatchActions.Should().BeFalse();
+            vm.EditDestinationFileNameCommand.CanExecute(origin.Review).Should().BeTrue();
+            FocusReturnPolicy.IsReviewFallback(affectedRow, "EditConflictFileNameButton").Should().BeTrue(
+                "Ctrl+M must be able to return to this file after its inclusion checkbox is disabled");
             vm.MatchedCount.Should().Be(0);
             vm.NeedsReviewCount.Should().Be(2);
             vm.WorkflowSeverity.Should().Be(HomeWorkflowSeverity.Error);

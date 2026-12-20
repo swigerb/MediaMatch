@@ -1,5 +1,8 @@
 using System.Xml.Linq;
 using FluentAssertions;
+using MediaMatch.App.Services;
+using MediaMatch.App.ViewModels;
+using MediaMatch.Core.Enums;
 
 namespace MediaMatch.App.Tests.ViewModels;
 
@@ -52,10 +55,30 @@ public sealed class FocusReturnUiRegressionTests
         Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should()
             .Match("*_focusReturn.Queue(request,*if (!IsRenameModeActive)*" +
                 "shortcut.ResolveRow(ViewModel.PairedReviewRows)*" +
-                "FindActionableReviewControl(affectedRow, shortcut)*_focusReturn.Candidate(invoker)*")
+                "FindActionableReviewControl(affectedRow, shortcut)*_focusReturn.Candidate(invoker)*" +
+                "FindActionableReviewControl(affectedRow)*_focusReturn.Candidate(MatchPreviewButton)*")
             .And.Match("*PairedReviewList.ScrollIntoView(affectedRow)*PairedReviewList.UpdateLayout()*" +
                 "ReferenceEquals(container.Content, affectedRow)*ReferenceEquals(child.DataContext, affectedRow)*" +
-                "shortcut.MatchesControl(ReviewControlId(child))*_focusReturn.CanReceiveFocus(child)*");
+                "shortcut.MatchesControl(ReviewControlId(child))*" +
+                "FocusReturnPolicy.IsReviewFallback(affectedRow, AutomationProperties.GetAutomationId(child))*" +
+                "_focusReturn.CanReceiveFocus(child)*");
+    }
+
+    [Fact]
+    public void HomePage_CtrlM_ConflictFallbackOffersOnlyReversibleEditorsInTabOrder()
+    {
+        var row = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml")).Descendants()
+            .Single(element => (string?)element.Attribute("AutomationProperties.AutomationId") == "PairedReviewRow");
+        var conflict = new PairedReviewItemViewModel(null, new FileItemViewModel
+        {
+            ReviewState = MatchReviewState.Conflict
+        });
+
+        row.Descendants()
+            .Where(element => FocusReturnPolicy.IsReviewFallback(
+                conflict, (string?)element.Attribute("AutomationProperties.AutomationId")))
+            .Select(element => (string?)element.Attribute("Click"))
+            .Should().Equal("EditDestinationFileName_Click", "ChooseDestinationFolder_Click");
     }
 
     [Fact]
