@@ -1,12 +1,14 @@
 # Candidate V and UX review | 19 December 2026
 
-**Hold #215.** [The private kit is withdrawn](#delayed-refresh). The [owner decisions](../../MAINTAINER-DECISIONS.md) govern #215 and subsequent merges. No historical result here transfers to a new head. Kobayashi reviewed the submitted evidence independently. The [original review](review.json) contains the findings and ten decisions. Its paths identify local evidence at review time, not public download links. The individual files below reproduce each decision. Neither a local decision nor a passing build grants protected-environment approval.
+**Hold #215.** [The private kit is withdrawn](#delayed-refresh). The independent lead [rejected the third safety revision](#final-v-safety-decision). No replacement is eligible for Scout, protected review or landing. See [owner decisions](../../MAINTAINER-DECISIONS.md).
+
+Kobayashi's [original review](review.json) contains the findings and ten decisions. Its paths identify local evidence at review time, not public downloads. The individual files below reproduce each decision. The subsequent engineering replays are not Kobayashi verdicts. No historical result transfers to a new head.
 
 **20 December update:** All seven post-V components cleared independent review for integration into [#245](https://github.com/swigerb/MediaMatch/pull/245), not for merge. See the [final decisions and exact-head reconciliation](#final-integration-decision).
 
 ## Corrective engineering reviews | 20 December
 
-These are code reviews and direct-launch observations, **not** protected designer verdicts. Neither rejected revision is an installation target. The [seven witnessed rows](../../scout/SCOUT-ACTION-REQUIRED.md) cannot inherit any of these results.
+These are code reviews and direct-launch observations, **not** protected designer verdicts. No rejected revision is an installation target. The [seven witnessed rows](../../scout/SCOUT-ACTION-REQUIRED.md) cannot inherit any of these results.
 
 - **Keaton, cycle 1: `NOT_SIGNED_OFF`**, `8fd0de44601d090f9eb4af54e329538535abdf6f`, tree `3285ff2c721a44a3c4e6a5c80a26be16ebdea57e`. Ctrl+M lost the first source checkbox, Clear could overlap Revert, and a pending revert stole focus after a deliberate move through the footer to Export. The private package was rejected.
 - **Keaton, cycle 2: `NOT_SIGNED_OFF`**, `65f273bf90d075da9904cac7df0b813d79a02f27`, tree `9054da3b1c0805fe0228e746a77c48e4a43f2212`. Independent revisions resolved all three previous findings. New finding: Ctrl+M from a discovered subtitle's review checkbox lost its origin when the preview recreated the row. The native reproduction landed on the first **video** row even though the subtitle checkbox was available. No writes.
@@ -34,7 +36,37 @@ Both trials preserved the source and empty folder and created no undo journal. I
 | [Remove the last video](../20261220/v2-remove.txt) | **Fail.** Delete changed 1 source and 2 selections into [0 sources and 1 selected subtitle](../20261220/v2-remove.png). The list disappeared. Apply and Test Plan were disabled, unlike the original F5 failure. Both files stayed intact. |
 | Change Move to Copy while waiting for settings | **Fail.** After processing stopped, [Match](../20261220/v2-change-match.txt) still said “Matching files” and [Episodes](../20261220/v2-change-episodes.txt) still said “Preparing an episode preview”. Neither approved a plan or wrote a journal. |
 
-The independent lead also found three risks by inspection: an additive scan could release Apply or Undo's busy state, a native drop waiting for storage items could supersede a newer refresh, and canceled previews still waited on settings. These are not physical Explorer or timing observations. A fresh engineer owns the revision. The [watched cases](../../scout/SCOUT-ACTION-REQUIRED.md) remain at 0/7.
+The independent lead also found three risks by inspection: an additive scan could release Apply or Undo's busy state, a native drop waiting for storage items could supersede a newer refresh, and canceled previews still waited on settings. These are not physical Explorer or timing observations.
+
+**Cycle 2: rejected.** A different engineer produced local `50266e3a6ca34275abfbb5d38b655d5367c4e975`, tree `28e9b67f39878ee992721d54f5837f24927cae3f`. Release solution and x64 WinUI: no warnings or errors. Nine suites: 3,194 passed (1,082 desktop), zero failed, five platform skips. Pester: 105 passed. Static scan: 40 XAML files, no findings. All 649 payload files, six checksums and 139 licenses verified. The unsigned Setup (117,041,312 bytes, SHA-256 `38A55DD8B8F2DF4C487A0BD5F45BCEFC31409F3B849ADDF75185861911409407`) is quarantined. No installation or transfer.
+
+Windows 11 x64, 144 DPI, isolated extracted `1.0.0+50266e3a6ca34275abfbb5d38b655d5367c4e975`. Only synthetic media. No batch writes or journal.
+
+| Scenario | Observed result |
+|---|---|
+| Delayed Episodes Send and F5 | [Empty folder](../20261220/v3-empty.txt): [no approval](../20261220/v3-empty.png) at 6,749 ms. [Same path](../20261220/v3-same.txt): 1 source, no approval at 6,771 ms. A fresh Send yielded [one valid selection](../20261220/v3-positive.png). A [replacement Match](../20261220/v3-match.txt) after F5 also succeeded. |
+| Change Move to Copy directly | Both [Match](../20261220/v3-action-match.txt) and [Episodes](../20261220/v3-action-send.txt) stopped with [regeneration guidance](../20261220/v3-action.png) and disabled actions. |
+| [Remove last video](../20261220/v3-remove.txt) | Ordinary Delete changed two selected rows to [zero](../20261220/v3-remove.png). Both files survived. This trial did not start a new Match at the first idle notification. |
+| Change a preset while Match waits | **Fail.** After [apply preset](../20261220/v3-preset.txt) at 6,818 ms and [clear preset](../20261220/v3-clear.txt) at 6,739 ms, processing was idle but [the old progress text remained](../20261220/v3-preset.png). Neither action enabled Apply or Test Plan. |
+
+The lead also found that removal could expose idle before removing the file, destination picker failures could escape the event handler, and Episodes could navigate despite a refused Send during an additive scan.
+
+### Final V safety decision
+
+**Cycle 3: REJECT.** A third engineer produced local `cedce0127bed6eb32935abca4f6e47a83f132ff4`, tree `0b388ba4c08b4e77e8fe8ccf55b89f042f2342f6`. The lead inspected the cumulative changes since `1d128272`. No installer was built. The source was not pushed or integrated into #245. [#215](https://github.com/swigerb/MediaMatch/pull/215) and [#138](https://github.com/swigerb/MediaMatch/issues/138) require a maintainer decision. All three attempts are exhausted. No fourth round or self-revision.
+
+The Release solution and WinUI x64 built with zero warnings or errors. Nine suites including live providers: **3,213 passed** (1,101 desktop, including 19 new cases), zero failed, five platform skips. Pester: 105 passed. Static scan: 40 XAML files, no findings. All 139 license hashes matched. Those checks missed the four findings below.
+
+**Follow-up reproduction, not part of the passing suite.** After the independent code review, the coordinator ran .NET 11 F# Interactive against the unchanged `MediaMatch.App.Tests.dll` (SHA-256 `78BF8671C3EE7B84027EFDF270EE0B04597CFAB0E03FFF05EDA3ED6445557AAA`). `HomeOperationOwnershipTests` links the production view models. Isolated settings and logs, synthetic files, gated preview tasks and mocked batch and Undo services. This exercises synchronous property notifications, not a physical second click, Explorer, installed UI or Narrator.
+
+| Lead finding | Before, during and after the controlled replay |
+|---|---|
+| **High: approval after Refresh** (`HomeViewModel.cs:1330–1463,3489–3522`) | Hold Match for A. On the first `IsProcessing=false`, synchronously start one retry while Episodes supersedes Match. Refresh the same path. Cancellation flags for original, retry, Episodes: `true, false, true`. Immediately after F5: one source, no selection and both actions disabled. With the retry finishing first **or** last: one matched, 1/1 selected and both commands enabled. Invoking Test Plan and Rename dispatched **Test(A), Move(A)** to the mock. Without the subscriber, both requests were canceled and nothing dispatched. |
+| **High: wrong file after Filter** (`HomeViewModel.cs:2970–2977`; `HomePage.xaml.cs:462–484`) | Load A and B, select A, hold Match. Reproduce the page sequence: `AddFiles(B)`, clear selection, select B only. The same first-idle retry captured A before selection changed. Original canceled, retry not canceled. In both completion orders B remained the selected source but A became the approved proposal. Test Plan and Rename dispatched **Test(A), Move(A)** to the mock. Without the subscriber there was no proposal or dispatch. |
+| **Medium: false or missing handoff feedback** (`HomePage.xaml.cs:444–484`; `ListPanelViewModel.cs:255–268`) | Hold Copy, Test Plan or confirmed Undo. The real panel view models offered B. The replay modeled the page's `CanChangeInputs` check, which refused it. List said “Sent 1 file(s) to Rename.” Filter retained its previous message. B remained absent after completion. Only an explicit retry admitted it. |
+| **Medium: stale idle announcement** (`HomeViewModel.cs:2309–2312,2953–2956`; `HomeStatusAnnouncementPolicy.cs:22–86`) | Feed property changes through the actual announcement policy during Match and Episodes. Clear or switch to configured TVmaze: the first idle announcement still described matching or preparing a preview, although the display later showed “Matches cleared.” or datasource guidance. Both direct Copy controls delivered the correct regeneration guidance at idle. Apply stayed disabled. No speech claim. |
+
+A = `Show.S01E01.mkv`, B = `Show.S01E02.mkv`. All six selection trials left A intact and created no destination. **No real move occurred.** Acceptance requires zero stale dispatches in both completion orders, correct positive retries, truthful refusal in both panels and correct first-idle feedback. The [watched cases](../../scout/SCOUT-ACTION-REQUIRED.md) remain at 0/7.
 
 ### Corrected x64 candidate
 

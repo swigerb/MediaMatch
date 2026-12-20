@@ -1,0 +1,8 @@
+50266e3a6ca34275abfbb5d38b655d5367c4e975 extracted x64 theme=2 Empty, isolated settings lock. Neither Apply nor Test Plan invoked.
+before 378 ms | File action: Move | Rename: 1 file(s) loaded | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False list=True empty=False busy=''
+held 1013 ms | File action: Move | Rename: Preparing an episode preview for "Breaking Bad"... | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False list=True empty=False busy='Busy Processing'
+afterF5 2080 ms | File action: Move | Rename: No files loaded. Add files to begin. | Rename metrics: 0 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False list=False empty=True busy=''
+released 2082 ms
+afterRelease 3426 ms | File action: Move | Rename: No files loaded. Add files to begin. | Rename metrics: 0 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False list=False empty=True busy=''
+settled 6749 ms | File action: Move | Rename: No files loaded. Add files to begin. | Rename metrics: 0 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False list=False empty=True busy=''
+Original intact, empty folder empty, no journal.

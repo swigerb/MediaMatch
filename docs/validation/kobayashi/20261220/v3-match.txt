@@ -1,0 +1,8 @@
+50266e3a6ca34275abfbb5d38b655d5367c4e975 extracted x64 theme=1 Match, isolated settings lock. Neither Apply nor Test Plan invoked.
+before 2579 ms | File action: Move | Rename: Datasource: TVmaze. Choose Match to create an apply-ready preview. | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False list=True empty=False busy=''
+held 1005 ms | File action: Move | Rename: Matching files against metadata providers... | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False list=True empty=False busy='Busy Processing'
+afterF5 2075 ms | File action: Move | Rename: 1 file(s) loaded | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False list=True empty=False busy=''
+newMatch 3101 ms | File action: Move | Rename: Matching files against metadata providers... | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False list=True empty=False busy='Busy Processing'
+released 3102 ms
+positive 5282 ms | File action: Move | Rename: Preview ready: 1/1 valid. | Rename metrics: 1 file(s) | 1 matched | 1/1 selected for Apply | 0 needs review | Apply=True TestPlan=True list=True empty=False busy=''
+Original intact, empty folder empty, no journal.

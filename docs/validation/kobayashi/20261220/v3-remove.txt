@@ -1,0 +1,5 @@
+50266e3a6ca34275abfbb5d38b655d5367c4e975 x64 theme=2 extracted, ordinary last video deletion within the app list
+added Rename: Datasource: TVmaze. Choose Match to create an apply-ready preview.; Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review; UI rows=1 list=True empty=False Apply=False Test=False
+matched Rename: Preview ready: 2/2 valid.; Rename metrics: 1 file(s) | 2 matched | 2/2 selected for Apply | 0 needs review; UI rows=2 list=True empty=False Apply=True Test=True
+removed Rename: No files loaded. Add files to begin.; Rename metrics: 0 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review; UI rows=0 list=False empty=True Apply=False Test=False
+Both files intact. No journal.
