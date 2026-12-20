@@ -1,6 +1,6 @@
 # Candidate V and UX review | 19 December 2026
 
-**Hold #215.** Kobayashi reviewed the submitted evidence independently. The [original review](review.json) contains the findings and ten decisions. Its paths identify local evidence at review time, not public download links. The individual files below reproduce each decision. Neither a local decision nor a passing build grants protected-environment approval.
+**Hold #215 for exact-head review.** The [owner decisions](../../MAINTAINER-DECISIONS.md) govern the corrected #215 and subsequent merges. No historical result here transfers to a new head. Kobayashi reviewed the submitted evidence independently. The [original review](review.json) contains the findings and ten decisions. Its paths identify local evidence at review time, not public download links. The individual files below reproduce each decision. Neither a local decision nor a passing build grants protected-environment approval.
 
 **20 December update:** All seven post-V components cleared independent review for integration into [#245](https://github.com/swigerb/MediaMatch/pull/245), not for merge. See the [final decisions and exact-head reconciliation](#final-integration-decision).
 

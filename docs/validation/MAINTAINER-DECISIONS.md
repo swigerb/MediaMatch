@@ -1,19 +1,20 @@
 # Media Match 1.0 | Owner decisions
 
-## 1. Authorize native review (Overall Gate Evaluation)
+**20 December 2026 — corrective commits and gated merges authorized; publication on hold.** This supersedes the frozen-V fast-forward and the separate successor landing plan. No direct push to `master`, bypass, release workflow (including draft), signing or Store submission.
+
+## Authorize native review
 
 - [x] Both [review environments](https://github.com/swigerb/MediaMatch/settings/environments) restrict deployments to the `master` branch. `ux-designer-review` requires the repository owner and has no secrets; `ux-designer-review-token` has no second reviewer gate. The [active master ruleset](https://github.com/swigerb/MediaMatch/rules/30052969) requires **Overall Gate Evaluation** from GitHub Actions.
 - [ ] In `ux-designer-review-token` only, set the `COPILOT_REVIEWER_TOKEN` environment secret: fine-grained, this repository only, **Copilot Requests** only. Enter it directly in GitHub; never put the value in chat, the VM, source or a command line.
-- [ ] Qualify the **successor's** exact PR and full SHA on the trusted [native review host](../ux-review-gate.md#day-to-day-maintainer-flow). Verify `Clean-Golden` before dispatch. Environment configuration is not approval.
+- [ ] Inspect the complete diff and verify custody of `MediaMatch-UX-Review` and `Clean-Golden` (shut down, not saved). From the trusted `master` checkout in elevated PowerShell run `.\infra\ux-runner\hyperv\Invoke-HyperVUxReview.ps1 -PrNumber <N> -HeadSha <full-current-head>` for each qualifying PR. Enter the guest credential only in the local prompt. [Approve the matching deployment](../ux-review-gate.md#day-to-day-maintainer-flow) only after checking PR, SHA and run ID. Require Kobayashi `SIGNED_OFF` and a green **Overall Gate Evaluation**. A new head needs new evidence.
 
-## 2. Decide whether to land the unsigned GitHub candidate
+## Landing order and witness decision
 
-- [x] V: [hosted CI and cross-platform](https://github.com/swigerb/MediaMatch/pull/215#issuecomment-7854014610), [Keaton AC7](https://github.com/swigerb/MediaMatch/pull/215#issuecomment-7853736966), [258 x64 headless tests, including live TVmaze](https://github.com/swigerb/MediaMatch/issues/47#issuecomment-7880325758), [131 kit files verified, not installed](https://github.com/swigerb/MediaMatch/issues/138#issuecomment-7868254986). [ARM64 manual PASS stands](https://github.com/swigerb/MediaMatch/blob/5e57b7ad6e9d5f57362811bb39fe750a8092d191/docs/validation/arm64-maintainer-20261219.md); no repeat or reset.
-- [x] **20 December: corrected 1.0 successor [#254](https://github.com/swigerb/MediaMatch/pull/254); do not land V.** One commit `1d7303302e09ca7190e32145ce609c8e34b01356` on V addresses the [independent findings](kobayashi/20261219/README.md). Local x64 build: 0 warnings, 0 errors; 979 desktop tests passed. No merge button on #215, #192 or #142.
-- [ ] Complete the [successor's seven watched x64 checks](scout/SCOUT-ACTION-REQUIRED.md) and independent review. The handoff binds the newly built x64 installer and full package to their actual SHA-256 values. Do not copy V's verdicts onto new bytes. Keep the existing ARM64 manual pass on record without another Surface run.
-- [ ] Land only the qualified successor; dispatch the draft release from its confirmed `master` SHA, then [reconcile both installer hashes](https://github.com/swigerb/MediaMatch/blob/e16a32e1d5d52328f640acc8d24efd7580640afd/docs/validation/candidate-u-native-retest-runbook.md#34-post-landing-identity-binding) before publication. No V dispatch or forced push.
+- [x] Use [#215](https://github.com/swigerb/MediaMatch/pull/215) **after** fixing and independently verifying History, focus and conflict actions. Neither `e16a32e1` nor the [parallel #254 kit](https://github.com/swigerb/MediaMatch/pull/254#issuecomment-7889772287) qualifies a different head. [ARM64 manual PASS stands](https://github.com/swigerb/MediaMatch/blob/5e57b7ad6e9d5f57362811bb39fe750a8092d191/docs/validation/arm64-maintainer-20261219.md); no repeat or reset.
+- [ ] Witness the [seven installed x64 checks](scout/SCOUT-ACTION-REQUIRED.md) on the approved private kit, including ProcMon before Setup, Explorer, Narrator, both uninstall baselines and the preview upgrade. No substitution or waiver.
+- [x] Regular merge commits only, **#215 → #245 → #253 → #250**, each after all required checks pass. Rebuild and test `master` after each. Close #142 with #215; close #232–#234, #238 and #240–#242 only against the #245 merge SHA. Preserve #249 in #253. #192, #235, #251 and #252 are closed. #221 stays deferred and excluded.
 
-## 3. Picker and Store decisions
+## Separate release authorizations
 
-- [x] [#235](https://github.com/swigerb/MediaMatch/pull/235) closed without merging. [#221](https://github.com/swigerb/MediaMatch/issues/221) remains open in `lane:post-1.0`.
-- [ ] Build the Store upload for the **existing MightyB / Media Match reservation**. From Partner Center confirm **Display Name, Store ID, Identity/Name, Identity/Publisher, PublisherDisplayName and Package Family Name**, plus the last submitted package version (or that none exists). No reuse of another product's identity. [Package qualification](https://github.com/swigerb/MediaMatch/pull/253) is separate from Velopack; the owner publishes in Partner Center.
+- [ ] For the MightyB / Media Match reservation only, confirm **Display Name, Store ID, Identity/Name, Identity/Publisher, PublisherDisplayName, Package Family Name** and an increasing `Major.Minor.Build.0` version. Real-identity packaging, signing, guest qualification, WACK and submission remain [external Store gates](https://github.com/swigerb/MediaMatch/issues/38), separate from unsigned Velopack.
+- [ ] Review the final `master` SHA, private installer digest and [evidence](kobayashi/20261219/README.md). Give separate explicit authorization before any release dispatch, signing or Store submission. Merging does not authorize publication.

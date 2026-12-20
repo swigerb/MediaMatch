@@ -1,6 +1,6 @@
 # STATUS: SCOUT RUN REQUIRED (MINIMAL SCOPE — 7 CHECKS)
 
-**Target: corrected 1.0, PR #254. Do not install Candidate V.** The seven checks below are for the specific successor installer and full package identified here. A rebuild with a different hash is a different target. See [owner decisions](../MAINTAINER-DECISIONS.md).
+> **HOLD — 0/7 on the consolidated #215; do not start an install.** The following #254 kit is preserved for identification only. Neither `1d730330` nor `e16a32e1` is the consolidated target. Wait for the [corrected #215](https://github.com/swigerb/MediaMatch/pull/215) head, its own verified kit and the maintainer witness. Do not reuse a result, template or installer from a different build. See [owner decisions](../MAINTAINER-DECISIONS.md).
 
 **Microsoft Scout: Windows 11 x64 only, watched by the maintainer.** This list replaces the broad task list in the old kit. Preserve [the 131-file preflight](https://github.com/swigerb/MediaMatch/issues/138#issuecomment-7868254986). Do **not** repeat preflight as a run, retest ARM64/Surface, reset a personal device, rerun Squad checks, test UX branches or certify Store packages. Seven assignments are **not** seven passes or a waiver of the other original rows.
 
