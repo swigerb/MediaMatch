@@ -1999,6 +1999,22 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void WorkspaceShortcuts_FocusTheNewPageNotTheShellOrAPreviousMode()
+    {
+        var main = Read("src/MediaMatch.App/MainWindow.xaml.cs");
+        var shortcuts = main[main.IndexOf("private async void ShellAccelerator_Invoked", StringComparison.Ordinal)
+            ..main.IndexOf("private bool IsTextEntryFocused()", StringComparison.Ordinal)];
+
+        shortcuts.Should().Match("*NavigateToSettings();*FocusShortcutDestination();*args.Handled = true;*")
+            .And.Match("*NavigateToHome(HomeModeKey(*FocusShortcutDestination();*args.Handled = true;*")
+            .And.Contain("!ReferenceEquals(NavFrame.Content, page)")
+            .And.Contain("!ReferenceEquals(NavView.SelectedItem, selection)", "Home is cached across mode changes")
+            .And.Contain("IsCommandConsoleOpen || HasOpenModalDialog()")
+            .And.Contain("FocusManager.FindFirstFocusableElement(page)")
+            .And.Contain("target.Focus(FocusState.Keyboard)");
+    }
+
+    [Fact]
     public void ShellShortcutsAndShortcutReferenceShareOneDocumentedCommandPath()
     {
         var main = Read("src/MediaMatch.App/MainWindow.xaml.cs");

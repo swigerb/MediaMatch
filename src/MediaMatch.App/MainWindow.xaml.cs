@@ -276,6 +276,7 @@ public sealed partial class MainWindow : Window
             sender.Modifiers == VirtualKeyModifiers.Control)
         {
             NavigateToSettings();
+            FocusShortcutDestination();
             args.Handled = true;
             return;
         }
@@ -301,8 +302,27 @@ public sealed partial class MainWindow : Window
             (int)sender.Key <= (int)VirtualKey.Number6)
         {
             NavigateToHome(HomeModeKey((int)sender.Key - (int)VirtualKey.Number1));
+            FocusShortcutDestination();
             args.Handled = true;
         }
+    }
+
+    private void FocusShortcutDestination()
+    {
+        // Switching modes collapses the old panel in the cached Home page. Without an
+        // explicit destination WinUI can move focus outside the frame to the console.
+        var destination = NavFrame.Content;
+        var selection = NavView.SelectedItem;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (destination is not Page { IsLoaded: true } page || !ReferenceEquals(NavFrame.Content, page) ||
+                !ReferenceEquals(NavView.SelectedItem, selection) || IsCommandConsoleOpen || HasOpenModalDialog())
+                return;
+
+            if (FocusManager.FindFirstFocusableElement(page) is not Control target ||
+                !target.Focus(FocusState.Keyboard))
+                Log.Warning("No keyboard target for workspace shortcut to {Page}", page.GetType().Name);
+        });
     }
 
     private bool IsTextEntryFocused()
