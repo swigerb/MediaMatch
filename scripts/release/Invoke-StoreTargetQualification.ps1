@@ -241,12 +241,15 @@ $launchDeadline = [DateTime]::UtcNow.AddSeconds(60)
 while (-not $process -and [DateTime]::UtcNow -lt $launchDeadline) {
     $process = Get-Process -Name ([System.IO.Path]::GetFileNameWithoutExtension($executable)) `
         -ErrorAction SilentlyContinue | Where-Object {
-            try { $_.Path -ieq $executablePath } catch { $false }
+            try {
+                $_.Path -ieq $executablePath -and -not $_.HasExited -and
+                    $_.MainWindowHandle -ne [IntPtr]::Zero -and $_.Responding
+            } catch { $false }
         } | Select-Object -First 1
     if (-not $process) { Start-Sleep -Seconds 1 }
 }
 if (-not $process) {
-    throw 'First launch failed: the package process did not appear within 60 seconds.'
+    throw 'First launch failed: the installed executable did not own a responsive window within 60 seconds.'
 }
 
 Add-Type -TypeDefinition @'
@@ -272,9 +275,11 @@ $processArchitecture = switch ($machine) {
 if ($processArchitecture -cne $Architecture) {
     throw "Launched application process architecture '$processArchitecture' is not native '$Architecture'."
 }
-if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
-    [void]$process.CloseMainWindow()
-    [void]$process.WaitForExit(15000)
+if ($process.HasExited -or -not $process.CloseMainWindow() -or -not $process.WaitForExit(15000)) {
+    throw 'First launch did not close normally; do not start WACK against an unverified application.'
+}
+if ($process.ExitCode -ne 0) {
+    throw "First launch exited with code $($process.ExitCode); refusing WACK promotion."
 }
 
 $wackOutput = & $AppCertPath test -packagefullname $installed.PackageFullName `

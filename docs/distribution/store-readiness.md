@@ -133,8 +133,11 @@ provide an explicit unique build-run identifier. The source manifest remains
 a placeholder. Each reserved build generates its
 own manifest from the supplied inputs, compiles both architectures, bundles
 them, and verifies the hashes of the embedded packages and bundle. The manual
-`store-qualification.yml` workflow runs the same build and retains private
-Actions artifacts; it does not sign, publish, or submit. Choose a fresh
+`store-qualification.yml` workflow builds from integrated `master`, runs installed WACK
+on native x64 and ARM64, and promotes only the verified original upload to a private
+handoff. See the [release gate](store-qualification.md#release-gate). A local build
+is not release evidence. No signing material, native reports or packages are uploaded
+as public Actions artifacts; the workflow does not publish or submit. Choose a fresh
 `-ArtifactRoot` for each build; existing output is never deleted.
 
 The package family name is checked against the supplied package name and
@@ -175,14 +178,15 @@ Before a real submission:
 1. Confirm that every app claim, privacy statement, and declared capability
    matches the final binary.
 2. Confirm the package's supported Windows floor on actual clean machines.
-3. Build x64 and native ARM64 in Release. Create one Store bundle if both
-   architectures qualify and the owner approves both.
-4. Run Windows App Certification Kit against a locally signed **copy** on a
-   clean, disposable Windows 11 environment.
+3. Build once from the integrated release SHA, including both architectures in one
+   unsigned upload **before** native tests; record the upload and package hashes.
+4. Install, launch and run Windows App Certification Kit on the two native Windows 11
+   disposable targets using test-signed copies of those exact package payloads.
 5. Test install, first launch, rename workflows, update UI, accessibility, and
    uninstall.
 6. Provide real Store screenshots and a privacy policy URL.
-7. Upload only an unsigned final artifact after owner review. The local WACK
+7. Submit only the promoted unsigned `.msixupload`, after comparing its SHA-256
+   with the successful gate and obtaining owner approval. Do not rebuild it. The local WACK
    signature and certificate are never submitted.
 8. Complete certification, age rating, agreements, and publication in Partner
    Center. These steps require the owner.

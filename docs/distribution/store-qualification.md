@@ -4,12 +4,80 @@ This guide covers automated checks for the Store bundle and qualification
 evidence. It does not substitute for Microsoft certification or release
 approval. Do not use a personal Windows profile for installation or WACK.
 
+## Release gate
+
+1. Merge all intended application, UX and packaging changes to `master`. Record its full SHA.
+   A feature branch, local rehearsal, unsigned package inspection, previous version's WACK
+   pass or manual ARM64 app check does **not** qualify the integrated build.
+2. From the trusted repo, dispatch `gh workflow run store-qualification.yml -R swigerb/MediaMatch --ref master -f version=1.0.0.0`
+   (use the actual approved next version). The controller builds the unsigned upload **once**.
+   It records the upload and build-ledger SHA-256 digests as Actions job outputs. The run key
+   is `<source-sha>-<run-id>-<attempt>`; a retry uses **Re-run all jobs** and a fresh key.
+3. Before authorizing the native jobs, have the approved test-signing process stage signed
+   **copies** of this run's `bundle-input` packages under `<staging>\<run-key>\signed\x64.msix`
+   and `signed\arm64.msix`. Do not replace the unsigned originals. The workflow never signs
+   anything or changes a trust store. Each native job checks the pinned upload, ledger and
+   package hash and calls `Invoke-StoreTargetQualification.ps1` to install, launch, verify
+   the process architecture and run `appcert.exe test`. x64 then ARM64 append separate reports.
+4. The controller runs `Test-StoreQualification.ps1` on both installed records, both signed
+   test copies, the actual WACK XML and the original unsigned upload. Missing, skipped,
+   failed, partial or mismatched evidence stops promotion. A changed `master` tip invalidates
+   the attempt. The only submission file is
+   `<qualified-root>\<run-key>\MediaMatch.msixupload` from the successful
+   **Qualify Store upload &lt;SHA-256&gt;** job. Ignore `.pending-*` directories. Never submit
+   from staging, from a build-only run, or from the `1.0.0.0` rehearsal.
+5. Before manual Partner Center submission, recheck the run, current `master`, and
+   `(Get-FileHash -LiteralPath '<qualified file>' -Algorithm SHA256).Hash` against that
+   job's digest. Do not rebuild after WACK. Any source, package, identity, version or
+   upload-byte change requires a new complete run. The separate [Velopack draft workflow](../../scripts/release/README.md#release-workflow)
+   also verifies the successful Store run ID and digest before creating any draft. WACK
+   does not certify Velopack or replace direct-channel tests. Partner Center certification
+   and publication are separate owner decisions; restrict dashboard submission permissions
+   to release owners. GitHub cannot prevent an owner manually uploading a different file.
+
+### Provision before enabling the workflow
+
+Restrict the `store-wack-build` and `store-wack-native` GitHub environments to `master`
+and authorized approvals. Use dedicated one-job runners and encrypted, ACL-restricted
+private storage: do not connect a persistent release runner, a personal PC or a developer
+Surface to this public repository. Do not expose private reports, signed test copies,
+certificates or the upload as public Actions artifacts. Release operators may read the
+qualified handoff; only the trusted controller may write it. Keep raw staging private.
+
+For each approved queued job, the trusted host provisions an ephemeral runner labelled
+`store-<run-id>-<attempt>-<job-id>` plus `self-hosted` and its role (`store-controller`,
+`store-win11-x64` or `store-win11-arm64`). Jobs use IDs `package`, `x64`, `arm64` and
+`qualify`. Validate the queued run's repo, workflow, branch, SHA, job and approval on
+the host **before** minting a just-in-time runner registration. Configure an administrator-owned
+copy of [`Assert-RunnerLease.ps1`](../../infra/store-wack/Assert-RunnerLease.ps1) as
+`ACTIONS_RUNNER_HOOK_JOB_STARTED` outside the checkout. The host writes the exact authorized
+`{"sha":"<40 hex>","job":"x64","runId":"<id>","attempt":"1"}` to
+`%ProgramData%\MediaMatch\Qualification\runner-lease.json`; runners may read but not
+modify the hook or lease. The hook rejects other jobs before checkout. Labels alone
+are not authorization. Destroy the runner and reset the disposable guest after the job.
+If trusted one-shot infrastructure is unavailable, the release stays blocked.
+
+| Runner setting | Provisioning contract |
+|---|---|
+| `MEDIAMATCH_STORE_STAGING_ROOT` | Existing private run storage accessible on all three machines. Pin/retain the original packages and build ledger; restrict native writes to the run's evidence. |
+| `MEDIAMATCH_STORE_RESERVATION_FILE` | Read-only owner-managed JSON with strings `PackageName`, `Publisher`, `DisplayName`, `PublisherDisplayName`, `PackageFamilyName`, `StoreId` for the actual Media Match reservation. No secrets. |
+| `MEDIAMATCH_STORE_QUALIFIED_ROOT` | Separate existing private directory, controller-only write access. Never expose a staged file as qualified. |
+| `MEDIAMATCH_STORE_PDBCMF`, `MEDIAMATCH_STORE_MAKEAPPX` | On the build controller, absolute paths to approved x64 MSVC/SDK tools; install the repo's pinned .NET SDK and provide access to its approved NuGet feed. |
+| `MEDIAMATCH_STORE_SIGNTOOL` | Absolute SDK `signtool.exe` on both native targets and verifier; provision trust for the approved test signer out of band. |
+| `MEDIAMATCH_STORE_APPCERT`, `MEDIAMATCH_STORE_ATTESTATION`, `MEDIAMATCH_DISPOSABLE_TARGET_ID` | Absolute SDK `appcert.exe`, trusted disposable-target attestation file and matching machine marker on each native target (see below). Use a clean interactive Windows 11 client of the requested native architecture, not session zero. |
+
+Keep the staging log `<run-key>-<stage>.log` and evidence on private storage when diagnosing
+a failure. A queued job without a runner or an unapproved environment is **not** a pass.
+Use the direct script examples below for diagnostics; they cannot authorize a release.
+
 ## Artifact contract
 
 The bundle builder's `ArtifactRoot` must contain:
 
 - `MediaMatch.msixupload` — exact upload candidate.
-- `MediaMatch.msixbundle` — exact bundle packaged in the upload.
+- `MediaMatch.msixbundle` — exact bundle packaged in the upload. The bundle
+  identity version must match the owner-confirmed version of both application
+  packages; do not use MakeAppx's default timestamp version.
 - `bundle-input\*.msix` — exactly one x64 and one ARM64 unsigned package.
 - One `.appxsym` under each architecture output directory (`win-x64` and
   `win-arm64`), both included in the upload.

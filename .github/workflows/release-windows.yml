@@ -14,10 +14,18 @@ on:
         type: string
         default: ''
       create_draft:
-        description: Create a private draft GitHub release after local verification
+        description: Create a private draft only after exact-source Store WACK and direct-channel verification
         required: true
         type: boolean
         default: true
+      store_wack_run_id:
+        description: Successful integrated Store qualification Actions run ID (required for any draft)
+        required: false
+        type: string
+      store_upload_sha256:
+        description: SHA-256 of the promoted Store .msixupload in that run (required for any draft)
+        required: false
+        type: string
       prerelease:
         description: Mark the draft release as a prerelease; must agree with the version label
         required: true
@@ -42,6 +50,7 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - name: Checkout exact dispatched master source
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -124,7 +133,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
+          RELEASE_SOURCE_SHA: ${{ steps.metadata.outputs.source_sha }}
+          STORE_WACK_RUN: ${{ inputs.store_wack_run_id }}
+          STORE_UPLOAD_SHA256: ${{ inputs.store_upload_sha256 }}
         run: |
+          .\scripts\release\Assert-StoreWackRun.ps1 -Repository $env:GITHUB_REPOSITORY `
+            -SourceSha $env:RELEASE_SOURCE_SHA -RunId $env:STORE_WACK_RUN -UploadSha256 $env:STORE_UPLOAD_SHA256
           .\scripts\release\Assert-WindowsReleaseAbsent.ps1 `
             -Repository $env:GITHUB_REPOSITORY `
             -Tag $env:RELEASE_TAG
@@ -299,6 +313,8 @@ jobs:
           RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
           RELEASE_TITLE_SUFFIX: ${{ inputs.release_title_suffix }}
           RELEASE_PRERELEASE: ${{ steps.metadata.outputs.prerelease }}
+          STORE_WACK_RUN: ${{ inputs.store_wack_run_id }}
+          STORE_UPLOAD_SHA256: ${{ inputs.store_upload_sha256 }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $expectedPrerelease = [bool]::Parse($env:RELEASE_PRERELEASE)
@@ -314,6 +330,8 @@ jobs:
           if ($expectedPrerelease) {
             $prereleaseArguments += '--prerelease'
           }
+          .\scripts\release\Assert-StoreWackRun.ps1 -Repository $env:GITHUB_REPOSITORY `
+            -SourceSha $env:RELEASE_SOURCE_SHA -RunId $env:STORE_WACK_RUN -UploadSha256 $env:STORE_UPLOAD_SHA256
           gh release create $env:RELEASE_TAG `
             --draft `
             @prereleaseArguments `

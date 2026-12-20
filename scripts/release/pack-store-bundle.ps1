@@ -150,7 +150,10 @@ foreach ($rid in @('win-x64', 'win-arm64')) {
     $packageFiles += Get-Item -LiteralPath $destination
 }
 $bundle = Join-Path $root 'MediaMatch.msixbundle'
-& $MakeAppxPath bundle /d $bundleInput /p $bundle /o
+# Without /bv MakeAppx assigns a timestamp version to the outer bundle.
+$bundleVersionArgs = @()
+if (-not $LocalValidation) { $bundleVersionArgs = @('/bv', $ExpectedVersion) }
+& $MakeAppxPath bundle /d $bundleInput /p $bundle /o @bundleVersionArgs
 if ($LASTEXITCODE -ne 0) { throw "MakeAppx bundle failed with exit code $LASTEXITCODE." }
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
