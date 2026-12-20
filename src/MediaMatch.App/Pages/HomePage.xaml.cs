@@ -269,6 +269,8 @@ public sealed partial class HomePage : Page
         UpdateRenameNotification();
     }
 
+    private ResourceDictionary? _matchAccentResources;
+
     private void UpdatePrimaryCallToAction()
     {
         if (!IsLoaded)
@@ -288,15 +290,21 @@ public sealed partial class HomePage : Page
         {
             accentSplitStyle = splitResource as Style;
         }
-        ResourceDictionary? accentSplitResources = null;
-        if (Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue(
-                "AccentSplitButtonResources",
-                out var splitResources))
-        {
-            accentSplitResources = splitResources as ResourceDictionary;
-        }
-
         var useAccentSplit = ViewModel.PrimaryAction == RenamePrimaryAction.Match;
+        // A WinUI dictionary can have only one parent. Scope the state brushes to this button.
+        if (useAccentSplit && _matchAccentResources is null)
+        {
+            _matchAccentResources = new ResourceDictionary
+            {
+                Source = new Uri("ms-appx:///Styles/AccentSplitButton.xaml")
+            };
+            MatchPreviewButton.Resources.MergedDictionaries.Add(_matchAccentResources);
+        }
+        else if (!useAccentSplit && _matchAccentResources is not null)
+        {
+            MatchPreviewButton.Resources.MergedDictionaries.Remove(_matchAccentResources);
+            _matchAccentResources = null;
+        }
         AddFilesButton.Style =
             ViewModel.PrimaryAction == RenamePrimaryAction.AddFiles
                 ? accentStyle
@@ -305,9 +313,6 @@ public sealed partial class HomePage : Page
             useAccentSplit
                 ? accentSplitStyle
                 : null;
-        MatchPreviewButton.Resources.MergedDictionaries.Clear();
-        if (useAccentSplit && accentSplitResources is not null)
-            MatchPreviewButton.Resources.MergedDictionaries.Add(accentSplitResources);
         RenameApplyButton.Style =
             ViewModel.PrimaryAction == RenamePrimaryAction.Apply
                 ? accentStyle
