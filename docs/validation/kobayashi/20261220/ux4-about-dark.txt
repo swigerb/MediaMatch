@@ -1,0 +1,10 @@
+aa331a6d9437b2502fae188c66cdb39f6bedb4a8 theme=2 x64 self-contained 144 DPI. No clipboard or link activation.
+default: Copy -> Open GitHub repository in browser -> Data sources and attribution. Button 1080x106
+Space focus retained. Tab: TvMazeSourceLink, TvMazeLicenseLink, WikidataSourceLink, WikidataLicenseLink, AniListSourceLink, JikanSourceLink, MyAnimeListSourceLink, TmdbSourceLink, OmdbSourceLink, TheTvdbSourceLink, NfoSourceLink, XmlSourceLink, AniDbSourceLink
+AniDB 95x48. 13 reverse Tabs -> header, Space collapsed (0 provider links) -> Shift+Tab GitHub -> Shift+Tab Copy.
+maximized: Copy -> Open GitHub repository in browser -> Data sources and attribution. Button 1080x106
+Space focus retained. Tab: TvMazeSourceLink, TvMazeLicenseLink, WikidataSourceLink, WikidataLicenseLink, AniListSourceLink, JikanSourceLink, MyAnimeListSourceLink, TmdbSourceLink, OmdbSourceLink, TheTvdbSourceLink, NfoSourceLink, XmlSourceLink, AniDbSourceLink
+AniDB 95x48. 13 reverse Tabs -> header, Space collapsed (0 provider links) -> Shift+Tab GitHub -> Shift+Tab Copy.
+minimum: Copy -> Open GitHub repository in browser -> Data sources and attribution. Button 686x127
+Space focus retained. Tab: TvMazeSourceLink, TvMazeLicenseLink, WikidataSourceLink, WikidataLicenseLink, AniListSourceLink, JikanSourceLink, MyAnimeListSourceLink, TmdbSourceLink, OmdbSourceLink, TheTvdbSourceLink, NfoSourceLink, XmlSourceLink, AniDbSourceLink
+AniDB 94x47. 13 reverse Tabs -> header, Space collapsed (0 provider links) -> Shift+Tab GitHub -> Shift+Tab Copy.

@@ -1,0 +1,7 @@
+aa331a6d9437b2502fae188c66cdb39f6bedb4a8 x64 isolated self-contained. Theme 2 F1 keyboard. 144 DPI.
+default End: 730x915; accessible Ctrl + Shift + 1 through 9 156x28; workspace range, F1 and Ctrl+Shift+C fully in bounds
+default Home: full Ctrl+O; Esc focus AddFilesButton
+maximized End: 730x915; accessible Ctrl + Shift + 1 through 9 156x28; workspace range, F1 and Ctrl+Shift+C fully in bounds
+maximized Home: full Ctrl+O; Esc focus AddFilesButton
+minimum End: 674x697; accessible Ctrl + Shift + 1 through 9 156x43; workspace range, F1 and Ctrl+Shift+C fully in bounds
+minimum Home: full Ctrl+O; Esc focus AddFilesButton

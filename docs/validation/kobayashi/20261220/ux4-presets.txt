@@ -1,0 +1,14 @@
+aa331a6d9437b2502fae188c66cdb39f6bedb4a8 x64, Dark, 144 DPI. Synthetic source; no Apply.
+Ctrl+Shift+1 'Plex TV Shows' label=1 message=1 Apply=False
+Ctrl+Shift+2 'Plex Movies' label=1 message=1 Apply=False
+Ctrl+Shift+3 'Jellyfin TV Shows' label=1 message=1 Apply=False
+Ctrl+Shift+4 'Simple In-Place' label=1 message=1 Apply=False
+Ctrl+Shift+9 unassigned 'Simple In-Place' label=1 message=1 Apply=False
+Plex TV Shows 408x44 visible=True
+Plex Movies 408x44 visible=True
+Jellyfin TV Shows 408x44 visible=True
+Simple In-Place 408x43 visible=True
+Ctrl+P from Add files then Escape: AddFilesButton
+Enter on Presets then Escape: HomeRenamePresets
+Ctrl+2 then Ctrl+Shift+1 in edit: EpisodeSearchBox
+Source SHA-256 unchanged. No journal.

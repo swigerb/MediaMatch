@@ -1,0 +1,12 @@
+1a7139bda294105c2e5ee0b425764b0e1f5cc072 x64 theme=2 144 DPI, diagnostics. No export or Apply.
+held Search logs 9 of 9 log entries
+released Search traces 11 of 11 trace entries
+filtered Search traces 9 of 11 trace entries
+default toolbar 1362x72, visible tag cells=9; minimum tag width=1291; match tag size=1291x20
+maximized toolbar 1362x72, visible tag cells=9; minimum tag width=1291; match tag size=1291x20
+minimum toolbar 644x72, visible tag cells=8; minimum tag width=573; match tag size=573x20
+logs Search logs 9 of 9 log entries
+no match Search logs 0 of 9 log entries
+back Search traces 9 of 11 trace entries
+Esc: LogViewerButton
+Source hash unchanged; no journal.

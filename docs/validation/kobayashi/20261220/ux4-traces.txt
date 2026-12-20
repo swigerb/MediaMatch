@@ -1,0 +1,12 @@
+aa331a6d9437b2502fae188c66cdb39f6bedb4a8 x64 Light 144 DPI, diagnostics. No export or Apply.
+held Search logs 9 of 9 log entries
+released Search traces 11 of 11 trace entries
+filtered Search traces 9 of 11 trace entries
+default toolbar 1362x72, matched tag cells=9
+maximized toolbar 1362x72, matched tag cells=9
+minimum toolbar 644x72, matched tag cells=8
+logs Search logs 9 of 9 log entries
+no match Search logs 0 of 9 log entries
+back Search traces 9 of 11 trace entries
+Esc: LogViewerButton
+Source hash unchanged; no journal.
