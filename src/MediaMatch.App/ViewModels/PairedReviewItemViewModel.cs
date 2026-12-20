@@ -1,7 +1,23 @@
 using System.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using MediaMatch.Core.Enums;
 
 namespace MediaMatch.App.ViewModels;
+
+/// <summary>One layout shared by the header and every pair, including rows realized after a resize.</summary>
+public sealed partial class PairedReviewLayout : ViewModelBase
+{
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CardSpan), nameof(ProposalColumn), nameof(ProposalRow))]
+    public partial bool IsWide { get; private set; }
+
+    public int CardSpan => IsWide ? 1 : 3;
+    public int ProposalColumn => IsWide ? 2 : 0;
+    public int ProposalRow => IsWide ? 0 : 1;
+
+    public void UpdateWidth(double windowWidth) =>
+        IsWide = double.IsFinite(windowWidth) && windowWidth >= 760;
+}
 
 /// <summary>One source row and its reviewed proposal, rendered by the shared review scroller.</summary>
 public sealed class PairedReviewItemViewModel : ViewModelBase
@@ -10,8 +26,16 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     private FileItemViewModel? _review;
 
     /// <summary>Creates a paired row whose source and review may be attached independently.</summary>
-    public PairedReviewItemViewModel(FileItemViewModel? source, FileItemViewModel? review) =>
+    public PairedReviewItemViewModel(
+        FileItemViewModel? source,
+        FileItemViewModel? review,
+        PairedReviewLayout? layout = null)
+    {
+        ReviewLayout = layout ?? new();
         Update(source, review);
+    }
+
+    public PairedReviewLayout ReviewLayout { get; }
 
     /// <summary>Gets the source row that owns the left side of this pair.</summary>
     public FileItemViewModel? Source => _source;
@@ -89,18 +113,25 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
         : SourceSelectionAutomationName;
     public string RemoveAutomationName => $"Remove {CurrentFileName} from the list";
 
-    public string ReviewAutomationName => _review?.AutomationName ?? $"{SourceFileName}, not matched";
+    public string ReviewAutomationName => _review?.NeedsOnlyMatchChoice == true
+        ? $"{SourceFileName}, {DisplayDestinationFileName}, {DestinationSecondaryDisplay}"
+        : _review?.AutomationName ?? $"{SourceFileName}, not matched";
     public string MatchSelectionAutomationName => _review?.MatchSelectionAutomationName ??
         $"Select match {SourceFileName}";
-    public string DestinationAutomationName => _review?.DestinationAutomationName ??
-        "No proposed destination";
-    public string PreviewDestination => _review?.DisplayDestination ?? string.Empty;
-    public string DisplayDestinationFileName => _review?.DisplayDestinationFileName ?? "Not generated";
+    private bool IsAwaitingChoice => _review?.IsAwaitingMatchChoice == true;
+    public string DestinationAutomationName => IsAwaitingChoice
+        ? $"{SourceFileName}: no proposed name yet"
+        : _review?.DestinationAutomationName ?? "No proposed destination";
+    public string PreviewDestination => IsAwaitingChoice ? string.Empty : _review?.DisplayDestination ?? string.Empty;
+    public string DisplayDestinationFileName => IsAwaitingChoice
+        ? "No proposed name yet"
+        : _review?.DisplayDestinationFileName ?? "Not generated";
     public string PreviewWarning => _review?.PreviewWarning ?? string.Empty;
-    public bool HasPreviewWarning => !string.IsNullOrWhiteSpace(PreviewWarning);
+    public bool HasPreviewWarning => !string.IsNullOrWhiteSpace(PreviewWarning) && _review?.NeedsOnlyMatchChoice != true;
     public bool IsReviewMatched => _review?.IsReadyPreview == true;
     public bool IsCompleted => _review?.IsCompleted == true;
     public bool IsPendingPreview => !IsCompleted;
+    public bool ShowReviewStatusLabel => IsPendingPreview && !IsAwaitingChoice;
     public bool NeedsReview => _review?.NeedsReview == true;
     public bool IsReviewSkipped => _review?.IsSkipped == true;
     public string ReviewStatusLabel => _review?.ReviewStatusLabel ?? "Pending";
@@ -132,6 +163,10 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
                 return "Choose Match to create a proposal";
             if (_review.IsCompleted)
                 return _review.DisplayDestination;
+            if (IsAwaitingChoice)
+                return _review.RetainedCandidates.Count == 1
+                    ? "1 possible match"
+                    : $"{_review.RetainedCandidates.Count} possible matches";
 
             var isInPlace = string.Equals(
                     _review.NewFolder,

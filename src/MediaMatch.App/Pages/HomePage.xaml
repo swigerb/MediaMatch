@@ -721,44 +721,65 @@
 
             <Grid
                 x:Name="PairedReviewHeader"
+                Margin="1,0"
                 Padding="8,0"
-                ColumnSpacing="12">
+                ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
                 <TextBlock
+                    x:Name="PairedSourceHeading"
+                    Grid.ColumnSpan="{x:Bind ReviewLayout.CardSpan, Mode=OneWay}"
+                    Margin="48,0,0,0"
                     Text="Source Files"
                     VerticalAlignment="Center"
                     Style="{StaticResource BodyStrongTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <FontIcon
+                    x:Name="PairedHeaderArrow"
                     Grid.Column="1"
                     Glyph="&#xE72A;"
+                    Visibility="{x:Bind ReviewLayout.IsWide, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     AutomationProperties.Name="Then" />
-                <TextBlock
-                    Grid.Column="2"
-                    Text="Matched Names"
-                    TextWrapping="NoWrap"
-                    VerticalAlignment="Center"
-                    Style="{StaticResource BodyStrongTextBlockStyle}"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <CheckBox
-                    Grid.Column="3"
-                    Content="Select all"
-                    MinWidth="0"
-                    MinHeight="32"
-                    IsThreeState="True"
-                    IsChecked="{x:Bind ViewModel.AreAllRowsIncluded, Mode=OneWay}"
-                    IsEnabled="{x:Bind ViewModel.HasSelectableInclusionRows, Mode=OneWay}"
-                    Click="SelectAllIncludedFiles_Click"
-                    AutomationProperties.Name="Select all included files"
-                    AutomationProperties.HelpText="Check only the rows that the current step should use."
-                    AutomationProperties.AutomationId="SelectAllIncludedFilesCheckBox" />
+                <Grid
+                    x:Name="PairedProposalHeading"
+                    Grid.Row="{x:Bind ReviewLayout.ProposalRow, Mode=OneWay}"
+                    Grid.Column="{x:Bind ReviewLayout.ProposalColumn, Mode=OneWay}"
+                    Grid.ColumnSpan="{x:Bind ReviewLayout.CardSpan, Mode=OneWay}"
+                    Margin="{x:Bind local:HomePage.ProposalIndent(ReviewLayout.IsWide), Mode=OneWay}"
+                    Padding="8,0"
+                    ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        Text="Matched Names"
+                        TextWrapping="NoWrap"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource BodyStrongTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <CheckBox
+                        Grid.Column="1"
+                        Content="Select all"
+                        MinWidth="0"
+                        MinHeight="32"
+                        IsThreeState="True"
+                        IsChecked="{x:Bind ViewModel.AreAllRowsIncluded, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.HasSelectableInclusionRows, Mode=OneWay}"
+                        Click="SelectAllIncludedFiles_Click"
+                        AutomationProperties.Name="Select all included files"
+                        AutomationProperties.HelpText="Check only the rows that the current step should use."
+                        AutomationProperties.AutomationId="SelectAllIncludedFilesCheckBox" />
+                </Grid>
             </Grid>
 
             <Border
@@ -829,6 +850,8 @@
                         x:Name="PairedReviewList"
                         ItemsSource="{x:Bind ViewModel.PairedReviewRows, Mode=OneWay}"
                         SelectionMode="None"
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                        ScrollViewer.HorizontalScrollMode="Disabled"
                         KeyDown="PairedReviewList_KeyDown"
                         Visibility="{x:Bind ViewModel.HasFiles, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                         AutomationProperties.Name="Paired source and reviewed rename rows"
@@ -849,41 +872,15 @@
                                     MinHeight="56"
                                     Padding="8,4"
                                     ColumnSpacing="8"
-                                    Background="Transparent"
+                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
+                                    BorderThickness="0,0,0,1"
                                     PointerEntered="PairedReviewRow_PointerEntered"
                                     PointerExited="PairedReviewRow_PointerExited"
                                     GotFocus="PairedReviewRow_GotFocus"
                                     LostFocus="PairedReviewRow_LostFocus"
                                     AutomationProperties.Name="{x:Bind ReviewAutomationName, Mode=OneWay}"
                                     AutomationProperties.AutomationId="PairedReviewRow">
-                                    <VisualStateManager.VisualStateGroups>
-                                        <VisualStateGroup x:Name="PairedRowLayoutStates">
-                                            <VisualState x:Name="NarrowPairedRow">
-                                                <VisualState.Setters>
-                                                    <Setter Target="PairedSourceCard.(Grid.ColumnSpan)" Value="3" />
-                                                    <Setter Target="PairedReviewCard.(Grid.Row)" Value="1" />
-                                                    <Setter Target="PairedReviewCard.Margin" Value="0,8,0,0" />
-                                                    <Setter Target="PairedReviewCard.(Grid.Column)" Value="0" />
-                                                    <Setter Target="PairedReviewCard.(Grid.ColumnSpan)" Value="3" />
-                                                    <Setter Target="PairedArrow.Visibility" Value="Collapsed" />
-                                                    <Setter Target="SourceFileNameText.TextWrapping" Value="Wrap" />
-                                                    <Setter Target="SourceFileNameText.TextTrimming" Value="None" />
-                                                    <Setter Target="DestinationFileNameText.TextWrapping" Value="Wrap" />
-                                                    <Setter Target="DestinationFileNameText.TextTrimming" Value="None" />
-                                                    <Setter Target="SourceStatusText.TextWrapping" Value="Wrap" />
-                                                    <Setter Target="DestinationSecondaryText.TextWrapping" Value="Wrap" />
-                                                </VisualState.Setters>
-                                                <VisualState.StateTriggers>
-                                                    <AdaptiveTrigger MinWindowWidth="0" />
-                                                </VisualState.StateTriggers>
-                                            </VisualState>
-                                            <VisualState x:Name="WidePairedRow">
-                                                <VisualState.StateTriggers>
-                                                    <AdaptiveTrigger MinWindowWidth="760" />
-                                                </VisualState.StateTriggers>
-                                            </VisualState>
-                                        </VisualStateGroup>
-                                    </VisualStateManager.VisualStateGroups>
                                     <Grid.ContextFlyout>
                                         <MenuFlyout>
                                             <MenuFlyoutItem
@@ -933,9 +930,10 @@
 
                                     <Grid
                                         x:Name="PairedSourceCard"
+                                        Grid.ColumnSpan="{x:Bind ReviewLayout.CardSpan, Mode=OneWay}"
                                         Tag="source"
-                                        Padding="8"
-                                        CornerRadius="6"
+                                        Padding="8,4,8,0"
+                                        CornerRadius="{ThemeResource ControlCornerRadius}"
                                         ColumnSpacing="8"
                                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         AutomationProperties.Name="{x:Bind SourceAutomationName, Mode=OneWay}">
@@ -962,35 +960,39 @@
                                             FontWeight="SemiBold"
                                             Text="{x:Bind CurrentFileName, Mode=OneWay}"
                                             ToolTipService.ToolTip="{x:Bind SourceAutomationName, Mode=OneWay}"
-                                            TextWrapping="NoWrap"
-                                            TextTrimming="CharacterEllipsis" />
+                                            TextWrapping="Wrap"
+                                            TextTrimming="None" />
                                         <TextBlock
                                             x:Name="SourceStatusText"
                                             Grid.Column="1"
                                             Grid.Row="1"
                                             Text="{x:Bind SourceStatusDisplay, Mode=OneWay}"
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            Style="{ThemeResource CaptionTextBlockStyle}"
-                                            TextWrapping="NoWrap"
-                                            TextTrimming="CharacterEllipsis" />
+                                            Style="{StaticResource CaptionTextBlockStyle}"
+                                            TextWrapping="Wrap" />
                                     </Grid>
 
-                                                    <FontIcon
-                                                        x:Name="PairedArrow"
-                                                        Grid.Column="1"
-                                                        VerticalAlignment="Center"
-                                                        Glyph="&#xE72A;"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                        AutomationProperties.Name="Then" />
+                                    <FontIcon
+                                        x:Name="PairedArrow"
+                                        Grid.Column="1"
+                                        VerticalAlignment="Top"
+                                        Margin="0,4,0,0"
+                                        Glyph="&#xE72A;"
+                                        Visibility="{x:Bind ReviewLayout.IsWide, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        AutomationProperties.Name="Then" />
 
                                     <Grid
-                                                        x:Name="PairedReviewCard"
-                                                        Grid.Column="2"
+                                        x:Name="PairedReviewCard"
+                                        Grid.Row="{x:Bind ReviewLayout.ProposalRow, Mode=OneWay}"
+                                        Grid.Column="{x:Bind ReviewLayout.ProposalColumn, Mode=OneWay}"
+                                        Grid.ColumnSpan="{x:Bind ReviewLayout.CardSpan, Mode=OneWay}"
+                                        Margin="{x:Bind local:HomePage.ProposalIndent(ReviewLayout.IsWide), Mode=OneWay}"
                                         Tag="review"
-                                                        Padding="8"
-                                                        CornerRadius="6"
-                                                        ColumnSpacing="8"
-                                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        Padding="8,4,8,0"
+                                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                                        ColumnSpacing="8"
+                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         AutomationProperties.Name="{x:Bind ReviewAutomationName, Mode=OneWay}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -1003,25 +1005,33 @@
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
-                                        <Grid ColumnSpacing="8">
+                                        <TextBlock
+                                            x:Name="DestinationFileNameText"
+                                            FontWeight="SemiBold"
+                                            Text="{x:Bind DisplayDestinationFileName, Mode=OneWay}"
+                                            TextWrapping="Wrap"
+                                            TextTrimming="None"
+                                            ToolTipService.ToolTip="{x:Bind PreviewDestination, Mode=OneWay}"
+                                            AutomationProperties.Name="{x:Bind DestinationAutomationName, Mode=OneWay}" />
+                                        <Grid Grid.Row="1" ColumnSpacing="8">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock
-                                                x:Name="DestinationFileNameText"
-                                                FontWeight="SemiBold"
-                                                Text="{x:Bind DisplayDestinationFileName, Mode=OneWay}"
-                                                TextWrapping="NoWrap"
+                                                x:Name="DestinationSecondaryText"
+                                                Text="{x:Bind DestinationSecondaryDisplay, Mode=OneWay}"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Style="{StaticResource CaptionTextBlockStyle}"
                                                 TextTrimming="CharacterEllipsis"
-                                                ToolTipService.ToolTip="{x:Bind PreviewDestination, Mode=OneWay}"
-                                                AutomationProperties.Name="{x:Bind DestinationAutomationName, Mode=OneWay}" />
+                                                ToolTipService.ToolTip="{x:Bind DestinationSecondaryDisplay, Mode=OneWay}"
+                                                AutomationProperties.Name="{x:Bind DestinationSecondaryDisplay, Mode=OneWay}" />
                                             <TextBlock
                                                 Grid.Column="1"
                                                 Text="{x:Bind ReviewStatusLabel, Mode=OneWay}"
-                                                Visibility="{x:Bind IsPendingPreview, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                                Visibility="{x:Bind ShowReviewStatusLabel, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                Style="{ThemeResource CaptionTextBlockStyle}" />
+                                                Style="{StaticResource CaptionTextBlockStyle}" />
                                             <Border
                                                 Grid.Column="1"
                                                 Style="{StaticResource CompletedStatusBadgeStyle}"
@@ -1029,15 +1039,6 @@
                                                 <TextBlock Text="Renamed" Style="{ThemeResource CaptionTextBlockStyle}" />
                                             </Border>
                                         </Grid>
-                                        <TextBlock
-                                            x:Name="DestinationSecondaryText"
-                                            Grid.Row="1"
-                                            Text="{x:Bind DestinationSecondaryDisplay, Mode=OneWay}"
-                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            Style="{ThemeResource CaptionTextBlockStyle}"
-                                            TextWrapping="NoWrap"
-                                            TextTrimming="CharacterEllipsis"
-                                            ToolTipService.ToolTip="{x:Bind DestinationSecondaryDisplay, Mode=OneWay}" />
                                         <StackPanel
                                             Grid.Column="1"
                                             Grid.RowSpan="2"
@@ -1072,10 +1073,9 @@
                                             Grid.Row="2"
                                             Text="{x:Bind PreviewWarning, Mode=OneWay}"
                                             Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                            Style="{ThemeResource CaptionTextBlockStyle}"
-                                            TextWrapping="WrapWholeWords"
-                                            MaxLines="2"
-                                            TextTrimming="CharacterEllipsis"
+                                            Style="{StaticResource CaptionTextBlockStyle}"
+                                            TextWrapping="Wrap"
+                                            TextTrimming="None"
                                             Visibility="{x:Bind HasPreviewWarning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
                                         <Grid
                                             Grid.ColumnSpan="3"

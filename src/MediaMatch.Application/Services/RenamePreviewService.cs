@@ -21,6 +21,7 @@ public sealed class RenamePreviewService :
     IParsedMetadataRenamePreviewService,
     IOptionsRenamePreviewService
 {
+    public const string AmbiguousSelectionWarning = "Ambiguous match requires explicit manual selection";
     private readonly IMatchingPipeline _pipeline;
     private readonly IExpressionEngine _expressionEngine;
     private readonly IFileIdentityProvider? _fileIdentityProvider;
@@ -438,7 +439,7 @@ public sealed class RenamePreviewService :
         if (!matchResult.IsApplyReady)
         {
             var reason = matchResult.IsAmbiguous
-                ? "Ambiguous match requires explicit manual selection"
+                ? AmbiguousSelectionWarning
                 : matchResult.ResolutionStatus ==
                     Core.Models.MetadataResolutionStatus.NotConfigured
                     ? $"Datasource '{matchResult.ResolutionProviderId}' is not configured. Configure it in Settings."

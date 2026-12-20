@@ -2349,15 +2349,48 @@ public sealed class HomeViewModelProductionTests
             var pipeline = new MatchingPipeline([], [provider.Object]);
             var preview = new RenamePreviewService(pipeline, new ScribanExpressionEngine());
             var vm = CreateProductionSelectionViewModel(preview, root);
+            var notifications = new NotificationService();
+            vm.SetNotificationService(notifications);
             vm.AddFiles([source]);
 
             await vm.MatchCommand.ExecuteAsync(null);
 
             vm.MatchedFiles.Should().ContainSingle();
             vm.MatchedFiles[0].IsMatched.Should().BeFalse();
-            vm.MatchedFiles[0].PreviewWarning.Should().Contain("Ambiguous");
+            vm.MatchedFiles[0].PreviewWarning.Should().Be(RenamePreviewService.AmbiguousSelectionWarning)
+                .And.Contain("Ambiguous");
             vm.FileCountDisplay.Should().EndWith(
                 " | 0 matched | 0/0 selected for Apply | 1 needs review");
+            vm.WorkflowStepTitle.Should().Be("1 file needs a match");
+            vm.WorkflowGuidance.Should().Be("Use Choose match on each flagged row to preview its new name.");
+            vm.WorkflowSeverity.Should().Be(HomeWorkflowSeverity.Warning);
+            notifications.PublishedMessages.Should().BeEmpty("the persistent workflow bar already explains the next action");
+            vm.StatusMessage.Should().Be("No files changed.");
+            var pair = vm.PairedReviewRows.Single();
+            pair.DisplayDestinationFileName.Should().Be("No proposed name yet");
+            pair.PreviewDestination.Should().BeEmpty("the original path isn't a proposal");
+            pair.DestinationAutomationName.Should().Be("Dune.2021.mkv: no proposed name yet");
+            pair.ReviewAutomationName.Should().Contain("Dune.2021.mkv").And.Contain("2 possible matches")
+                .And.NotContain(RenamePreviewService.AmbiguousSelectionWarning);
+            pair.HasPreviewWarning.Should().BeFalse();
+            pair.ShowReviewStatusLabel.Should().BeFalse();
+            vm.ChooseMatchCommand.CanExecute(pair.Review).Should().BeTrue();
+            var changes = new List<string?>();
+            vm.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
+            var candidates = pair.Review!.RetainedCandidates;
+            pair.Review.RetainedCandidates = [];
+            pair.HasPreviewWarning.Should().BeTrue("a choice without candidates is not actionable");
+            changes.Should().Contain(nameof(HomeViewModel.WorkflowSeverity));
+            vm.WorkflowSeverity.Should().Be(HomeWorkflowSeverity.Error);
+            pair.Review.RetainedCandidates = candidates;
+            vm.WorkflowSeverity.Should().Be(HomeWorkflowSeverity.Warning);
+            changes.Clear();
+            pair.Review.PreviewWarning += "\nA different warning";
+            pair.HasPreviewWarning.Should().BeTrue();
+            pair.PreviewWarning.Should().EndWith("A different warning");
+            pair.ReviewAutomationName.Should().Contain("A different warning");
+            changes.Should().Contain(nameof(HomeViewModel.WorkflowSeverity));
+            vm.WorkflowSeverity.Should().Be(HomeWorkflowSeverity.Error);
             vm.WorkflowStepTitle.Should().Be("No valid matches");
             vm.StatusMessage.Should().NotContain("select all for Apply");
             vm.CanApplyRenames.Should().BeFalse();
@@ -2368,6 +2401,67 @@ public sealed class HomeViewModelProductionTests
                     It.IsAny<int?>(),
                     It.IsAny<CancellationToken>()),
                 Times.Once);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, "Review required", HomeWorkflowSeverity.Warning)]
+    [InlineData(false, "No valid matches", HomeWorkflowSeverity.Error)]
+    public async Task MatchCommand_AmbiguityAlongsideAnotherResult_PreservesMixedPlanFeedback(
+        bool hasValidMatch, string title, HomeWorkflowSeverity severity)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_mixed_review_").FullName;
+        try
+        {
+            var sources = await CreateSourcesAsync(root, 2);
+            var plan = CreatePlan(root, RenameAction.Move, sources,
+                [Path.Combine(root, "First.mkv"), Path.Combine(root, "Second.mkv")]);
+            var ambiguous = plan.Items[0] with
+            {
+                Success = false,
+                NewPath = null,
+                Identity = null,
+                Candidates = [plan.Items[0].Identity!, plan.Items[1].Identity!],
+                Warnings = [RenamePreviewService.AmbiguousSelectionWarning]
+            };
+            var other = hasValidMatch ? plan.Items[1] : plan.Items[1] with
+            {
+                Success = false,
+                NewPath = null,
+                Identity = null,
+                Warnings = ["Invalid pattern: missing title"]
+            };
+            var preview = CreateInitialThenExactPreview(plan with { Items = [ambiguous, other] },
+                new RenamePreviewService(new MatchingPipeline([], []), new ScribanExpressionEngine()));
+            var vm = CreateProductionSelectionViewModel(preview.Object, root);
+            var notifications = new NotificationService();
+            vm.SetNotificationService(notifications);
+            vm.AddFiles(sources);
+
+            await vm.MatchCommand.ExecuteAsync(null);
+
+            vm.WorkflowStepTitle.Should().Be(title);
+            vm.WorkflowSeverity.Should().Be(severity);
+            vm.StatusMessage.Should().Be(hasValidMatch
+                ? "1 valid; 1 need review. Only valid rows can be applied."
+                : "No valid matches. Resolve or skip the review rows.");
+            notifications.PublishedMessages.Should().Equal(vm.StatusMessage);
+            var choice = vm.PairedReviewRows[0];
+            choice.DisplayDestinationFileName.Should().Be("No proposed name yet");
+            choice.DestinationSecondaryDisplay.Should().Be("2 possible matches");
+            choice.CanChangeInclusion.Should().BeFalse();
+            vm.ChooseMatchCommand.CanExecute(choice.Review).Should().BeTrue();
+            var second = vm.PairedReviewRows[1];
+            second.ShowReviewStatusLabel.Should().BeTrue();
+            second.HasPreviewWarning.Should().Be(!hasValidMatch);
+            if (!hasValidMatch)
+                second.PreviewWarning.Should().Contain("Invalid pattern: missing title");
+            (await File.ReadAllTextAsync(sources[0])).Should().Be("payload-1");
+            (await File.ReadAllTextAsync(sources[1])).Should().Be("payload-2");
         }
         finally
         {
@@ -2419,6 +2513,11 @@ public sealed class HomeViewModelProductionTests
             row.IsMatched.Should().BeTrue();
             row.ProviderId.Should().Be("2");
             row.IsSelected.Should().BeFalse();
+            var pair = vm.PairedReviewRows.Single();
+            pair.ShowReviewStatusLabel.Should().BeTrue();
+            pair.DisplayDestinationFileName.Should().Be("Dune (2021).mkv");
+            pair.PreviewDestination.Should().Be(Path.Combine(output, "Dune (2021).mkv"));
+            pair.DestinationSecondaryDisplay.Should().NotContain("possible matches");
             vm.ChooseMatchCommand.CanExecute(row).Should().BeFalse();
             vm.CanApplyRenames.Should().BeFalse();
             (await File.ReadAllTextAsync(source)).Should().Be("unchanged");
@@ -2464,6 +2563,9 @@ public sealed class HomeViewModelProductionTests
             await vm.MatchCommand.ExecuteAsync(null);
 
             selectorCalls.Should().Be(4);
+            vm.WorkflowStepTitle.Should().Be("2 files need a match");
+            vm.StatusMessage.Should().Be("No files changed.");
+            vm.PairedReviewRows.Should().OnlyContain(row => row.DestinationSecondaryDisplay == "2 possible matches");
             vm.LastCancelledMatchPath.Should().Be(sources[1],
                 "fallback must identify the last cancelled file, not just its non-unique basename");
             vm.PairedReviewRows.Should().OnlyContain(pair => pair.CanChooseMatch && !pair.CanChangeInclusion);

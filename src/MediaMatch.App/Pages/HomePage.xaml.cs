@@ -21,6 +21,7 @@ namespace MediaMatch.App.Pages;
 public sealed partial class HomePage : Page
 {
     public HomeViewModel ViewModel { get; }
+    private PairedReviewLayout ReviewLayout => ViewModel.ReviewLayout;
 
     private readonly NotifyCollectionChangedEventHandler _presetsChangedHandler;
     private readonly PropertyChangedEventHandler _viewModelPropertyChangedHandler;
@@ -126,7 +127,17 @@ public sealed partial class HomePage : Page
         EpisodesPanel.ViewModel.DetachFromLiveConfiguration();
     }
 
-    private void HomeContentGrid_LayoutUpdated(object? sender, object e) => UpdateHomeContentHeight();
+    private void HomeContentGrid_LayoutUpdated(object? sender, object e)
+    {
+        // Template-local AdaptiveTriggers don't run on the ListView item's Grid. Use the
+        // window's effective width once; bindings update only when the breakpoint changes.
+        if (XamlRoot is { } root)
+            ReviewLayout.UpdateWidth(root.Size.Width);
+        UpdateHomeContentHeight();
+    }
+
+    // Align the stacked proposal with the filename after the 32 DIP checkbox and 8 DIP gap.
+    public static Thickness ProposalIndent(bool isWide) => new(isWide ? 0 : 40, 0, 0, 0);
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -288,7 +299,9 @@ public sealed partial class HomePage : Page
         for (var i = 0; i < rows.Count; i++)
             rowHeights[i] = rows[i].ActualHeight;
 
-        var listViewportMinimum = HomePageLayoutMetrics.ListViewportMinimum(MeasureFirstReviewRowHeight());
+        var listViewportMinimum = HomePageLayoutMetrics.ListViewportMinimum(
+            MeasureFirstReviewRowHeight(),
+            isStacked: ViewModel.HasFiles && !ReviewLayout.IsWide);
         var pairedPaneMinimum = Math.Max(
             RenamePanel.MinHeight,
             HomePageLayoutMetrics.PaneMinimumHeight(

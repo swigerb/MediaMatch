@@ -53,9 +53,9 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates current
 
 ## Features
 
-### Dual-Pane File Organization
+### File organization
 - **Drag-and-drop import** — Files and folders share a serialized import path; the reported Explorer folder-drop failure still needs confirmation on the new installed candidate ([#39](https://github.com/swigerb/MediaMatch/issues/39))
-- **6 Operating Modes** — Switch instantly via SelectorBar:
+- **6 operating modes** — Use the Windows navigation pane:
   - **Rename** — Match and rename movies, TV, anime
   - **Episodes** — Search for a series using a configured provider. The first search defaults to All Seasons, Airdate and English.
   - **Subtitles (Preview/gated)** — Search/download contracts are covered; native panel acceptance remains open
@@ -113,20 +113,21 @@ The following local and registered providers also expose attribution metadata:
 - Windows 11 panel acceptance remains open ([#230](https://github.com/swigerb/MediaMatch/issues/230)).
 
 ### File Handling
-- **File Operations** — The Windows GUI offers Move, Copy, Symlink, and Test; its Hard Link, ReFS Clone, and Auto Clone choices remain disabled pending GUI acceptance. The CLI supports hard links and independent clone copies: native NTFS hard-link and copy-fallback behavior is verified, but ReFS copy-on-write remains unverified ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Clone fallback creates an independent copy, never a hard link.
+- **File Operations** — The Windows source build offers **Move**, **Copy**, **Hardlink** and **Symlink**. **Test Plan** checks the reviewed plan without changing files. The CLI supports hard links and independent clone copies: native NTFS hard-link and copy-fallback behavior is verified, but ReFS copy-on-write remains unverified ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Clone fallback creates an independent copy, never a hard link.
 - **Music components** — ID3v2/Vorbis tag parsing and naming helpers; not a complete desktop-mode signoff
 - **Subtitle support (gated)** — Discovery, language mapping and companion naming have source coverage; native panel acceptance remains open ([#23](https://github.com/swigerb/MediaMatch/issues/23))
 
 ### Desktop UI (WinUI 3)
-- **Dual-Pane Layout** — Source/destination pane design for organizing matched files
+- **Rename review** — Each row pairs an original under **Source Files** with its proposal under **Matched Names**. Below 760 DIP, the proposal appears beneath the original. Long names wrap so you can check the episode number and extension. A line separates each pair from the next.
 - **Fluent 2 Design** — Mica backdrop, `ThemeResource` bindings throughout
-- **SelectorBar Mode Switching** — 6 operating modes accessible from the top bar
+- **Navigation** — Choose **Rename** in the navigation pane to review files.
 - **Preset Dropdown** — Quick preset selection in the main toolbar
 - **MediaInfo Inspector** — One-click media analysis from the toolbar
 - **Splash Screen** — Branded splash screen with MediaMatch logo on startup
 - **Version Display** — Current version shown in the status bar
 - **Dark Mode & HiDPI** — Windows 11 Immersive Dark Mode, 4K/HiDPI support, configurable font scaling
-- **Conflict Recovery & Matching** — Conflicts are resolved inline on the Home review row (edit filename, choose another folder, or skip; never overwrite); `MatchSelectionDialog` presents match suggestions with poster thumbnails
+- **Match choices** — If several matches are possible, the row shows **No proposed name yet** and the number of possible matches. Use **Choose match** on that row to preview a name. Previewing or cancelling does not rename files.
+- **Destination conflicts** — Use **Edit filename**, **Choose folder** or **Skip** on the affected row. For an occupied destination, you can also review **Auto-number** or **Replace**. Replacement requires confirmation.
 - **Accessibility** — Automation names, keyboard bindings and progress/notification controls are present; full keyboard, Narrator, theme and minimum-window acceptance is not yet certified
 - **Keyboard Shortcuts Dialog** — Press `F1` for a full shortcut reference
 
@@ -148,7 +149,7 @@ These helpers are implemented components, not a claim that every entry point use
 
 ## Screenshots
 
-> *Screenshots coming soon — MediaMatch features a modern WinUI 3 Fluent 2 interface with Mica backdrop, dark mode support, and a dual-pane file organization layout.*
+> *Screenshots coming soon — the Windows app uses WinUI 3, Mica, dark mode and paired Rename rows.*
 
 ---
 
@@ -210,16 +211,16 @@ the matching Setup.exe.
 **First run**
 
 1. Start matching with TVMaze for TV episodes or Wikidata for movies; no key is required. Optionally open **Settings** and save a TMDb or TVDb key to use those providers. A valid local NFO/XML sidecar also works without a key.
-2. Open **Home** and add files or a folder. **Match** includes all files until you check individual **Source Files**. Use **Select all files** to include them all again. Clearing an explicit selection disables **Match**.
+2. Open **Rename** and add files or a folder. Each row has one checkbox. Before matching, it includes the source file in **Match**. All files start checked. Use **Select all** to include them all again. Clearing the selection disables **Match**.
 3. Leave **Move** selected for a normal rename, then choose **Match**. This creates a preview without changing any files.
-4. Review each source beside its proposed name, folder and provider ID. **Matched Names** preselects a group only if the file and its companions all have a confirmed identity, at least 85% confidence and no warnings or failures. Uncheck anything you don't want to change. The header checkbox selects or clears all eligible results.
+4. Review each proposed name, folder and provider ID. For a reviewed row, the same checkbox now controls inclusion in **Apply**. A group is preselected only if the file and its companions all have a confirmed identity, at least 85% confidence and no warnings or failures. Uncheck anything you don't want to change. **Select all** selects or clears all eligible results.
 5. Choose **Apply**. With no output folder set, each file stays in its original folder. For example, `Barry\Season 04\Barry.S04E01.mp4` becomes `Barry\Season 04\Barry - S04E01 - yikes.mp4`.
 
-To organize files into subfolders, choose an output folder in **Settings** or in a preset. The full naming pattern is applied under that folder. To switch back to renaming in place, clear the output folder, save settings, and make sure the active preset doesn't specify another folder. Run **Match** again to review the new destinations. **Copy** explicitly keeps the originals; **Test** makes no file changes.
+To organize files into subfolders, choose an output folder in **Settings** or in a preset. The full naming pattern is applied under that folder. To switch back to renaming in place, clear the output folder, save settings, and make sure the active preset doesn't specify another folder. Run **Match** again to review the new destinations. **Copy** keeps the originals; **Test Plan** makes no file changes.
 
 After **Apply**, use **Revert Batch** to revert that batch. Starting another match or changing the action or data source retires the inline revert button. To revert an earlier batch, select its session in **History**, then choose **Revert Session** or check files and choose **Revert Checked Files**.
 
-In the current source build, **Ctrl+A** selects all rows on the focused side of the list. The lower-left footer button or **Ctrl+Shift+C** shows and hides the command console. This source behavior is not a claim that an installed preview package or native Windows 11 workflow has completed human acceptance.
+In the current source build, **Ctrl+A** selects source files before matching or eligible results during review. The lower-left footer button or **Ctrl+Shift+C** shows and hides the command console. This source behavior is not a claim that an installed preview package or native Windows 11 workflow has completed human acceptance.
 
 Validated adjacent NFO/XML sidecars, TVMaze episodes, and Wikidata movie identity can match without a provider key. TMDb/TVDb matching needs its provider key; unmatched files cannot be applied. Symlinks may require Windows Developer Mode or administrator access.
 
@@ -415,7 +416,7 @@ silently uses an input file's parent as a library destination.
 | Shortcut | Action |
 |----------|--------|
 | `Ctrl+O` | Add files |
-| `Ctrl+A` | Select all files |
+| `Ctrl+A` | In Rename, select all source files or eligible review rows |
 | `Delete` | Remove selected files |
 | `Ctrl+Z` | Revert the completed batch |
 | `F5` | Refresh / re-scan folder |
@@ -423,7 +424,7 @@ silently uses an input file's parent as a library destination.
 | `Ctrl+Enter` | Apply the reviewed plan |
 | `Ctrl+Shift+T` | Test / dry run the reviewed plan |
 | `Ctrl+P` | Open Presets |
-| `Ctrl+1` through `Ctrl+6` | Select Home tabs in order: Rename, Episodes, Subtitles, Checksums, Filter, List |
+| `Ctrl+1` through `Ctrl+6` | Open Rename, Episodes, Subtitles, Checksums, Filter or List, respectively |
 | `Ctrl+,` | Open Settings |
 | `F1` | Open the keyboard shortcuts reference |
 | `Ctrl+Shift+C` | Show or hide the command console |
@@ -470,13 +471,13 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 | Area | Capabilities |
 |------|--------------|
 | **Platform** | .NET 11, WinUI 3, Windows 11, and Uno Platform heads in development |
-| **UI** | Fluent 2, Mica, dark mode, and dual-pane layout |
+| **UI** | Fluent 2, Mica, dark mode and paired Rename rows |
 | **Matching** | Preview/gated; configurable matching and opportunistic fallback are not fully release-qualified |
 | **Providers** | TMDb/TVDb and validated local NFO/XML; AniDB verified-ID lookup; music and LLM components have separate end-to-end limits |
 | **Music** | Component-level MusicBrainz + AcoustID fingerprinting and ID3v2/Vorbis tag support; not a release-wide signoff |
 | **Tokens** | `{acf}`, `{dovi}`, `{hdr}`, `{resolution}`, `{bitdepth}`, and `{jellyfin}` |
 | **Expression Editor** | Visual builder with syntax highlighting and live preview |
-| **File Operations** | GUI: move, copy, symlink, and test; other choices remain gated. CLI: hard link and independent clone-copy fallback are available; ReFS copy-on-write remains unverified |
+| **File Operations** | Windows source: Move, Copy, Hardlink, Symlink and a read-only Test Plan. CLI: hard link and independent clone-copy fallback are available; ReFS copy-on-write remains unverified |
 | **Checksums** | Calculation/verification contracts covered; native panel acceptance remains open |
 | **Media Information** | ffprobe analysis with per-stream tabs |
 | **History** | Rename history with session tracking and revert |

@@ -7,14 +7,18 @@ namespace MediaMatch.App.Services;
 /// </summary>
 public static class HomePageLayoutMetrics
 {
-    /// <summary>Maximum planned height of one warning-free paired review row.</summary>
+    /// <summary>Budget for a standard two-line pair with its cards side by side.</summary>
     public const double CompactReviewRowHeight = 56;
 
-    /// <summary>Keep at least three complete paired rows at minimum window size.</summary>
+    /// <summary>Two 20 + 16 DIP text blocks, 16 DIP of padding, a separator and room for rounding.</summary>
+    public const double StackedReviewRowHeight = 92;
+
+    /// <summary>Keep at least three complete standard paired rows in the review list.</summary>
     public const double ListViewportFloor = 3 * CompactReviewRowHeight;
 
     /// <summary>Upper bound so an unusually tall first row cannot force an oversized page.</summary>
     public const double ListViewportCeiling = 240;
+    private const double StackedListViewportCeiling = 384;
 
     /// <summary>Keeps both empty-state input actions available at every valid viewport size.</summary>
     public static bool ShowEmptyStateControls(double viewportWidth, double viewportHeight) =>
@@ -22,10 +26,14 @@ public static class HomePageLayoutMetrics
         double.IsFinite(viewportHeight);
 
     /// <summary>
-    /// Minimum list viewport so at least one realized review row is fully visible.
+    /// Reserve three standard pairs even before realization. Let a taller first row (e.g. a
+    /// stacked conflict with comparison and actions) grow the viewport, not the whole list.
     /// </summary>
-    public static double ListViewportMinimum(double measuredRowHeight) =>
-        Math.Min(ListViewportCeiling, Math.Max(ListViewportFloor, Math.Ceiling(Positive(measuredRowHeight))));
+    public static double ListViewportMinimum(double measuredRowHeight, bool isStacked = false) =>
+        Math.Clamp(
+            Math.Ceiling(Positive(measuredRowHeight)),
+            isStacked ? 3 * StackedReviewRowHeight : ListViewportFloor,
+            isStacked ? StackedListViewportCeiling : ListViewportCeiling);
 
     /// <summary>Counts complete paired rows that fit in a measured review viewport.</summary>
     public static int CompleteRowsInViewport(double viewportHeight, double rowHeight)

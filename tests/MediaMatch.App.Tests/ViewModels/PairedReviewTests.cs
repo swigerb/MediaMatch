@@ -14,6 +14,39 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class PairedReviewTests
 {
     [Fact]
+    public void ReviewLayout_ResizingAndReconcilingPairs_UsesOneLiveLayoutWithoutReplacingRows()
+    {
+        var vm = new HomeViewModel();
+        var source = Source(Path.GetFullPath("Breaking.Bad.S01E01.mkv"));
+        vm.OriginalFiles.Add(source);
+        var original = vm.PairedReviewRows.Single();
+        var changes = new List<string?>();
+        original.ReviewLayout.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
+
+        vm.ReviewLayout.UpdateWidth(1000);
+        original.ReviewLayout.IsWide.Should().BeTrue();
+        changes.Clear();
+        vm.ReviewLayout.UpdateWidth(520);
+        changes.Should().BeEquivalentTo(new[] { "IsWide", "CardSpan", "ProposalColumn", "ProposalRow" });
+        changes.Clear();
+        vm.ReviewLayout.UpdateWidth(759);
+        changes.Should().BeEmpty("resizing within the same mode must not relayout every item");
+
+        var name = new string('x', 160) + ".S01E01.en.srt";
+        vm.MatchedFiles.Add(Review(source.FilePath, "Breaking Bad - S01E01 - Pilot.mkv", Guid.Empty));
+        vm.MatchedFiles.Add(Review(Path.GetFullPath("companion.srt"), name, Guid.Empty));
+        vm.PairedReviewRows[0].Should().BeSameAs(original);
+        vm.PairedReviewRows[1].DisplayDestinationFileName.Should().Be(name);
+        vm.PairedReviewRows.Should().OnlyContain(pair =>
+            pair.ReviewLayout == vm.ReviewLayout && pair.ReviewLayout.ProposalRow == 1);
+        original.IsIncluded = true;
+        vm.ReviewLayout.UpdateWidth(760);
+        vm.PairedReviewRows.Should().OnlyContain(pair =>
+            pair.ReviewLayout.CardSpan == 1 && pair.ReviewLayout.ProposalColumn == 2 && pair.ReviewLayout.ProposalRow == 0);
+        original.IsIncluded.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task MatchCommand_DiscoveredSubtitleIsRebuilt_RestoresItsReviewCheckboxNotTheVideoOrSource()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_pair_focus_").FullName;

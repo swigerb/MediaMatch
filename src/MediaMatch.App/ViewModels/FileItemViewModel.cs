@@ -283,6 +283,13 @@ public partial class FileItemViewModel : ViewModelBase
     /// <summary>Gets whether this row can reopen retained candidate selection.</summary>
     public bool CanChooseMatch => ShowMatchActions && RetainedCandidates.Count > 0 && !IsMatched;
 
+    internal bool IsAwaitingMatchChoice => CanChooseMatch && ReviewState == MatchReviewState.Ambiguous;
+
+    // Only the exact selection instruction is redundant with the workflow guidance.
+    // A second warning, even on the same ambiguous row, must remain visible.
+    internal bool NeedsOnlyMatchChoice => IsAwaitingMatchChoice &&
+        (string.IsNullOrWhiteSpace(PreviewWarning) || PreviewWarning == RenamePreviewService.AmbiguousSelectionWarning);
+
     public bool ShowMatchActions =>
         !IsCompleted &&
         !IsSkipped &&

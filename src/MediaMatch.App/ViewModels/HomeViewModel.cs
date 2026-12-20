@@ -122,6 +122,9 @@ public static class HomeWorkflowState
                 ? RenamePrimaryAction.Apply
                 : RenamePrimaryAction.Match;
 
+    internal static bool NeedsOnlyMatchChoices(int matchedCount, int needsReviewCount, int matchChoiceCount) =>
+        matchedCount == 0 && matchChoiceCount > 0 && matchChoiceCount == needsReviewCount;
+
     public static (string Title, string Message) GetGuidance(
         int fileCount,
         int matchedCount,
@@ -135,7 +138,8 @@ public static class HomeWorkflowState
         bool failedTestPlan = false,
         bool canMatchFiles = true,
         bool hasExplicitSourceSelection = false,
-        int alreadyOrganizedCount = 0)
+        int alreadyOrganizedCount = 0,
+        int matchChoiceCount = 0)
     {
         if (isProcessing)
             return ("Working", "Wait for the current operation to finish.");
@@ -166,6 +170,11 @@ public static class HomeWorkflowState
                 "These files are already at their reviewed destinations, so there is nothing to apply. " +
                 "Add other files or change the pattern or output folder, then choose Match.");
         }
+
+        if (isActionAvailable && hasApprovedPlan &&
+            NeedsOnlyMatchChoices(matchedCount, needsReviewCount, matchChoiceCount))
+            return (matchChoiceCount == 1 ? "1 file needs a match" : $"{matchChoiceCount} files need a match",
+                "Use Choose match on each flagged row to preview its new name.");
 
         if (matchedCount == 0 && hasApprovedPlan)
             return ("No valid matches", "Resolve or skip the review rows, then choose Match again.");
@@ -230,7 +239,8 @@ public static class HomeWorkflowState
         bool hasCompletedApplication = false,
         int needsReviewCount = 0,
         bool hasFailedApplication = false,
-        int alreadyOrganizedCount = 0)
+        int alreadyOrganizedCount = 0,
+        int matchChoiceCount = 0)
     {
         if (isProcessing || fileCount == 0)
             return HomeWorkflowSeverity.Informational;
@@ -243,6 +253,9 @@ public static class HomeWorkflowState
             needsReviewCount == 0 &&
             alreadyOrganizedCount > 0)
             return HomeWorkflowSeverity.Informational;
+        if (isActionAvailable && hasApprovedPlan &&
+            NeedsOnlyMatchChoices(matchedCount, needsReviewCount, matchChoiceCount))
+            return HomeWorkflowSeverity.Warning;
         if (!isActionAvailable || hasApprovedPlan && matchedCount == 0)
             return HomeWorkflowSeverity.Error;
         if (hasCompletedApplication && !hasApprovedPlan)
@@ -313,6 +326,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     /// <summary>One stable, virtualized row collection containing both Source and Matched data.</summary>
     public ObservableCollection<PairedReviewItemViewModel> PairedReviewRows { get; } = [];
+
+    public PairedReviewLayout ReviewLayout { get; } = new();
 
     /// <summary>
     /// Handles ambiguous candidate review. Production uses the native selection
@@ -734,6 +749,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     public bool IsHardlinkRenameAction => GetSelectedRenameAction() == RenameAction.Hardlink;
     public bool IsSymlinkRenameAction => GetSelectedRenameAction() == RenameAction.Symlink;
 
+    private int MatchChoiceCount => MatchedFiles.Count(file => file.NeedsOnlyMatchChoice);
+
     /// <summary>Gets the current workflow step title.</summary>
     public string WorkflowStepTitle => HomeWorkflowState.GetGuidance(
         OriginalFiles.Count,
@@ -748,7 +765,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _failedAction == RenameAction.Test,
         CanMatchFiles,
         _hasExplicitSourceSelection && OriginalFiles.Any(file => !file.IsSelected),
-        MatchedFiles.Count(file => file.IsAlreadyOrganized)).Title;
+        MatchedFiles.Count(file => file.IsAlreadyOrganized),
+        MatchChoiceCount).Title;
 
     /// <summary>Gets inline guidance for the next workflow action.</summary>
     public string WorkflowGuidance => HomeWorkflowState.GetGuidance(
@@ -764,7 +782,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         canMatchFiles: CanMatchFiles,
         hasExplicitSourceSelection:
             _hasExplicitSourceSelection && OriginalFiles.Any(file => !file.IsSelected),
-        alreadyOrganizedCount: MatchedFiles.Count(file => file.IsAlreadyOrganized)).Message;
+        alreadyOrganizedCount: MatchedFiles.Count(file => file.IsAlreadyOrganized),
+        matchChoiceCount: MatchChoiceCount).Message;
 
     /// <summary>Gets severity derived from the same state used by guidance and Apply.</summary>
     public HomeWorkflowSeverity WorkflowSeverity => HomeWorkflowState.GetSeverity(
@@ -777,7 +796,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _hasCompletedApplication,
         NeedsReviewCount,
         _failedAction.HasValue,
-        MatchedFiles.Count(file => file.IsAlreadyOrganized));
+        MatchedFiles.Count(file => file.IsAlreadyOrganized),
+        MatchChoiceCount);
 
     /// <summary>Gets the compact guidance title, including the active match mode when present.</summary>
     public string CompactWorkflowTitle => HasActiveMatchMode
@@ -949,6 +969,11 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     {
         switch (e.PropertyName)
         {
+            case nameof(FileItemViewModel.PreviewWarning):
+            case nameof(FileItemViewModel.RetainedCandidates):
+                if (sender is FileItemViewModel { ReviewState: MatchReviewState.Ambiguous })
+                    NotifyWorkflowGuidanceChanged();
+                break;
             case nameof(FileItemViewModel.IsSelected):
                 if (_updatingSelection) return;
                 if (sender is FileItemViewModel selectedRow)
@@ -1336,6 +1361,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             _approvedPlan = plan;
             var safeSelectionPaths = GetSafeInitialSelectionPaths(plan);
             var previewCount = 0;
+            // Count the same row states as the guidance, without waiting for queued UI additions.
+            var needsReview = 0;
+            var matchChoiceCount = 0;
             for (var i = 0; i < plan.Items.Count; i++)
             {
                 var preview = plan.Items[i];
@@ -1353,6 +1381,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
                 if (matchedItem.IsMatched)
                     previewCount++;
+                if (matchedItem.NeedsReview)
+                    needsReview++;
+                if (matchedItem.NeedsOnlyMatchChoice)
+                    matchChoiceCount++;
                 Enqueue(() =>
                 {
                     // An episode handoff can replace this Match before the dispatcher runs.
@@ -1364,14 +1396,17 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             var alreadyOrganizedCount = plan.Items.Count(item =>
                 FileOrganizationNoOp.IsSameFileDestination(item, plan.Action) ||
                 FileOrganizationNoOp.HasAlreadyOrganizedMessage(item));
-            var needsReview = plan.Items.Count(item =>
-                item.Success is false &&
-                !IsSkipped(item));
             if (previewCount == 0 &&
                 alreadyOrganizedCount == plan.Items.Count)
             {
                 StatusMessage = FileOrganizationNoOp.Message;
                 _notificationService?.ShowInfo(StatusMessage);
+            }
+            else if (HomeWorkflowState.NeedsOnlyMatchChoices(previewCount, needsReview, matchChoiceCount))
+            {
+                // The persistent workflow bar owns the single actionable choice warning.
+                StatusMessage = "No files changed.";
+                _notificationService?.Clear();
             }
             else if (previewCount == 0)
             {
@@ -3478,7 +3513,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             var item = desired[index];
             if (!existing.TryGetValue(item.Key, out var paired))
             {
-                paired = new PairedReviewItemViewModel(item.Source, item.Review);
+                paired = new PairedReviewItemViewModel(item.Source, item.Review, ReviewLayout);
                 existing[item.Key] = paired;
             }
             else
@@ -4186,6 +4221,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         NotifyReviewStateChanged();
     }
 
+    private void NotifyWorkflowGuidanceChanged()
+    {
+        OnPropertyChanged(nameof(WorkflowStepTitle));
+        OnPropertyChanged(nameof(CompactWorkflowTitle));
+        OnPropertyChanged(nameof(WorkflowGuidance));
+        OnPropertyChanged(nameof(WorkflowSeverity));
+    }
+
     private void NotifyReviewStateChanged()
     {
         OnPropertyChanged(nameof(HasDestinationConflicts));
@@ -4200,10 +4243,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         SelectAllReviewedCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanApplyRenames));
         OnPropertyChanged(nameof(CanMatchFiles));
-        OnPropertyChanged(nameof(WorkflowStepTitle));
-        OnPropertyChanged(nameof(CompactWorkflowTitle));
-        OnPropertyChanged(nameof(WorkflowGuidance));
-        OnPropertyChanged(nameof(WorkflowSeverity));
+        NotifyWorkflowGuidanceChanged();
         MatchCommand.NotifyCanExecuteChanged();
         ChooseMatchCommand.NotifyCanExecuteChanged();
         MatchByProviderIdCommand.NotifyCanExecuteChanged();
