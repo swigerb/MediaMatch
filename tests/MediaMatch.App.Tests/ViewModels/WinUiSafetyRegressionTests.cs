@@ -2100,6 +2100,8 @@ public sealed class WinUiSafetyRegressionTests
                 "MediaMatch.App.Web"
             ],
             StringComparer.Ordinal);
+        var scannedHeads = new HashSet<string>(StringComparer.Ordinal);
+        var auditedTextOnly = new List<string>();
 
         foreach (var file in SourceXamlFiles(sourceDirectory)
                      .Where(path => auditedHeads.Contains(
@@ -2111,16 +2113,20 @@ public sealed class WinUiSafetyRegressionTests
             foreach (var scroller in document.Descendants()
                          .Where(element => element.Name.LocalName == "ScrollViewer"))
             {
-                var hasFocusableDescendant = scroller.Descendants()
+                scannedHeads.Add(Path.GetRelativePath(sourceDirectory, file)
+                    .Split(Path.DirectorySeparatorChar)[0]);
+                var hasReachableFocusTarget = scroller.Descendants()
                     .Any(element =>
-                        focusableElements.Contains(element.Name.LocalName) ||
-                        (string?)element.Attribute("IsTabStop") == "True");
-                if (hasFocusableDescendant)
+                        (focusableElements.Contains(element.Name.LocalName) ||
+                            (string?)element.Attribute("IsTabStop") == "True") &&
+                        !StaticKeyboardFocusBlockers(element, scroller).Any());
+                if (hasReachableFocusTarget)
                     continue;
 
                 var automationId =
                     (string?)scroller.Attribute("AutomationProperties.AutomationId");
                 var identity = $"{relativePath}|{automationId ?? "unnamed"}";
+                auditedTextOnly.Add(identity);
                 if (exceptions.TryGetValue(identity, out var reason))
                 {
                     reason.Should().NotBeNullOrWhiteSpace(
@@ -2141,6 +2147,12 @@ public sealed class WinUiSafetyRegressionTests
                     $"{relativePath} must expose a stable automation identity");
             }
         }
+
+        scannedHeads.Should().BeEquivalentTo(
+            auditedHeads,
+            "the keyboard audit must inspect real ScrollViewers in every head");
+        auditedTextOnly.Should().NotBeEmpty(
+            "the keyboard audit must not pass vacuously");
     }
 
     [Fact]
@@ -2169,6 +2181,71 @@ public sealed class WinUiSafetyRegressionTests
         scroller.Attribute("Margin").Should().BeNull(
             "the result scroller must remain inside the rounded results border");
         border.Attribute("CornerRadius").Should().NotBeNull();
+    }
+
+    [Fact]
+    public void EpisodesResults_ScrollStopIsReachableAndItsUidKeepsTheAccessibleName()
+    {
+        const string uid = "EpisodeResultsScrollViewer";
+        const string automationPrefix = "[using:Microsoft.UI.Xaml.Automation]AutomationProperties.";
+        var document = XDocument.Parse(
+            Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml"));
+        var xamlNamespace = XNamespace.Get(
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+        var scroller = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == uid);
+
+        ((string?)scroller.Attribute("IsTabStop")).Should().Be("True");
+        StaticKeyboardFocusBlockers(scroller, boundary: null).Should().BeEmpty(
+            "keyboard users must be able to tab to the episode results whenever they are shown");
+        new[] { "VerticalScrollMode", "VerticalScrollBarVisibility" }
+            .Select(property => (string?)scroller.Attribute(property))
+            .Should().NotContain(
+                value => string.Equals(value, "Disabled", StringComparison.OrdinalIgnoreCase),
+                "arrow and page keys must still scroll the focused results");
+
+        // x:Uid entries in Resources.resw override the inline markup values at run time.
+        ((string?)scroller.Attribute(xamlNamespace + "Uid")).Should().Be(uid);
+        var inlineName = (string?)scroller.Attribute("AutomationProperties.Name");
+        var resourceFiles = Directory.GetFiles(
+            Path.Combine(FindRepositoryRoot(), "src", "MediaMatch.App", "Strings"),
+            "Resources.resw",
+            SearchOption.AllDirectories);
+        resourceFiles.Should().NotBeEmpty();
+        foreach (var resourceFile in resourceFiles)
+        {
+            var language = Path.GetFileName(Path.GetDirectoryName(resourceFile))!;
+            var overrides = XDocument.Load(resourceFile).Descendants("data")
+                .Select(data => (Name: (string?)data.Attribute("name") ?? string.Empty, Value: (string?)data.Element("value")))
+                .Where(entry => entry.Name.StartsWith(uid + ".", StringComparison.Ordinal))
+                .ToDictionary(entry => entry.Name[(uid.Length + 1)..], entry => entry.Value, StringComparer.Ordinal);
+
+            overrides.Keys.Should().BeSubsetOf(
+                [automationPrefix + "Name", automationPrefix + "HelpText"],
+                $"{language} x:Uid entries must use the attached-property form for a ScrollViewer or they fail at run time");
+            var effectiveName = overrides.TryGetValue(automationPrefix + "Name", out var localizedName)
+                ? localizedName
+                : inlineName;
+            effectiveName.Should().NotBeNullOrWhiteSpace(
+                $"the {language} x:Uid lookup must leave the focus stop with an accessible name");
+            if (language == "en-US")
+                effectiveName.Should().Be("Episode results");
+        }
+    }
+
+    // Literal attribute values only: bound visibility or enablement is runtime state.
+    private static IEnumerable<string> StaticKeyboardFocusBlockers(XElement element, XElement? boundary)
+    {
+        if (string.Equals((string?)element.Attribute("IsTabStop"), "False", StringComparison.OrdinalIgnoreCase))
+            yield return $"{element.Name.LocalName} sets IsTabStop=False";
+
+        foreach (var node in element.AncestorsAndSelf().TakeWhile(node => node != boundary))
+        {
+            if (string.Equals((string?)node.Attribute("Visibility"), "Collapsed", StringComparison.OrdinalIgnoreCase))
+                yield return $"{node.Name.LocalName} is Collapsed";
+            if (string.Equals((string?)node.Attribute("IsEnabled"), "False", StringComparison.OrdinalIgnoreCase))
+                yield return $"{node.Name.LocalName} is disabled";
+        }
     }
 
     [Theory]
@@ -2856,6 +2933,11 @@ public sealed class WinUiSafetyRegressionTests
     [InlineData("add-Default")]
     [InlineData("change-Key")]
     [InlineData("change-DarkBrush")]
+    [InlineData("nest-all-before-XamlControlsResources")]
+    [InlineData("nest-all-after-XamlControlsResources")]
+    [InlineData("nest-Light-before-XamlControlsResources")]
+    [InlineData("nest-Dark-before-XamlControlsResources")]
+    [InlineData("nest-HighContrast-before-XamlControlsResources")]
     public void App_LightDismissFallbackContractRejectsMutations(string mutation)
     {
         var document = XDocument.Parse(Read("src/MediaMatch.App/App.xaml"));
@@ -2888,6 +2970,36 @@ public sealed class WinUiSafetyRegressionTests
                 element => (string?)element.Attribute(xamlNamespace + "Key") == "Dark");
             dark.Elements().Single().Attribute("ResourceKey")!.Value =
                 "SystemControlPageBackgroundMediumAltMediumBrush";
+        }
+        else if (mutation.StartsWith("nest-", StringComparison.Ordinal))
+        {
+            var parts = mutation.Split('-');
+            var presentationNamespace = document.Root!.Name.Namespace;
+            var controlsResources = document.Descendants()
+                .Single(element => element.Name.LocalName == "XamlControlsResources");
+            XElement movedThemes;
+            if (parts[1] == "all")
+            {
+                movedThemes = themeDictionaries[0].Parent!;
+                movedThemes.Remove();
+            }
+            else
+            {
+                var theme = themeDictionaries.Single(
+                    element => (string?)element.Attribute(xamlNamespace + "Key") == parts[1]);
+                theme.Remove();
+                movedThemes = new XElement(
+                    presentationNamespace + "ResourceDictionary.ThemeDictionaries",
+                    theme);
+            }
+
+            var nested = new XElement(
+                presentationNamespace + "ResourceDictionary",
+                movedThemes);
+            if (parts[2] == "before")
+                controlsResources.AddBeforeSelf(nested);
+            else
+                controlsResources.AddAfterSelf(nested);
         }
 
         LightDismissFallbackContractErrors(document).Should().NotBeEmpty(
@@ -3852,6 +3964,20 @@ public sealed class WinUiSafetyRegressionTests
         var themeDictionaries = document.Descendants()
             .Where(element => element.Parent?.Name.LocalName == "ResourceDictionary.ThemeDictionaries")
             .ToList();
+        // WinUI resolves a dictionary's own theme resources before any merged dictionary, so only
+        // top-level ownership makes each override win over XamlControlsResources in every theme.
+        var topLevelThemeBlocks = document.Root?.Name.LocalName == "Application"
+            ? document.Root.Elements()
+                .Where(element => element.Name.LocalName == "Application.Resources")
+                .Elements()
+                .Where(element => element.Name.LocalName == "ResourceDictionary")
+                .Elements()
+                .Where(element =>
+                    element.Name.LocalName == "ResourceDictionary.ThemeDictionaries")
+                .ToList()
+            : [];
+        var topLevelThemeDictionaries =
+            topLevelThemeBlocks.Count == 1 ? topLevelThemeBlocks[0] : null;
         var errors = new List<string>();
         var expectedThemes = new[] { "Light", "Dark", "HighContrast" };
         var themes = themeDictionaries
@@ -3883,6 +4009,13 @@ public sealed class WinUiSafetyRegressionTests
             {
                 errors.Add($"{theme} dictionary count was {matchingDictionaries.Count}.");
                 continue;
+            }
+
+            if (!ReferenceEquals(matchingDictionaries[0].Parent, topLevelThemeDictionaries))
+            {
+                errors.Add(
+                    $"{theme} overlay alias must be owned by the top-level Application.Resources " +
+                    "ThemeDictionaries so it takes precedence over XamlControlsResources.");
             }
 
             var resources = matchingDictionaries[0].Elements().ToList();

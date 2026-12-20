@@ -36,6 +36,79 @@ public sealed class V5MatchAllGuidanceRegressionTests
     }
 
     [Fact]
+    public async Task SourceSelectionTransitions_KeepMatchHelpAlignedWithPreviewScope()
+    {
+        using var fixture = await Fixture.CreateAsync(3, addFiles: false);
+        var viewModel = fixture.ViewModel;
+        var changes = new List<string?>();
+        viewModel.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
+
+        AssertMatchHelp(
+            "Step 1 of 4: Add files",
+            "Add files, then match, review, and apply.",
+            canMatch: false,
+            expectNotification: false);
+
+        viewModel.AddFiles(fixture.SourcePaths);
+        viewModel.OriginalFiles.Should().OnlyContain(row => row.IsSelected);
+        AssertMatchHelp(
+            "Step 2 of 4: Match",
+            "Choose Match to preview all 3 files.",
+            canMatch: true);
+
+        viewModel.OriginalFiles[0].IsSelected = false;
+        AssertMatchHelp(
+            "Step 2 of 4: Match",
+            "Choose Match to generate a rename preview.",
+            canMatch: true);
+
+        viewModel.SetOriginalFilesSelected(false);
+        AssertMatchHelp(
+            "Select source files",
+            "Select at least one source file, then choose Match to generate a new preview.",
+            canMatch: false);
+        await viewModel.MatchCommand.ExecuteAsync(null);
+        fixture.PreviewScopes.Should().BeEmpty();
+
+        viewModel.OriginalFiles[0].IsSelected = true;
+        viewModel.OriginalFiles[2].IsSelected = true;
+        AssertMatchHelp(
+            "Step 2 of 4: Match",
+            "Choose Match to generate a rename preview.",
+            canMatch: true);
+
+        await viewModel.MatchCommand.ExecuteAsync(null);
+        fixture.PreviewScopes.Should().ContainSingle()
+            .Which.Should().Equal(fixture.SourcePaths[0], fixture.SourcePaths[2]);
+        AssertMatchHelp(
+            "Step 4 of 4: Apply",
+            "2 reviewed rows selected. Apply will use the exact reviewed plan.",
+            canMatch: true);
+
+        viewModel.SetReviewedFilesSelected(false);
+        AssertMatchHelp(
+            "Step 3 of 4: Review",
+            "Tick at least one reviewed row to enable Apply.",
+            canMatch: true);
+
+        // The Match button's tooltip and HelpText are one-way x:Bind targets of WorkflowGuidance.
+        void AssertMatchHelp(
+            string title,
+            string guidance,
+            bool canMatch,
+            bool expectNotification = true)
+        {
+            viewModel.WorkflowStepTitle.Should().Be(title);
+            viewModel.WorkflowGuidance.Should().Be(guidance);
+            viewModel.CanMatchFiles.Should().Be(canMatch);
+            viewModel.MatchCommand.CanExecute(null).Should().Be(canMatch);
+            if (expectNotification)
+                changes.Should().Contain(nameof(HomeViewModel.WorkflowGuidance));
+            changes.Clear();
+        }
+    }
+
+    [Fact]
     public void MatchAllText_IsLocalizedAndBoundToGuidanceHelpAndTooltip()
     {
         var resources = XDocument.Parse(Read(
@@ -136,7 +209,7 @@ public sealed class V5MatchAllGuidanceRegressionTests
         public List<string[]> PreviewScopes { get; }
         public string[] SourcePaths { get; }
 
-        public static async Task<Fixture> CreateAsync(int fileCount)
+        public static async Task<Fixture> CreateAsync(int fileCount, bool addFiles = true)
         {
             var root = Directory.CreateTempSubdirectory(
                 "MediaMatch_v5_match_all_").FullName;
@@ -182,7 +255,8 @@ public sealed class V5MatchAllGuidanceRegressionTests
                     NullLogger<HomeViewModel>.Instance,
                     settings.Object,
                     preview.Object);
-                viewModel.AddFiles(sourcePaths);
+                if (addFiles)
+                    viewModel.AddFiles(sourcePaths);
                 return new Fixture(root, viewModel, previewScopes, sourcePaths);
             }
             catch
