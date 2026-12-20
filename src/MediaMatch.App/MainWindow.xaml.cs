@@ -311,11 +311,24 @@ public sealed partial class MainWindow : Window
     {
         // Switching modes collapses the old panel in the cached Home page. Without an
         // explicit destination WinUI can move focus outside the frame to the console.
-        var destination = NavFrame.Content;
+        if (NavFrame.Content is not Page page)
+            return;
+
         var selection = NavView.SelectedItem;
-        DispatcherQueue.TryEnqueue(() =>
+        if (page.IsLoaded)
+            QueueFocus();
+        else
+            page.Loaded += DestinationLoaded;
+
+        void DestinationLoaded(object sender, RoutedEventArgs args)
         {
-            if (destination is not Page { IsLoaded: true } page || !ReferenceEquals(NavFrame.Content, page) ||
+            page.Loaded -= DestinationLoaded;
+            QueueFocus();
+        }
+
+        void QueueFocus() => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!page.IsLoaded || !ReferenceEquals(NavFrame.Content, page) ||
                 !ReferenceEquals(NavView.SelectedItem, selection) || IsCommandConsoleOpen || HasOpenModalDialog())
                 return;
 

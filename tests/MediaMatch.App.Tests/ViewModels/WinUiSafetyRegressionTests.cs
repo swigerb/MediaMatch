@@ -2007,6 +2007,8 @@ public sealed class WinUiSafetyRegressionTests
 
         shortcuts.Should().Match("*NavigateToSettings();*FocusShortcutDestination();*args.Handled = true;*")
             .And.Match("*NavigateToHome(HomeModeKey(*FocusShortcutDestination();*args.Handled = true;*")
+            .And.Match("*if (page.IsLoaded)*QueueFocus();*else*page.Loaded += DestinationLoaded;*page.Loaded -= DestinationLoaded;*QueueFocus();*",
+                "a new page can load later than the next dispatcher turn")
             .And.Contain("!ReferenceEquals(NavFrame.Content, page)")
             .And.Contain("!ReferenceEquals(NavView.SelectedItem, selection)", "Home is cached across mode changes")
             .And.Contain("IsCommandConsoleOpen || HasOpenModalDialog()")
