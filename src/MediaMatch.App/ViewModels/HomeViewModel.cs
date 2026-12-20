@@ -1402,7 +1402,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// <summary>
     /// Builds a nonmutating Rename review from one explicitly selected Episodes series.
     /// </summary>
-    public async Task PreviewEpisodesHandoffAsync(
+    /// <returns>The first matched item staged by this handoff, or null if none matched.</returns>
+    public async Task<FileItemViewModel?> PreviewEpisodesHandoffAsync(
         EpisodesRenameHandoffEventArgs handoff)
     {
         ArgumentNullException.ThrowIfNull(handoff);
@@ -1410,13 +1411,13 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         {
             StatusMessage =
                 "Episode handoff preview is unavailable for this matching pipeline.";
-            return;
+            return null;
         }
 
         if (!IsSelectedRenameActionAvailable)
         {
             StatusMessage = HomeWorkflowState.UnavailableActionMessage;
-            return;
+            return null;
         }
 
         var comparer = OperatingSystem.IsWindows()
@@ -1442,7 +1443,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             StatusMessage =
                 "No loaded files have a season/episode identity compatible with the selected series.";
             _notificationService?.ShowError(StatusMessage);
-            return;
+            return null;
         }
 
         IsProcessing = true;
@@ -1498,6 +1499,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             _approvedPlan = plan;
             var safeSelectionPaths = GetSafeInitialSelectionPaths(plan);
             var previewCount = 0;
+            FileItemViewModel? firstMatch = null;
             foreach (var preview in plan.Items)
             {
                 var original = OriginalFiles.FirstOrDefault(file =>
@@ -1509,7 +1511,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     plan.Action);
                 matchedItem.IsSelected = safeSelectionPaths.Contains(preview.OriginalPath);
                 if (matchedItem.IsMatched)
+                {
+                    firstMatch ??= matchedItem;
                     previewCount++;
+                }
                 Enqueue(() => MatchedFiles.Add(matchedItem));
             }
 
@@ -1532,6 +1537,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             else
                 PublishPlanOutcome(plan, StatusMessage);
             NotifyReviewStateChanged();
+            return firstMatch;
         }
         catch (Exception ex)
         {
@@ -1541,6 +1547,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 handoff.Series.Name);
             StatusMessage = $"Episode preview error: {ex.Message}";
             _notificationService?.ShowError(StatusMessage);
+            return null;
         }
         finally
         {

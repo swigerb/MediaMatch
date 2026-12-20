@@ -134,13 +134,14 @@ public sealed class HomeViewModelProductionTests
                 101,
                 [new Episode("Severance", 1, 1, "Good News About Hell")]);
 
-            await vm.PreviewEpisodesHandoffAsync(selected);
+            var firstMatch = await vm.PreviewEpisodesHandoffAsync(selected);
 
             calls.Should().ContainSingle();
             calls[0].Paths.Should().Equal(severance);
             calls[0].Options.Selection!.ProviderId.Should().Be("101");
             calls[0].Options.EpisodeSeriesContext!.Series.Id.Should().Be(101);
             vm.MatchedFiles.Should().ContainSingle();
+            firstMatch.Should().BeSameAs(vm.MatchedFiles[0]);
             vm.MatchedFiles[0].NewFileName.Should().Contain("Severance");
             vm.MatchedFiles[0].IsSelected.Should().BeTrue(
                 "a clean high-confidence row requires no extra checkbox click");
@@ -152,7 +153,7 @@ public sealed class HomeViewModelProductionTests
                 "Severance UK",
                 202,
                 [new Episode("Severance UK", 1, 1, "A Different Pilot")]);
-            await vm.PreviewEpisodesHandoffAsync(otherSeries);
+            var nextMatch = await vm.PreviewEpisodesHandoffAsync(otherSeries);
 
             calls.Should().HaveCount(2);
             calls[1].Paths.Should().Equal(alternate);
@@ -160,12 +161,14 @@ public sealed class HomeViewModelProductionTests
             calls[1].Options.EpisodeSeriesContext!.Series.Name.Should()
                 .Be("Severance UK");
             vm.MatchedFiles.Should().ContainSingle();
+            nextMatch.Should().BeSameAs(vm.PairedReviewRows.Single(row => row.HasReview).Review);
             vm.MatchedFiles[0].NewFileName.Should().Contain("Severance UK");
             vm.CanApplyRenames.Should().BeTrue();
 
             var occupied = vm.MatchedFiles[0].PreviewDestination;
             await File.WriteAllTextAsync(occupied, "existing destination");
-            await vm.PreviewEpisodesHandoffAsync(otherSeries);
+            var conflict = await vm.PreviewEpisodesHandoffAsync(otherSeries);
+            conflict.Should().BeNull("a failed preview must not focus a previously staged match");
             vm.MatchedCount.Should().Be(0);
             vm.MatchedFiles.Single().IsMatched.Should().BeFalse();
             vm.CanApplyRenames.Should().BeFalse();
