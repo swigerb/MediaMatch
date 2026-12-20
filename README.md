@@ -47,7 +47,7 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates current
 | Hosted cross-platform proof | **CI preview** — Linux/macOS Uno builds and cross-platform smoke jobs are implemented; Candidate V packages native Windows x64 and ARM64, Linux ARM64 remains cross-publish-only, and the macOS x64 CLI leg uses `macos-26-intel` with native smoke |
 | Native UX human gate | **BLOCKED** — master CI is green, but the latest checked UX audit run 49799128922 failed and native Windows 11 keyboard, Narrator, High Contrast and macOS shortcut acceptance remain unverified ([#138](https://github.com/swigerb/MediaMatch/issues/138)) |
 | Automatic updates | **Not implemented for GitHub Velopack builds** — upgrade by running the new Setup.exe; in-app checks remain unsupported and are not part of 1.0. Store installations will be updated by the Microsoft Store once the listing is available |
-| Microsoft Store | **Planned — name reserved** — the official Windows channel, published by MightyB. Not available or certified yet; Media Match's Product identity still needs owner confirmation ([#38](https://github.com/swigerb/MediaMatch/issues/38)) |
+| Microsoft Store | **Planned — name reserved** — the official Windows channel, published by MightyB. The reservation is confirmed; integrated-build WACK and Store certification are still required ([#38](https://github.com/swigerb/MediaMatch/issues/38)). |
 
 ---
 
@@ -156,10 +156,12 @@ These helpers are implemented components, not a claim that every entry point use
 
 | Channel | Status | Signing and updates |
 |---|---|---|
-| **Microsoft Store (MSIX)** — official | **Planned — name reserved.** The app name is reserved under the publisher **MightyB**, but Media Match is not available in the Microsoft Store yet: no package has been submitted or certified, and there is no Store link. The owner must still confirm Media Match's Product identity ([#38](https://github.com/swigerb/MediaMatch/issues/38)). | Microsoft signs Store packages after certification, and the Microsoft Store manages updates. |
+| **Microsoft Store (MSIX)** — official | **Planned — name reserved.** The Media Match reservation under **MightyB** is confirmed. No package has been submitted or certified, and there is no live Store link ([#38](https://github.com/swigerb/MediaMatch/issues/38)). | Microsoft signs Store packages after certification, and the Microsoft Store manages updates. |
 | **GitHub Releases (Velopack)** — alternative | Unsigned per-user Setup.exe installers for Windows 11 x64 and native ARM64, when a maintainer publishes a release. | Unsigned; verify the SHA-256 checksum before installing. Updates are manual: download and run the new Setup.exe. The app doesn't check for updates. |
 
 Neither channel updates the other, and moving between them hasn't been tested yet. Don't run a GitHub Setup.exe to update a Store installation. Remaining Store steps are tracked in [Microsoft Store preparation](docs/distribution/store-readiness.md), including draft [listing](docs/distribution/store-listing.md) and [privacy policy](docs/distribution/store-privacy-policy.md) guidance.
+
+**Release gate:** Build the Store upload once from integrated `master`. Before submission or creation of a Windows release draft, both native Windows 11 targets (x64 and ARM64) must pass installed first launch and the Windows App Certification Kit (WACK). Submit only the exact unsigned upload promoted by the [qualification workflow](docs/distribution/store-qualification.md#release-gate), never a local rehearsal or a later rebuild.
 
 ### Platform support
 

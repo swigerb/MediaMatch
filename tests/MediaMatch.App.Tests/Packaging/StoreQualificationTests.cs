@@ -37,6 +37,20 @@ public sealed class StoreQualificationTests : IDisposable
     }
 
     [Fact]
+    public async Task Qualification_BuildOutputsWithoutNativeTests_DoNotQualify()
+    {
+        var fixture = CreateFixture();
+        var evidence = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(fixture.EvidencePath))!;
+        evidence["Targets"] = new System.Text.Json.Nodes.JsonArray();
+        await File.WriteAllTextAsync(fixture.EvidencePath, evidence.ToJsonString());
+
+        var result = await RunQualificationAsync(fixture);
+
+        result.ExitCode.Should().NotBe(0);
+        result.Output.Should().Contain("exactly one target record for x64 and ARM64");
+    }
+
+    [Fact]
     public async Task Qualification_SignedContentTypesOtherChange_FailsClosed()
     {
         var fixture = CreateFixture();

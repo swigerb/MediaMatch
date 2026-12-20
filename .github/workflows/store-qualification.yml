@@ -3,30 +3,6 @@ name: Store package qualification
 on:
   workflow_dispatch:
     inputs:
-      package_name:
-        description: Exact Media Match Partner Center Identity Name
-        required: true
-        type: string
-      publisher:
-        description: Exact Media Match Partner Center Identity Publisher
-        required: true
-        type: string
-      display_name:
-        description: Exact reserved Media Match display name
-        required: true
-        type: string
-      publisher_display_name:
-        description: Exact publisher display name
-        required: true
-        type: string
-      package_family_name:
-        description: Exact Media Match package family name
-        required: true
-        type: string
-      store_id:
-        description: Exact Media Match Store ID
-        required: true
-        type: string
       version:
         description: Owner-confirmed increasing Store version Major.Minor.Build.0
         required: true
@@ -35,56 +11,91 @@ on:
 permissions:
   contents: read
 
+env:
+  STORE_VERSION: ${{ inputs.version }}
+
 jobs:
-  package:
-    runs-on: windows-latest
+  preflight:
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Require current integrated master
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = swigerb/MediaMatch
+          test "$GITHUB_REF" = refs/heads/master
+          test "$GITHUB_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq .object.sha)"
+
+  package:
+    name: Build integrated Store upload
+    needs: preflight
+    environment: store-wack-build
+    runs-on: [self-hosted, store-controller, "${{ format('store-{0}-{1}-package', github.run_id, github.run_attempt) }}"]
+    outputs:
+      upload: ${{ steps.build.outputs.upload }}
+      ledger: ${{ steps.build.outputs.ledger }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+      - name: Build once and pin upload and build evidence
+        id: build
+        shell: pwsh
+        run: .\scripts\release\Invoke-StoreWackStage.ps1 -Stage Build
+
+  x64:
+    name: Installed WACK x64
+    needs: package
+    environment: store-wack-native
+    runs-on: [self-hosted, store-win11-x64, "${{ format('store-{0}-{1}-x64', github.run_id, github.run_attempt) }}"]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
-          dotnet-version: '11.0.101'
-      - name: Build unsigned and verify exact bundle contents
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install, launch and run WACK
         shell: pwsh
         env:
-          PACKAGE_NAME: ${{ inputs.package_name }}
-          PUBLISHER: ${{ inputs.publisher }}
-          DISPLAY_NAME: ${{ inputs.display_name }}
-          PUBLISHER_DISPLAY_NAME: ${{ inputs.publisher_display_name }}
-          PACKAGE_FAMILY_NAME: ${{ inputs.package_family_name }}
-          STORE_ID: ${{ inputs.store_id }}
-          STORE_VERSION: ${{ inputs.version }}
-          SOURCE_SHA: ${{ github.sha }}
-        run: |
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-          $vs = & $vswhere -latest -products '*' -property installationPath
-          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($vs)) {
-            throw 'Visual Studio installation with x64 symbol packaging tools was not found.'
-          }
-          $pdbTool = @(Get-ChildItem (Join-Path $vs 'VC\Tools\MSVC\*\bin\Hostx64\x64\mspdbcmf.exe') -File |
-            Sort-Object FullName -Descending | Select-Object -First 1)
-          if ($pdbTool.Count -ne 1) {
-            throw 'Install the Visual C++ tools containing Hostx64\x64\mspdbcmf.exe.'
-          }
-          .\scripts\release\pack-store-bundle.ps1 `
-            -ExpectedPackageName $env:PACKAGE_NAME `
-            -ExpectedPublisher $env:PUBLISHER `
-            -ExpectedDisplayName $env:DISPLAY_NAME `
-            -ExpectedPublisherDisplayName $env:PUBLISHER_DISPLAY_NAME `
-            -ExpectedPackageFamilyName $env:PACKAGE_FAMILY_NAME `
-            -StoreId $env:STORE_ID `
-            -ExpectedVersion $env:STORE_VERSION `
-            -SourceSha $env:SOURCE_SHA `
-            -DotNetPath (Get-Command dotnet).Source `
-            -PdbCmfPath $pdbTool[0].FullName `
-            -NuGetSource 'https://api.nuget.org/v3/index.json' `
-            -ArtifactRoot (Join-Path $env:RUNNER_TEMP 'MediaMatch-Store')
-      - name: Retain private qualification artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+          STORE_UPLOAD_SHA256: ${{ needs.package.outputs.upload }}
+          STORE_LEDGER_SHA256: ${{ needs.package.outputs.ledger }}
+        run: .\scripts\release\Invoke-StoreWackStage.ps1 -Stage x64
+
+  arm64:
+    name: Installed WACK arm64
+    # Each native target appends to the same run-specific manifest. Do not write it concurrently.
+    needs: [package, x64]
+    environment: store-wack-native
+    runs-on: [self-hosted, store-win11-arm64, "${{ format('store-{0}-{1}-arm64', github.run_id, github.run_attempt) }}"]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
-          name: MediaMatch-Store-qualification-${{ github.sha }}
-          path: ${{ runner.temp }}\MediaMatch-Store
-          if-no-files-found: error
-          retention-days: 7
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install, launch and run WACK
+        shell: pwsh
+        env:
+          STORE_UPLOAD_SHA256: ${{ needs.package.outputs.upload }}
+          STORE_LEDGER_SHA256: ${{ needs.package.outputs.ledger }}
+        run: .\scripts\release\Invoke-StoreWackStage.ps1 -Stage arm64
+
+  qualify:
+    name: Qualify Store upload ${{ needs.package.outputs.upload }}
+    needs: [package, x64, arm64]
+    environment: store-wack-build
+    runs-on: [self-hosted, store-controller, "${{ format('store-{0}-{1}-qualify', github.run_id, github.run_attempt) }}"]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify both native reports and promote the tested bytes
+        shell: pwsh
+        env:
+          STORE_UPLOAD_SHA256: ${{ needs.package.outputs.upload }}
+          STORE_LEDGER_SHA256: ${{ needs.package.outputs.ledger }}
+        run: .\scripts\release\Invoke-StoreWackStage.ps1 -Stage Promote
