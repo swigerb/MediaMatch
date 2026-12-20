@@ -5,10 +5,84 @@ namespace MediaMatch.App.Tests.Services;
 
 public sealed class FocusReturnPolicyTests
 {
+    private readonly FocusReturnPolicy _policy = new();
+
+    [Theory]
+    [InlineData("MatchPreviewButton", "AddFilesButton", false, "MatchPreviewButton")]
+    [InlineData("MatchPreviewButton", "PART_BackButton", false, "MatchPreviewButton")]
+    [InlineData("ChooseMatchButton", "AddFilesButton", false, "ChooseMatchButton")]
+    [InlineData("MatchByProviderIdButton", null, false, "MatchByProviderIdButton")]
+    [InlineData("UndoSelectedSessionButton", "ExportHistoryButton", false, "UndoSelectedSessionButton")]
+    [InlineData("UndoBatchButton", "PART_PaneToggleButton", false, "UndoBatchButton")]
+    [InlineData("MatchPreviewButton", "PairedSourceSelectionCheckBox", true, "PairedSourceSelectionCheckBox")]
+    [InlineData("MatchPreviewButton", "PairedMatchSelectionCheckBox", true, "PairedMatchSelectionCheckBox")]
+    [InlineData("UndoBatchButton", "PairedReviewList", true, "PairedReviewList")]
+    [InlineData("MatchPreviewButton", null, true, "MatchPreviewButton")]
+    public void ResolveInvoker_OnlyShortcutsUsePreviousFocus(
+        string button, string? focused, bool isShortcut, string expected)
+    {
+        FocusReturnPolicy.ResolveInvoker(button, focused, isShortcut).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("AddFilesButton", true, true)]
+    [InlineData("PairedSourceSelectionCheckBox", true, true)]
+    [InlineData("ExportHistoryButton", true, true)]
+    [InlineData("ExportHistoryButton", true, false)]
+    [InlineData("OpenCompletedFolderButton", true, true)]
+    [InlineData("HistoryRevertResultToggle", false, false)]
+    [InlineData("ExpanderHeader", false, false)]
+    [InlineData("PART_BackButton", false, true)]
+    [InlineData("PART_PaneToggleButton", false, true)]
+    public void ShouldRestore_AutomaticDisplacementButNotDeliberateNavigationToSameControl(
+        string focusedId, bool isCommandFallback, bool restoreCapturedElement)
+    {
+        bool ShouldRestore() => _policy.ShouldRestore(
+            hasFocusedElement: true,
+            focusedAutomationId: focusedId,
+            focusedIsUsable: true,
+            isCapturedElement: false,
+            restoreCapturedElement: restoreCapturedElement,
+            isCommandFallback: isCommandFallback);
+
+        _policy.ObserveInput(isDialogInput: true);
+        _policy.ObserveInput(isDialogInput: true);
+        ShouldRestore().Should().BeTrue();
+
+        _policy.ObserveInput(isDialogInput: false);
+        _policy.ObserveInput(isDialogInput: true);
+        ShouldRestore().Should().BeFalse();
+    }
+
+    [Fact]
+    public void ShouldRestore_UserMovedDuringOperation_LaterFocusChurnDoesNotReclaimFocus()
+    {
+        _policy.ObserveInput(isDialogInput: false);
+        _policy.ShouldRestore(
+            hasFocusedElement: true,
+            focusedAutomationId: "MatchPreviewButton",
+            focusedIsUsable: true,
+            isCapturedElement: true,
+            restoreCapturedElement: true).Should().BeFalse();
+    }
+
+    [Fact]
+    public void IsUsableFocusedElement_LoadedPageOrFrame_IsNotAnActionableDestination()
+    {
+        FocusReturnPolicy.IsUsableFocusedElement(
+            hasElement: true,
+            isControl: true,
+            isFrameworkElement: true,
+            isLoaded: true,
+            isEnabled: true,
+            isVisible: true,
+            isPageOrFrame: true).Should().BeFalse();
+    }
+
     [Fact]
     public void ShouldRestore_UserMovedToAnotherUsableControl_DoesNotRestore()
     {
-        FocusReturnPolicy.ShouldRestore(
+        _policy.ShouldRestore(
                 hasFocusedElement: true,
                 focusedAutomationId: "PairedReviewList",
                 focusedIsUsable: true,
@@ -20,7 +94,7 @@ public sealed class FocusReturnPolicyTests
     [Fact]
     public void ShouldRestore_CurrentFocusIsNull_Restores()
     {
-        FocusReturnPolicy.ShouldRestore(
+        _policy.ShouldRestore(
                 hasFocusedElement: false,
                 focusedAutomationId: null,
                 focusedIsUsable: false,
@@ -32,7 +106,7 @@ public sealed class FocusReturnPolicyTests
     [Fact]
     public void ShouldRestore_CurrentFocusIsBackButton_Restores()
     {
-        FocusReturnPolicy.ShouldRestore(
+        _policy.ShouldRestore(
                 hasFocusedElement: true,
                 focusedAutomationId: FocusReturnPolicy.NavigationBackAutomationId,
                 focusedIsUsable: true,
@@ -52,7 +126,7 @@ public sealed class FocusReturnPolicyTests
         string? automationId,
         string name)
     {
-        FocusReturnPolicy.ShouldRestore(
+        _policy.ShouldRestore(
                 hasFocusedElement: true,
                 focusedAutomationId: FocusReturnPolicy.ResolveFocusIdentity(
                     automationId,
@@ -130,7 +204,7 @@ public sealed class FocusReturnPolicyTests
     [Fact]
     public void ShouldRestore_UsableFocusWithoutAnyIdentity_DoesNotRestore()
     {
-        FocusReturnPolicy.ShouldRestore(
+        _policy.ShouldRestore(
                 hasFocusedElement: true,
                 focusedAutomationId: FocusReturnPolicy.ResolveFocusIdentity(
                     "",
@@ -162,7 +236,7 @@ public sealed class FocusReturnPolicyTests
     [Fact]
     public void ShouldRestore_CurrentFocusIsUnusable_Restores()
     {
-        FocusReturnPolicy.ShouldRestore(
+        _policy.ShouldRestore(
                 hasFocusedElement: true,
                 focusedAutomationId: "HistorySessionList",
                 focusedIsUsable: false,
@@ -174,7 +248,7 @@ public sealed class FocusReturnPolicyTests
     [Fact]
     public void ShouldRestore_CapturedElementStillFocusedAfterSuccess_Restores()
     {
-        FocusReturnPolicy.ShouldRestore(
+        _policy.ShouldRestore(
                 hasFocusedElement: true,
                 focusedAutomationId: "MatchPreviewButton",
                 focusedIsUsable: true,
@@ -186,7 +260,7 @@ public sealed class FocusReturnPolicyTests
     [Fact]
     public void ShouldRestore_CapturedElementStillFocusedAfterFailure_DoesNotRestore()
     {
-        FocusReturnPolicy.ShouldRestore(
+        _policy.ShouldRestore(
                 hasFocusedElement: true,
                 focusedAutomationId: "UndoSelectedSessionButton",
                 focusedIsUsable: true,
@@ -282,4 +356,76 @@ public sealed class FocusReturnPolicyTests
             .SelectHistorySessionIndex(previousIndex, availableCount)
             .Should().Be(expected);
     }
+
+    [Theory]
+    [InlineData("UndoBatchButton", true, true, "UndoBatchButton")]
+    [InlineData("UndoBatchButton", false, true, "MatchPreviewButton")]
+    [InlineData("UndoBatchButton", false, false, "ChooseMatchButton")]
+    [InlineData("PairedSourceSelectionCheckBox", true, true, "PairedSourceSelectionCheckBox")]
+    [InlineData("PART_PaneToggleButton", true, true, "MatchPreviewButton")]
+    public void OrderReviewTargets_UndoKeepsUsableOriginOrReturnsToReview(
+        string origin, bool canReturn, bool canMatch, string expected)
+    {
+        var targets = FocusReturnPolicy.OrderReviewTargets(
+            Candidate(origin, canReturn),
+            default,
+            Candidate("MatchPreviewButton", canMatch),
+            Candidate("ChooseMatchButton"),
+            Candidate("PairedReviewList"));
+
+        targets.First().Should().Be(expected);
+        targets.Last().Should().Be("PairedReviewList");
+    }
+
+    [Fact]
+    public void OrderReviewTargets_RecycledManualInvoker_PrefersAffectedRowOverOtherFiles()
+    {
+        FocusReturnPolicy.OrderReviewTargets(
+            Candidate("recycled", false),
+            Candidate("affected-row"),
+            Candidate("MatchPreviewButton"),
+            Candidate("other-row"),
+            Candidate("PairedReviewList"))
+            .Should().Equal("affected-row", "MatchPreviewButton", "other-row", "PairedReviewList");
+    }
+
+    [Fact]
+    public void OrderHistoryTargets_OnlyCurrentSuccessMayTargetResult_EvenIfOldHeaderIsAvailable()
+    {
+        var revert = Candidate("UndoSelectedSessionButton");
+        IEnumerable<string> Targets(bool success) => FocusReturnPolicy.OrderHistoryTargets(
+            success,
+            Candidate("HistoryRevertResultToggle"),
+            revert,
+            Candidate("session"),
+            Candidate("HistorySessionList"),
+            revert,
+            Candidate("HistorySearchBox"));
+
+        Targets(true).First().Should().Be("HistoryRevertResultToggle");
+        Targets(false).Should().Equal(
+            "UndoSelectedSessionButton", "session", "HistorySessionList", "HistorySearchBox");
+    }
+
+    [Theory]
+    [InlineData(true, true, true, "session")]
+    [InlineData(false, true, true, "HistorySessionList")]
+    [InlineData(false, false, true, "UndoSelectedSessionButton")]
+    [InlineData(false, false, false, "HistorySearchBox")]
+    public void OrderHistoryTargets_MissingCapture_UsesFilteredSessionThenListActionSearch(
+        bool hasContainer, bool hasList, bool canRevert, string expected)
+    {
+        FocusReturnPolicy.OrderHistoryTargets(
+            showResult: false,
+            Candidate("HistoryRevertResultToggle"),
+            default,
+            Candidate("session", hasContainer),
+            Candidate("HistorySessionList", hasList),
+            Candidate("UndoSelectedSessionButton", canRevert),
+            Candidate("HistorySearchBox"))
+            .First().Should().Be(expected);
+    }
+
+    private static FocusReturnCandidate<string> Candidate(string id, bool available = true) =>
+        new(id, id, available);
 }

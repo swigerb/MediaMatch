@@ -712,8 +712,10 @@
                 <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.CompletedBatchSummary, Mode=OneWay}" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button
+                        x:Name="UndoBatchButton"
                         Content="Undo Batch"
                         Style="{StaticResource CompletedActionButtonStyle}"
+                        Click="UndoBatchButton_Click"
                         Command="{x:Bind ViewModel.UndoLastCommand}"
                         ToolTipService.ToolTip="Undo only this completed batch (Ctrl+Z)"
                         AutomationProperties.Name="Undo this completed batch"

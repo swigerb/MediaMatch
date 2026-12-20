@@ -1,0 +1,168 @@
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using VirtualKey = Windows.System.VirtualKey;
+
+namespace MediaMatch.App.Services;
+
+/// <summary>One pending, non-modal focus return per page.</summary>
+internal sealed class PageFocusReturn
+{
+    internal sealed record Request(
+        UIElement Root,
+        DependencyObject? InitialFocus,
+        Control? Target,
+        DependencyObject? ActionGroup,
+        FocusState State)
+    {
+        public FocusReturnPolicy Policy { get; } = new();
+    }
+
+    private readonly Page _page;
+    private readonly PointerEventHandler _pointerPressed;
+    private Request? _pending;
+
+    public PageFocusReturn(Page page)
+    {
+        _page = page;
+        _pointerPressed = OnPointerPressed;
+    }
+
+    public Request Capture(Control? button = null, bool isShortcut = false)
+    {
+        Cancel();
+        var root = _page.XamlRoot;
+        var focused = FocusManager.GetFocusedElement(root) as DependencyObject;
+        var target = button is null ? null :
+            FocusReturnPolicy.ResolveInvoker(button, focused as Control, isShortcut);
+        var state = isShortcut ? FocusState.Keyboard : (button ?? focused as Control)?.FocusState;
+        _pending = new Request(
+            root.Content, focused, target, GetActionGroup(target),
+            state is FocusState.Keyboard or FocusState.Pointer ? state.Value : FocusState.Programmatic);
+
+        // Watch the whole window, including the navigation pane. A focus change
+        // alone isn't evidence of intent: disabling a command moves focus too.
+        _pending.Root.PreviewKeyDown += OnPreviewKeyDown;
+        _pending.Root.AddHandler(UIElement.PointerPressedEvent, _pointerPressed, handledEventsToo: true);
+        return _pending;
+    }
+
+    private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        if (args.Key is not (VirtualKey.Escape or VirtualKey.Shift or VirtualKey.Control or VirtualKey.Menu))
+            _pending?.Policy.ObserveInput(App.MainWindow.HasOpenModalDialog());
+    }
+
+    private void OnPointerPressed(object sender, PointerRoutedEventArgs args) =>
+        _pending?.Policy.ObserveInput(App.MainWindow.HasOpenModalDialog());
+
+    public void Cancel()
+    {
+        if (_pending is not { } request)
+            return;
+
+        request.Root.PreviewKeyDown -= OnPreviewKeyDown;
+        request.Root.RemoveHandler(UIElement.PointerPressedEvent, _pointerPressed);
+        _pending = null;
+    }
+
+    public void Queue(
+        Request request,
+        Func<IEnumerable<Control>> getTargets,
+        bool restoreCapturedElement = true,
+        DispatcherQueuePriority priority = DispatcherQueuePriority.Low)
+    {
+        if (ReferenceEquals(request, _pending) && !_page.DispatcherQueue.TryEnqueue(priority, Restore))
+            Cancel();
+
+        void Restore()
+        {
+            if (!ReferenceEquals(request, _pending))
+                return;
+
+            Cancel();
+            if (!_page.IsLoaded || !ReferenceEquals(_page.Frame?.Content, _page) ||
+                _page.XamlRoot is not { } root || !ReferenceEquals(root.Content, request.Root) ||
+                App.MainWindow.HasOpenModalDialog())
+            {
+                return;
+            }
+
+            _page.UpdateLayout();
+            var focused = FocusManager.GetFocusedElement(root) as DependencyObject;
+            var isCaptured = ReferenceEquals(focused, request.Target);
+            if (!request.Policy.ShouldRestore(
+                    hasFocusedElement: focused is not null,
+                    focusedAutomationId: focused is null ? null : FocusReturnPolicy.ResolveFocusIdentity(
+                        AutomationProperties.GetAutomationId(focused), GetElementName(focused)),
+                    focusedIsUsable: IsUsableFocusedElement(focused),
+                    isCapturedElement: isCaptured,
+                    restoreCapturedElement: restoreCapturedElement,
+                    isCommandFallback: !isCaptured && IsCommandFallback(request, focused)))
+            {
+                return;
+            }
+
+            foreach (var target in getTargets())
+            {
+                if ((ReferenceEquals(target, focused) && target.FocusState == request.State) ||
+                    target.Focus(request.State))
+                {
+                    target.StartBringIntoView();
+                    return;
+                }
+            }
+        }
+    }
+
+    private static string? GetElementName(DependencyObject element) => element switch
+    {
+        FrameworkElement frameworkElement => frameworkElement.Name,
+        Microsoft.UI.Xaml.Documents.TextElement textElement => textElement.Name,
+        _ => null
+    };
+
+    public FocusReturnCandidate<Control> Candidate(Control? control, string fallbackId = "") =>
+        new(FocusReturnPolicy.ResolveCandidateIdentity(
+                control is null ? null : AutomationProperties.GetAutomationId(control),
+                control?.Name, fallbackId),
+            control,
+            CanReceiveFocus(control));
+
+    public bool CanReceiveFocus(Control? control) =>
+        control is not null && IsUsableFocusedElement(control) && AncestorsAndSelf(control).Contains(_page);
+
+    private bool IsUsableFocusedElement(DependencyObject? element) =>
+        FocusReturnPolicy.IsUsableFocusedElement(
+            hasElement: element is not null,
+            isControl: element is Control,
+            isFrameworkElement: element is FrameworkElement,
+            isLoaded: element is FrameworkElement { IsLoaded: true } loaded &&
+                ReferenceEquals(loaded.XamlRoot, _page.XamlRoot),
+            isEnabled: element is not Control control || control.IsEnabled,
+            isVisible: element is not FrameworkElement visual ||
+                !AncestorsAndSelf(visual).Any(parent => parent is UIElement { Visibility: Visibility.Collapsed }),
+            isPageOrFrame: element is Page or Frame);
+
+    // Capture the group before the command disables or removes its invoker.
+    // WinUI can advance to Add files, Export, an adjacent Undo action, or
+    // another control in the row where the shortcut was pressed.
+    private static DependencyObject? GetActionGroup(Control? origin) =>
+        origin is null ? null :
+            AncestorsAndSelf(origin).FirstOrDefault(parent => parent is CommandBar or ListViewItem) ??
+            origin.Parent as StackPanel;
+
+    private static bool IsCommandFallback(Request request, DependencyObject? focused) =>
+        request.Target is not null &&
+        (ReferenceEquals(focused, request.InitialFocus) ||
+         (request.ActionGroup is { } group && focused is Control && AncestorsAndSelf(focused).Contains(group)));
+
+    private static IEnumerable<DependencyObject> AncestorsAndSelf(DependencyObject element)
+    {
+        for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current))
+            yield return current;
+    }
+}

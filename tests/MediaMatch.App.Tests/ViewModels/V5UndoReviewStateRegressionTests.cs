@@ -12,6 +12,43 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class V5UndoReviewStateRegressionTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UndoLastCommand_StopsRunningAfterFocusTargetsHaveSettled(bool confirm)
+    {
+        using var fixture = await UndoFixture.CreateAsync(1);
+        var vm = fixture.ViewModel;
+        await vm.MatchCommand.ExecuteAsync(null);
+        await vm.RenameCommand.ExecuteAsync(null);
+        var entry = fixture.RecordedEntries.Single();
+        fixture.Undo.Setup(service => service.GetJournalAsync()).ReturnsAsync(fixture.RecordedEntries);
+        fixture.Undo.Setup(service => service.UndoSessionAsync(entry.SessionId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UndoSessionResult(
+                [new UndoEntryResult(entry.EntryId, entry.OriginalPath, entry.NewPath, true, "Restored.")]));
+
+        var confirmation = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.ConfirmUndoSessionOverride = _ => confirmation.Task;
+        var completion = new TaskCompletionSource<(bool HasStrip, bool CanUndo, bool CanMatch)>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.UndoLastCommand.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(vm.UndoLastCommand.IsRunning) && !vm.UndoLastCommand.IsRunning)
+                completion.TrySetResult((vm.HasCompletedBatch, vm.CanUndoLast, vm.CanMatchFiles));
+        };
+
+        vm.UndoLastCommand.Execute(null);
+        completion.Task.IsCompleted.Should().BeFalse();
+        confirmation.SetResult(confirm);
+
+        var targets = await completion.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        targets.HasStrip.Should().Be(!confirm);
+        targets.CanUndo.Should().Be(!confirm);
+        targets.CanMatch.Should().BeTrue();
+        fixture.Undo.Verify(service => service.UndoSessionAsync(entry.SessionId, It.IsAny<CancellationToken>()),
+            confirm ? Times.Once() : Times.Never());
+    }
+
     [Fact]
     public async Task SuccessfulUndo_ResetsRestoredReviewRowsAndKeepsApplyDisabled()
     {

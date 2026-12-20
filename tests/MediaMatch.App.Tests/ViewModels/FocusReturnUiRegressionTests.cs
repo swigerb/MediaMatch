@@ -1,12 +1,13 @@
 using System.Xml.Linq;
 using FluentAssertions;
+using MediaMatch.App.Services;
 
 namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class FocusReturnUiRegressionTests
 {
     [Fact]
-    public void HomePage_MatchAndManualRecoveryShareInReviewFocusRestoration()
+    public void HomePage_MatchButtonAndCtrlM_DistinguishInvokerFromShortcutOrigin()
     {
         var xaml = XDocument.Parse(Read(
             "src/MediaMatch.App/Pages/HomePage.xaml"));
@@ -25,24 +26,66 @@ public sealed class FocusReturnUiRegressionTests
             .Be("MatchPreviewButton");
         ((string?)matchButton.Attribute("IsEnabled")).Should().Contain(
             "ViewModel.CanMatchFiles");
-        var compactCode = string.Concat(
-            code.Where(character => !char.IsWhiteSpace(character)));
-        code.Should().Contain("await ViewModel.MatchCommand.ExecuteAsync(null);")
-            .And.Contain(
-                "FocusManager.GetFocusedElement(XamlRoot) as Control")
-            .And.Contain(
-                "FocusReturnPolicy.ShouldRestore(")
-            .And.Contain(
-                "FindActionableReviewControl(affectedRow)")
-            .And.Contain("originalFocusState == FocusState.Keyboard")
-            .And.Contain("target.Focus(focusState)");
-        compactCode.Should()
-            .Contain(
-                "RestoreReviewFocus(returnTarget,\"MatchPreviewButton\",affectedRow:null")
-            .And.Contain(
-                "RestoreReviewFocus(button,\"ChooseMatchButton\",pair,originalFocusState,preferAffectedRow:true)")
-            .And.Contain(
-                "RestoreReviewFocus(button,\"MatchByProviderIdButton\",pair");
+        AssertShortcut(xaml, "M");
+        code.Should()
+            .Match("*MatchPreviewButton_Click(*await RunMatchWithFocusReturnAsync();*")
+            .And.Match("*case VirtualKey.M *await RunMatchWithFocusReturnAsync(isShortcut: true);*")
+            .And.Match("*_focusReturn.Capture(MatchPreviewButton, isShortcut)*request.Target?.DataContext as PairedReviewItemViewModel;*await ViewModel.MatchCommand.ExecuteAsync(null);*RestoreReviewFocus(request, affectedRow);*")
+            .And.Contain("FocusReturnPolicy.OrderReviewTargets(")
+            .And.Contain("_focusReturn.Candidate(MatchPreviewButton)")
+            .And.Contain("_focusReturn.Candidate(PairedReviewList)");
+    }
+
+    [Theory]
+    [InlineData("HomePage", "MatchPreviewButton", "AddFilesButton", "CommandBar")]
+    [InlineData("HomePage", "UndoBatchButton", "OpenCompletedFolderButton", "StackPanel")]
+    [InlineData("HistoryPage", "UndoSelectedSessionButton", "ExportHistoryButton", "CommandBar")]
+    public void CommandDisplacement_NativeUiaTargetsShareTheCapturedActionGroup(
+        string page, string invokerId, string displacedId, string group)
+    {
+        var xaml = XDocument.Parse(Read($"src/MediaMatch.App/Pages/{page}.xaml"));
+        XElement ById(string id) => xaml.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == id);
+
+        var invoker = ById(invokerId);
+        invoker.Parent!.Name.LocalName.Should().Be(group);
+        ById(displacedId).Parent.Should().BeSameAs(invoker.Parent);
+    }
+
+    [Theory]
+    [InlineData("ChooseMatchButton", "ChooseMatch_Click", "ChooseMatchCommand")]
+    [InlineData("MatchByProviderIdButton", "MatchByProviderId_Click", "MatchByProviderIdCommand")]
+    public void HomePage_ManualRecovery_ReturnsToInvokerOrItsCurrentRow(
+        string id, string handler, string command)
+    {
+        var xaml = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var button = xaml.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == id);
+
+        ((string?)button.Attribute("Click")).Should().Be(handler);
+        var code = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        code.Should()
+            .Match($"*{handler}(*_focusReturn.Capture(button);*await ViewModel.{command}.ExecuteAsync(row);*RestoreReviewFocus(request, pair);*")
+            .And.Contain("ReferenceEquals(request.Target?.DataContext, affectedRow)")
+            .And.Contain("FindActionableReviewControl(affectedRow)");
+    }
+
+    [Fact]
+    public void HomePage_UndoBatchAndCtrlZ_ObserveOneCommandCompletionAndReleaseItOnUnload()
+    {
+        var xaml = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var undo = xaml.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "UndoBatchButton");
+        ((string?)undo.Attribute("Click")).Should().Be("UndoBatchButton_Click");
+        ((string?)undo.Attribute("Command")).Should().Be("{x:Bind ViewModel.UndoLastCommand}");
+        AssertShortcut(xaml, "Z");
+
+        var code = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        code.Should()
+            .Match("*UndoBatchButton_Click(*_focusReturn.Capture(UndoBatchButton);*")
+            .And.Match("*case VirtualKey.Z *_focusReturn.Capture(UndoBatchButton, isShortcut: true);*ViewModel.UndoLastCommand.Execute(null);*")
+            .And.Match("*HomePage_Loaded(*UndoLastCommand.PropertyChanged += UndoLastCommand_PropertyChanged;*HomePage_Unloaded(*UndoLastCommand.PropertyChanged -= UndoLastCommand_PropertyChanged;*")
+            .And.Match("*UndoLastCommand_PropertyChanged(*nameof(ViewModel.UndoLastCommand.IsRunning)*ViewModel.UndoLastCommand.IsRunning ||*return;*_pendingUndoFocus = null;*RestoreReviewFocus(request);*");
     }
 
     [Fact]
@@ -60,19 +103,33 @@ public sealed class FocusReturnUiRegressionTests
         var viewModelCode = Read(
             "src/MediaMatch.App/ViewModels/HistoryViewModel.cs");
 
+        var revert = xaml.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "UndoSelectedSessionButton");
+        ((string?)revert.Attribute("Click")).Should().Be("UndoSelectedSession_Click");
         ((string?)expander.Attribute("IsTabStop")).Should().BeNull();
+        FocusReturnPolicy.HistoryResultAutomationId.Should().Be("HistoryRevertResultToggle");
         code.Should().Contain(
                 "ViewModel.RevertCompleted += ViewModel_RevertCompleted")
-            .And.Contain("FocusReturnPolicy.ShouldRestore(")
-            .And.Contain("ViewModel.LastRevertSucceeded")
+            .And.Contain("ViewModel.RevertCompleted -= ViewModel_RevertCompleted")
+            .And.Match("*HistoryPage_Loaded(*_focusReturn.Capture();*await ViewModel.LoadHistoryCommand.ExecuteAsync(null);*_focusReturn.Queue(request, () => HistoryTargets(0, null, showResult: false));*")
+            .And.Match("*_focusReturn.Capture(UndoSelectedSessionButton);*ViewModel.FilteredSessions.IndexOf(*await ViewModel.RevertSelectedCommand.ExecuteAsync(null);*")
+            .And.Contain("CompleteRevertFocus(ViewModel.LastRevertSucceeded)")
+            .And.Match("*finally*ReferenceEquals(_pendingRevert?.Request, request)*CompleteRevertFocus(showResult: false);*")
+            .And.Contain("restoreCapturedElement: showResult")
+            .And.Contain("priority: showResult ? DispatcherQueuePriority.Low : DispatcherQueuePriority.High")
+            .And.Contain("if (showResult && ViewModel.HasUndoResults)")
             .And.Contain("FindDescendant<ToggleButton>")
             .And.Contain("\"ExpanderHeader\"")
-            .And.Contain(
-                "\"HistoryRevertResultToggle\"")
-            .And.Contain("restoreCapturedElement: restoreResultHeader")
+            .And.Match("*AutomationProperties.SetAutomationId(*headerToggle,*FocusReturnPolicy.HistoryResultAutomationId);*")
             .And.Contain("LastUndoResultExpander.UpdateLayout()")
-            .And.Contain("originalFocusState == FocusState.Keyboard")
-            .And.Contain("headerToggle.Focus(focusState)");
+            .And.Contain("headerToggle.UseSystemFocusVisuals = true;")
+            .And.Contain("FocusReturnPolicy.OrderHistoryTargets(")
+            .And.Contain("_focusReturn.Candidate(headerToggle)")
+            .And.Contain("_focusReturn.Candidate(capturedRevert)")
+            .And.Contain("HistorySessionList.Items.Count")
+            .And.NotContain("ViewModel.SearchText =");
+        viewModelCode.Should().Contain("await LoadHistoryAsync();")
+            .And.Contain("RevertCompleted?.Invoke(this, EventArgs.Empty);");
         viewModelCode.IndexOf(
                 "await LoadHistoryAsync();",
                 StringComparison.Ordinal)
@@ -84,34 +141,58 @@ public sealed class FocusReturnUiRegressionTests
     [Theory]
     [InlineData("src/MediaMatch.App/Pages/HomePage.xaml.cs")]
     [InlineData("src/MediaMatch.App/Pages/HistoryPage.xaml.cs")]
-    public void Pages_ResolveFocusedTitleBarPartsByNameLikeUia(string path)
+    public void Pages_OnlyRestoreThroughCurrentLoadedPage(string path)
     {
-        var compactCode = string.Concat(
-            Read(path).Where(character => !char.IsWhiteSpace(character)));
-
-        compactCode.Should()
-            .Contain(
-                "FocusManager.GetFocusedElement(XamlRoot)asDependencyObject")
-            .And.Contain(
-                "FocusReturnPolicy.ResolveFocusIdentity(AutomationProperties.GetAutomationId(focusedElement),GetElementName(focusedElement))")
-            .And.Contain(
-                "FocusReturnPolicy.IsUsableFocusedElement(")
-            .And.Contain("FrameworkElementframeworkElement=>frameworkElement.Name")
-            .And.NotContain(
-                "focusedAutomationId:focusedElementisnull?null:AutomationProperties.GetAutomationId(focusedElement)");
+        Read(path).Should().Contain("_focusReturn.Capture(")
+            .And.Contain("_focusReturn.Queue(")
+            .And.Match("*Unloaded*_focusReturn.Cancel();*");
     }
 
     [Fact]
-    public void HomePage_ResolvesCandidateIdentityThroughHeadlessPolicy()
+    public void FocusReturn_UsesRootScopedInputAndRejectsStaleOrDisconnectedRequests()
     {
-        var compactCode = string.Concat(
-            Read("src/MediaMatch.App/Pages/HomePage.xaml.cs")
-                .Where(character => !char.IsWhiteSpace(character)));
+        Read("src/MediaMatch.App/Services/PageFocusReturn.cs").Should()
+            .Contain("PreviewKeyDown += OnPreviewKeyDown")
+            .And.Contain("PreviewKeyDown -= OnPreviewKeyDown")
+            .And.Contain("AddHandler(UIElement.PointerPressedEvent, _pointerPressed, handledEventsToo: true)")
+            .And.Contain("RemoveHandler(UIElement.PointerPressedEvent, _pointerPressed)")
+            .And.Contain("Policy.ObserveInput(App.MainWindow.HasOpenModalDialog())")
+            .And.Match("*TryEnqueue(*!ReferenceEquals(request, _pending)*")
+            .And.Contain("!_page.IsLoaded")
+            .And.Contain("!ReferenceEquals(_page.Frame?.Content, _page)")
+            .And.Contain("!ReferenceEquals(root.Content, request.Root)")
+            .And.Contain("GetActionGroup(target)")
+            .And.Contain("!isCaptured && IsCommandFallback(request, focused)")
+            .And.Contain("parent is CommandBar or ListViewItem")
+            .And.Contain("origin.Parent as StackPanel")
+            .And.Contain("AncestorsAndSelf(focused).Contains(group)")
+            .And.Contain("element is Page or Frame")
+            .And.Contain("Visibility: Visibility.Collapsed")
+            .And.NotContain("Task.Delay(");
+    }
 
-        compactCode.Should()
-            .Contain("FocusReturnPolicy.ResolveCandidateIdentity(")
-            .And.NotContain(
-                "AutomationProperties.GetAutomationId(control)??fallbackAutomationId");
+    [Fact]
+    public void FocusReturn_ResolvesUiaNameFallbackAndPreservesKeyboardVisuals()
+    {
+        Read("src/MediaMatch.App/Services/PageFocusReturn.cs").Should()
+            .Contain("FocusManager.GetFocusedElement(root) as DependencyObject")
+            .And.Match("*FocusReturnPolicy.ResolveFocusIdentity(*AutomationProperties.GetAutomationId(focused), GetElementName(focused)*")
+            .And.Contain("FrameworkElement frameworkElement => frameworkElement.Name")
+            .And.Contain("FocusReturnPolicy.IsUsableFocusedElement(")
+            .And.Contain("FocusReturnPolicy.ResolveCandidateIdentity(")
+            .And.Contain("FocusReturnPolicy.ResolveInvoker(")
+            .And.Contain("isShortcut ? FocusState.Keyboard")
+            .And.Contain("FocusState.Keyboard or FocusState.Pointer")
+            .And.Match("*request.Policy.ShouldRestore(*target.Focus(request.State)*target.StartBringIntoView();*");
+    }
+
+    private static void AssertShortcut(XDocument xaml, string key)
+    {
+        var shortcut = xaml.Descendants().Single(element =>
+            element.Name.LocalName == "KeyboardAccelerator" &&
+            (string?)element.Attribute("Modifiers") == "Control" &&
+            (string?)element.Attribute("Key") == key);
+        ((string?)shortcut.Attribute("Invoked")).Should().Be("PageKeyboardAccelerator_Invoked");
     }
 
     private static string Read(string relativePath) =>
