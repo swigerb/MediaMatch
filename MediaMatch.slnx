@@ -23,6 +23,8 @@
     <Project Path="tests/MediaMatch.EndToEnd.Tests/MediaMatch.EndToEnd.Tests.csproj" />
     <Project Path="tests/MediaMatch.Infrastructure.Tests/MediaMatch.Infrastructure.Tests.csproj" />
     <Project Path="tests/MediaMatch.Infrastructure.Unix.Tests/MediaMatch.Infrastructure.Unix.Tests.csproj" />
+    <Project Path="tests/MediaMatch.SettingsWriterProbe/MediaMatch.SettingsWriterProbe.csproj" />
     <Project Path="tests/MediaMatch.ShellExtension.Tests/MediaMatch.ShellExtension.Tests.csproj" />
+    <Project Path="tests/MediaMatch.UndoJournalProbe/MediaMatch.UndoJournalProbe.csproj" />
   </Folder>
 </Solution>
