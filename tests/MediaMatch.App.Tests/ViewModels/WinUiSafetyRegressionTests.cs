@@ -2559,8 +2559,7 @@ public sealed class WinUiSafetyRegressionTests
                 element.Name.LocalName == "MenuFlyoutItem")
             .Select(element =>
                 (string?)element.Attribute("AutomationProperties.AutomationId"))
-            .Should().Contain("RemovePairedFileMenuItem")
-            .And.HaveCount(2);
+            .Should().Equal("EditRenameFileFormat", "InspectRenameFileMediaInfo", "RemovePairedFileMenuItem");
         document.Descendants().Should().NotContain(element =>
             (string?)element.Attribute("AutomationProperties.AutomationId") ==
             "HomeStatusBar");
@@ -2807,7 +2806,7 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void ExpressionEditor_ExamplesRequireExplicitUseAndExposeHomeFormatCoreSeam()
+    public void ExpressionEditor_ExamplesRequireExplicitUseAndHomeSharesFileAndSamplePreview()
     {
         var document = XDocument.Parse(
             Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml"));
@@ -2855,12 +2854,25 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("UsePatternButton_Click");
         codeBehind.Should().NotContain("ExamplesListView_SelectionChanged");
 
+        var home = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var menu = home.Descendants().Single(element =>
+            (string?)element.Attribute(xamlNamespace + "Name") == "PairedReviewRow")
+            .Elements().Single(element => element.Name.LocalName == "Grid.ContextFlyout");
+        var edit = menu.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "EditRenameFileFormat");
+        ((string?)edit.Attribute("Tag")).Should().Be("{x:Bind}");
+        ((string?)edit.Attribute("Click")).Should().Be("EditRenameFileFormat_Click");
+        var page = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        page.Should().Match(
+            "*EditRenameFileFormat_Click*Tag: PairedReviewItemViewModel row*PairedReviewRows.Contains(row)*" +
+            "ContainerFromItem(row)*item.Focus(FocusState.Keyboard)*await ViewModel.EditFormatCoreAsync(row.CurrentPath)*");
+
         var homeViewModel = Read("src/MediaMatch.App/ViewModels/HomeViewModel.cs");
         homeViewModel.Should().Contain("private Task EditFormatAsync() =>");
         homeViewModel.Should().Contain(
             "EditFormatCoreAsync(invokingFilePath: null)");
         homeViewModel.Should().Contain(
-            "private async Task EditFormatCoreAsync(string? invokingFilePath)");
+            "internal async Task EditFormatCoreAsync(string? invokingFilePath)");
         homeViewModel.Should().Contain(
             "new ExpressionEditorDialog(expressionEngine, SelectedPreset?.RenamePattern, invokingFilePath: invokingFilePath)");
         homeViewModel.Should().NotContain("EditFormatForRowAsync");

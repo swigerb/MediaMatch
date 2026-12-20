@@ -90,7 +90,7 @@ The following local and registered providers also expose attribution metadata:
 - **Visual Expression Builder** — Construct rename patterns with syntax highlighting and token insertion
 - **Scriban Templates** — Flexible rename patterns (`{n} - {s00e00} - {t}`)
 - **Rich Binding Tokens** — `{jellyfin}` (Jellyfin-compatible naming), `{acf}` (audio channel format: 5.1/7.1), `{dovi}` (Dolby Vision), `{hdr}` (HDR format), `{resolution}` (4K/1080p), `{bitdepth}` (10-bit/8-bit)
-- **Live Preview** — See formatted output update in real time as you edit expressions
+- **Live Preview** — On Windows, focus a Rename row and press **Shift+F10 > Edit format** to preview its current file, or open **Expression sandbox** from the toolbar for synthetic samples. Previewing never renames files. **Save to Settings** changes the pattern and requires a new review before Apply.
 
 ### MediaInfo Inspector
 - **Full ffprobe Analysis** — Detailed per-stream media properties powered by `ffprobe`

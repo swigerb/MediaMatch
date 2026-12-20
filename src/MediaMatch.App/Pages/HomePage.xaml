@@ -872,6 +872,17 @@
                                     <Grid.ContextFlyout>
                                         <MenuFlyout>
                                             <MenuFlyoutItem
+                                                Text="Edit format…"
+                                                Tag="{x:Bind}"
+                                                Click="EditRenameFileFormat_Click"
+                                                ToolTipService.ToolTip="Preview a naming pattern with this file"
+                                                AutomationProperties.Name="Edit format…"
+                                                AutomationProperties.AutomationId="EditRenameFileFormat">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE70F;" />
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutItem
                                                 Text="Inspect MediaInfo"
                                                 Tag="{x:Bind CurrentPath, Mode=OneWay}"
                                                 Click="InspectMediaInfo_Click"

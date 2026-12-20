@@ -1460,6 +1460,21 @@ public sealed partial class HomePage : Page
         }
     }
 
+    private async void EditRenameFileFormat_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuFlyoutItem { Tag: PairedReviewItemViewModel row } ||
+            !ViewModel.PairedReviewRows.Contains(row) || string.IsNullOrWhiteSpace(row.CurrentPath))
+        {
+            _notificationService.ShowWarning("This file is no longer in Rename. Choose another row.");
+            return;
+        }
+
+        // Let the dialog restore the invoking row, not the transient menu item.
+        if (PairedReviewList.ContainerFromItem(row) is ListViewItem item)
+            item.Focus(FocusState.Keyboard);
+        await ViewModel.EditFormatCoreAsync(row.CurrentPath);
+    }
+
     private async void InspectMediaInfo_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: string { Length: > 0 } filePath })

@@ -2839,8 +2839,15 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private Task EditFormatAsync() =>
         EditFormatCoreAsync(invokingFilePath: null);
 
-    private async Task EditFormatCoreAsync(string? invokingFilePath)
+    internal async Task EditFormatCoreAsync(string? invokingFilePath)
     {
+        if (ShellIsBusy)
+        {
+            StatusMessage = "Wait for the current operation to finish before editing a format.";
+            _notificationService?.ShowWarning(StatusMessage);
+            return;
+        }
+
         try
         {
             var expressionEngine = App.GetService<Core.Expressions.IExpressionEngine>();
