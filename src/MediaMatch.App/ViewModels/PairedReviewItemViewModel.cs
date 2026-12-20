@@ -24,6 +24,7 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
 {
     private FileItemViewModel? _source;
     private FileItemViewModel? _review;
+    private bool _hasDuplicateSourceName;
 
     /// <summary>Creates a paired row whose source and review may be attached independently.</summary>
     public PairedReviewItemViewModel(
@@ -58,18 +59,30 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     /// Real current filesystem path for Inspect, Reveal and reviewed actions. Never use Key as a path.
     /// </summary>
     public string CurrentPath => _source?.CurrentPath ?? _review?.CurrentPath ?? string.Empty;
-    public string SourceAutomationName => _source?.SourceAutomationName ??
-        _review?.SourceAutomationName ?? SourceFileName;
-    public string SourceSelectionAutomationName => _source?.SourceSelectionAutomationName ??
-        $"Select source file {SourceFileName}";
-    public string SourceStatusDisplay => _source?.SourceStatus switch
+
+    internal bool HasDuplicateSourceName
+    {
+        get => _hasDuplicateSourceName;
+        set => SetProperty(ref _hasDuplicateSourceName, value, string.Empty);
+    }
+
+    private string WithSourceFolder(string label) =>
+        HasDuplicateSourceName && Path.GetDirectoryName(CurrentPath) is { Length: > 0 } folder
+            ? $"{label} · Source folder: {folder}"
+            : label;
+
+    public string SourceAutomationName => WithSourceFolder(
+        _source?.SourceAutomationName ?? _review?.SourceAutomationName ?? SourceFileName);
+    public string SourceSelectionAutomationName => WithSourceFolder(
+        _source?.SourceSelectionAutomationName ?? $"Select source file {SourceFileName}");
+    public string SourceStatusDisplay => WithSourceFolder(_source?.SourceStatus switch
     {
         _ when _source?.IsCompleted == true => "Renamed",
         SourceMatchStatus.Matched => $"Matched · {_source.SourceMatchConfidence:P0}",
         SourceMatchStatus.AlreadyOrganized => "Already organized",
         SourceMatchStatus.NoMatch => "Needs review",
         _ => "Awaiting match"
-    };
+    });
 
     public bool IsSourceSelected
     {
@@ -111,13 +124,13 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     public string InclusionAutomationName => HasReview
         ? MatchSelectionAutomationName
         : SourceSelectionAutomationName;
-    public string RemoveAutomationName => $"Remove {CurrentFileName} from the list";
+    public string RemoveAutomationName => WithSourceFolder($"Remove {CurrentFileName} from the list");
 
-    public string ReviewAutomationName => _review?.NeedsOnlyMatchChoice == true
+    public string ReviewAutomationName => WithSourceFolder(_review?.NeedsOnlyMatchChoice == true
         ? $"{SourceFileName}, {DisplayDestinationFileName}, {DestinationSecondaryDisplay}"
-        : _review?.AutomationName ?? $"{SourceFileName}, not matched";
-    public string MatchSelectionAutomationName => _review?.MatchSelectionAutomationName ??
-        $"Select match {SourceFileName}";
+        : _review?.AutomationName ?? $"{SourceFileName}, not matched");
+    public string MatchSelectionAutomationName => WithSourceFolder(
+        _review?.MatchSelectionAutomationName ?? $"Select match {SourceFileName}");
     private bool IsAwaitingChoice => _review?.IsAwaitingMatchChoice == true;
     public string DestinationAutomationName => IsAwaitingChoice
         ? $"{SourceFileName}: no proposed name yet"
@@ -137,10 +150,10 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     public string ReviewStatusLabel => _review?.ReviewStatusLabel ?? "Pending";
     public bool CanChooseMatch => _review?.CanChooseMatch == true;
     public bool CanMatchByProviderId => _review?.CanMatchByProviderId == true;
-    public string ChooseMatchAutomationName => _review?.ChooseMatchAutomationName ??
-        $"Choose match for {SourceFileName}";
-    public string MatchByProviderIdAutomationName => _review?.MatchByProviderIdAutomationName ??
-        $"Match {SourceFileName} by provider ID";
+    public string ChooseMatchAutomationName => WithSourceFolder(
+        _review?.ChooseMatchAutomationName ?? $"Choose match for {SourceFileName}");
+    public string MatchByProviderIdAutomationName => WithSourceFolder(
+        _review?.MatchByProviderIdAutomationName ?? $"Match {SourceFileName} by provider ID");
     public string MatchByProviderIdHelpText => _review?.MatchByProviderIdHelpText ??
         "No configured exact-ID provider is available for this reviewed unit";
     public bool CanResolveConflict => _review?.CanResolveConflict == true;
