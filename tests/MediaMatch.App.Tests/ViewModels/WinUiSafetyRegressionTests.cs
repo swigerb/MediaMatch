@@ -334,15 +334,12 @@ public sealed class WinUiSafetyRegressionTests
     {
         var document = XDocument.Parse(
             Read("src/MediaMatch.App/Pages/HomePage.xaml"));
-        var conflictRow = document.Descendants()
-            .Single(element =>
-                element.Name.LocalName == "StackPanel" &&
-                ((string?)element.Attribute("Visibility")) ==
-                    "{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+        var conflictRow = GetConflictActions(document);
         var conflictButtons = conflictRow.Elements()
-            .Where(element => element.Name.LocalName == "Button")
+            .Where(element => element.Name.LocalName != "Grid.ColumnDefinitions")
             .ToList();
 
+        conflictButtons.Should().HaveCount(3).And.OnlyContain(element => element.Name.LocalName == "Button");
         conflictButtons.Select(element => (
                 (string?)element.Attribute("AutomationProperties.AutomationId"),
                 (string?)element.Attribute("Content"),
@@ -352,16 +349,77 @@ public sealed class WinUiSafetyRegressionTests
                 ("EditConflictFileNameButton", "Edit filename", "EditDestinationFileName_Click", null),
                 ("ChooseConflictFolderButton", "Choose folder", "ChooseDestinationFolder_Click", null),
                 ("SkipConflictButton", "Skip", "SkipReviewedUnit_Click", null));
-        conflictRow.Elements().Should().HaveCount(3);
-        conflictButtons.Should().OnlyContain(element =>
-            ((string?)element.Attribute("AutomationProperties.Name"))
-                != null);
+        conflictButtons.Select(button => (string?)button.Attribute("AutomationProperties.Name"))
+            .Should().Equal("Edit destination filename", "Choose another destination folder",
+                "Skip this reviewed file and companions");
         conflictRow.DescendantsAndSelf()
             .Attributes()
             .Should()
             .NotContain(attribute =>
                 attribute.Value.Contains("Overwrite", StringComparison.OrdinalIgnoreCase));
     }
+
+    [Fact]
+    public void HomePage_ConflictRow_UsesFullPairedWidthInKeyboardOrder()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var ns = document.Root!.Name.Namespace;
+        var actions = GetConflictActions(document);
+        actions.Name.LocalName.Should().Be("Grid",
+            "a horizontal StackPanel measures without a width limit and pushes Skip offscreen at 520 DIP");
+        var pair = actions.Parent!;
+        ((string?)pair.Attribute("AutomationProperties.AutomationId")).Should().Be("PairedReviewRow",
+            "the actions must not compete with the selection checkbox in the matched half");
+        ((string?)actions.Attribute("Tag")).Should().Be("review", "keyboard selection uses the nearest review tag");
+        ((int?)actions.Attribute("Grid.Column") ?? 0).Should().Be(0);
+        ((int?)actions.Attribute("Grid.ColumnSpan")).Should().Be(
+            pair.Element(ns + "Grid.ColumnDefinitions")!.Elements().Count());
+        ((int?)actions.Attribute("Grid.Row")).Should().Be(1);
+        var actionRow = pair.Element(ns + "Grid.RowDefinitions")!.Elements().ElementAt(1);
+        ((string?)actionRow.Attribute("Height")).Should().Be("Auto", "wrapped labels must grow the row");
+
+        actions.Element(ns + "Grid.ColumnDefinitions")!.Elements()
+            .Select(column => (string?)column.Attribute("Width"))
+            .Should().Equal(["2*", "2*", "*"], "each action needs a bounded share, including Skip");
+        var buttons = actions.Elements(ns + "Button").ToList();
+        buttons.Select(button => (int?)button.Attribute("Grid.Column") ?? 0)
+            .Should().Equal([0, 1, 2], "visual order must match the Edit, Choose, Skip tab order");
+        buttons.Should().OnlyContain(button =>
+            button.Attribute("TabIndex") == null && button.Attribute("IsTabStop") == null &&
+            button.Attribute("IsEnabled") == null && button.Attribute("Visibility") == null,
+            "the conflict group must expose all three standard, enabled tab stops together");
+    }
+
+    [Fact]
+    public void HomePage_ConflictRow_WrapsVisibleButtonContentAtLargeTextSizes()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var ns = document.Root!.Name.Namespace;
+        var x = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var actions = GetConflictActions(document);
+        actions.Elements(ns + "Button").Should().HaveCount(3).And.OnlyContain(button =>
+            (string?)button.Attribute("Style") == "{StaticResource ConflictActionButtonStyle}" &&
+            !string.IsNullOrWhiteSpace((string?)button.Attribute("ToolTipService.ToolTip")));
+
+        var style = document.Descendants(ns + "Style").Single(element =>
+            (string?)element.Attribute(x + "Key") == "ConflictActionButtonStyle");
+        var setters = style.Elements(ns + "Setter");
+        var label = setters.Single(setter => (string?)setter.Attribute("Property") == "ContentTemplate")
+            .Descendants(ns + "TextBlock").Single();
+        ((string?)label.Attribute("Text")).Should().Be("{Binding}", "the label must display the button's Content");
+        ((string?)label.Attribute("TextWrapping")).Should().Be("Wrap", "even long individual words must fit");
+        actions.Elements(ns + "Button").Append(actions).Append(label).Attributes()
+            .Select(attribute => attribute.Name.LocalName)
+            .Concat(setters.Select(setter => (string)setter.Attribute("Property")!))
+            .Should().NotIntersectWith(
+                ["Width", "Height", "MaxHeight", "MaxLines", "TextTrimming", "IsTextScaleFactorEnabled"],
+                "available width and scaled text must determine each action's size");
+    }
+
+    private static XElement GetConflictActions(XDocument document) =>
+        document.Descendants().Single(element =>
+            (string?)element.Attribute("Visibility") ==
+                "{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
 
     [Fact]
     public void HomePage_DatasourceIsRadioSelectorAndReviewActionsHaveStableIds()
