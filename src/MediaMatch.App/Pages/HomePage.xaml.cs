@@ -718,14 +718,26 @@ public sealed partial class HomePage : Page
         if (firstMatch is null)
             return;
 
-        // The preview queues its row additions. Resolve the exact handoff item after them.
+        QueueRenameHandoffFocus(
+            pair => ReferenceEquals(pair.Review, firstMatch) && pair.IsReviewMatched,
+            RenameApplyButton);
+    }
+
+    private void QueueRenameHandoffFocus(Func<PairedReviewItemViewModel, bool> matches, Control fallback)
+    {
+        if (XamlRoot is not { } root)
+            return;
+
+        // Let queued row additions finish, but don't follow a user who has moved on.
+        var origin = FocusManager.GetFocusedElement(root);
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (!IsLoaded || !IsRenameModeActive || ViewModel.IsProcessing)
+            if (!IsLoaded || !IsRenameModeActive || ViewModel.IsProcessing ||
+                !ReferenceEquals(XamlRoot, root) || !ReferenceEquals(FocusManager.GetFocusedElement(root), origin))
                 return;
 
-            var row = ViewModel.PairedReviewRows.FirstOrDefault(pair => ReferenceEquals(pair.Review, firstMatch));
-            if (row is null || !row.IsReviewMatched)
+            var row = ViewModel.PairedReviewRows.FirstOrDefault(matches);
+            if (row is null)
                 return;
 
             PairedReviewList.ScrollIntoView(row);
@@ -733,8 +745,8 @@ public sealed partial class HomePage : Page
             if (PairedReviewList.ContainerFromItem(row) is ListViewItem item && item.Focus(FocusState.Programmatic))
                 return;
 
-            if (CanReceiveFocus(RenameApplyButton))
-                RenameApplyButton.Focus(FocusState.Programmatic);
+            if (CanReceiveFocus(fallback))
+                fallback.Focus(FocusState.Programmatic);
         });
     }
 
@@ -783,6 +795,9 @@ public sealed partial class HomePage : Page
         ViewModel.StatusMessage = addedCount == 0
             ? $"Selected {paths.Count} {source} file{(paths.Count == 1 ? string.Empty : "s")} in Rename."
             : $"Sent {addedCount} {source} file{(addedCount == 1 ? string.Empty : "s")} to Rename.";
+        QueueRenameHandoffFocus(
+            pair => pair.Source is { IsSelected: true } file && selectedPaths.Contains(file.FilePath),
+            MatchPreviewButton);
     }
 
     private void PairedReviewList_KeyDown(object sender, KeyRoutedEventArgs args)

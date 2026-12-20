@@ -414,9 +414,18 @@ public sealed class WinUiSafetyRegressionTests
         var handler = page[start..end];
 
         handler.Should().Contain("await ViewModel.PreviewEpisodesHandoffAsync(e)")
-            .And.Contain("DispatcherQueue.TryEnqueue")
-            .And.Contain("!IsRenameModeActive")
+            .And.Contain("QueueRenameHandoffFocus(")
             .And.Contain("ReferenceEquals(pair.Review, firstMatch)")
+            .And.Contain("pair.IsReviewMatched")
+            .And.Contain("RenameApplyButton");
+
+        var targetStart = page.IndexOf("private void QueueRenameHandoffFocus(", StringComparison.Ordinal);
+        var targetEnd = page.IndexOf("\n    private ", targetStart + 1, StringComparison.Ordinal);
+        page[targetStart..targetEnd].Should().Contain("DispatcherQueue.TryEnqueue")
+            .And.Contain("!IsRenameModeActive")
+            .And.Contain("!IsLoaded")
+            .And.Contain("ViewModel.IsProcessing")
+            .And.Contain("ViewModel.PairedReviewRows.FirstOrDefault(")
             .And.Contain("PairedReviewList.ScrollIntoView(row)")
             .And.Contain("PairedReviewList.ContainerFromItem(row)")
             .And.Contain("item.Focus(FocusState.Programmatic)");
@@ -3344,6 +3353,11 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("ViewModel.SetOriginalFilesSelected(false);");
         codeBehind.Should().Contain(
             "file.IsSelected = selectedPaths.Contains(file.FilePath);");
+        var start = codeBehind.IndexOf("private void SendFilesToRename(", StringComparison.Ordinal);
+        var end = codeBehind.IndexOf("\n    private ", start + 1, StringComparison.Ordinal);
+        codeBehind[start..end].Should().Match(
+            "*NavigateToHome(\"rename\")*QueueRenameHandoffFocus(*pair.Source*IsSelected: true*selectedPaths.Contains(*MatchPreviewButton*",
+            "Filter and List must land on a sent row, not the footer or the first unrelated file");
     }
 
     [Fact]
