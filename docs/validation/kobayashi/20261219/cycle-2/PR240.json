@@ -1,0 +1,26 @@
+{
+  "target": "#240",
+  "sha": "029eddd7d950150b351b7e9ff8915a5aadf69f50",
+  "tree": "fccb2e45bb42f7582bd32fdb22f7db71e8489b18",
+  "productVersion": "1.0.0+029eddd7d950150b351b7e9ff8915a5aadf69f50",
+  "architecture": "x64",
+  "sourceDate": "2026-12-19",
+  "decision": "NOT_SIGNED_OFF",
+  "engineeringBlockers": [
+    "PresetEditorDialog content unreachable at minimum (nested ScrollViewer plus FullSizeDesired)"
+  ],
+  "missingEvidence": [
+    "scroll-to-end capture",
+    "HC",
+    "installed run",
+    "owner signoff",
+    "Uno visual"
+  ],
+  "limitations": "Default-size editor is fine; toggle fixed.",
+  "retests": [
+    "minimum editor scrolled to the end with Advanced options and Keyboard Shortcut visible and usable",
+    "HC"
+  ],
+  "integration": "rejected until fixed",
+  "mergeApproval": "not approved"
+}

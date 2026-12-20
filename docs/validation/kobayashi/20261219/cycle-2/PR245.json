@@ -1,0 +1,27 @@
+{
+  "target": "#245 local rehearsal (not live head 80839189)",
+  "sha": "9f4bfb11ef1fbd8ed4421bee0461bbd8fbdc46cc",
+  "tree": "7d5219be5f5201c206e4237dff4c5cc7157ebabd",
+  "productVersion": "1.0.0+9f4bfb11ef1fbd8ed4421bee0461bbd8fbdc46cc",
+  "architecture": "x64",
+  "sourceDate": "2026-12-19",
+  "decision": "NOT_SIGNED_OFF",
+  "engineeringBlockers": [
+    "History minimum clip (#238)",
+    "PresetEditor minimum overflow (#240)",
+    "conflict labels clipped (#242; rehearsal-actions.png)"
+  ],
+  "missingEvidence": [
+    "HC",
+    "installed run",
+    "owner signoff",
+    "Uno visual",
+    "keyboard/focus/speech"
+  ],
+  "limitations": "Rehearsal only; this is not a merge decision for 80839189. The toggle and footer fixes carry through; policy4 Skip keeps both hashes.",
+  "retests": [
+    "rebuild once the three component fixes land, then repeat the minimum-size History, PresetEditor and conflict captures"
+  ],
+  "integration": "n/a (rehearsal)",
+  "mergeApproval": "not approved"
+}

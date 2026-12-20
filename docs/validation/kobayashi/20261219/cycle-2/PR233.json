@@ -1,0 +1,25 @@
+{
+  "target": "#233",
+  "sha": "ce888cf365ec0e55fa9541eee695a156e1a181bc",
+  "tree": "8e8bef752ea6b512cb80f0080d13d2c50223f6f6",
+  "productVersion": "1.0.0+ce888cf365ec0e55fa9541eee695a156e1a181bc",
+  "architecture": "x64",
+  "sourceDate": "2026-12-19",
+  "decision": "BLOCKED",
+  "engineeringBlockers": [],
+  "missingEvidence": [
+    "HC",
+    "installed run",
+    "owner signoff",
+    "Uno visual",
+    "keyboard/focus/speech"
+  ],
+  "limitations": "The navigation guard only changes HomePageLayoutMetrics. Shell and Settings at minimum are clean, and the toggle is fixed.",
+  "retests": [
+    "HC",
+    "keyboard navigation of the nav menu",
+    "Uno visual"
+  ],
+  "integration": "non-rejected",
+  "mergeApproval": "not approved"
+}
