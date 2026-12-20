@@ -1,0 +1,18 @@
+e21a9c540ebf5b06fe5bcbf00971feacc5abbfdb
+ctrl4 Hyperlink/ Load files 50x32
+default A[CBF43926].mkv, Match, actual CBF43926 | B[00000000].mkv, Mismatch, actual CBF43926, expected 00000000 | C.mkv, Calculated, actual CBF43926 | D[CBF4392Z].mkv, Calculated only (invalid filename CRC32), actual CBF43926
+default ListItem/ B[00000000].mkv, Mismatch, actual CBF43926, expected 00000000 2378x122
+menu MenuItem/CopyChecksumHash Copy hash 276x41
+menu MenuItem/RevealChecksumFile Reveal in File Explorer 276x41
+menu MenuItem/RemoveChecksumFile Remove from checksum list 276x41
+maximized A[CBF43926].mkv, Match, actual CBF43926 | B[00000000].mkv, Mismatch, actual CBF43926, expected 00000000 | C.mkv, Calculated, actual CBF43926 | D[CBF4392Z].mkv, Calculated only (invalid filename CRC32), actual CBF43926
+maximized ListItem/ B[00000000].mkv, Mismatch, actual CBF43926, expected 00000000 3359x122
+menu MenuItem/CopyChecksumHash Copy hash 275x41
+menu MenuItem/RevealChecksumFile Reveal in File Explorer 275x41
+menu MenuItem/RemoveChecksumFile Remove from checksum list 275x41
+minimum A[CBF43926].mkv, Match, actual CBF43926 | B[00000000].mkv, Mismatch, actual CBF43926, expected 00000000 | C.mkv, Calculated, actual CBF43926 | D[CBF4392Z].mkv, Calculated only (invalid filename CRC32), actual CBF43926
+minimum ListItem/ B[00000000].mkv, Mismatch, actual CBF43926, expected 00000000 670x123
+menu MenuItem/CopyChecksumHash Copy hash 276x41
+menu MenuItem/RevealChecksumFile Reveal in File Explorer 276x41
+menu MenuItem/RemoveChecksumFile Remove from checksum list 276x41
+Three rows remain; all four original files are intact. No journal.

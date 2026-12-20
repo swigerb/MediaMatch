@@ -1,12 +1,14 @@
 # STATUS: SCOUT RUN REQUIRED (MINIMAL SCOPE — 7 CHECKS)
 
-> **Completion log — 20 December 2026: 0/7 watched passes.** The corrected [#215](https://github.com/swigerb/MediaMatch/pull/215) kit is staged, not transferred or installed. A and B await private transfer, clean guests and a maintainer witness. C also needs the original preview.9. Stop if the PR head changes. See [owner decisions](../MAINTAINER-DECISIONS.md).
+> **STOP — no authorized installer.** [Kit `1d128272` withdrawn](https://github.com/swigerb/MediaMatch/issues/138#issuecomment-7894685112) after a [delayed refresh enabled Apply with zero visible sources](../kobayashi/20261219/README.md#delayed-refresh). Do not transfer the kit or run any command below. Wait for a replacement guide, reviewed head and new hashes. Never use an older copy.
+>
+> **Completion log — 20 December 2026: 0/7 watched passes.** No transfer or installation. A and B await new bytes, clean guests and a maintainer witness. C also needs the original preview.9. See [owner decisions](../MAINTAINER-DECISIONS.md).
 
 **Microsoft Scout: Windows 11 x64 only, watched by the maintainer.** This list replaces the broad task list in the old kit. Preserve [the 131-file preflight](https://github.com/swigerb/MediaMatch/issues/138#issuecomment-7868254986). Do **not** repeat preflight as a run, retest ARM64/Surface, reset a personal device, rerun Squad checks, test UX branches or certify Store packages. Seven assignments are **not** seven passes or a waiver of the other original rows.
 
 The [engineering replays](../kobayashi/20261219/README.md#corrected-x64-candidate) do not verify installed behavior. Never use the original V, an intermediate repair, [#254](https://github.com/swigerb/MediaMatch/pull/254), or an earlier return template.
 
-## One target for every row
+## Withdrawn target for every row (historical only)
 
 [PR #215](https://github.com/swigerb/MediaMatch/pull/215), `swigerb-integration-1-1`, source `1d128272665105de71c80bf641da5742c7db9a48`, tree `3e1ad91f9a96a57702c65f4b4cac0041fec1739c`. Unsigned `MediaMatch.Desktop`, `win-x64`, installed EXE and DLL ProductVersion **`1.0.0+1d128272665105de71c80bf641da5742c7db9a48`**.
 
@@ -17,6 +19,7 @@ Use three independent clean disposable Windows 11 x64 images A/B/C, not Windows 
 Run in a **non-elevated** PowerShell on each fresh guest, before any install. Only the disposable guest account receives the two overrides, so Settings-driven uninstall inherits them. Sign out and back in **before** starting capture.
 
 ```powershell
+throw 'STOP: this installer is withdrawn. Obtain the current approved handoff before running any checks.'
 $ErrorActionPreference = 'Stop'
 $os = Get-CimInstance Win32_OperatingSystem
 if ($os.ProductType -ne 1 -or [int]$os.BuildNumber -lt 22000) { throw 'Windows 11 client required' }

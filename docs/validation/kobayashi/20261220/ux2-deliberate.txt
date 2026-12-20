@@ -1,0 +1,8 @@
+e21a9c540ebf5b06fe5bcbf00971feacc5abbfdb EpisodeResultsScrollViewer 2378x997
+Tab 1 CheckBox Select S00E01: El Camino: A Breaking Bad Movie for Rename
+Tab 2 CheckBox Select S01E01: Pilot for Rename
+t=819 Rename metrics: 105 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review
+t=2000 focus=CommandConsoleInput Rename metrics: 105 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review
+t=6103 Post-Send: Edit CommandConsoleInput Media Match command input, 2547x66. Rename metrics: 105 file(s) | 105 matched | 105/105 selected for Apply | 0 needs review
+Distinct Pilot rows: 8.
+105 names and hashes intact; no journal.

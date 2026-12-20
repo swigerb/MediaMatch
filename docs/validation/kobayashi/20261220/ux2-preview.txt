@@ -1,0 +1,8 @@
+e21a9c540ebf5b06fe5bcbf00971feacc5abbfdb MenuItem EditRenameFileFormat
+before focus=ListItem/ExpressionPreviewTargetSynthetic Synthetic samples
+loaded focus=ListItem/ExpressionCategoryTv TV Episodes
+Preview=Breaking.Bad.S01E01 - 1080p.mp4
+Synthetic: Breaking.Bad.S01E01 - 1080p
+Restored: Breaking.Bad.S01E01 - 1080p.mp4
+returned focus=ListItem/ Breaking.Bad.S01E01.mp4, not matched
+No mutation or journal.

@@ -1,0 +1,7 @@
+e21a9c540ebf5b06fe5bcbf00971feacc5abbfdb EpisodeResultsScrollViewer 2378x997
+Tab 1 CheckBox Select S00E01: El Camino: A Breaking Bad Movie for Rename
+Tab 2 CheckBox Select S01E01: Pilot for Rename
+t=1367 Post-Send: ListItem  Breaking.Bad.S01E01.1080p.mp4 → Breaking Bad - S01E01 - Pilot.mp4, TV Series, 100% confidence, 2414x84. Rename metrics: 1 file(s) | 1 matched | 1/1 selected for Apply | 0 needs review
+Distinct Pilot rows: 1.
+Next stop: PairedInclusionCheckBox
+1 names and hashes intact; no journal.

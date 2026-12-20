@@ -1,0 +1,19 @@
+Listener 1 1 Notification|NotificationKind_Other|NotificationProcessing_ImportantAll|Error icon Revert incomplete Reverted 31 files; 2 not undone.
+Listener 2 1 Notification|NotificationKind_Other|NotificationProcessing_ImportantAll|Error icon Revert incomplete Reverted 31 files; 2 not undone.
+e21a9c540ebf5b06fe5bcbf00971feacc5abbfdb 31 reverted, 2 refused
+HistorySearchBox 553x49
+HistorySessionList 686x107
+HistoryRevertResultInfoBar 686x76
+HistoryRevertResultDetails 686x83
+HistoryStatusText 650x27
+Tab 1 ListItem/
+Tab 2 ListItem/
+Tab 3 CheckBox/HistoryEntryRevertCheckBox
+Tab 4 Button/RevealHistoryEntryButton
+Tab 5 Button/CloseButton
+Tab 6 Pane/HistoryRevertResultDetails
+end Batch-renamed-5.mkv,Batch-renamed-4.mkv
+end Batch-renamed-2.mkv,Batch-renamed-1.mkv
+home Batch-renamed-33.mkv,Batch-renamed-32.mkv
+Tab out MainNavigationConsole
+Verified 31 restorations, two preserved occupied pairs and unrelated session.

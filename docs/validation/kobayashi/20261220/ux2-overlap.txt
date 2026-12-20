@@ -1,0 +1,6 @@
+e21a9c540ebf5b06fe5bcbf00971feacc5abbfdb t=846 Rename metrics: 200 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review
+t=3187 focus=SendEpisodesToRenameButton status=Episodes: Wait for Rename to finish, then send the episodes again.
+t=24231 after deliberate move: EpisodeSearchBox
+t=26078 Rename metrics: 200 file(s) | 200 matched | 200/200 selected for Apply | 0 needs review
+Distinct Pilot rows: 13.
+200 names and hashes intact; no journal.
