@@ -68,6 +68,7 @@ internal static class WorkflowServiceRegistration
 #if !MEDIAMATH_TESTS
         services.AddTransient<HistoryViewModel>(sp => new HistoryViewModel(
             sp.GetRequiredService<IUndoService>(),
+            logger: sp.GetRequiredService<ILogger<HistoryViewModel>>(),
             dialogService: sp.GetRequiredService<IDialogService>()));
 #else
         services.AddTransient<HistoryViewModel>();

@@ -5,6 +5,8 @@ using CommunityToolkit.Mvvm.Input;
 using MediaMatch.App.Services;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 #if !MEDIAMATH_TESTS
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
@@ -27,6 +29,7 @@ public partial class HistoryViewModel : ViewModelBase
     };
 
     private readonly IUndoService _undoService;
+    private readonly ILogger<HistoryViewModel> _logger;
     private readonly Func<Task<bool>> _confirmClearHistory;
     private readonly Func<HistorySessionViewModel, IReadOnlyList<HistoryEntryViewModel>, Task<bool>>
         _confirmRevertSession;
@@ -153,7 +156,8 @@ public partial class HistoryViewModel : ViewModelBase
             confirmRevertSession = null,
         Func<HistoryEntryViewModel, Task<bool>>? revealEntry = null,
         Func<HistorySessionViewModel, IReadOnlyList<HistoryEntryViewModel>, Task<bool>>?
-            confirmRevertCheckedFiles = null
+            confirmRevertCheckedFiles = null,
+        ILogger<HistoryViewModel>? logger = null
 #if !MEDIAMATH_TESTS
         , IDialogService? dialogService = null
 #endif
@@ -161,6 +165,7 @@ public partial class HistoryViewModel : ViewModelBase
     {
         ArgumentNullException.ThrowIfNull(undoService);
         _undoService = undoService;
+        _logger = logger ?? NullLogger<HistoryViewModel>.Instance;
 #if !MEDIAMATH_TESTS
         _dialogService = dialogService;
 #endif
@@ -291,7 +296,10 @@ public partial class HistoryViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error loading history: {ex.Message}";
+            _logger.LogError(ex, "Could not load rename history");
+            StatusMessage = ex is TimeoutException
+                ? "History is busy. Wait a moment, then reopen History."
+                : "Couldn’t load history. Check file permissions, then reopen History.";
         }
         finally
         {
@@ -347,7 +355,7 @@ public partial class HistoryViewModel : ViewModelBase
             foreach (var entry in result.Entries)
             {
                 LastUndoResults.Add(
-                    $"{Path.GetFileName(entry.NewPath)}: {(entry.Success ? "Reverted" : "Not undone")} — {entry.Reason}");
+                    $"{Path.GetFileName(entry.NewPath)}: {(entry.Success ? "Reverted" : "Not undone")} — {GetRevertReason(entry)}");
             }
 
             var revertSummary = FormatUndoSummary(result);
@@ -364,13 +372,22 @@ public partial class HistoryViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Could not revert history session {SessionId}", session.SessionId);
             LastRevertSucceeded = false;
             LastUndoResults.Clear();
             LastUndoSummary = "Revert failed.";
             SetRevertResult(
                 Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error,
                 "Revert failed",
-                ex.Message);
+                ex switch
+                {
+                    TimeoutException => "History is busy. Wait a moment, then try again.",
+                    InvalidOperationException when ex.Message.EndsWith("no files were reverted.", StringComparison.Ordinal) =>
+                        "The selection is no longer valid; no files were reverted. Reopen History and select the files again.",
+                    IOException or UnauthorizedAccessException =>
+                        "Close any open files and check folder permissions. Reopen History to review the files before retrying.",
+                    _ => "Reopen History and check which files still need to be reverted before trying again."
+                });
             RevertCompleted?.Invoke(this, EventArgs.Empty);
         }
     }
@@ -613,6 +630,19 @@ public partial class HistoryViewModel : ViewModelBase
             || session.Entries.Any(entry =>
                 entry.OriginalPath.Contains(search, StringComparison.OrdinalIgnoreCase)
                 || entry.NewPath.Contains(search, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private string GetRevertReason(UndoEntryResult entry)
+    {
+        // UndoService can return a caught filesystem exception as a per-file result.
+        if (entry.Success || (!entry.Reason.StartsWith("Undo failed", StringComparison.Ordinal) &&
+                              entry.Reason.IndexOfAny(['/', '\\']) < 0))
+            return entry.Reason;
+
+        _logger.LogWarning("Could not revert history entry {EntryId}: {Reason}", entry.EntryId, entry.Reason);
+        return entry.Reason.StartsWith("Undo failed. Temporary path retained", StringComparison.Ordinal)
+            ? "A temporary file was kept. Check the diagnostic log for its location before retrying."
+            : "Check that the file is accessible and that you have permission to change it.";
     }
 
     private void SetRevertResult(
