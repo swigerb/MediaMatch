@@ -15,6 +15,11 @@ public sealed partial class FilterPanel : UserControl
     public event EventHandler? SendFilteredFilesRequested;
     public event Action<string>? InspectMediaInfoRequested;
 
+    // Only the toolbar is Auto-sized. Feeding the actual star heights back to Home would prevent shrinking.
+    internal double MinimumContentHeight => Math.Max(MinHeight,
+        FilterLayout.Padding.Top + FilterLayout.Padding.Bottom + FilterLayout.RowSpacing +
+        ToolbarRow.ActualHeight + FileRow.MinHeight + ResultsLayout.RowSpacing + DetailRow.MinHeight);
+
     public FilterPanel()
     {
         ViewModel = new FilterPanelViewModel();

@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using FluentAssertions;
+using MediaMatch.App.Services;
 
 namespace MediaMatch.App.Tests.ViewModels;
 
@@ -2512,6 +2513,25 @@ public sealed class WinUiSafetyRegressionTests
             .Should().OnlyContain(element =>
                 (string?)element.Attribute("Background") ==
                 "{ThemeResource CardBackgroundFillColorDefaultBrush}");
+    }
+
+    [Fact]
+    public void Filter_StackedPanes_ReserveCompleteFileRowsBelowTheMeasuredToolbar()
+    {
+        var filter = XDocument.Parse(Read("src/MediaMatch.App/Controls/FilterPanel.xaml"));
+        var x = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var rows = filter.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "DetailRow")
+            .Parent!.Elements().ToArray();
+        var filePaneHeight = (double?)rows[0].Attribute("MinHeight") ?? 0;
+
+        // At 144 DPI we measured 66 px per file, but only 33 px for the entire compact list.
+        HomePageLayoutMetrics.ListViewportHeight(filePaneHeight, 24, 4, 2).Should().BeGreaterThanOrEqualTo(2 * 44);
+        HomePageLayoutMetrics.ListViewportHeight(filePaneHeight, 48, 4, 2).Should().BeGreaterThanOrEqualTo(96,
+            "a larger text setting must still leave room for a complete filename and folder");
+        Read("src/MediaMatch.App/Controls/FilterPanel.xaml.cs").Should()
+            .Match("*MinimumContentHeight*ToolbarRow.ActualHeight*FileRow.MinHeight*DetailRow.MinHeight*");
+        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should()
+            .Contain("minimumListArea = FilterPanel.MinimumContentHeight;");
     }
 
     [Fact]

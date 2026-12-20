@@ -305,7 +305,7 @@ public sealed partial class HomePage : Page
         else if (FilterPanel.Visibility == Visibility.Visible)
         {
             activeFlexibleRow = FilterPanel;
-            minimumListArea = FilterPanel.MinHeight;
+            minimumListArea = FilterPanel.MinimumContentHeight;
         }
         else if (SfvPanel.Visibility == Visibility.Visible)
         {
