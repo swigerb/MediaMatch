@@ -60,6 +60,7 @@
 
         <!-- Toolbar -->
         <CommandBar
+            x:Name="HistoryCommandBar"
             Grid.Row="1"
             DefaultLabelPosition="Right"
             IsOpen="False"
@@ -70,7 +71,6 @@
                 Icon="Undo"
                 IsEnabled="{x:Bind ViewModel.CanRevertSelected, Mode=OneWay}"
                 Label="Revert Session"
-                TabIndex="1"
                 ToolTipService.ToolTip="Revert every file in the selected session"
                 AutomationProperties.Name="Revert selected session"
                 AutomationProperties.AutomationId="RevertSessionButton" />
@@ -80,7 +80,6 @@
                 Icon="Accept"
                 IsEnabled="{x:Bind ViewModel.CanRevertCheckedFiles, Mode=OneWay}"
                 Label="{x:Bind ViewModel.RevertCheckedFilesLabel, Mode=OneWay}"
-                TabIndex="2"
                 ToolTipService.ToolTip="Revert only checked files in the selected session"
                 AutomationProperties.Name="{x:Bind ViewModel.RevertCheckedFilesLabel, Mode=OneWay}"
                 AutomationProperties.AutomationId="RevertCheckedFilesButton" />
@@ -88,7 +87,6 @@
                 Command="{x:Bind ViewModel.ExportCommand}"
                 Icon="Save"
                 Label="Export"
-                TabIndex="3"
                 ToolTipService.ToolTip="Export history as JSON"
                 AutomationProperties.AutomationId="ExportHistoryButton"
                 AutomationProperties.Name="Export history as JSON" />
@@ -97,30 +95,10 @@
                 Command="{x:Bind ViewModel.ClearHistoryCommand}"
                 Icon="Delete"
                 Label="Clear History"
-                TabIndex="4"
                 ToolTipService.ToolTip="Clear all rename history"
                 AutomationProperties.Name="Clear all rename history"
                 AutomationProperties.AutomationId="ClearHistoryButton" />
         </CommandBar>
-
-        <StackPanel Grid.Row="2" Spacing="8">
-            <InfoBar
-                IsOpen="{x:Bind ViewModel.HasLegacySelection, Mode=OneWay}"
-                IsClosable="False"
-                Severity="Warning"
-                Title="This history cannot be safely reverted"
-                Message="{x:Bind ViewModel.LegacySelectionMessage, Mode=OneWay}" />
-            <InfoBar
-                x:Name="HistoryRevertResultInfoBar"
-                IsOpen="{x:Bind ViewModel.IsRevertResultOpen, Mode=TwoWay}"
-                IsClosable="True"
-                Severity="{x:Bind ViewModel.RevertResultSeverity, Mode=OneWay}"
-                Title="{x:Bind ViewModel.RevertResultTitle, Mode=OneWay}"
-                Message="{x:Bind ViewModel.RevertResultMessage, Mode=OneWay}"
-                AutomationProperties.Name="{x:Bind ViewModel.RevertResultTitle, Mode=OneWay}"
-                AutomationProperties.AutomationId="HistoryRevertResultInfoBar"
-                AutomationProperties.LiveSetting="Polite" />
-        </StackPanel>
 
         <!-- Main content: master-detail or empty state -->
         <Grid Grid.Row="3">
@@ -145,6 +123,13 @@
                     HorizontalAlignment="Center"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Rename operations will appear here after you process files." />
+                <HyperlinkButton
+                    x:Name="EmptyHistoryRenameLink"
+                    HorizontalAlignment="Center"
+                    Content="Return to Rename"
+                    Click="ReturnToRename_Click"
+                    AutomationProperties.Name="Return to Rename"
+                    AutomationProperties.AutomationId="EmptyHistoryRenameLink" />
             </StackPanel>
 
             <!-- Master-detail layout -->
@@ -200,7 +185,9 @@
                             ItemsSource="{x:Bind ViewModel.FilteredSessions, Mode=OneWay}"
                             SelectedItem="{x:Bind ViewModel.SelectedSession, Mode=TwoWay}"
                             SelectionMode="Single"
-                            TabIndex="10"
+                            IsTabStop="True"
+                            TabFocusNavigation="Once"
+                            AutomationProperties.AutomationId="HistorySessionList"
                             AutomationProperties.Name="Rename session list">
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="vm:HistorySessionViewModel">
@@ -283,6 +270,7 @@
                             Grid.Column="1"
                             VerticalAlignment="Center"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            AutomationProperties.AutomationId="HistoryCheckedSelectionSummary"
                             Text="{x:Bind ViewModel.CheckedSelectionSummary, Mode=OneWay}" />
                     </Grid>
 
@@ -290,7 +278,9 @@
                         Grid.Row="1"
                         ItemsSource="{x:Bind ViewModel.SelectedSessionEntries, Mode=OneWay}"
                         SelectionMode="None"
-                        TabIndex="20"
+                        IsTabStop="True"
+                        TabFocusNavigation="Local"
+                        AutomationProperties.AutomationId="HistorySessionEntriesList"
                         AutomationProperties.Name="Session detail entries">
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="vm:HistoryEntryViewModel">
@@ -316,6 +306,8 @@
                                         Grid.Column="0"
                                         MinWidth="32"
                                         VerticalAlignment="Center"
+                                        IsTabStop="True"
+                                        UseSystemFocusVisuals="True"
                                         IsEnabled="{x:Bind IsRevertible, Mode=OneTime}"
                                         IsChecked="{x:Bind IsChecked, Mode=TwoWay}"
                                         ToolTipService.ToolTip="{x:Bind SelectionAutomationName, Mode=OneTime}"
@@ -410,6 +402,27 @@
             </Grid>
         </Grid>
 
+        <!-- Keep the conditional close button out of the Tab path from the toolbar to Sessions. -->
+        <StackPanel Grid.Row="2" Spacing="8">
+            <InfoBar
+                IsOpen="{x:Bind ViewModel.HasLegacySelection, Mode=OneWay}"
+                IsClosable="False"
+                Severity="Warning"
+                Title="This history cannot be safely reverted"
+                Message="{x:Bind ViewModel.LegacySelectionMessage, Mode=OneWay}" />
+            <InfoBar
+                x:Name="HistoryRevertResultInfoBar"
+                IsClosable="True"
+                Severity="{x:Bind ViewModel.RevertResultSeverity, Mode=OneWay}"
+                Title="{x:Bind ViewModel.RevertResultTitle, Mode=OneWay}"
+                Message="{x:Bind ViewModel.RevertResultMessage, Mode=OneWay}"
+                AutomationProperties.Name="{x:Bind ViewModel.RevertResultTitle, Mode=OneWay}"
+                AutomationProperties.HelpText="{x:Bind ViewModel.RevertResultMessage, Mode=OneWay}"
+                AutomationProperties.AutomationId="HistoryRevertResultInfoBar"
+                AutomationProperties.LiveSetting="{x:Bind local:HistoryPage.ResultLiveSetting(ViewModel.RevertResultSeverity), Mode=OneWay}"
+                IsOpen="{x:Bind ViewModel.IsRevertResultOpen, Mode=TwoWay}" />
+        </StackPanel>
+
         <!-- Status Bar -->
         <Grid
             Grid.Row="4"
@@ -420,6 +433,8 @@
                 x:Name="HistoryStatusText"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                TextWrapping="Wrap"
+                AutomationProperties.AutomationId="HistoryStatusText"
                 AutomationProperties.LiveSetting="Polite" />
         </Grid>
     </Grid>

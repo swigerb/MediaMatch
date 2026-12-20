@@ -4,6 +4,7 @@ using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
+using Microsoft.UI.Xaml.Controls;
 using Moq;
 
 namespace MediaMatch.App.Tests.ViewModels;
@@ -49,6 +50,12 @@ public sealed class V5HistoryFocusRegressionTests
             undo.Object,
             confirmRevertSession: (_, _) => Task.FromResult(true));
         var completionSnapshots = new List<(string Summary, int Remaining)>();
+        var presentations = new List<(InfoBarSeverity Severity, string Message, int Remaining)>();
+        viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(viewModel.IsRevertResultOpen) && viewModel.IsRevertResultOpen)
+                presentations.Add((viewModel.RevertResultSeverity, viewModel.RevertResultMessage, viewModel.Sessions.Count));
+        };
         viewModel.RevertCompleted += (_, _) =>
             completionSnapshots.Add((
                 viewModel.LastUndoSummary,
@@ -65,6 +72,12 @@ public sealed class V5HistoryFocusRegressionTests
         completionSnapshots.Should().Equal(
             ("Reverted 1 file.", 1),
             ("Reverted 1 file.", 0));
+        presentations.Select(item => (item.Severity, item.Remaining)).Should().Equal(
+            (InfoBarSeverity.Success, 1),
+            (InfoBarSeverity.Success, 0));
+        presentations[0].Message.Should().Contain("Reverted 1 file.").And.Contain("first.mkv");
+        presentations[1].Message.Should().Contain("Reverted 1 file.").And.Contain("second.mkv").And.NotContain("first.mkv");
+        viewModel.LastUndoResults.Should().ContainSingle().Which.Should().Contain("second.mkv");
         viewModel.LastRevertSucceeded.Should().BeTrue();
     }
 
@@ -102,24 +115,27 @@ public sealed class V5HistoryFocusRegressionTests
         viewModel.LastRevertSucceeded.Should().BeFalse();
     }
 
-    [Fact]
-    public async Task FailedRevert_AfterSuccessfulRevert_ClearsSuccessFocusState()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FailedRevert_AfterFilteredSuccess_ClearsSuccessBeforeWaitingAndReopensForEachError(bool checkedOnly)
     {
         var successfulId = Guid.NewGuid();
         var failedId = Guid.NewGuid();
         var timestamp = DateTimeOffset.UtcNow;
         var successfulEntry = CreateEntry(
             timestamp,
-            "successful",
+            "match-successful",
             successfulId);
         var failedEntry = CreateEntry(
             timestamp.AddSeconds(-1),
-            "failed",
+            "match-failed",
             failedId);
         var journal = new List<UndoEntry>
         {
             successfulEntry,
-            failedEntry
+            failedEntry,
+            CreateEntry(timestamp.AddMinutes(-1), "hidden", Guid.NewGuid())
         };
         var undo = new Mock<IUndoService>();
         undo.Setup(service => service.GetJournalAsync())
@@ -142,34 +158,60 @@ public sealed class V5HistoryFocusRegressionTests
                 ]);
             });
         var logger = new Mock<ILogger<HistoryViewModel>>();
+        var pending = new TaskCompletionSource<UndoSessionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var timeout = new TimeoutException(
             @"Timed out waiting for undo journal lock 'C:\private\MediaMatch\undo.json.lock'.");
-        undo.Setup(service => service.UndoSessionAsync(
+        undo.SetupSequence(service => service.UndoSessionAsync(
                 failedId,
-                It.IsAny<IReadOnlyCollection<Guid>>(),
+                It.Is<IReadOnlyCollection<Guid>>(ids => ids.Single() == failedEntry.EntryId),
                 It.IsAny<CancellationToken>()))
+            .Returns(pending.Task)
             .ThrowsAsync(timeout);
         var viewModel = new HistoryViewModel(
             undo.Object,
             confirmRevertSession: (_, _) => Task.FromResult(true),
+            confirmRevertCheckedFiles: (_, _) => Task.FromResult(true),
             logger: logger.Object);
         var completionStates = new List<bool>();
+        var presentations = new List<InfoBarSeverity>();
+        viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(viewModel.IsRevertResultOpen) && viewModel.IsRevertResultOpen)
+                presentations.Add(viewModel.RevertResultSeverity);
+        };
         viewModel.RevertCompleted += (_, _) =>
             completionStates.Add(viewModel.LastRevertSucceeded);
 
         await viewModel.LoadHistoryCommand.ExecuteAsync(null);
+        viewModel.SearchText = "match-";
+        viewModel.Sessions.Single(session => session.SessionId == failedId).DisplayEntries.Single().IsChecked = true;
         viewModel.SelectedSession = viewModel.Sessions.Single(
             session => session.SessionId == successfulId);
         await viewModel.RevertSelectedCommand.ExecuteAsync(null);
         viewModel.LastRevertSucceeded.Should().BeTrue();
+        viewModel.SelectedSession!.SessionId.Should().Be(failedId);
+        viewModel.IsRevertResultOpen.Should().BeTrue();
 
-        viewModel.SelectedSession = viewModel.Sessions.Single(
-            session => session.SessionId == failedId);
-        await viewModel.RevertSelectedCommand.ExecuteAsync(null);
+        var command = checkedOnly ? viewModel.RevertCheckedFilesCommand : viewModel.RevertSelectedCommand;
+        var inFlight = command.ExecuteAsync(null);
+        var duringWait = (viewModel.IsRevertResultOpen, viewModel.LastRevertSucceeded,
+            viewModel.LastUndoSummary, viewModel.HasUndoResults, viewModel.RevertResultTitle,
+            viewModel.RevertResultMessage, viewModel.RevertResultSeverity);
+        pending.SetException(timeout);
+        await inFlight;
+        await command.ExecuteAsync(null);
 
-        completionStates.Should().Equal(true, false);
+        duringWait.Should().Be((false, false, "", false, "", "", InfoBarSeverity.Informational));
+        completionStates.Should().Equal(true, false, false);
+        presentations.Should().Equal(InfoBarSeverity.Success, InfoBarSeverity.Error, InfoBarSeverity.Error);
         viewModel.LastRevertSucceeded.Should().BeFalse();
-        viewModel.StatusMessage.Should().Contain("1 session").And.NotContain("private");
+        viewModel.StatusMessage.Should().Be("2 sessions, 2 total operations");
+        viewModel.SearchText.Should().Be("match-");
+        viewModel.FilteredSessions.Should().ContainSingle().Which.SessionId.Should().Be(failedId);
+        viewModel.SelectedSession!.SessionId.Should().Be(failedId);
+        viewModel.CheckedEntryCount.Should().Be(1);
+        viewModel.RevertCheckedFilesCommand.CanExecute(null).Should().BeTrue();
+        undo.Verify(service => service.GetJournalAsync(), Times.Exactly(2));
         viewModel.LastUndoSummary.Should().Be("Revert failed.");
         viewModel.LastUndoResults.Should().BeEmpty();
         viewModel.IsRevertResultOpen.Should().BeTrue();
@@ -183,7 +225,7 @@ public sealed class V5HistoryFocusRegressionTests
             It.IsAny<EventId>(),
             It.IsAny<It.IsAnyType>(),
             timeout,
-            It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
+            It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Exactly(2));
     }
 
     private static UndoEntry CreateEntry(

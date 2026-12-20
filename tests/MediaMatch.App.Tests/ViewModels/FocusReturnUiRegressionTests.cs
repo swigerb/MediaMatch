@@ -67,22 +67,47 @@ public sealed class FocusReturnUiRegressionTests
             .Be("{x:Bind ViewModel.IsRevertResultOpen, Mode=TwoWay}");
         code.Should().Contain(
                 "ViewModel.RevertCompleted += ViewModel_RevertCompleted")
-            .And.Contain("FocusReturnPolicy.ShouldRestore(")
-            .And.Contain("ViewModel.IsRevertResultOpen")
-            .And.Contain("FindDescendant<Button>")
-            .And.Contain(
-                "\"HistoryRevertResultDismiss\"")
-            .And.Contain("restoreCapturedElement: restoreResult")
-            .And.Contain("HistoryRevertResultInfoBar.UpdateLayout()")
-            .And.Contain("originalFocusState == FocusState.Keyboard")
-            .And.Contain("resultDismiss.Focus(focusState)")
+            .And.Contain("ViewModel.RevertCompleted -= ViewModel_RevertCompleted")
+            .And.Match("*CaptureFocus();*await ViewModel.LoadHistoryCommand.ExecuteAsync(null);*QueueFocusReturn(request);*")
+            .And.Contain("RunRevertAsync(RevertSessionButton, ViewModel.RevertSelectedCommand)")
+            .And.Contain("RunRevertAsync(RevertCheckedFilesButton, ViewModel.RevertCheckedFilesCommand)")
+            .And.Match("*CaptureFocus(invoker);*await command.ExecuteAsync(null);*finally*QueueFocusReturn(request);*")
+            .And.Contain("request.ShowResult = ViewModel.LastRevertSucceeded")
+            .And.Contain("request.ShowResult ? DispatcherQueuePriority.Low : DispatcherQueuePriority.High")
+            .And.Match("*UpdateLayout();*request.ShowResult && ViewModel.IsRevertResultOpen && ViewModel.LastRevertSucceeded*" +
+                "ShouldRestore(request, focusedElement, showResult)*FindDescendant<Button>(HistoryRevertResultInfoBar,*")
+            .And.Contain("AutomationProperties.SetAutomationId(resultDismiss, \"HistoryRevertResultDismiss\")")
+            .And.Contain("resultDismiss.UseSystemFocusVisuals = true")
+            .And.Contain("FocusState.Keyboard or FocusState.Pointer")
+            .And.Match("*FocusReturnPolicy.OrderAvailable(*Candidate(showResult ? resultDismiss : request.Invoker)*" +
+                "Candidate(sessionHeader,*Candidate(sessionIndex is null ? null : HistorySessionList)*Candidate(RevertSessionButton)*" +
+                "ViewModel.IsEmpty ? EmptyHistoryRenameLink : HistorySearchBox*target.Focus(request.State)*target.StartBringIntoView();*")
+            .And.NotContain("ViewModel.SearchText =")
             .And.NotContain("nameof(HistoryViewModel.LastUndoSummary)");
-        viewModelCode.IndexOf(
-                "await LoadHistoryCoreAsync(preserveRevertResult: true);",
-                StringComparison.Ordinal)
-            .Should().BeLessThan(viewModelCode.IndexOf(
-                "RevertCompleted?.Invoke(this, EventArgs.Empty);",
-                StringComparison.Ordinal));
+        viewModelCode.Should().Match("*await _undoService.UndoSessionAsync(*await LoadHistoryCoreAsync();*" +
+            "PublishRevertResult(result, entryIds, refreshed);*RevertCompleted?.Invoke(this, EventArgs.Empty);*");
+    }
+
+    [Fact]
+    public void HistoryPage_IntentionalMovesAcrossTheFooterOrAwayFromThePage_CancelPendingFocus()
+    {
+        var code = Read("src/MediaMatch.App/Pages/HistoryPage.xaml.cs");
+        code.Should().Contain("Root.PreviewKeyDown += OnPreviewKeyDown")
+            .And.Contain("Root.PreviewKeyDown -= OnPreviewKeyDown")
+            .And.Contain("Root.AddHandler(UIElement.PointerPressedEvent, _pointerPressed, handledEventsToo: true)")
+            .And.Contain("Root.RemoveHandler(UIElement.PointerPressedEvent, _pointerPressed)")
+            .And.Contain("Root.GettingFocus += OnGettingFocus")
+            .And.Contain("Root.GettingFocus -= OnGettingFocus")
+            .And.Match("*OnGettingFocus(*CanFocusIn(args.OldFocusedElement, request.Root)*" +
+                "CanFocusIn(args.NewFocusedElement, request.Root)*!App.MainWindow.HasOpenModalDialog()*CancelFocusReturn();*")
+            .And.Match("*WindowActivationState.Deactivated*CancelFocusReturn();*")
+            .And.Match("*Unloaded +=*CancelFocusReturn();*")
+            .And.Match("*RestoreHistoryFocus(FocusRequest request,*!ReferenceEquals(request, _pendingFocus)*" +
+                "!IsLoaded*ReferenceEquals(Frame?.Content, this)*ReferenceEquals(root.Content, request.Root)*" +
+                "App.MainWindow.HasOpenModalDialog()*")
+            .And.Contain("CanFocusIn(control, this)")
+            .And.Contain("AncestorsAndSelf(focusedElement).Contains(HistoryCommandBar)")
+            .And.Contain("FocusReturnPolicy.IsTitleBarNavigationPart(");
     }
 
     [Theory]

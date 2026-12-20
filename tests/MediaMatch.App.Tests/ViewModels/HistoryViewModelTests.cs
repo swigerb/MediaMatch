@@ -3,6 +3,8 @@ using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
+using Microsoft.Extensions.Logging;
+using Microsoft.UI.Xaml.Controls;
 using Moq;
 
 namespace MediaMatch.App.Tests.ViewModels;
@@ -103,6 +105,40 @@ public sealed class HistoryViewModelTests
     }
 
     [Fact]
+    public async Task LoadHistory_UnappliedEntries_AreNotOfferedForEitherRevert()
+    {
+        var failed = CreateEntry(DateTimeOffset.UnixEpoch, "failed", Guid.NewGuid()) with
+        {
+            State = UndoEntryState.Failed,
+            StateReason = @"Could not create C:\private\failed.mkv."
+        };
+        var recoverable = CreateEntry(failed.Timestamp.AddMinutes(-1), "applied", Guid.NewGuid()) with
+        {
+            State = UndoEntryState.RollbackFailed
+        };
+        _undoServiceMock.Setup(service => service.GetJournalAsync()).ReturnsAsync([failed, recoverable]);
+        var vm = new HistoryViewModel(_undoServiceMock.Object,
+            confirmRevertSession: (_, _) => Task.FromResult(true),
+            confirmRevertCheckedFiles: (_, _) => Task.FromResult(true));
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+
+        vm.SelectedSession!.SessionId.Should().Be(failed.SessionId);
+        vm.SelectedSessionEntries[0].IsChecked = true;
+        vm.StatusMessage.Should().Be("This session has no files to revert.");
+        vm.RevertSelectedCommand.CanExecute(null).Should().BeFalse();
+        vm.RevertCheckedFilesCommand.CanExecute(null).Should().BeFalse();
+        await vm.RevertSelectedCommand.ExecuteAsync(null);
+        await vm.RevertCheckedFilesCommand.ExecuteAsync(null);
+        _undoServiceMock.Verify(service => service.UndoSessionAsync(It.IsAny<Guid>(),
+            It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()), Times.Never);
+        vm.IsRevertResultOpen.Should().BeFalse();
+
+        vm.SelectedSession = vm.Sessions.Last();
+        vm.RevertSelectedCommand.CanExecute(null).Should().BeTrue();
+        vm.StatusMessage.Should().Be("2 sessions, 2 total operations");
+    }
+
+    [Fact]
     public async Task RevertSelected_UndoesOnlySelectedSessionAndShowsEntryResults()
     {
         var sessionId = Guid.NewGuid();
@@ -119,10 +155,10 @@ public sealed class HistoryViewModelTests
             new UndoEntryResult(entries[2].EntryId, entries[2].OriginalPath, entries[2].NewPath, false, "Destination changed after copy.")
         ]);
 
-        var callCount = 0;
         _undoServiceMock
-            .Setup(s => s.GetJournalAsync())
-            .ReturnsAsync(() => callCount++ == 0 ? entries : []);
+            .SetupSequence(s => s.GetJournalAsync())
+            .ReturnsAsync(entries)
+            .ReturnsAsync([entries[0], entries[2]]);
         _undoServiceMock
             .Setup(s => s.UndoSessionAsync(
                 sessionId,
@@ -168,6 +204,281 @@ public sealed class HistoryViewModelTests
         vm.StatusMessage.Should().NotContain("1 not undone");
         vm.LastRevertSucceeded.Should().BeFalse();
         vm.RevertResultTitle.Should().Be("Revert incomplete");
+        vm.RevertResultSeverity.Should().Be(InfoBarSeverity.Error);
+        vm.SelectedSession!.SessionId.Should().Be(sessionId);
+        vm.SelectedSession.Entries.Should().Equal(entries[2]);
+        vm.SelectedSessionEntries.Should().ContainSingle().Which.IsChecked.Should().BeFalse();
+        vm.Sessions.Single(session => session.SessionId == newerSessionId).Entries.Should().Equal(entries[0]);
+    }
+
+    [Theory]
+    [InlineData("filter")]
+    [InlineData("selection")]
+    [InlineData("reload")]
+    [InlineData("clear")]
+    [InlineData("no-op")]
+    public async Task History_AfterSuccessfulRevert_DiscardsPreviousResult(string transition)
+    {
+        var first = CreateEntry(DateTimeOffset.UnixEpoch, "match-first", Guid.NewGuid());
+        var next = CreateEntry(first.Timestamp.AddMinutes(-1), "match-next", Guid.NewGuid());
+        var last = CreateEntry(first.Timestamp.AddMinutes(-2), "match-last", Guid.NewGuid());
+        var added = CreateEntry(first.Timestamp.AddMinutes(1), "match-new", Guid.NewGuid());
+        _undoServiceMock.SetupSequence(service => service.GetJournalAsync())
+            .ReturnsAsync([first, next, last])
+            .ReturnsAsync([next, last])
+            .ReturnsAsync(transition == "reload" ? [added, next, last] : []);
+        _undoServiceMock.Setup(service => service.UndoSessionAsync(first.SessionId,
+                It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UndoSessionResult([new(first.EntryId, first.OriginalPath, first.NewPath, true, "Restored.")]));
+        _undoServiceMock.Setup(service => service.UndoSessionAsync(next.SessionId,
+                It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UndoSessionResult([]));
+        var vm = new HistoryViewModel(_undoServiceMock.Object, () => Task.FromResult(true),
+            confirmRevertSession: (_, _) => Task.FromResult(true));
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+        vm.SearchText = "match";
+        await vm.RevertSelectedCommand.ExecuteAsync(null);
+        vm.LastRevertSucceeded.Should().BeTrue();
+        vm.SelectedSession!.SessionId.Should().Be(next.SessionId);
+
+        switch (transition)
+        {
+            case "filter":
+                vm.SearchText = "match-next";
+                vm.SelectedSession!.SessionId.Should().Be(next.SessionId);
+                break;
+            case "selection":
+                vm.SelectedSession = vm.FilteredSessions.Last();
+                vm.SelectedSession.SessionId.Should().Be(last.SessionId);
+                break;
+            case "reload":
+                await vm.LoadHistoryCommand.ExecuteAsync(null);
+                vm.FilteredSessions.Select(s => s.SessionId).Should().Equal(added.SessionId, next.SessionId, last.SessionId);
+                vm.SelectedSession!.SessionId.Should().Be(next.SessionId);
+                vm.SearchText.Should().Be("match");
+                break;
+            case "clear":
+                await vm.ClearHistoryCommand.ExecuteAsync(null);
+                vm.Sessions.Should().BeEmpty();
+                vm.StatusMessage.Should().Be("History cleared.");
+                break;
+            case "no-op":
+                await vm.RevertSelectedCommand.ExecuteAsync(null);
+                vm.IsEmpty.Should().BeTrue();
+                vm.SelectedSession.Should().BeNull();
+                vm.SearchText.Should().Be("match");
+                vm.RevertResultMessage.Should().Contain("No files were reverted.");
+                vm.StatusMessage.Should().NotContain("reverted");
+                break;
+        }
+
+        vm.LastRevertSucceeded.Should().BeFalse();
+        vm.LastUndoResults.Should().BeEmpty();
+        vm.HasUndoResults.Should().BeFalse();
+        vm.IsRevertResultOpen.Should().Be(transition == "no-op");
+        vm.RevertResultSeverity.Should().Be(transition == "no-op" ? InfoBarSeverity.Warning : InfoBarSeverity.Informational);
+        vm.LastUndoSummary.Should().Be(transition == "no-op" ? "No files were reverted." : "");
+        vm.RevertResultMessage.Should().NotContain("match-first");
+        vm.RevertResultTitle.Should().NotBe("Revert complete");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Revert_ConfirmationScopeChanged_RejectsStaleSelection(bool checkedOnly)
+    {
+        var first = CreateEntry(DateTimeOffset.UnixEpoch, "first", Guid.NewGuid());
+        var second = CreateEntry(first.Timestamp, "second", first.SessionId);
+        var other = CreateEntry(first.Timestamp.AddMinutes(-1), "other", Guid.NewGuid());
+        var previous = CreateEntry(first.Timestamp.AddMinutes(1), "previous", Guid.NewGuid());
+        _undoServiceMock.SetupSequence(service => service.GetJournalAsync())
+            .ReturnsAsync([previous, first, second, other])
+            .ReturnsAsync([first, second, other]);
+        _undoServiceMock.Setup(service => service.UndoSessionAsync(previous.SessionId,
+                It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UndoSessionResult([new(previous.EntryId, previous.OriginalPath, previous.NewPath, true, "Restored.")]));
+        var confirm = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var vm = new HistoryViewModel(_undoServiceMock.Object,
+            confirmRevertSession: (session, _) => session.SessionId == previous.SessionId ? Task.FromResult(true) : confirm.Task,
+            confirmRevertCheckedFiles: (_, _) => confirm.Task);
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+        await vm.RevertSelectedCommand.ExecuteAsync(null);
+        vm.LastRevertSucceeded.Should().BeTrue();
+        vm.SelectedSessionEntries[0].IsChecked = true;
+        var command = checkedOnly ? vm.RevertCheckedFilesCommand : vm.RevertSelectedCommand;
+        var attempt = command.ExecuteAsync(null);
+        if (checkedOnly)
+        {
+            vm.SelectedSessionEntries[0].IsChecked = false;
+            vm.SelectedSessionEntries[1].IsChecked = true;
+        }
+        else
+        {
+            vm.SelectedSession = vm.Sessions.Last();
+        }
+        confirm.SetResult(true);
+        await attempt;
+
+        _undoServiceMock.Verify(service => service.UndoSessionAsync(It.Is<Guid>(id => id != previous.SessionId),
+            It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()), Times.Never);
+        vm.IsRevertResultOpen.Should().BeFalse();
+        vm.LastRevertSucceeded.Should().BeFalse();
+        vm.LastUndoResults.Should().BeEmpty();
+        command.CanExecute(null).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Revert_IncompleteEntryResults_DoNotClaimTheSelectionWasReverted(bool mismatchedId)
+    {
+        var first = CreateEntry(DateTimeOffset.UnixEpoch, "first", Guid.NewGuid());
+        var second = CreateEntry(first.Timestamp, "second", first.SessionId);
+        var results = new List<UndoEntryResult> { new(first.EntryId, first.OriginalPath, first.NewPath, true, "Restored.") };
+        if (mismatchedId)
+            results.Add(new(Guid.NewGuid(), second.OriginalPath, second.NewPath, true, "Restored."));
+        _undoServiceMock.SetupSequence(service => service.GetJournalAsync())
+            .ReturnsAsync([first, second])
+            .ReturnsAsync([second]);
+        _undoServiceMock.Setup(service => service.UndoSessionAsync(first.SessionId,
+                It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UndoSessionResult(results));
+        var vm = new HistoryViewModel(_undoServiceMock.Object, confirmRevertSession: (_, _) => Task.FromResult(true));
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+
+        await vm.RevertSelectedCommand.ExecuteAsync(null);
+
+        vm.LastRevertSucceeded.Should().BeFalse();
+        vm.RevertResultTitle.Should().Be("Revert incomplete");
+        vm.RevertResultSeverity.Should().Be(InfoBarSeverity.Warning);
+        vm.RevertResultMessage.Should().Contain("verify the remaining files");
+        vm.SelectedSessionEntries.Should().ContainSingle().Which.EntryId.Should().Be(second.EntryId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Revert_CompetingCommands_AreBlockedFromConfirmationThroughPublication(bool checkedOnly)
+    {
+        var first = CreateEntry(DateTimeOffset.UnixEpoch, "first", Guid.NewGuid());
+        var second = CreateEntry(first.Timestamp.AddMinutes(-1), "second", Guid.NewGuid());
+        var confirm = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var undo = new TaskCompletionSource<UndoSessionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reload = new TaskCompletionSource<IReadOnlyList<UndoEntry>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var enteredUndo = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var enteredReload = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _undoServiceMock.SetupSequence(service => service.GetJournalAsync())
+            .ReturnsAsync([first, second])
+            .Returns(() =>
+            {
+                enteredReload.TrySetResult();
+                return reload.Task;
+            });
+        _undoServiceMock.Setup(service => service.UndoSessionAsync(first.SessionId,
+                It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                enteredUndo.TrySetResult();
+                return undo.Task;
+            });
+        var confirmations = 0;
+        Task<bool> Confirm()
+        {
+            confirmations++;
+            return confirm.Task;
+        }
+        var vm = new HistoryViewModel(_undoServiceMock.Object, Confirm, (_, _) => Confirm(),
+            confirmRevertCheckedFiles: (_, _) => Confirm());
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+        foreach (var session in vm.Sessions)
+            session.DisplayEntries.Single().IsChecked = true;
+        var clearEnabled = vm.ClearHistoryCommand.CanExecute(null);
+        vm.ClearHistoryCommand.CanExecuteChanged += (_, _) => clearEnabled = vm.ClearHistoryCommand.CanExecute(null);
+        var publication = new List<(bool Clear, bool Full, bool Checked)>();
+        (bool, bool, bool) Availability() => (vm.ClearHistoryCommand.CanExecute(null),
+            vm.RevertSelectedCommand.CanExecute(null), vm.RevertCheckedFilesCommand.CanExecute(null));
+        vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(vm.IsRevertResultOpen) && vm.IsRevertResultOpen)
+                publication.Add(Availability());
+        };
+
+        void AssertExclusive()
+        {
+            Availability().Should().Be((false, false, false));
+            clearEnabled.Should().BeFalse();
+            vm.IsRevertResultOpen.Should().BeFalse();
+            vm.LastRevertSucceeded.Should().BeFalse();
+            // ExecuteAsync can bypass CanExecute, including on the running command itself.
+            vm.ClearHistoryCommand.ExecuteAsync(null).IsCompletedSuccessfully.Should().BeTrue();
+            vm.RevertSelectedCommand.ExecuteAsync(null).IsCompletedSuccessfully.Should().BeTrue();
+            vm.RevertCheckedFilesCommand.ExecuteAsync(null).IsCompletedSuccessfully.Should().BeTrue();
+            confirmations.Should().Be(1);
+        }
+
+        var command = checkedOnly ? vm.RevertCheckedFilesCommand : vm.RevertSelectedCommand;
+        var attempt = command.ExecuteAsync(null);
+        AssertExclusive();
+        confirm.SetResult(true);
+        await enteredUndo.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        AssertExclusive();
+        undo.SetResult(new UndoSessionResult([new(first.EntryId, first.OriginalPath, first.NewPath, true, "Restored.")]));
+        await enteredReload.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        AssertExclusive();
+        reload.SetResult([second]);
+        await attempt;
+
+        publication.Should().Equal((false, false, false));
+        Availability().Should().Be((true, true, true));
+        clearEnabled.Should().BeTrue();
+        vm.LastRevertSucceeded.Should().BeTrue();
+        vm.SelectedSession!.SessionId.Should().Be(second.SessionId);
+        vm.CheckedEntryCount.Should().Be(1);
+        await vm.ClearHistoryCommand.ExecuteAsync(null);
+        _undoServiceMock.Verify(service => service.ClearAsync(It.IsAny<CancellationToken>()), Times.Once);
+        vm.IsRevertResultOpen.Should().BeFalse();
+        vm.LastRevertSucceeded.Should().BeFalse();
+        vm.Sessions.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(true, @"Restored C:\private\file.mkv.", "Undo completed.")]
+    [InlineData(false, @"Undo failed. Temporary path retained: C:\private\temp.mkv", "A temporary file was kept.")]
+    [InlineData(false, "Unexpected diagnostic with private metadata.", "Check the diagnostic log")]
+    public async Task Revert_ReloadTimeout_PreservesOutcomeWithoutClaimingSuccessOrExposingDiagnostics(
+        bool reverted, string diagnostic, string guidance)
+    {
+        var entry = CreateEntry(DateTimeOffset.UnixEpoch, "match", Guid.NewGuid());
+        var timeout = new TimeoutException(@"Timed out waiting for 'C:\private\undo.json.lock'.");
+        _undoServiceMock.SetupSequence(service => service.GetJournalAsync()).ReturnsAsync([entry]).ThrowsAsync(timeout);
+        _undoServiceMock.Setup(service => service.UndoSessionAsync(entry.SessionId,
+                It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UndoSessionResult([new(entry.EntryId, entry.OriginalPath, entry.NewPath, reverted, diagnostic)]));
+        var logger = new Mock<ILogger<HistoryViewModel>>();
+        var vm = new HistoryViewModel(_undoServiceMock.Object,
+            confirmRevertSession: (_, _) => Task.FromResult(true), logger: logger.Object);
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+        vm.SearchText = "match";
+
+        await vm.RevertSelectedCommand.ExecuteAsync(null);
+
+        vm.LastRevertSucceeded.Should().BeFalse();
+        vm.IsRevertResultOpen.Should().BeTrue();
+        vm.RevertResultSeverity.Should().Be(reverted ? InfoBarSeverity.Warning : InfoBarSeverity.Error);
+        vm.RevertResultTitle.Should().NotBe("Revert complete");
+        vm.LastUndoSummary.Should().Contain(reverted ? "Reverted 1 file. History may be out of date." : "1 not undone.");
+        vm.LastUndoResults.Should().ContainSingle().Which.Should().Contain(guidance).And.NotContain("private");
+        vm.RevertResultMessage.Should().Contain(vm.LastUndoSummary).And.Contain("History may be out of date.")
+            .And.Contain("Reopen History").And.NotContain("private");
+        vm.StatusMessage.Should().Be("History is busy. Wait a moment, then reopen History.");
+        vm.SearchText.Should().Be("match");
+        vm.SelectedSession!.SessionId.Should().Be(entry.SessionId);
+        logger.Invocations.Should().ContainSingle(call => call.Arguments.Contains(timeout));
+        if (!reverted)
+        {
+            logger.Invocations.Select(call => call.Arguments[2]?.ToString())
+                .Should().ContainSingle(message => message != null && message.Contains(diagnostic));
+        }
     }
 
     [Fact]
@@ -265,15 +576,69 @@ public sealed class HistoryViewModelTests
     [Fact]
     public async Task ClearHistory_Cancelled_DoesNotClearRecords()
     {
+        var entry = CreateEntry(DateTimeOffset.UnixEpoch, sessionId: Guid.NewGuid());
+        _undoServiceMock.Setup(service => service.GetJournalAsync()).ReturnsAsync([entry]);
         var vm = new App.ViewModels.HistoryViewModel(
             _undoServiceMock.Object,
             () => Task.FromResult(false));
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
 
         await vm.ClearHistoryCommand.ExecuteAsync(null);
 
         _undoServiceMock.Verify(
             s => s.ClearAsync(It.IsAny<CancellationToken>()),
             Times.Never);
+        vm.SelectedSession!.SessionId.Should().Be(entry.SessionId);
+    }
+
+    [Fact]
+    public async Task ClearHistory_WhilePending_BlocksBothRevertsAndReenablesThemAfterFailure()
+    {
+        var entry = CreateEntry(DateTimeOffset.UnixEpoch, sessionId: Guid.NewGuid());
+        var confirmation = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clear = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var enteredClear = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _undoServiceMock.Setup(service => service.GetJournalAsync()).ReturnsAsync([entry]);
+        _undoServiceMock.Setup(service => service.ClearAsync(It.IsAny<CancellationToken>())).Returns(() =>
+        {
+            enteredClear.TrySetResult();
+            return clear.Task;
+        });
+        var logger = new Mock<ILogger<HistoryViewModel>>();
+        var vm = new HistoryViewModel(_undoServiceMock.Object, () => confirmation.Task,
+            (_, _) => Task.FromResult(true), confirmRevertCheckedFiles: (_, _) => Task.FromResult(true),
+            logger: logger.Object);
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+        vm.SelectedSessionEntries[0].IsChecked = true;
+        var states = new List<(bool, bool)>();
+        vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(vm.CanRevertSelected))
+                states.Add((vm.CanRevertSelected, vm.CanRevertCheckedFiles));
+        };
+
+        var clearing = vm.ClearHistoryCommand.ExecuteAsync(null);
+        vm.RevertSelectedCommand.CanExecute(null).Should().BeFalse();
+        vm.RevertCheckedFilesCommand.CanExecute(null).Should().BeFalse();
+        await vm.RevertSelectedCommand.ExecuteAsync(null);
+        await vm.RevertCheckedFilesCommand.ExecuteAsync(null);
+        confirmation.SetResult(true);
+        await enteredClear.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await vm.RevertSelectedCommand.ExecuteAsync(null);
+        await vm.RevertCheckedFilesCommand.ExecuteAsync(null);
+        var failure = new IOException(@"C:\private\undo.json is read-only");
+        clear.SetException(failure);
+        await clearing;
+
+        _undoServiceMock.Verify(service => service.UndoSessionAsync(It.IsAny<Guid>(),
+            It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()), Times.Never);
+        states.Should().Equal((false, false), (true, true));
+        vm.RevertSelectedCommand.CanExecute(null).Should().BeTrue();
+        vm.RevertCheckedFilesCommand.CanExecute(null).Should().BeTrue();
+        vm.SelectedSession!.SessionId.Should().Be(entry.SessionId);
+        vm.StatusMessage.Should().Be("Clear error: Reopen History and try again.");
+        vm.IsRevertResultOpen.Should().BeFalse();
+        logger.Invocations.Should().ContainSingle(call => call.Arguments.Contains(failure));
     }
 
     [Fact]
