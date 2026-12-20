@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using MediaMatch.Application.Services;
 
 namespace MediaMatch.App.ViewModels;
 
@@ -59,12 +60,17 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     public string ReviewAutomationName => _review?.AutomationName ?? $"{SourceFileName}, not matched";
     public string MatchSelectionAutomationName => _review?.MatchSelectionAutomationName ??
         $"Select match {SourceFileName}";
-    public string DestinationAutomationName => _review?.DestinationAutomationName ??
-        "No proposed destination";
-    public string PreviewDestination => _review?.DisplayDestination ?? string.Empty;
-    public string DisplayDestinationFileName => _review?.DisplayDestinationFileName ?? "Not generated";
+    private bool AwaitingChoice => _review is { CanChooseMatch: true, ReviewState: MatchReviewState.Ambiguous };
+    public string DestinationAutomationName => AwaitingChoice
+        ? $"{SourceFileName}: no proposed name yet"
+        : _review?.DestinationAutomationName ?? "No proposed destination";
+    public string PreviewDestination => AwaitingChoice ? string.Empty : _review?.DisplayDestination ?? string.Empty;
+    public string DisplayDestinationFileName => AwaitingChoice
+        ? "No proposed name yet"
+        : _review?.DisplayDestinationFileName ?? "Not generated";
     public string PreviewWarning => _review?.PreviewWarning ?? string.Empty;
-    public bool HasPreviewWarning => !string.IsNullOrWhiteSpace(PreviewWarning);
+    public bool HasPreviewWarning => !string.IsNullOrWhiteSpace(PreviewWarning) &&
+        !(AwaitingChoice && PreviewWarning == RenamePreviewService.AmbiguousSelectionWarning);
     public bool IsReviewMatched => _review?.IsReadyPreview == true;
     public bool IsCompleted => _review?.IsCompleted == true;
     public bool IsPendingPreview => !IsCompleted;
@@ -92,6 +98,8 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
                 return "Choose Match to create a proposal";
             if (_review.IsCompleted)
                 return _review.DisplayDestination;
+            if (AwaitingChoice)
+                return _review.RetainedCandidates.Count == 1 ? "1 possible match" : $"{_review.RetainedCandidates.Count} possible matches";
 
             var location = string.Equals(
                     _review.NewFolder,

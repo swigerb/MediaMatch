@@ -118,7 +118,8 @@ public static class HomeWorkflowState
         bool failedTestPlan = false,
         bool canMatchFiles = true,
         bool hasExplicitSourceSelection = false,
-        int alreadyOrganizedCount = 0)
+        int alreadyOrganizedCount = 0,
+        int matchChoiceCount = 0)
     {
         if (isProcessing)
             return ("Working", "Wait for the current operation to finish.");
@@ -149,6 +150,11 @@ public static class HomeWorkflowState
                 "These files are already at their reviewed destinations, so there is nothing to apply. " +
                 "Add other files or change the pattern or output folder, then choose Match.");
         }
+
+        if (isActionAvailable && hasApprovedPlan && matchedCount == 0 &&
+            matchChoiceCount > 0 && matchChoiceCount == needsReviewCount)
+            return (matchChoiceCount == 1 ? "1 file needs a match" : $"{matchChoiceCount} files need a match",
+                "Use Choose match on each flagged row to preview its new name.");
 
         if (matchedCount == 0 && hasApprovedPlan)
             return ("No valid matches", "Resolve or skip the review rows, then choose Match again.");
@@ -213,7 +219,8 @@ public static class HomeWorkflowState
         bool hasCompletedApplication = false,
         int needsReviewCount = 0,
         bool hasFailedApplication = false,
-        int alreadyOrganizedCount = 0)
+        int alreadyOrganizedCount = 0,
+        int matchChoiceCount = 0)
     {
         if (isProcessing || fileCount == 0)
             return HomeWorkflowSeverity.Informational;
@@ -226,6 +233,8 @@ public static class HomeWorkflowState
             needsReviewCount == 0 &&
             alreadyOrganizedCount > 0)
             return HomeWorkflowSeverity.Informational;
+        if (isActionAvailable && hasApprovedPlan && matchedCount == 0 && matchChoiceCount > 0 && matchChoiceCount == needsReviewCount)
+            return HomeWorkflowSeverity.Warning;
         if (!isActionAvailable || hasApprovedPlan && matchedCount == 0)
             return HomeWorkflowSeverity.Error;
         if (hasCompletedApplication && !hasApprovedPlan)
@@ -613,6 +622,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     public bool IsCopyRenameAction => GetSelectedRenameAction() == RenameAction.Copy;
     public bool IsSymlinkRenameAction => GetSelectedRenameAction() == RenameAction.Symlink;
 
+    private int MatchChoiceCount => MatchedFiles.Count(file =>
+        file.CanChooseMatch && file.ReviewState == MatchReviewState.Ambiguous);
+
     /// <summary>Gets the current workflow step title.</summary>
     public string WorkflowStepTitle => HomeWorkflowState.GetGuidance(
         OriginalFiles.Count,
@@ -627,7 +639,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _failedAction == RenameAction.Test,
         CanMatchFiles,
         _hasExplicitSourceSelection,
-        MatchedFiles.Count(file => file.IsAlreadyOrganized)).Title;
+        MatchedFiles.Count(file => file.IsAlreadyOrganized), MatchChoiceCount).Title;
 
     /// <summary>Gets inline guidance for the next workflow action.</summary>
     public string WorkflowGuidance => HomeWorkflowState.GetGuidance(
@@ -642,7 +654,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _failedAction.HasValue,
         canMatchFiles: CanMatchFiles,
         hasExplicitSourceSelection: _hasExplicitSourceSelection,
-        alreadyOrganizedCount: MatchedFiles.Count(file => file.IsAlreadyOrganized)).Message;
+        alreadyOrganizedCount: MatchedFiles.Count(file => file.IsAlreadyOrganized),
+        matchChoiceCount: MatchChoiceCount).Message;
 
     /// <summary>Gets severity derived from the same state used by guidance and Apply.</summary>
     public HomeWorkflowSeverity WorkflowSeverity => HomeWorkflowState.GetSeverity(
@@ -655,7 +668,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _hasCompletedApplication,
         NeedsReviewCount,
         _failedAction.HasValue,
-        MatchedFiles.Count(file => file.IsAlreadyOrganized));
+        MatchedFiles.Count(file => file.IsAlreadyOrganized), MatchChoiceCount);
 
     /// <summary>Gets the compact guidance title, including the active match mode when present.</summary>
     public string CompactWorkflowTitle => HasActiveMatchMode
@@ -1200,8 +1213,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             }
             else if (previewCount == 0)
             {
-                StatusMessage = "No valid matches. Resolve or skip the review rows.";
-                _notificationService?.ShowError(StatusMessage);
+                // Persistent workflow guidance owns the recovery instruction. The footer reports the file outcome.
+                StatusMessage = "No files changed.";
+                _notificationService?.Clear();
             }
             else if (needsReview > 0)
             {

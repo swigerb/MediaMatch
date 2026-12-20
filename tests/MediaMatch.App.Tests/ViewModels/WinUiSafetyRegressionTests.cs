@@ -1261,7 +1261,7 @@ public sealed class WinUiSafetyRegressionTests
         var matchedNames = document.Descendants()
             .Single(element =>
                 element.Name.LocalName == "TextBlock" &&
-                (string?)element.Attribute("Text") == "Matched Names");
+                (string?)element.Attribute("Text") == "Proposed name");
         ((string?)matchedNames.Attribute("TextWrapping")).Should().Be("NoWrap");
         var selectAllMatched = document.Descendants()
             .Single(element =>

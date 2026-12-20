@@ -1815,7 +1815,12 @@ public sealed class HomeViewModelProductionTests
             vm.MatchedFiles[0].PreviewWarning.Should().Contain("Ambiguous");
             vm.FileCountDisplay.Should().EndWith(
                 " | 0 matched | 0/0 selected for Apply | 1 needs review");
-            vm.WorkflowStepTitle.Should().Be("No valid matches");
+            vm.WorkflowStepTitle.Should().Be("1 file needs a match");
+            vm.WorkflowSeverity.Should().Be(HomeWorkflowSeverity.Warning);
+            vm.PairedReviewRows.Single().DisplayDestinationFileName.Should().Be("No proposed name yet");
+            vm.PairedReviewRows.Single().HasPreviewWarning.Should().BeFalse();
+            vm.PairedReviewRows.Single().Review!.PreviewWarning += "\nA different warning";
+            vm.PairedReviewRows.Single().HasPreviewWarning.Should().BeTrue();
             vm.StatusMessage.Should().NotContain("select all for Apply");
             vm.CanApplyRenames.Should().BeFalse();
             (await File.ReadAllTextAsync(source)).Should().Be("unchanged");
@@ -1919,6 +1924,9 @@ public sealed class HomeViewModelProductionTests
             await vm.MatchCommand.ExecuteAsync(null);
 
             selectorCalls.Should().Be(4);
+            vm.WorkflowStepTitle.Should().Be("2 files need a match");
+            vm.StatusMessage.Should().Be("No files changed.");
+            vm.PairedReviewRows.Should().OnlyContain(row => row.DestinationSecondaryDisplay == "2 possible matches");
             vm.LastCancelledMatchPath.Should().Be(sources[1],
                 "fallback must identify the last cancelled file, not just its non-unique basename");
             vm.MatchedFiles.Should().HaveCount(2);

@@ -791,7 +791,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock
-                        Text="Source Files"
+                        Text="Original file"
                         VerticalAlignment="Center"
                         Style="{StaticResource BodyStrongTextBlockStyle}"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -814,7 +814,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock
-                        Text="Matched Names"
+                        Text="Proposed name"
                         TextWrapping="NoWrap"
                         VerticalAlignment="Center"
                         Style="{StaticResource BodyStrongTextBlockStyle}"
@@ -920,9 +920,11 @@
                             <DataTemplate x:DataType="vm:PairedReviewItemViewModel">
                                 <Grid
                                     MinHeight="56"
-                                    Padding="8,4"
+                                    Padding="8,6"
                                     ColumnSpacing="12"
-                                    Background="Transparent"
+                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
+                                    BorderThickness="0,0,0,1"
                                     AutomationProperties.Name="{x:Bind ReviewAutomationName, Mode=OneWay}"
                                     AutomationProperties.AutomationId="PairedReviewRow">
                                     <Grid.ContextFlyout>
