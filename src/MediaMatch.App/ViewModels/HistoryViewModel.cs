@@ -99,7 +99,7 @@ public partial class HistoryViewModel : ViewModelBase
     [ObservableProperty]
     public partial string StatusMessage { get; set; } = "Loading history…";
 
-    // The expander already announces its summary. The footer owns all other status changes.
+    // The result header announces its summary. The footer owns all other status changes.
     internal string StatusAnnouncement => StatusMessage == LastUndoSummary ? string.Empty : StatusMessage;
 
     private string HistorySummary

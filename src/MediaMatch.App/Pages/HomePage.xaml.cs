@@ -560,6 +560,9 @@ public sealed partial class HomePage : Page
         var request = _focusReturn.Capture(MatchPreviewButton, isShortcut);
         var affectedRow = request.Target?.DataContext as PairedReviewItemViewModel;
         await ViewModel.MatchCommand.ExecuteAsync(null);
+        if (ViewModel.LastCancelledMatchPath is { } path)
+            affectedRow = ViewModel.PairedReviewRows.FirstOrDefault(
+                pair => string.Equals(pair.Key, path, StringComparison.OrdinalIgnoreCase));
         RestoreReviewFocus(request, affectedRow);
     }
 
@@ -610,6 +613,12 @@ public sealed partial class HomePage : Page
                 !ReferenceEquals(PairedReviewList.Items[index], affectedRow))
             {
                 continue;
+            }
+
+            if (affectedRow is not null && PairedReviewList.ContainerFromIndex(index) is null)
+            {
+                PairedReviewList.ScrollIntoView(affectedRow);
+                PairedReviewList.UpdateLayout();
             }
 
             if (PairedReviewList.ContainerFromIndex(index) is not DependencyObject container)

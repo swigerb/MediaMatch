@@ -47,7 +47,27 @@ internal sealed class PageFocusReturn
         // alone isn't evidence of intent: disabling a command moves focus too.
         _pending.Root.PreviewKeyDown += OnPreviewKeyDown;
         _pending.Root.AddHandler(UIElement.PointerPressedEvent, _pointerPressed, handledEventsToo: true);
+        _pending.Root.GettingFocus += OnGettingFocus;
+        App.MainWindow.Activated += OnWindowActivated;
         return _pending;
+    }
+
+    private void OnWindowActivated(object sender, WindowActivatedEventArgs args)
+    {
+        if (args.WindowActivationState == WindowActivationState.Deactivated)
+            Cancel();
+    }
+
+    private void OnGettingFocus(UIElement sender, GettingFocusEventArgs args)
+    {
+        // UIA can move from Revert to Export without a key or pointer event. A move
+        // from a disabled/removed command or a closing dialog is WinUI's fallback.
+        if (_pending is { } request && !ReferenceEquals(request.Target, args.NewFocusedElement) &&
+            CanReceiveFocus(args.OldFocusedElement as Control) &&
+            CanReceiveFocus(args.NewFocusedElement as Control) && !App.MainWindow.HasOpenModalDialog())
+        {
+            request.Policy.ObserveInput(isDialogInput: false);
+        }
     }
 
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)
@@ -66,6 +86,8 @@ internal sealed class PageFocusReturn
 
         request.Root.PreviewKeyDown -= OnPreviewKeyDown;
         request.Root.RemoveHandler(UIElement.PointerPressedEvent, _pointerPressed);
+        request.Root.GettingFocus -= OnGettingFocus;
+        App.MainWindow.Activated -= OnWindowActivated;
         _pending = null;
     }
 
@@ -133,7 +155,8 @@ internal sealed class PageFocusReturn
             CanReceiveFocus(control));
 
     public bool CanReceiveFocus(Control? control) =>
-        control is not null && IsUsableFocusedElement(control) && AncestorsAndSelf(control).Contains(_page);
+        control is { ActualWidth: > 0, ActualHeight: > 0 } &&
+        IsUsableFocusedElement(control) && AncestorsAndSelf(control).Contains(_page);
 
     private bool IsUsableFocusedElement(DependencyObject? element) =>
         FocusReturnPolicy.IsUsableFocusedElement(

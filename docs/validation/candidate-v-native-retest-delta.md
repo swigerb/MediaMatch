@@ -134,15 +134,15 @@ stolen. Repeat in Light, Dark, and High Contrast, including 520x640 DIP layout.
 
 For successful and failed History reverts, verify:
 
-- success settles on `HistoryRevertResultToggle`;
-- `HistoryRevertResultToggle` is assigned at runtime as the Expander header's
-  AutomationId, so Inspect may report the Expander before the assigned ID;
+- two successive successes settle on the single `HistoryRevertResultToggle`
+  with the current summary, even when the summaries are identical. Space
+  expands and collapses the per-entry details without leaving the toggle;
 - a failed revert retains a usable captured revert control or falls back to the
   remaining session row, History list, Revert action, or search box;
 - stale success state is not used after a failure;
 - title-bar `Back` and pane-toggle controls are never the final recovery target;
-- Narrator speaks the complete `Revert error:` status, including the lock path,
-  without interruption;
+- Narrator speaks `Revert error: History is busy. Wait a moment, then try again.`
+  without interruption. The private lock path belongs only in diagnostics;
 - `Page` or `Frame` as a settled target is FAIL;
 - the active search filter remains intact;
 - keyboard and pointer initiation retain the appropriate focus visual.
@@ -150,6 +150,12 @@ For successful and failed History reverts, verify:
 The failure setup is the installed-build procedure above; #207 is a reference
 for fallback order only. A missing native Narrator or focus observation is
 `BLOCKED`, not PASS.
+
+For a separate engineering check, run
+`.\scripts\validation\Test-HistoryRevertFocus.ps1 -AppPath <absolute-path-to-unpacked-MediaMatch.App.exe>`
+in PowerShell 7 with WinApp CLI and an interactive desktop. It uses synthetic
+sessions and an isolated profile to exercise the result, timeout and deliberate
+focus move to Export. It does not replace installed or speech evidence.
 
 ### V-131: Subtitle panel summary and progress status
 

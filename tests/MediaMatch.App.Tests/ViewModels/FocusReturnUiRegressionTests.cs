@@ -31,6 +31,7 @@ public sealed class FocusReturnUiRegressionTests
             .Match("*MatchPreviewButton_Click(*await RunMatchWithFocusReturnAsync();*")
             .And.Match("*case VirtualKey.M *await RunMatchWithFocusReturnAsync(isShortcut: true);*")
             .And.Match("*_focusReturn.Capture(MatchPreviewButton, isShortcut)*request.Target?.DataContext as PairedReviewItemViewModel;*await ViewModel.MatchCommand.ExecuteAsync(null);*RestoreReviewFocus(request, affectedRow);*")
+            .And.Match("*ViewModel.LastCancelledMatchPath is { } path*pair.Key, path,*RestoreReviewFocus(request, affectedRow);*")
             .And.Contain("FocusReturnPolicy.OrderReviewTargets(")
             .And.Contain("_focusReturn.Candidate(MatchPreviewButton)")
             .And.Contain("_focusReturn.Candidate(PairedReviewList)");
@@ -89,16 +90,12 @@ public sealed class FocusReturnUiRegressionTests
     }
 
     [Fact]
-    public void HistoryPage_RevertCompletionTargetsResultHeaderWithoutExtraExpanderTabStop()
+    public void HistoryPage_RevertCompletionTargetsOneAddressableResultToggle()
     {
         var xaml = XDocument.Parse(Read(
             "src/MediaMatch.App/Pages/HistoryPage.xaml"));
-        var expander = xaml.Descendants()
-            .Single(element =>
-                (string?)element.Attribute(
-                    XNamespace.Get(
-                        "http://schemas.microsoft.com/winfx/2006/xaml") +
-                    "Name") == "LastUndoResultExpander");
+        var toggle = xaml.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == FocusReturnPolicy.HistoryResultAutomationId);
         var code = Read("src/MediaMatch.App/Pages/HistoryPage.xaml.cs");
         var viewModelCode = Read(
             "src/MediaMatch.App/ViewModels/HistoryViewModel.cs");
@@ -106,8 +103,13 @@ public sealed class FocusReturnUiRegressionTests
         var revert = xaml.Descendants().Single(element =>
             (string?)element.Attribute("AutomationProperties.AutomationId") == "UndoSelectedSessionButton");
         ((string?)revert.Attribute("Click")).Should().Be("UndoSelectedSession_Click");
-        ((string?)expander.Attribute("IsTabStop")).Should().BeNull();
-        FocusReturnPolicy.HistoryResultAutomationId.Should().Be("HistoryRevertResultToggle");
+        toggle.Name.LocalName.Should().Be("ToggleButton");
+        ((string?)toggle.Attribute("UseSystemFocusVisuals")).Should().Be("True");
+        ((string?)toggle.Attribute("AutomationProperties.Name")).Should().Contain("ViewModel.LastUndoSummary");
+        ((string?)toggle.Parent!.Attribute("Visibility")).Should().Contain("ViewModel.HasUndoResults");
+        var details = toggle.ElementsAfterSelf().Single(element => element.Name.LocalName == "ListView");
+        ((string?)details.Attribute("Visibility")).Should().Contain("HistoryRevertResultToggle.IsChecked");
+        ((string?)details.Attribute("ItemsSource")).Should().Contain("ViewModel.LastUndoResults");
         code.Should().Contain(
                 "ViewModel.RevertCompleted += ViewModel_RevertCompleted")
             .And.Contain("ViewModel.RevertCompleted -= ViewModel_RevertCompleted")
@@ -117,14 +119,9 @@ public sealed class FocusReturnUiRegressionTests
             .And.Match("*finally*ReferenceEquals(_pendingRevert?.Request, request)*CompleteRevertFocus(showResult: false);*")
             .And.Contain("restoreCapturedElement: showResult")
             .And.Contain("priority: showResult ? DispatcherQueuePriority.Low : DispatcherQueuePriority.High")
-            .And.Contain("if (showResult && ViewModel.HasUndoResults)")
-            .And.Contain("FindDescendant<ToggleButton>")
-            .And.Contain("\"ExpanderHeader\"")
-            .And.Match("*AutomationProperties.SetAutomationId(*headerToggle,*FocusReturnPolicy.HistoryResultAutomationId);*")
-            .And.Contain("LastUndoResultExpander.UpdateLayout()")
-            .And.Contain("headerToggle.UseSystemFocusVisuals = true;")
             .And.Contain("FocusReturnPolicy.OrderHistoryTargets(")
-            .And.Contain("_focusReturn.Candidate(headerToggle)")
+            .And.Contain("_focusReturn.Candidate(ViewModel.HasUndoResults ? HistoryRevertResultToggle : null)")
+            .And.Contain("ViewModel.IsEmpty ? EmptyHistoryRenameLink : HistorySearchBox")
             .And.Contain("_focusReturn.Candidate(capturedRevert)")
             .And.Contain("HistorySessionList.Items.Count")
             .And.NotContain("ViewModel.SearchText =");
@@ -154,6 +151,11 @@ public sealed class FocusReturnUiRegressionTests
         Read("src/MediaMatch.App/Services/PageFocusReturn.cs").Should()
             .Contain("PreviewKeyDown += OnPreviewKeyDown")
             .And.Contain("PreviewKeyDown -= OnPreviewKeyDown")
+            .And.Contain("GettingFocus += OnGettingFocus")
+            .And.Contain("GettingFocus -= OnGettingFocus")
+            .And.Contain("Activated += OnWindowActivated")
+            .And.Contain("Activated -= OnWindowActivated")
+            .And.Match("*WindowActivationState.Deactivated*Cancel();*")
             .And.Contain("AddHandler(UIElement.PointerPressedEvent, _pointerPressed, handledEventsToo: true)")
             .And.Contain("RemoveHandler(UIElement.PointerPressedEvent, _pointerPressed)")
             .And.Contain("Policy.ObserveInput(App.MainWindow.HasOpenModalDialog())")

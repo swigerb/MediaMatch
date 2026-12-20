@@ -2,10 +2,7 @@ using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
 
 namespace MediaMatch.App.Pages;
 
@@ -111,27 +108,6 @@ public sealed partial class HistoryPage : Page
         Control? capturedRevert,
         bool showResult)
     {
-        ToggleButton? headerToggle = null;
-        if (showResult && ViewModel.HasUndoResults)
-        {
-            LastUndoResultExpander.ApplyTemplate();
-            LastUndoResultExpander.UpdateLayout();
-            headerToggle =
-                FindDescendant<ToggleButton>(
-                    LastUndoResultExpander,
-                    toggle => toggle.Name == "ExpanderHeader" && _focusReturn.CanReceiveFocus(toggle)) ??
-                FindDescendant<ToggleButton>(
-                    LastUndoResultExpander,
-                    _focusReturn.CanReceiveFocus);
-            if (headerToggle is not null)
-            {
-                AutomationProperties.SetAutomationId(
-                    headerToggle,
-                    FocusReturnPolicy.HistoryResultAutomationId);
-                headerToggle.UseSystemFocusVisuals = true;
-            }
-        }
-
         var sessionIndex = FocusReturnPolicy.SelectHistorySessionIndex(
             HistorySessionList.SelectedIndex >= 0 ? HistorySessionList.SelectedIndex : previousSessionIndex,
             HistorySessionList.Items.Count);
@@ -140,13 +116,17 @@ public sealed partial class HistoryPage : Page
             : null;
         return FocusReturnPolicy.OrderHistoryTargets(
             showResult,
-            _focusReturn.Candidate(headerToggle),
+            _focusReturn.Candidate(ViewModel.HasUndoResults ? HistoryRevertResultToggle : null),
             _focusReturn.Candidate(capturedRevert),
             _focusReturn.Candidate(sessionHeader, "HistorySessionHeader"),
             _focusReturn.Candidate(HistorySessionList),
             _focusReturn.Candidate(UndoSelectedSessionButton),
-            _focusReturn.Candidate(HistorySearchBox));
+            _focusReturn.Candidate(ViewModel.IsEmpty ? EmptyHistoryRenameLink : HistorySearchBox));
     }
+
+    private void ReturnToRename_Click(object sender, RoutedEventArgs args) => App.MainWindow.NavigateToHome();
+
+    public static string ResultChevron(bool? expanded) => expanded == true ? "\uE70E" : "\uE70D";
 
     public static string EntryAutomationName(string originalPath, string newPath) =>
         $"{Path.GetFileName(originalPath)} renamed to {Path.GetFileName(newPath)}";
@@ -158,23 +138,5 @@ public sealed partial class HistoryPage : Page
     {
         if (sender is Button { Tag: HistoryEntryViewModel entry })
             await ViewModel.RevealEntryCommand.ExecuteAsync(entry);
-    }
-
-    private static T? FindDescendant<T>(
-        DependencyObject root,
-        Func<T, bool> predicate)
-        where T : DependencyObject
-    {
-        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
-        {
-            var child = VisualTreeHelper.GetChild(root, index);
-            if (child is T match && predicate(match))
-                return match;
-            var descendant = FindDescendant(child, predicate);
-            if (descendant is not null)
-                return descendant;
-        }
-
-        return null;
     }
 }
