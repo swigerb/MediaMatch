@@ -1498,6 +1498,11 @@ public sealed class WinUiSafetyRegressionTests
             target.Ancestors(toolkit + "SettingsExpander.Items").Should().BeEmpty(
                 "a virtualized provider field cannot take initial focus and steals it when scrolled into view later");
         }
+
+        Read("src/MediaMatch.App/Pages/SettingsPage.xaml.cs").Should()
+            .Match("*_providerFocus.Capture();*await load;*!_providerFocus.TryRelease(request)*" +
+                "!request.Policy.ShouldFocusHandoff(*SettingsScrollViewer.ChangeView(*control.Focus(*",
+                "a delayed settings read must not scroll or take focus after the user moved on");
     }
 
     [Fact]

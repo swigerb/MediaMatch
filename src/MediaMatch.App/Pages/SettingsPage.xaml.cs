@@ -5,6 +5,7 @@ using MediaMatch.Core.Expressions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 
 namespace MediaMatch.App.Pages;
@@ -13,11 +14,14 @@ public sealed partial class SettingsPage : Page
 {
     public SettingsViewModel ViewModel { get; }
     private readonly Button _retryLoadSettingsButton;
+    private readonly PageFocusReturn _providerFocus;
 
     public SettingsPage()
     {
         ViewModel = App.GetService<SettingsViewModel>();
         InitializeComponent();
+        _providerFocus = new PageFocusReturn(this);
+        Unloaded += (_, _) => _providerFocus.Cancel();
         _retryLoadSettingsButton = new Button
         {
             Content = "Retry",
@@ -58,57 +62,63 @@ public sealed partial class SettingsPage : Page
     {
         base.OnNavigatedTo(e);
 
-        // Load persisted settings when navigating to this page
-        await ViewModel.LoadSettingsCommand.ExecuteAsync(null);
+        FrameworkElement? target = e.Parameter switch
+        {
+            "opensubtitles" => OpenSubtitlesKey,
+            "tmdb" => TmdbApiKeyBox,
+            "omdb" => OmdbApiKeyBox,
+            "tvdb" => TvdbApiKeyBox,
+            "imdb-local" => LocalImdbSettingsCard,
+            _ => null
+        };
 
-        if (e.Parameter is "opensubtitles")
-        {
-            FocusProviderControl(OpenSubtitlesKey);
-        }
-        else if (e.Parameter is "tmdb")
-        {
-            FocusProviderControl(TmdbApiKeyBox);
-        }
-        else if (e.Parameter is "omdb")
-        {
-            FocusProviderControl(OmdbApiKeyBox);
-        }
-        else if (e.Parameter is "tvdb")
-        {
-            FocusProviderControl(TvdbApiKeyBox);
-        }
-        else if (e.Parameter is "imdb-local")
-        {
-            FocusProviderControl(LocalImdbSettingsCard);
-        }
+        var load = ViewModel.LoadSettingsCommand.ExecuteAsync(null);
+        if (target is not null)
+            await FocusProviderControlAsync(target, load);
+        else
+            await load;
     }
 
     protected override async void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
+        _providerFocus.Cancel();
         await ViewModel.WaitForPendingSettingsSavesAsync();
     }
 
-    private void FocusProviderControl(FrameworkElement control)
+    private Task FocusProviderControlAsync(FrameworkElement control, Task load)
     {
         ProvidersGroup.IsExpanded = true;
         if (control.IsLoaded)
-            FocusSettingsControl(control);
-        else
-            control.Loaded += ProviderControl_Loaded;
+            return FocusSettingsControlAsync(control, load);
+
+        control.Loaded += ProviderLoaded;
+        return load;
+
+        async void ProviderLoaded(object sender, RoutedEventArgs e)
+        {
+            control.Loaded -= ProviderLoaded;
+            await FocusSettingsControlAsync(control, load);
+        }
     }
 
-    private void ProviderControl_Loaded(object sender, RoutedEventArgs e)
+    private async Task FocusSettingsControlAsync(FrameworkElement control, Task load)
     {
-        if (sender is not FrameworkElement control)
+        // Start observing on realization, after the old page has given up focus.
+        if (!ReferenceEquals(Frame?.Content, this) || XamlRoot is null)
             return;
 
-        control.Loaded -= ProviderControl_Loaded;
-        FocusSettingsControl(control);
-    }
+        var request = _providerFocus.Capture();
+        await load;
 
-    private void FocusSettingsControl(FrameworkElement control)
-    {
+        if (!_providerFocus.TryRelease(request) || !ViewModel.HasLoadedSettings ||
+            !control.IsLoaded || !ReferenceEquals(Frame?.Content, this) ||
+            XamlRoot is not { } root || !ReferenceEquals(root.Content, request.Root) ||
+            !request.Policy.ShouldFocusHandoff(
+                request.InitialFocus, FocusManager.GetFocusedElement(root),
+                App.MainWindow.IsCommandConsoleOpen, App.MainWindow.HasOpenModalDialog()))
+            return;
+
         var position = control.TransformToVisual(SettingsScrollViewer).TransformPoint(default);
         var offset = SettingsScrollViewer.VerticalOffset + position.Y - SettingsScrollViewer.ViewportHeight / 2;
         SettingsScrollViewer.ChangeView(null, Math.Max(0, offset), null, disableAnimation: true);
@@ -136,10 +146,8 @@ public sealed partial class SettingsPage : Page
             : Visibility.Collapsed;
     }
 
-    private void GoToApiKeys_Click(object sender, RoutedEventArgs e)
-    {
-        FocusProviderControl(TmdbApiKeyBox);
-    }
+    private async void GoToApiKeys_Click(object sender, RoutedEventArgs e) =>
+        await FocusProviderControlAsync(TmdbApiKeyBox, ViewModel.LoadSettingsCommand.ExecutionTask ?? Task.CompletedTask);
 
     private void AnnounceProviderTestResult(string? propertyName)
     {
