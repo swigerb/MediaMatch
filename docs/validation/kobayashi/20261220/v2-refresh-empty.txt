@@ -1,0 +1,8 @@
+51ecb337e70c39b3655cd01604e1aeba095dcd7e extracted x64; Empty refresh; hold isolated settings.lock during Send and F5. No Apply or Test Plan.
+before 13902 ms | Rename: 1 file(s) loaded | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False listPresent=True emptyButton=False busy=
+held 1024 ms | Rename: Preparing an episode preview for "Breaking Bad"... | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False listPresent=True emptyButton=False busy=Busy Processing
+afterF5 2094 ms | Rename: No files loaded. Add files to begin. | Rename metrics: 0 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False listPresent=False emptyButton=True busy=
+lock released: 2097 ms
+afterRelease 3429 ms | Rename: No files loaded. Add files to begin. | Rename metrics: 0 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False listPresent=False emptyButton=True busy=
+settled 6769 ms | Rename: No files loaded. Add files to begin. | Rename metrics: 0 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False listPresent=False emptyButton=True busy=
+One source intact; empty folder empty; no journal.

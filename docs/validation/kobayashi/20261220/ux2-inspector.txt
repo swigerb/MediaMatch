@@ -1,0 +1,9 @@
+e21a9c540ebf5b06fe5bcbf00971feacc5abbfdb
+friendly-page focused=ListItem 681x306 visible=Codec Tag to yuv420p Pixel format=25 yuv420p=25
+friendly-down1 focused=ListItem 681x306 visible=Mime Codec String to 51 Pixel format=27 yuv420p=27
+friendly fully visible=True
+raw-page focused=ListItem 681x306 visible=CodecTag to yuv420p PixFmt=25 yuv420p=25
+raw-down1 focused=ListItem 681x306 visible=MimeCodecString to 51 PixFmt=27 yuv420p=27
+raw fully visible=True
+returned=PairedInclusionCheckBox
+Input intact, no journal.

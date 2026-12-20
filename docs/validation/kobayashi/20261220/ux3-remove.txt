@@ -1,0 +1,5 @@
+5712abcca9f4cb4efd49479ce88f4d36143cb841 self-contained; remove last video with discovered subtitle.
+matched Rename metrics: 1 file(s) | 2 matched | 2/2 selected for Apply | 0 needs review | Rename:  | Apply=True TestPlan=True list=True notification=''
+removed Rename metrics: 0 file(s) | 1 matched | 1/1 selected for Apply | 0 needs review | Rename:  | Apply=False TestPlan=False list=False notification=''
+settled Rename metrics: 0 file(s) | 1 matched | 1/1 selected for Apply | 0 needs review | Rename:  | Apply=False TestPlan=False list=False notification=''
+Both names and hashes intact; no journal.

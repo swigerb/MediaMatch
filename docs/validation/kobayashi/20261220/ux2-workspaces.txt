@@ -1,0 +1,11 @@
+e21a9c540ebf5b06fe5bcbf00971feacc5abbfdb
+ctrl+2 Edit/EpisodeSearchBox Search query, 2263x49 frame=File Matching ids=HomePageScrollViewer,EpisodeSearchBox,FindEpisodesButton,EpisodeDatasourceSelector
+ctrl+3 Edit/SubtitleSearchQuery Search query, 1778x90 frame=File Matching ids=HomePageScrollViewer,SubtitleDropArea,SubtitleSearchQuery,SubtitleLanguageSelector
+ctrl+4 Hyperlink/ Load files, 50x32 frame=File Matching ids=HomePageScrollViewer,StandardIcon,Title,Message
+ctrl+5 Button/FilterLoadButton Load files into Filter, 113x48 frame=File Matching ids=HomePageScrollViewer,FilterPanel,FilterSearchBox,TextBox
+ctrl+6 Edit/ListPatternBox Pattern expression, 2148x89 frame=File Matching ids=HomePageScrollViewer,ListPatternBox,ListExpressionTokens,InputBox
+ctrl+1 Button/HomeRenamePresets Presets, 163x48 frame=File Matching ids=HomePageScrollViewer,WorkflowGuidanceBar,StandardIcon,Title
+ctrl+vk=0xBC Button/ Appearance settings, 1428x423 frame=Settings ids=SettingsPage,SettingsHeading,SettingsScrollViewer,SettingsAppearanceGroup
+back ListItem/MainNavigationHome Rename page, 389x60 frame=File Matching ids=HomePageScrollViewer,WorkflowGuidanceBar,StandardIcon,Title
+deleted ListItem/ Example.S01E01.mkv, not matched, 2414x84 frame=File Matching ids=HomePageScrollViewer,WorkflowGuidanceBar,StandardIcon,Title
+Delete removed only the focused second row. Both hashes intact; no journal.

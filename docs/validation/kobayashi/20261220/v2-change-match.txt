@@ -1,0 +1,6 @@
+51ecb337e70c39b3655cd01604e1aeba095dcd7e extracted; change action during Match, delayed by exclusive synthetic settings lock.
+held 1046 ms | File action: Move | Rename: Matching files against metadata providers... | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False busy='Busy Processing'
+changed 2976 ms | File action: Copy | Rename: Matching files against metadata providers... | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False busy=''
+lock released 2979 ms
+settled 6351 ms | File action: Copy | Rename: Matching files against metadata providers... | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False busy=''
+Source intact; no journal.

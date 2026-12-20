@@ -1,0 +1,25 @@
+e21a9c540ebf5b06fe5bcbf00971feacc5abbfdb Light preset entry
+opened MenuItem/PresetMenuPlexTVShows Plex TV Shows 8,275 408x44
+down MenuItem/PresetMenuPlexMovies Plex Movies 8,325 408x44
+down MenuItem/PresetMenuJellyfinTVShows Jellyfin TV Shows 8,375 408x44
+down MenuItem/PresetMenuSimpleInPlace Simple In-Place 8,425 408x44
+down MenuItem/ Edit Presets… 8,480 408x43
+initial Edit/PresetName Preset name 88,166 657x48
+Tab1 Edit/PresetInputFolder Input folder path 88,355 541x49
+Tab2 Button/BrowsePresetInputFolder Browse input folder 641,356 104x48
+Tab3 Edit/PresetIncludeFilter Include filter pattern 88,458 657x49
+Tab4 Edit/PresetExcludeDirectories Excluded directory names 88,561 657x49
+Tab5 Edit/PresetRenamePattern Rename expression pattern 88,664 453x48
+Tab6 Button/EditPresetExpression Edit rename expression 553,664 192x48
+Tab7 Button/PresetOptionsExpander Advanced options 88,723 657x72
+Tab8 Button/PresetDatasource Datasource: Automatic (Smart) 114,748 605x48
+Tab9 ComboBox/PresetLanguage Language 108,736 617x60
+Tab10 ComboBox/PresetEpisodeOrder Episode order 108,736 617x60
+Tab11 ComboBox/PresetMatchMode Match mode 108,736 617x60
+Tab12 ComboBox/PresetRenameAction Rename action 108,736 617x60
+Tab13 ComboBox/PresetKeyboardShortcut Keyboard shortcut 88,736 306x60
+Tab14 Edit/PresetOutputFolder Output folder path 88,764 541x49
+Tab15 Button/BrowsePresetOutputFolder Browse output folder 641,754 104x48
+return Edit/PresetOutputFolder Output folder path 88,752 541x49
+esc ListItem/ Plex TV Shows 96,250 665x127
+journal=False

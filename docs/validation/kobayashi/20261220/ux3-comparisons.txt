@@ -1,0 +1,5 @@
+5712abcca9f4cb4efd49479ce88f4d36143cb841. One MP4 source and occupied 16-byte destination. No Replace or Apply.
+Match Existing: 16 B · Resolution unavailable; Incoming: 44.91 KB · 1920 × 1080; Apply enabled: False
+Focus after Ctrl+M=EditConflictFileNameButton
+Episodes Existing: 16 B · Resolution unavailable; Incoming: 44.91 KB · 1920 × 1080; Apply enabled: False
+Both names and hashes intact; no journal.

@@ -23,6 +23,19 @@ These are code reviews and direct-launch observations, **not** protected designe
 
 Both trials preserved the source and empty folder and created no undo journal. In a separate V control without contention, 160/160 proposals were selectable and an immediate second Send and F5 ended at zero. A normal-speed replay alone would have missed the failure. [Scout hold](https://github.com/swigerb/MediaMatch/issues/138#issuecomment-7894685112): do not install these builds.
 
+### V safety review
+
+**Cycle 1: rejected, not an installation target.** Local `51ecb337e70c39b3655cd01604e1aeba095dcd7e`, tree `8f0a8ec80dc0023659d3c4c27c95afdf4b62c58a`. Release solution and WinUI x64 built without warnings or errors. Nine suites: 3,167 passed (1,055 desktop), zero failed, five platform skips. Pester: 105 passed. Trusted static scan: 40 XAML files, no findings. The unsigned package is quarantined. All 649 payload files, six release checksums and 139 licenses verified. The Windows 11 x64 replays below used extracted `1.0.0+51ecb337e70c39b3655cd01604e1aeba095dcd7e` at 144 DPI, not Setup.
+
+| Reproduction | Result on these bytes only |
+|---|---|
+| Delayed Episodes Send, then F5 | [Empty folder](../20261220/v2-refresh-empty.txt): at 3,429 and 6,769 ms [nothing was selected](../20261220/v2-empty.png), [Apply](../20261220/v2-disabled.png) and Test Plan stayed disabled. [Same path](../20261220/v2-refresh-same.txt): [one source, no approval](../20261220/v2-same.png) until a fresh Send produced [one selected Pilot](../20261220/v2-positive.png). |
+| [Two Match requests](../20261220/v2-match.txt) | F5 invalidated the first. The second was busy before releasing the lock and produced one visible, valid proposal afterward. [Ctrl+M](../20261220/v2-companion.txt) restored the regenerated subtitle checkbox. History success, locked failure, disabled Clear and deliberate Export focus also passed. |
+| [Remove the last video](../20261220/v2-remove.txt) | **Fail.** Delete changed 1 source and 2 selections into [0 sources and 1 selected subtitle](../20261220/v2-remove.png). The list disappeared. Apply and Test Plan were disabled, unlike the original F5 failure. Both files stayed intact. |
+| Change Move to Copy while waiting for settings | **Fail.** After processing stopped, [Match](../20261220/v2-change-match.txt) still said “Matching files” and [Episodes](../20261220/v2-change-episodes.txt) still said “Preparing an episode preview”. Neither approved a plan or wrote a journal. |
+
+The independent lead also found three risks by inspection: an additive scan could release Apply or Undo's busy state, a native drop waiting for storage items could supersede a newer refresh, and canceled previews still waited on settings. These are not physical Explorer or timing observations. A fresh engineer owns the revision. The [watched cases](../../scout/SCOUT-ACTION-REQUIRED.md) remain at 0/7.
+
 ### Corrected x64 candidate
 
 **Withdrawn after the [refresh failure](#delayed-refresh).** The results below identify the prior bytes, not an installation target.
@@ -95,7 +108,7 @@ These are isolated self-contained x64 comparisons for #245, **not** sign-off on 
 
 ### Second combined rehearsal
 
-**Keaton, cycle 2: rejected.** Local `e21a9c540ebf5b06fe5bcbf00971feacc5abbfdb`, tree `2d1df39868bdf0b779534278a3ea4c94b0dd459c`, not a published #245 head. The four cycle 1 reproductions were addressed. New findings: [hidden selection after F5](#delayed-refresh), changing file action or clearing during Replace could invalidate a pending comparison, initial conflicts did not start comparisons, and same-name ambiguous sources lacked distinguishing locations. Only the first finding above is a native reproduction on both branches. Revision is assigned to a different engineer.
+**Keaton, cycle 2: rejected.** Local `e21a9c540ebf5b06fe5bcbf00971feacc5abbfdb`, tree `2d1df39868bdf0b779534278a3ea4c94b0dd459c`, not a published #245 head. The four cycle 1 reproductions were addressed. New findings: [hidden selection after F5](#delayed-refresh), changing file action or clearing during Replace could invalidate a pending comparison, initial conflicts did not start comparisons, and same-name ambiguous sources lacked distinguishing locations. See the [independent revision](#combined-safety-replays).
 
 Windows 11 x64, isolated self-contained `1.0.0+e21a9c540ebf5b06fe5bcbf00971feacc5abbfdb`, 144 DPI. Clean Release solution and WinUI x64 builds, 3,449 tests passed (1,262 desktop), zero failed, five platform skips, 136 Pester passed. Static audit: 53 changed XAML files versus master and 29 versus V, no findings. All 144 license files matched the inventory in source and output. These results do not clear the rejection.
 
@@ -106,6 +119,21 @@ Windows 11 x64, isolated self-contained `1.0.0+e21a9c540ebf5b06fe5bcbf00971feacc
 | Conflict and History | [Light](../20261220/ux2-actions-light.txt) and [Dark](../20261220/ux2-actions-dark.txt): Edit → Choose folder → Auto-number → Replace → Skip at default, maximized and minimum. All 30 stops fit; Replace was not invoked. [Partial revert](../20261220/ux2-history.txt) restored 31 of 33 files. Two End presses reached the last failure and Tab exited. Two UIA listeners each observed one summary; this is not speech. |
 | Tools | [Filter and List](../20261220/ux2-tools.txt) retained editor focus against workspace shortcuts and returned focus to the right source row. [Loaded preview](../20261220/ux2-preview.txt) restored the `.mp4` extension after switching to synthetic and back. Inspector showed `Stream count: 2` and raw `NbStreams: 2`; the initial minimum view did not expose Pixel format. [Checksums](../20261220/ux2-crc.txt): valid, wrong, absent and malformed CRCs were distinct. Removing the mismatch left [three visible rows](../20261220/ux2-crc.png) and all four files on disk. |
 | Shell | Fresh startup exposed the splash and then enabled Rename without a navigation click. The [keyless welcome](../20261220/ux2-welcome.png) fit at minimum. The automation tool refused foreground focus for Close, so this trial did not verify persistence. In a [separate keyboard replay](../20261220/ux2-shell.txt), F1 trapped neither Esc nor the next console open, conflicting shortcuts stayed suppressed and the console draft survived reopening. |
+| First use and return | [Two normal launches](../20261220/ux2-return.txt) with no initial settings: the welcome appeared once, Close focused Add files and the [command bar](../20261220/ux2-return.png) returned without the welcome after restart. [Workspace shortcuts and Back](../20261220/ux2-workspaces.txt) reached the intended controls. Delete removed only the focused row; both files survived. |
+| Inspector and expression editor | [Page Down and Down](../20261220/ux2-inspector.txt) exposed [Pixel format](../20261220/ux2-pixel.png) and [PixFmt](../20261220/ux2-pixfmt.png) with `yuv420p`. Esc returned to inclusion. In [loaded-file mode](../20261220/ux2-validation.txt), an [unknown token](../20261220/ux2-invalid.png) disabled Save and Copy. [Correction](../20261220/ux2-valid.png) returned `Breaking.Bad.S01E01 - 1080p.mp4` and enabled both. Esc returned to the invoking row. Source and settings hashes were unchanged. |
+| Minimum preset editor | [Light](../20261220/ux2-form-light.txt) and [Dark](../20261220/ux2-form-dark.txt): from [Name](../20261220/ux2-form-start.png), expand Advanced at Tab 7, reach [Shortcut](../20261220/ux2-form-shortcut.png) at 13, Output at 14 and Browse at 15 ([Light](../20261220/ux2-form-end.png), [Dark](../20261220/ux2-form-browse.png)). Shift+Tab returned to Output. Top, shortcut and bottom measured 690 px with 74 px footer clearance. The long placeholder ends at the field edge. The [18 px app preview](../20261220/ux2-font.png) became visible after scrolling. This is not Windows text scaling. |
+
+### Combined safety replays
+
+An independent engineer revised the second rehearsal locally at `5712abcca9f4cb4efd49479ce88f4d36143cb841`, tree `26dcfa97473ef73d5b3b732758d013623a253802`. Fourteen focused regressions passed. Windows 11 x64, isolated self-contained `1.0.0+5712abcca9f4cb4efd49479ce88f4d36143cb841`, 144 DPI. These observations precede integration of the V safety changes. **Not a protected review or permission to merge.**
+
+| Scenario | Evidence |
+|---|---|
+| [Delayed Send and F5](../20261220/ux3-refresh.txt) | After release, [zero files and zero selections](../20261220/ux3-refresh-count.png) at 3,351 and 6,675 ms; [Apply](../20261220/ux3-refresh-apply.png) and Test Plan stayed disabled. |
+| Change Move to Copy during Replace review | [Individual](../20261220/ux3-row-hash.txt) and [batch](../20261220/ux3-batch-hash.txt): action changed while still processing a 7 GiB sparse destination. The review disappeared and stayed gone. Apply remained disabled. Both source and destination hashes survived. No journal. Neither trial invoked Apply. |
+| [Initial conflict](../20261220/ux3-comparisons.txt) | Match and Episodes both replaced the prior loading text with [Existing: 16 B, resolution unavailable](../20261220/ux3-existing.png) and [Incoming: 44.91 KB, 1920 × 1080](../20261220/ux3-incoming.png). Ctrl+M returned to Edit filename. |
+| Duplicate names | [Before](../20261220/ux2-samename.txt), both Office rows, chooser buttons and dialogs used the same basename. [After](../20261220/ux3-samename.txt), Branch-A and Branch-B distinguished both automatic and reopened dialogs, rows and buttons. Esc restored the manual triggers. Media stayed unchanged. |
+| [Remove the last video](../20261220/ux3-remove.txt) | **Still fails** as on [V](#v-safety-review). The hidden subtitle remained selected even though Apply and Test Plan were disabled. Recheck on the integrated revision. |
 
 ### Evidence for the second review only
 

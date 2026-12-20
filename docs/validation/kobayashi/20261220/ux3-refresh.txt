@@ -1,0 +1,8 @@
+5712abcca9f4cb4efd49479ce88f4d36143cb841; add source then empty folder; hold only the isolated settings.lock during Send and F5. No Apply or Test Plan.
+before 13663 ms | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False listPresent=True emptyButton=False busy=
+held 984 ms | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False listPresent=True emptyButton=False busy=Busy Processing
+afterF5 2029 ms | Rename metrics: 0 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False listPresent=False emptyButton=True busy=Busy Processing
+lock released: 2032 ms
+afterRelease 3351 ms | Rename metrics: 0 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False listPresent=False emptyButton=True busy=
+settled 6675 ms | Rename metrics: 0 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False listPresent=False emptyButton=True busy=
+One source intact; empty folder empty; no journal.

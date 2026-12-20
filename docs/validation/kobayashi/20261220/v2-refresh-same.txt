@@ -1,0 +1,9 @@
+51ecb337e70c39b3655cd01604e1aeba095dcd7e extracted x64; Same refresh; hold isolated settings.lock during Send and F5. No Apply or Test Plan.
+before 8633 ms | Rename: 1 file(s) loaded | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False listPresent=True emptyButton=False busy=
+held 993 ms | Rename: Preparing an episode preview for "Breaking Bad"... | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False listPresent=True emptyButton=False busy=Busy Processing
+afterF5 2081 ms | Rename: 1 file(s) loaded | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False listPresent=True emptyButton=False busy=
+lock released: 2082 ms
+afterRelease 3451 ms | Rename: 1 file(s) loaded | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False listPresent=True emptyButton=False busy=
+settled 6804 ms | Rename: 1 file(s) loaded | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False listPresent=True emptyButton=False busy=
+positive 11885 ms | Rename: Episode preview: 1/1 valid for "Breaking Bad". Review before applying. | Rename metrics: 1 file(s) | 1 matched | 1/1 selected for Apply | 0 needs review | Apply=True TestPlan=True listPresent=True emptyButton=False busy=
+One source intact; empty folder empty; no journal.
