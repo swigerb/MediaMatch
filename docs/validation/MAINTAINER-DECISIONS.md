@@ -6,12 +6,16 @@
 
 - [x] Both [review environments](https://github.com/swigerb/MediaMatch/settings/environments) restrict deployments to the `master` branch. `ux-designer-review` requires the repository owner and has no secrets; `ux-designer-review-token` has no second reviewer gate. The [active master ruleset](https://github.com/swigerb/MediaMatch/rules/30052969) requires **Overall Gate Evaluation** from GitHub Actions.
 - [ ] In `ux-designer-review-token` only, set the `COPILOT_REVIEWER_TOKEN` environment secret: fine-grained, this repository only, **Copilot Requests** only. Enter it directly in GitHub; never put the value in chat, the VM, source or a command line.
-- [ ] Inspect the complete diff and verify custody of `MediaMatch-UX-Review` and `Clean-Golden` (shut down, not saved). From the trusted `master` checkout in elevated PowerShell run `.\infra\ux-runner\hyperv\Invoke-HyperVUxReview.ps1 -PrNumber <N> -HeadSha <full-current-head>` for each qualifying PR. Enter the guest credential only in the local prompt. [Approve the matching deployment](../ux-review-gate.md#day-to-day-maintainer-flow) only after checking PR, SHA and run ID. Require Kobayashi `SIGNED_OFF` and a green **Overall Gate Evaluation**. A new head needs new evidence.
+- [ ] Inspect the complete diff. Confirm exclusive custody and a **shut-down** `MediaMatch-UX-Review` and `Clean-Golden` (both last observed **Saved**). Don't discard saved work. In elevated PowerShell on the trusted `master` checkout, run the following for #215. Enter the guest credential only in the local prompt. [Approve the matching deployment](../ux-review-gate.md#day-to-day-maintainer-flow) after checking PR, SHA and run ID. Require Kobayashi `SIGNED_OFF` and a green **Overall Gate Evaluation** for each qualifying head. Never reuse an approval after a push.
+
+```powershell
+.\infra\ux-runner\hyperv\Invoke-HyperVUxReview.ps1 -PrNumber 215 -HeadSha 1d128272665105de71c80bf641da5742c7db9a48
+```
 
 ## Landing order and witness decision
 
-- [x] Use [#215](https://github.com/swigerb/MediaMatch/pull/215) **after** fixing and independently verifying History, focus and conflict actions. Neither `e16a32e1` nor the [parallel #254 kit](https://github.com/swigerb/MediaMatch/pull/254#issuecomment-7889772287) qualifies a different head. [ARM64 manual PASS stands](https://github.com/swigerb/MediaMatch/blob/5e57b7ad6e9d5f57362811bb39fe750a8092d191/docs/validation/arm64-maintainer-20261219.md); no repeat or reset.
-- [ ] Witness the [seven installed x64 checks](scout/SCOUT-ACTION-REQUIRED.md) on the approved private kit, including ProcMon before Setup, Explorer, Narrator, both uninstall baselines and the preview upgrade. No substitution or waiver.
+- [x] Use [corrected #215](https://github.com/swigerb/MediaMatch/pull/215) at `1d128272` subject to the remaining gates. [Keaton cleared the code](kobayashi/20261219/README.md#corrected-x64-candidate); the [protected gate is blocked](https://github.com/swigerb/MediaMatch/actions/runs/50660892274/job/156323228965). [ARM64 manual PASS stands](arm64-maintainer-20261219.md); no repeat or reset.
+- [ ] Arrange private transfer of the staged `private-v-1d128272\PC-X64` kit and witness [seven installed x64 checks](scout/SCOUT-ACTION-REQUIRED.md) on three independent clean images (**0/7**). Supply the [original Candidate S preview.9](https://github.com/swigerb/MediaMatch/issues/138#issuecomment-7812370674) for image C. No substitute, waiver or #254 install.
 - [x] Regular merge commits only, **#215 → #245 → #253 → #250**, each after all required checks pass. Rebuild and test `master` after each. Close #142 with #215; close #232–#234, #238 and #240–#242 only against the #245 merge SHA. Preserve #249 in #253. #192, #235, #251 and #252 are closed. #221 stays deferred and excluded.
 
 ## Separate release authorizations

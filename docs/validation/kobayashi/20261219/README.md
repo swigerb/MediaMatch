@@ -10,6 +10,38 @@ These are code reviews and direct-launch observations, **not** protected designe
 
 - **Keaton, cycle 1: `NOT_SIGNED_OFF`**, `8fd0de44601d090f9eb4af54e329538535abdf6f`, tree `3285ff2c721a44a3c4e6a5c80a26be16ebdea57e`. Ctrl+M lost the first source checkbox, Clear could overlap Revert, and a pending revert stole focus after a deliberate move through the footer to Export. The private package was rejected.
 - **Keaton, cycle 2: `NOT_SIGNED_OFF`**, `65f273bf90d075da9904cac7df0b813d79a02f27`, tree `9054da3b1c0805fe0228e746a77c48e4a43f2212`. Independent revisions resolved all three previous findings. New finding: Ctrl+M from a discovered subtitle's review checkbox lost its origin when the preview recreated the row. The native reproduction landed on the first **video** row even though the subtitle checkbox was available. No writes.
+- **Keaton, cycle 3, independent code review:** “No significant issues found in the reviewed changes.” Scope: [all 14 corrective commits](https://github.com/swigerb/MediaMatch/compare/e16a32e1d5d52328f640acc8d24efd7580640afd...1d128272665105de71c80bf641da5742c7db9a48), including the independently produced companion fix. This is not Kobayashi approval.
+
+### Corrected x64 candidate
+
+[#215](https://github.com/swigerb/MediaMatch/pull/215) `1d128272665105de71c80bf641da5742c7db9a48`, tree `3e1ad91f9a96a57702c65f4b4cac0041fec1739c`. Private unsigned Velopack `MediaMatch.Desktop`, `win-x64`, EXE and DLL `1.0.0+1d128272665105de71c80bf641da5742c7db9a48`. **Not installed, not a master build.** [Seven witnessed checks](../../scout/SCOUT-ACTION-REQUIRED.md): 0/7. The [protected gate](https://github.com/swigerb/MediaMatch/actions/runs/50660892274/job/156323228965) returned `BLOCKED / MISSING_SIGNOFF`. Six Windows Server captures cannot replace the authorized Windows 11 review.
+
+| Private file | Bytes | SHA-256 |
+|---|---:|---|
+| `MediaMatch.Desktop-win-x64-Setup.exe` | 117,038,110 | `F3A7F55F0BFC766DA17D6FD879FD438D3B99069F3E8BD1F717BC797D24257E75` |
+| `MediaMatch.Desktop-1.0.0-win-x64-full.nupkg` | 109,421,086 | `C04C51B844C45AA989509ED029C34308BE3C22CC321EFFC6AEC41CAA3E16A01E` |
+
+Release solution and x64 WinUI: zero warnings or errors. Nine suites including live providers: **3,160 passed** (1,048 desktop), zero failed, five skipped (ReFS, 8.3, three Unix). Pester: **105 passed**. Trusted static scan: 40 XAML files, no findings. [CI](https://github.com/swigerb/MediaMatch/actions/runs/50660892311) and [all 13 cross-platform jobs](https://github.com/swigerb/MediaMatch/actions/runs/50660892251) passed. The PR Linux artifact identifies the synthetic merge `62b992ba` (same tree); the [separate branch build](https://github.com/swigerb/MediaMatch/actions/runs/50662228356) produced Linux `0.2.0+1d128272665105de71c80bf641da5742c7db9a48`. [Uno Settings at 720 × 640](../20261220/v1-uno-linux.png): isolated offline X11, Tab reached the second field. No macOS visual claim.
+
+**Windows 11 x64, 144 DPI, isolated settings and logs.** For extracted runs all 649 payload files matched the package manifest. Six release checksums and 139 upstream licenses verified. The separate same-source self-contained build has different DLL bytes. Only rows explicitly labeled “extracted” tested the package payload. None ran Setup.
+
+| Source and scenario | What was observed |
+|---|---|
+| Self-contained: [Cancel](../20261220/v1-cancel.png) | Light and Dark, default and 520 × 640 DIP: four automatic and six manual cancellations. Ten settled on the second row's Choose match, Tab reached its provider action, Apply remained disabled, no media or journal writes. |
+| Self-contained: [Conflict actions](../20261220/v1-actions.png) | Both sizes and themes: keyboard focus reached Edit filename, Choose folder and Skip. Minimum widths 149, 158 and 68 physical pixels respectively, all 48 high. Collision blocked Apply; Skip preserved both hashes and left no journal. |
+| Extracted: [regenerated subtitle checkbox](../20261220/v1-companion.png) | Ctrl+M restored the enabled 48 × 48 review checkbox after a changed-selection rematch (2 → 0 → 2). Two automatic Escapes from the first source checkbox restored that checkbox. No media or journal writes. Local path redacted. |
+| Extracted: [Undo](../20261220/v1-undo.png) | Two Move trials and one Copy. Each had 0 → 3 → 3 → 3 TVmaze attempts before Match, after Match, immediately after Apply and settled. Undo Batch twice and Ctrl+Z once restored the verified original bytes, removed the reviewed Pilot destination, marked the journal entry undone and focused Match. |
+| Extracted: [History replay](https://github.com/swigerb/MediaMatch/blob/1d128272665105de71c80bf641da5742c7db9a48/scripts/validation/Test-HistoryRevertFocus.ps1) | Revert success focused the summary. During journal lock Clear was disabled. Timeout preserved the filter, removed stale success and left the file untouched. Direct and footer-to-Export moves retained deliberate focus. |
+| Extracted: [two UIA listeners](../20261220/v1-announcements.csv) | Each listener recorded one polite 20024 for each of eight [successful reverts](../20261220/v1-history.png) (first and repeat in each size and theme) and two [held-lock failures](../20261220/v1-busy.png). Space opened details, Enter closed them. Revert → Export → Clear → Search → session stayed four Tabs. Both listeners also recorded one load and one clear per 500-file cycle, twice in Light. The other four rows are session counts. No speech inference. |
+| Extracted: [console cancellation record](../20261220/v1-cycles.csv) | One PID, five distinct TVmaze choices, ten consecutive UIA InvokePattern cancellations. Waited 30.41–30.67 seconds per cycle. Ten responsive exits 130, dialog gone, no source or journal writes. |
+| Extracted: Settings | Light → Dark autosaved. Extra Large (18px) exposed Save, and both choices survived restart. With the settings file locked before launch, Retry appeared and Save remained hidden even after a font change. Malformed JSON also showed Retry. Both launches stayed responsive and preserved the input bytes. The isolated fixture was restored. |
+
+### Combined UX engineering before the V merge
+
+These are isolated self-contained x64 comparisons for #245, **not** sign-off on the final combined tree. The [original integration decision](#final-integration-decision) remains limited to `be8239a5`.
+
+- At 520 × 640 DIP and 144 DPI the second selected Filter file was [offscreen at 0 × 0](../20261220/ux-filter-before.png) on `a11be135ed6cfb92e0a05d1f2a51fa0875ae255e`. With the measured toolbar and bounded rows on `83b798e833f55e63e2e681a5735954537e359ca7`, it [remained visible at 670 × 67](../20261220/ux-filter-after.png). Both rows were visible in Light and Dark at default, maximized and minimum sizes.
+- On `83b798e8`, Send landed on [Toggle command console](../20261220/ux-send-before.png). On `808cea71e736404b32cf8735e589e6dce7628143` minimum Dark, Enter on Send focused [the filtered second file](../20261220/ux-send-filter.png) and [the newly added List file](../20261220/ux-send-list.png). Tab reached each file's inclusion checkbox. No source or journal writes.
 
 ### Evidence for the second review only
 
