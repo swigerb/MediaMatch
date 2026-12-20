@@ -2,16 +2,50 @@
 
 ## Status
 
-MediaMatch is **not Store-submission ready**. The repository now has a separate
-unsigned MSIX build and local payload validation, but no Microsoft or Partner
-Center account is connected. Do not upload, publish, or associate a package
-until the owner reserves a new MediaMatch product and confirms its exact
-identity values.
+**Microsoft Store (MSIX), published by `MightyB`, is the official Windows
+distribution channel for Media Match.** The maintainer recorded this decision
+in [#38](https://github.com/swigerb/MediaMatch/issues/38) and has reserved the
+app name in Partner Center under `MightyB`. Do not reserve or create another
+product.
 
-The Velopack route remains separate. `scripts\release\pack-windows.ps1`
-publishes the per-user `MediaMatch.Desktop` installer under `win-x64-preview`
-for prerelease versions and `win-x64` for label-less stable versions. The
-Store route never enables `MediaMatchVelopack`, excludes the Velopack
+A name reservation is not a listing. Media Match is **not available in the
+Microsoft Store yet**: no package has been submitted or certified, and there is
+no public Store link. Until the owner verifies a live listing, describe this
+channel as **Microsoft Store — planned, name reserved**.
+
+MediaMatch is also **not Store-submission ready**. The repository has a
+separate unsigned MSIX build and local payload validation, but no Microsoft or
+Partner Center account is connected. Do not upload, publish, or associate a
+package until the owner confirms the exact Product identity values of the
+reserved Media Match product and approves the submission
+([#246](https://github.com/swigerb/MediaMatch/issues/246),
+[#247](https://github.com/swigerb/MediaMatch/issues/247),
+[#248](https://github.com/swigerb/MediaMatch/issues/248)).
+
+## Distribution channels
+
+| Channel | Role and availability | Signing | Updates |
+| --- | --- | --- | --- |
+| Microsoft Store MSIX (`MightyB`) | Official; planned, name reserved, not yet available | Microsoft signs the package after certification | Managed by the Microsoft Store |
+| GitHub Releases Velopack (`MediaMatch.Desktop`) | Direct-download alternative for x64 and native ARM64 | Unsigned | Manual: download and run the new `Setup.exe` |
+
+Neither channel updates the other. Store guidance must never tell users to run
+`Setup.exe` to update, and an unsigned GitHub build must never be described as
+signed or Store-certified. Coexistence and switching between the two channels
+have not been tested yet ([#247](https://github.com/swigerb/MediaMatch/issues/247)).
+
+The GitHub Velopack route remains separate. `scripts\release\pack-windows.ps1`
+publishes the unsigned per-user `MediaMatch.Desktop` installer for `win-x64`
+and native `win-arm64`. It uses the `<RID>-preview` channel for prerelease
+versions and the `<RID>` channel (`win-x64` or `win-arm64`) for label-less
+stable versions, and writes `SHA256SUMS.txt` (x64) or
+`SHA256SUMS.win-arm64.txt` (ARM64) next to the release files. Follow the
+[PowerShell examples for each architecture](../../README.md#windows-11-package-status).
+If the installer's entry is missing or the hashes don't match, stop and don't
+run the installer. A matching checksum is not a code signature. SmartScreen
+may warn you, and Smart App Control may block the unsigned installer.
+
+The Store route never enables `MediaMatchVelopack`, excludes the Velopack
 package reference, and does not run `VelopackApp.Build().Run()`. Microsoft
 Store owns updates for the MSIX channel; future Velopack direct updates must
 not be activated in a Store build.
@@ -31,36 +65,46 @@ These values are publisher metadata, not MediaMatch product identity. PodWin's
 product name `PodWin`, package identity `MightyB.PodWin`, Store ID
 `9P48Q1CXZ8KH`, and package family name
 `MightyB.PodWin_d0y5j9g26c5nc` must never be copied into MediaMatch.
-The same MightyB publisher GUID is valid for a separately reserved MediaMatch
-product; the validation rejects PodWin's product name, not the shared publisher.
+The same MightyB publisher GUID can be valid for the separately reserved Media
+Match product; the validation rejects PodWin's product name, not the shared
+publisher.
 
 MediaMatch's manifest uses `MightyB` as the publisher display name. Its package
 identity is intentionally marked pending; the owner must compare any final
 `Identity/Publisher` value with MediaMatch's own Partner Center identity page,
 even if it is expected to match another product in the same seller account.
 
-## Partner Center values still required
+## Confirm the reserved product identity
 
-Reserve a new **MSIX or PWA** product name in Partner Center, preferably
-`Media Match`, then copy the following exact, case-sensitive values from that
-MediaMatch product's identity page:
+The Media Match app name is already reserved under `MightyB`; do not reserve
+another product. The owner must confirm the exact reserved display name in
+Partner Center and copy these case-sensitive values from Media Match's
+[Product identity](https://learn.microsoft.com/windows/apps/publish/view-app-identity-details)
+page. Supply only these non-secret values, never credentials or certificates:
 
 | Required value | Current state |
 | --- | --- |
-| Reserved display name | Pending |
-| Store product ID | Pending |
-| `Identity/Name` | Pending |
+| Exact reserved display name | Pending owner confirmation |
+| Store product ID | Pending owner confirmation |
+| `Identity/Name` | Pending owner confirmation |
 | `Identity/Publisher` | Pending owner confirmation |
-| `Properties/PublisherDisplayName` | `MightyB` verified from PodWin |
-| Package family name / publisher ID | Pending MediaMatch reservation |
-| Package version for first submission | Pending; must be non-zero and end in `.0` |
-| Store-supported architectures | Decide x64 only or x64 + ARM64 |
-| Privacy policy URL | Pending |
-| Listing category, screenshots, description, price, and age rating | Pending |
-| `runFullTrust` certification justification | Draft required |
+| `Properties/PublisherDisplayName` | `MightyB` verified from PodWin; confirm on Media Match's Product identity page |
+| Package family name (PFN) | Pending owner confirmation |
 
 Do not derive an identity from the display name. The display name can be
 `Media Match` while Partner Center assigns a distinct package identity.
+
+## Submission plans and listing requirements
+
+These are separate from the Product identity values.
+
+| Item | Current state |
+| --- | --- |
+| Package version for first submission | Pending; must be non-zero and end in `.0` |
+| Store architectures | x64 and native ARM64 are planned, subject to qualification and owner approval ([#246](https://github.com/swigerb/MediaMatch/issues/246), [#247](https://github.com/swigerb/MediaMatch/issues/247)) |
+| Privacy policy URL | Pending owner review and publication; see the [draft](store-privacy-policy.md) |
+| Listing category, screenshots, description, price, and age rating | Drafts and owner decisions in the [listing field map](store-listing.md) |
+| `runFullTrust` certification justification | Draft in the [listing field map](store-listing.md); owner confirmation required |
 
 ## Build contract
 
@@ -84,7 +128,7 @@ Run generic validation now, without treating the result as uploadable:
 .\scripts\release\pack-store.ps1 -LocalValidation -RuntimeIdentifier win-x64
 ```
 
-After the owner reserves MediaMatch and copies the identity exactly, update the
+After the owner copies the reserved Media Match identity exactly, update the
 manifest and run:
 
 ```powershell
@@ -127,8 +171,8 @@ Before a real submission:
 1. Confirm that every app claim, privacy statement, and declared capability
    matches the final binary.
 2. Confirm the package's supported Windows floor on actual clean machines.
-3. Build both selected architectures in Release and create one Store bundle if
-   both architectures are supported.
+3. Build x64 and native ARM64 in Release. Create one Store bundle if both
+   architectures qualify and the owner approves both.
 4. Run Windows App Certification Kit against a locally signed **copy** on a
    clean, disposable Windows 11 environment.
 5. Test install, first launch, rename workflows, update UI, accessibility, and
