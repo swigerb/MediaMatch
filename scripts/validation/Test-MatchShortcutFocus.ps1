@@ -42,12 +42,16 @@ try {
     $null = Uia @('focus',$origin,'--type','CheckBox','--root','PairedReviewList')
     Assert-FirstSourceFocus
     $null = Uia @('send-keys','ctrl+m','--via','send-input')
-    # Consecutive dialogs share an AutomationId. Wait for the file, not just the dialog.
+    # The popup and its child group share an ID, so neither is a unique --root.
+    # Only the dialog text includes the prefix; the source row also shows the bare filename.
+    $popup = @('wait-for','MatchRecoveryDialog','--type','Window','--class-name','Popup','-t','3000')
     foreach ($file in $FirstFileName,$SecondFileName) {
-        $null = Uia @('wait-for',$file,'--type','Text','--root','MatchRecoveryDialog','-t','30000')
+        $caption = "Matches for: $file"
+        $null = Uia @('wait-for',$caption,'--type','Text','--property','Name','--value',$caption,'-t','30000')
+        $null = Uia $popup
         $null = Uia @('send-keys','esc','--via','send-input')
     }
-    $null = Uia @('wait-for','MatchRecoveryDialog','--gone','-t','3000')
+    $null = Uia ($popup + '--gone')
     $null = Uia @('wait-for','MatchPreviewButton','--property','IsEnabled','--value','True','-t','5000')
     $null = Uia @('wait-for',$origin,'--type','CheckBox','--property','HasKeyboardFocus','--value','True','-t','3000')
     Start-Sleep -Milliseconds 500
