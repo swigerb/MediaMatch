@@ -87,7 +87,11 @@ public partial class HistoryViewModel : ViewModelBase
 
     /// <summary>Gets or sets whether the latest revert result is visible.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowRevertDetails))]
     public partial bool IsRevertResultOpen { get; set; }
+
+    /// <summary>Gets whether to show separate file outcomes instead of a single inline result.</summary>
+    public bool ShowRevertDetails => IsRevertResultOpen && LastUndoResults.Count > 1;
 
     /// <summary>Gets or sets the semantic severity of the latest revert result.</summary>
     [ObservableProperty]
@@ -97,7 +101,7 @@ public partial class HistoryViewModel : ViewModelBase
     [ObservableProperty]
     public partial string RevertResultTitle { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the detailed message for the latest revert result.</summary>
+    /// <summary>Gets or sets the message announced by the revert InfoBar.</summary>
     [ObservableProperty]
     public partial string RevertResultMessage { get; set; } = string.Empty;
 
@@ -404,7 +408,7 @@ public partial class HistoryViewModel : ViewModelBase
             LastRevertSucceeded ? InfoBarSeverity.Success :
                 result.NotUndoneCount > 0 ? InfoBarSeverity.Error : InfoBarSeverity.Warning,
             LastRevertSucceeded ? "Revert complete" : "Revert incomplete",
-            FormatRevertResultMessage(summary, LastUndoResults));
+            LastUndoResults.Count == 1 ? $"{summary}{Environment.NewLine}{LastUndoResults[0]}" : summary);
     }
 
 #if !MEDIAMATH_TESTS
@@ -703,15 +707,6 @@ public partial class HistoryViewModel : ViewModelBase
         if (HasUndoResults)
             LastUndoResults.Clear();
     }
-
-    private static string FormatRevertResultMessage(
-        string summary,
-        IReadOnlyList<string> results) =>
-        string.IsNullOrEmpty(summary)
-            ? string.Join(Environment.NewLine, results)
-            : string.Join(
-                Environment.NewLine,
-                new[] { summary }.Concat(results));
 
 #if !MEDIAMATH_TESTS
     private static ScrollViewer CreateRevertConfirmation(
