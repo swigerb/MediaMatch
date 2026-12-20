@@ -20,5 +20,6 @@
 
 ## Separate release authorizations
 
-- [ ] For the MightyB / Media Match reservation only, confirm **Display Name, Store ID, Identity/Name, Identity/Publisher, PublisherDisplayName, Package Family Name** and an increasing `Major.Minor.Build.0` version. Real-identity packaging, signing, guest qualification, WACK and submission remain [external Store gates](https://github.com/swigerb/MediaMatch/issues/38), separate from unsigned Velopack.
+- [ ] **Hold #253 for a policy decision.** The 1.0 decision keeps external Store gates separate from Velopack. [#256 changed #253](https://github.com/swigerb/MediaMatch/pull/253#issuecomment-7893585565) to require same-source x64 and ARM64 WACK evidence before **any** Windows draft. Confirm that new dependency or authorize a separate reviewed correction preserving Store qualification. Neither check has been bypassed. Private packaging still works independently.
+- [ ] For the MightyB / Media Match reservation only, confirm **Display Name, Store ID, Identity/Name, Identity/Publisher, PublisherDisplayName, Package Family Name** and an increasing `Major.Minor.Build.0` version. Real-identity packaging, signing, guest qualification, WACK and submission remain [external Store gates](https://github.com/swigerb/MediaMatch/issues/38).
 - [ ] Review the final `master` SHA, private installer digest and [evidence](kobayashi/20261219/README.md). Give separate explicit authorization before any release dispatch, signing or Store submission. Merging does not authorize publication.

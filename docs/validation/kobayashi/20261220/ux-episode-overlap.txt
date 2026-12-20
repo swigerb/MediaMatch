@@ -1,0 +1,5 @@
+Busy 749ms: 200 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review
+Second Send t=2813ms focus=SendEpisodesToRenameButton status=Episodes: Wait for Rename to finish, then send the episodes again.
+t=24305 ms focus=EpisodeSearchBox status=Episodes: Wait for Rename to finish, then send the episodes again.
+200 file(s) | 200 matched | 200/200 selected for Apply | 0 needs review
+Verified 200 matching Edition names and hashes; no journal. 12 distinct onscreen rows all show Pilot 1080p. Checked final metrics; transient success message no longer present after returning.
