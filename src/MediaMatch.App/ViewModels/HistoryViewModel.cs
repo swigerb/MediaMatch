@@ -52,6 +52,20 @@ public partial class HistoryViewModel : ViewModelBase
     /// <summary>Occurs after a selected-session revert attempt finishes.</summary>
     public event EventHandler? RevertCompleted;
 
+    // The journal locks individual calls, not the whole revert, reload and result publication.
+    // Keep the other command unavailable from confirmation through completion.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanClearHistory))]
+    [NotifyCanExecuteChangedFor(nameof(ClearHistoryCommand))]
+    private partial bool IsReverting { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRevertSelected))]
+    [NotifyCanExecuteChangedFor(nameof(RevertSelectedCommand))]
+    private partial bool IsClearingHistory { get; set; }
+
+    private bool IsChangingHistory => IsReverting || IsClearingHistory;
+
     /// <summary>Gets or sets the text used to filter history sessions.</summary>
     [ObservableProperty]
     public partial string SearchText { get; set; } = string.Empty;
@@ -82,13 +96,15 @@ public partial class HistoryViewModel : ViewModelBase
     public bool HasNoSearchResults => HasHistory && FilteredSessions.Count == 0;
 
     /// <summary>Gets a value indicating whether history can be cleared.</summary>
-    public bool CanClearHistory => HasHistory;
+    public bool CanClearHistory => HasHistory && !IsReverting;
 
     /// <summary>Gets a value indicating whether history can be exported.</summary>
     public bool CanExportHistory => HasHistory;
 
-    /// <summary>Whether the selected session has a stable identity and an undoable operation.</summary>
-    public bool CanRevertSelected =>
+    /// <summary>Whether the selected session can be reverted now.</summary>
+    public bool CanRevertSelected => !IsClearingHistory && HasRevertibleSelection;
+
+    private bool HasRevertibleSelection =>
         SelectedSession is { } session && session.SessionId != Guid.Empty && CountRevertible(session) > 0;
 
     /// <summary>Gets a value indicating whether the selection is a legacy, identity-less session.</summary>
@@ -107,7 +123,7 @@ public partial class HistoryViewModel : ViewModelBase
         get
         {
             if (IsEmpty) return "No rename history found.";
-            if (SelectedSession is not null && !HasLegacySelection && !CanRevertSelected)
+            if (SelectedSession is not null && !HasLegacySelection && !HasRevertibleSelection)
                 return "This session has no operations to revert.";
             return FormatHistorySummary(Sessions.Count, Sessions.Sum(session => session.FileCount));
         }
@@ -230,7 +246,7 @@ public partial class HistoryViewModel : ViewModelBase
     private async Task RevertSelectedAsync()
     {
         var session = SelectedSession;
-        if (session is null) return;
+        if (session is null || IsChangingHistory) return;
         if (!CanRevertSelected)
         {
             ClearRevertResult(string.Empty);
@@ -242,6 +258,7 @@ public partial class HistoryViewModel : ViewModelBase
 
         try
         {
+            IsReverting = true;
             if (!await _confirmRevertSession(session) || SelectedSession != session) return;
 
             // Clear both live regions before waiting on the journal, even for identical retries.
@@ -281,6 +298,7 @@ public partial class HistoryViewModel : ViewModelBase
         finally
         {
             _isRefreshingAfterRevert = false;
+            IsReverting = false;
         }
 
         RevertCompleted?.Invoke(this, EventArgs.Empty);
@@ -341,8 +359,11 @@ public partial class HistoryViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanClearHistory))]
     private async Task ClearHistoryAsync()
     {
+        if (IsChangingHistory) return;
+
         try
         {
+            IsClearingHistory = true;
             if (!await _confirmClearHistory()) return;
 
             ClearRevertResult(string.Empty);
@@ -359,6 +380,10 @@ public partial class HistoryViewModel : ViewModelBase
         {
             _logger.LogError(ex, "Could not clear history");
             ClearRevertResult("Clear error: Reopen History and try again.");
+        }
+        finally
+        {
+            IsClearingHistory = false;
         }
     }
 
