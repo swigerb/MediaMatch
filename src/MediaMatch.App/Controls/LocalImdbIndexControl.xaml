@@ -17,13 +17,15 @@
             AutomationProperties.AutomationId="LocalImdbIndexStatus"
             AutomationProperties.LiveSetting="Polite" />
 
-        <ToggleSwitch
-            Header="Include TV series"
-            IsOn="{x:Bind ViewModel.IncludeTv, Mode=TwoWay}"
-            IsEnabled="{x:Bind ViewModel.CanDownload, Mode=OneWay}"
-            AutomationProperties.AutomationId="LocalImdbIncludeTvToggle"
-            AutomationProperties.HelpText="Include TV series and miniseries when the index is next downloaded"
-            AutomationProperties.Name="Include TV series in local IMDb index" />
+        <StackPanel Spacing="4">
+            <TextBlock Text="Include TV series" TextWrapping="Wrap" />
+            <ToggleSwitch
+                IsOn="{x:Bind ViewModel.IncludeTv, Mode=TwoWay}"
+                IsEnabled="{x:Bind ViewModel.CanDownload, Mode=OneWay}"
+                AutomationProperties.AutomationId="LocalImdbIncludeTvToggle"
+                AutomationProperties.HelpText="Include TV series and miniseries when the index is next downloaded"
+                AutomationProperties.Name="Include TV series in local IMDb index" />
+        </StackPanel>
 
         <StackPanel
             Orientation="Horizontal"
