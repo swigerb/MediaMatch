@@ -64,6 +64,12 @@ public sealed partial class PresetEditorDialog : ContentDialog
             existingPresetShortcuts,
             originalShortcut);
         InitializeComponent();
+        Opened += (_, _) =>
+        {
+            UpdateEditorViewport();
+            XamlRoot.Changed += XamlRoot_Changed;
+        };
+        Closed += (_, _) => XamlRoot.Changed -= XamlRoot_Changed;
         BuildDatasourceFlyout();
         AutomationProperties.GetDescribedBy(PresetNameTextBox)
             .Add(PresetNameValidationInfoBar);
@@ -100,6 +106,19 @@ public sealed partial class PresetEditorDialog : ContentDialog
         }
 
         UpdateDatasourceChecks();
+    }
+
+    private void XamlRoot_Changed(XamlRoot sender, XamlRootChangedEventArgs args) =>
+        UpdateEditorViewport();
+
+    private void UpdateEditorViewport()
+    {
+        // Keep the form as the only scrolling surface. Reserve space for the title,
+        // padding, Save/Cancel row and outer clearance even at the dialog height cap.
+        const double dialogMaxHeight = 756;
+        const double chromeAndClearance = 216;
+        PresetEditorScrollViewer.MaxHeight = Math.Max(120,
+            Math.Min(XamlRoot.Size.Height, dialogMaxHeight) - chromeAndClearance);
     }
 
     private void BuildDatasourceFlyout()
