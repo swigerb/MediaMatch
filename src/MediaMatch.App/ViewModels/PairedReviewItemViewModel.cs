@@ -74,6 +74,7 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     public bool IsReviewMatched => _review?.IsReadyPreview == true;
     public bool IsCompleted => _review?.IsCompleted == true;
     public bool IsPendingPreview => !IsCompleted;
+    public bool ShowReviewStatusLabel => IsPendingPreview && !AwaitingChoice;
     public bool NeedsReview => _review?.NeedsReview == true;
     public bool IsReviewSkipped => _review?.IsSkipped == true;
     public string ReviewStatusLabel => _review?.ReviewStatusLabel ?? "Pending";

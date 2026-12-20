@@ -975,7 +975,8 @@
                                             FontWeight="SemiBold"
                                             Text="{x:Bind CurrentFileName, Mode=OneWay}"
                                             ToolTipService.ToolTip="{x:Bind SourceAutomationName, Mode=OneWay}"
-                                            TextWrapping="NoWrap"
+                                            TextWrapping="Wrap"
+                                            MaxLines="2"
                                             TextTrimming="CharacterEllipsis" />
                                         <TextBlock
                                             Grid.Column="1"
@@ -1020,14 +1021,15 @@
                                             <TextBlock
                                                 FontWeight="SemiBold"
                                                 Text="{x:Bind DisplayDestinationFileName, Mode=OneWay}"
-                                                TextWrapping="NoWrap"
+                                                TextWrapping="Wrap"
+                                                MaxLines="2"
                                                 TextTrimming="CharacterEllipsis"
                                                 ToolTipService.ToolTip="{x:Bind PreviewDestination, Mode=OneWay}"
                                                 AutomationProperties.Name="{x:Bind DestinationAutomationName, Mode=OneWay}" />
                                             <TextBlock
                                                 Grid.Column="1"
                                                 Text="{x:Bind ReviewStatusLabel, Mode=OneWay}"
-                                                Visibility="{x:Bind IsPendingPreview, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                                Visibility="{x:Bind ShowReviewStatusLabel, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                 Style="{ThemeResource CaptionTextBlockStyle}" />
                                             <Border
