@@ -540,9 +540,29 @@ public sealed class WinUiSafetyRegressionTests
                 ("ReplaceConflictButton", "Replace", "ReplaceReviewedUnit_Click", null),
                 ("SkipConflictButton", "Skip", "SkipReviewedUnit_Click", null));
         conflictButtons.Should().HaveCount(5);
+        ((string?)conflictRow.Parent!.Attribute("AutomationProperties.AutomationId"))
+            .Should().Be("PairedReviewRow", "the destination half alone clipped labels at 520 DIP");
+        ((string?)conflictRow.Attribute("Tag")).Should().Be("review");
+        ((int?)conflictRow.Attribute("Grid.ColumnSpan")).Should().Be(3);
+        ((int?)conflictRow.Attribute("Grid.Row")).Should().Be(2, "actions must also clear the stacked destination");
+        var ns = conflictRow.Name.Namespace;
+        conflictRow.Parent.Element(ns + "Grid.RowDefinitions")!.Elements()
+            .Select(row => (string?)row.Attribute("Height")).Should().Equal("Auto", "Auto", "Auto");
+        ((string?)conflictRow.Attribute("Visibility")).Should().Contain("CanResolveConflict");
+        ((int?)conflictRow.Attribute("MaxWidth") ?? int.MaxValue).Should().BeGreaterThanOrEqualTo(400);
+        conflictRow.Element(ns + "Grid.ColumnDefinitions")!.Elements()
+            .Select(column => (string?)column.Attribute("Width")).Should().Equal("*", "*", "*");
+        conflictRow.Element(ns + "Grid.RowDefinitions")!.Elements()
+            .Select(row => (string?)row.Attribute("Height")).Should().Equal("Auto", "Auto");
+        conflictButtons.Select(button => (
+                (int?)button.Attribute("Grid.Row") ?? 0,
+                (int?)button.Attribute("Grid.Column") ?? 0))
+            .Should().Equal((0, 0), (0, 1), (0, 2), (1, 0), (1, 1));
         conflictButtons.Should().OnlyContain(element =>
-            ((string?)element.Attribute("AutomationProperties.Name"))
-                != null);
+            !string.IsNullOrWhiteSpace((string?)element.Attribute("AutomationProperties.Name")) &&
+            (int?)element.Attribute("MinHeight") >= 32 &&
+            element.Attribute("Width") == null &&
+            element.Attribute("Grid.ColumnSpan") == null);
         conflictRow.DescendantsAndSelf()
             .Attributes()
             .Should()

@@ -834,7 +834,6 @@
                                     MinHeight="56"
                                     Padding="8,4"
                                     ColumnSpacing="8"
-                                    RowSpacing="8"
                                     Background="Transparent"
                                     PointerEntered="PairedReviewRow_PointerEntered"
                                     PointerExited="PairedReviewRow_PointerExited"
@@ -848,6 +847,7 @@
                                                 <VisualState.Setters>
                                                     <Setter Target="PairedSourceCard.(Grid.ColumnSpan)" Value="3" />
                                                     <Setter Target="PairedReviewCard.(Grid.Row)" Value="1" />
+                                                    <Setter Target="PairedReviewCard.Margin" Value="0,8,0,0" />
                                                     <Setter Target="PairedReviewCard.(Grid.Column)" Value="0" />
                                                     <Setter Target="PairedReviewCard.(Grid.ColumnSpan)" Value="3" />
                                                     <Setter Target="PairedArrow.Visibility" Value="Collapsed" />
@@ -900,6 +900,7 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
@@ -971,7 +972,6 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
@@ -1076,66 +1076,6 @@
                                                     TextWrapping="WrapWholeWords" />
                                             </StackPanel>
                                         </Grid>
-                                        <Grid
-                                            Grid.ColumnSpan="3"
-                                            Grid.Row="4"
-                                            Margin="0,2,0,0"
-                                            ColumnSpacing="4"
-                                            RowSpacing="4"
-                                            Visibility="{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="Auto" />
-                                                <RowDefinition Height="Auto" />
-                                                <RowDefinition Height="Auto" />
-                                            </Grid.RowDefinitions>
-                                            <Button
-                                                MinHeight="32"
-                                                Padding="6,2"
-                                                Content="Edit filename"
-                                                Click="EditDestinationFileName_Click"
-                                                AutomationProperties.Name="Edit filename for this destination"
-                                                AutomationProperties.AutomationId="EditConflictFileNameButton" />
-                                            <Button
-                                                Grid.Column="1"
-                                                MinHeight="32"
-                                                Padding="6,2"
-                                                Content="Choose folder"
-                                                Click="ChooseDestinationFolder_Click"
-                                                AutomationProperties.Name="Choose folder for this destination"
-                                                AutomationProperties.AutomationId="ChooseConflictFolderButton" />
-                                            <Button
-                                                Grid.Row="1"
-                                                MinHeight="32"
-                                                Padding="6,2"
-                                                Content="Auto-number"
-                                                Click="AutoNumberReviewedUnit_Click"
-                                                IsEnabled="{x:Bind CanAutoNumberConflict, Mode=OneWay}"
-                                                AutomationProperties.Name="Auto-number this conflicted unit"
-                                                AutomationProperties.AutomationId="AutoNumberConflictButton" />
-                                            <Button
-                                                Grid.Column="1"
-                                                Grid.Row="1"
-                                                MinHeight="32"
-                                                Padding="6,2"
-                                                Content="Replace"
-                                                Click="ReplaceReviewedUnit_Click"
-                                                IsEnabled="{x:Bind CanReplaceConflict, Mode=OneWay}"
-                                                AutomationProperties.Name="Replace reviewed existing file after confirmation"
-                                                AutomationProperties.AutomationId="ReplaceConflictButton" />
-                                            <Button
-                                                Grid.Row="2"
-                                                Grid.ColumnSpan="2"
-                                                MinHeight="32"
-                                                Padding="6,2"
-                                                Content="Skip"
-                                                Click="SkipReviewedUnit_Click"
-                                                AutomationProperties.Name="Skip this reviewed file and companions"
-                                                AutomationProperties.AutomationId="SkipConflictButton" />
-                                        </Grid>
                                         <Button
                                             x:Name="RemovePairButton"
                                             Grid.Column="2"
@@ -1150,6 +1090,69 @@
                                             AutomationProperties.AutomationId="RemovePairedFileButton">
                                             <FontIcon Glyph="&#xE711;" FontSize="12" />
                                         </Button>
+                                    </Grid>
+
+                                    <!-- Use both card widths, even when the cards are side by side. -->
+                                    <Grid
+                                        Grid.Row="2"
+                                        Grid.ColumnSpan="3"
+                                        Tag="review"
+                                        Margin="0,4,0,0"
+                                        MaxWidth="480"
+                                        ColumnSpacing="4"
+                                        RowSpacing="4"
+                                        Visibility="{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Button
+                                            MinHeight="32"
+                                            Padding="6,2"
+                                            Content="Edit filename"
+                                            Click="EditDestinationFileName_Click"
+                                            AutomationProperties.Name="Edit filename for this destination"
+                                            AutomationProperties.AutomationId="EditConflictFileNameButton" />
+                                        <Button
+                                            Grid.Column="1"
+                                            MinHeight="32"
+                                            Padding="6,2"
+                                            Content="Choose folder"
+                                            Click="ChooseDestinationFolder_Click"
+                                            AutomationProperties.Name="Choose folder for this destination"
+                                            AutomationProperties.AutomationId="ChooseConflictFolderButton" />
+                                        <Button
+                                            Grid.Column="2"
+                                            MinHeight="32"
+                                            Padding="6,2"
+                                            Content="Auto-number"
+                                            Click="AutoNumberReviewedUnit_Click"
+                                            IsEnabled="{x:Bind CanAutoNumberConflict, Mode=OneWay}"
+                                            AutomationProperties.Name="Auto-number this conflicted unit"
+                                            AutomationProperties.AutomationId="AutoNumberConflictButton" />
+                                        <Button
+                                            Grid.Row="1"
+                                            MinHeight="32"
+                                            Padding="6,2"
+                                            Content="Replace"
+                                            Click="ReplaceReviewedUnit_Click"
+                                            IsEnabled="{x:Bind CanReplaceConflict, Mode=OneWay}"
+                                            AutomationProperties.Name="Replace reviewed existing file after confirmation"
+                                            AutomationProperties.AutomationId="ReplaceConflictButton" />
+                                        <Button
+                                            Grid.Row="1"
+                                            Grid.Column="1"
+                                            MinHeight="32"
+                                            Padding="6,2"
+                                            Content="Skip"
+                                            Click="SkipReviewedUnit_Click"
+                                            AutomationProperties.Name="Skip this reviewed file and companions"
+                                            AutomationProperties.AutomationId="SkipConflictButton" />
                                     </Grid>
                                 </Grid>
                             </DataTemplate>
