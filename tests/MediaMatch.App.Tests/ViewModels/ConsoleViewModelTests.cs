@@ -46,6 +46,54 @@ public sealed class ConsoleViewModelTests
         viewModel.History.Should().Equal("scan two", "scan three", "scan four");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExecuteAsync_TypingDuringExecution_PreservesNextDraft(bool fail)
+    {
+        var executor = new SlowExecutor();
+        var viewModel = new ConsoleViewModel(executor) { InputText = "scan first" };
+
+        var execution = viewModel.ExecuteCommand.ExecuteAsync(null);
+        var inputAtSubmission = viewModel.InputText;
+        viewModel.InputText = "next draft ";
+        var canSubmitDuringExecution = viewModel.ExecuteCommand.CanExecute(null);
+        if (fail)
+            executor.Release.SetException(new InvalidOperationException("Scan failed"));
+        else
+            executor.Release.SetResult();
+        await execution.WaitAsync(TimeSpan.FromSeconds(2));
+
+        inputAtSubmission.Should().BeEmpty();
+        canSubmitDuringExecution.Should().BeFalse();
+        viewModel.InputText.Should().Be("next draft ");
+        viewModel.ExecuteCommand.CanExecute(null).Should().BeTrue();
+        viewModel.History.Should().Equal("scan first");
+        viewModel.StatusText.Should().Be(fail ? "Failed (exit 1)" : "Completed (exit 0)");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CompletesWhileBrowsingHistory_DownRestoresNextDraft()
+    {
+        var dispatcher = new GatedFinalFlushDispatcher();
+        var viewModel = new ConsoleViewModel(
+            new StaticExecutor(new ConsoleEntry(ConsoleEntryKind.Info, "Finished")),
+            dispatcher: dispatcher) { InputText = "scan first" };
+
+        var execution = viewModel.ExecuteAsync();
+        await dispatcher.FinalFlushBlocked.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        viewModel.InputText = "draft input";
+        var recalled = viewModel.NavigateHistoryPrevious();
+        dispatcher.ReleaseFinalFlush.SetResult();
+        await execution.WaitAsync(TimeSpan.FromSeconds(2));
+
+        recalled.Should().BeTrue();
+        viewModel.InputText.Should().Be("scan first");
+        viewModel.NavigateHistoryNext().Should().BeTrue();
+        viewModel.InputText.Should().Be("draft input");
+        viewModel.NavigateHistoryNext().Should().BeFalse();
+    }
+
     [Fact]
     public async Task ExecuteAsync_TenThousandEntries_RetainsNewestInOrder()
     {
@@ -671,6 +719,8 @@ public sealed class ConsoleViewModelTests
 
         executor.Stopped.Task.IsCompletedSuccessfully.Should().BeTrue();
         viewModel.IsBusy.Should().BeFalse();
+        viewModel.InputText.Should().Be("match second");
+        viewModel.History.Should().Equal("match first");
         viewModel.StatusText.Should().Be("Cancelled (exit 130)");
         viewModel.Entries.Should().Contain(entry =>
             entry.Kind == ConsoleEntryKind.Cancelled &&
@@ -866,6 +916,31 @@ public sealed class ConsoleViewModelTests
                 .Single(element =>
                     element.Name.LocalName == "Grid" &&
                     (string?)element.Attribute("ColumnSpacing") == "8");
+            var columns = contentRoot.Elements()
+                .Single(element => element.Name.LocalName == "Grid.ColumnDefinitions")
+                .Elements().ToArray();
+            foreach (var name in new[] { "EntryTimestamp", "EntrySeverity" })
+            {
+                var label = contentRoot.Elements()
+                    .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == name);
+                var column = (int)label.Attribute("Grid.Column")!;
+                ((string?)columns[column].Attribute("Width")).Should().Be("Auto",
+                    $"{path} must fit the complete {name} in the platform font");
+            }
+
+            var cancelled = contentRoot.Descendants()
+                .Where(element => (string?)element.Attribute("Visibility") == "{Binding IsCancelled}");
+            cancelled.Should().Contain(element =>
+                element.Name.LocalName == "FontIcon" &&
+                (string?)element.Attribute("Glyph") == "{Binding SeverityIcon}", path);
+            cancelled.Should().Contain(element =>
+                element.Name.LocalName == "TextBlock" &&
+                (string?)element.Parent!.Attribute(xamlNamespace + "Name") == "EntryMessage" &&
+                (string?)element.Attribute("Text") == "{Binding Text}" &&
+                (string?)element.Attribute("IsTextSelectionEnabled") == "True" &&
+                (string?)element.Attribute("TextWrapping") == "Wrap",
+                $"{path} must show cancellation even when narrow mode hides the severity label");
+
             var visualStateGroups = entryRoot.Descendants()
                 .Single(element =>
                     element.Name.LocalName == "VisualStateManager.VisualStateGroups");

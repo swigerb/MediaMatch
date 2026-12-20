@@ -220,7 +220,7 @@ To organize files into subfolders, choose an output folder in **Settings** or in
 
 After **Apply**, use **Revert Batch** to revert that batch. Starting another match or changing the action or data source retires the inline revert button. To revert an earlier batch, select its session in **History**, then choose **Revert Session** or check files and choose **Revert Checked Files**.
 
-In the current source build, **Ctrl+A** selects source files before matching or eligible results during review. The lower-left footer button or **Ctrl+Shift+C** shows and hides the command console. This source behavior is not a claim that an installed preview package or native Windows 11 workflow has completed human acceptance.
+In the current source build, **Ctrl+A** selects source files before matching or eligible results during review. The lower-left footer button or **Ctrl+Shift+C** shows and hides the command console. Press **Enter** to run a command. You can type the next command while the first runs. **Up** recalls a command and **Down** returns to your draft. Completion or cancellation doesn't erase the draft. These source behaviors don't imply installed preview or Windows 11 acceptance.
 
 Validated adjacent NFO/XML sidecars, TVMaze episodes, and Wikidata movie identity can match without a provider key. TMDb/TVDb matching needs its provider key; unmatched files cannot be applied. Symlinks may require Windows Developer Mode or administrator access.
 

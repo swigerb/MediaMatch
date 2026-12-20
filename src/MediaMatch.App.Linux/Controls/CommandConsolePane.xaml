@@ -12,6 +12,18 @@
         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
         BorderThickness="0,1,0,0"
         Background="{ThemeResource LayerFillColorDefaultBrush}">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="OutputHeightStates">
+                <VisualState x:Name="TallWindow">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowHeight="760" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="OutputList.MaxHeight" Value="260" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
         <Grid RowSpacing="8" Padding="12,8">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -90,7 +102,7 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <ListView x:Name="OutputList" Grid.Row="0" ItemsSource="{x:Bind ViewModel.Entries, Mode=OneWay}"
-                          SelectionMode="None" IsItemClickEnabled="False" MaxHeight="260" MinHeight="96"
+                          SelectionMode="None" IsItemClickEnabled="False" MaxHeight="144" MinHeight="96"
                           Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
                           BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1"
                           CornerRadius="{ThemeResource ControlCornerRadius}" AutomationProperties.Name="Command console output"
@@ -132,8 +144,10 @@
                                     </VisualStateGroup>
                                 </VisualStateManager.VisualStateGroups>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="24" /><ColumnDefinition Width="64" />
-                                    <ColumnDefinition Width="72" /><ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="24" />
+                                    <ColumnDefinition Width="Auto" MinWidth="64" />
+                                    <ColumnDefinition Width="Auto" MinWidth="88" />
+                                    <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <Grid Grid.Column="0" VerticalAlignment="Top">
                                     <FontIcon Glyph="{Binding SeverityIcon}" Visibility="{Binding IsInfo}"
@@ -144,6 +158,8 @@
                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                     <FontIcon Glyph="{Binding SeverityIcon}" Visibility="{Binding IsWarning}"
                                               Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                                    <FontIcon Glyph="{Binding SeverityIcon}" Visibility="{Binding IsCancelled}"
+                                              Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     <FontIcon Glyph="{Binding SeverityIcon}" Visibility="{Binding IsError}"
                                               Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
                                     <FontIcon Glyph="{Binding SeverityIcon}" Visibility="{Binding IsDiff}"
@@ -177,6 +193,9 @@
                                     <TextBlock Text="{Binding Text}" Visibility="{Binding IsWarning}"
                                                Style="{ThemeResource ConsoleMonospaceTextStyle}" TextWrapping="Wrap"
                                                IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    <TextBlock Text="{Binding Text}" Visibility="{Binding IsCancelled}"
+                                               Style="{ThemeResource ConsoleMonospaceTextStyle}" TextWrapping="Wrap"
+                                               IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     <TextBlock Text="{Binding Text}" Visibility="{Binding IsError}"
                                                Style="{ThemeResource ConsoleMonospaceTextStyle}" TextWrapping="Wrap"
                                                IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
