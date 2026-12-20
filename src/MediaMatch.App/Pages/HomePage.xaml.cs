@@ -31,9 +31,12 @@ public sealed partial class HomePage : Page
     private readonly HomeNotificationState _notificationState = new();
     private string _activeMode = "rename";
     private readonly List<KeyboardAccelerator> _presetAccelerators = [];
+    private readonly PageFocusReturn _focusReturn;
+    private PageFocusReturn.Request? _pendingUndoFocus;
 
     public HomePage()
     {
+        _focusReturn = new(this);
         ViewModel = App.GetService<HomeViewModel>();
         InitializeComponent();
 
@@ -94,10 +97,12 @@ public sealed partial class HomePage : Page
         EpisodesPanel.ViewModel.AttachToLiveConfiguration();
         ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
+        ViewModel.UndoLastCommand.PropertyChanged -= UndoLastCommand_PropertyChanged;
         ViewModel.Presets.CollectionChanged += _presetsChangedHandler;
         ViewModel.PropertyChanged += _viewModelPropertyChangedHandler;
         _notificationService.ContentChanged -= _notificationContentChangedHandler;
         _notificationService.ContentChanged += _notificationContentChangedHandler;
+        ViewModel.UndoLastCommand.PropertyChanged += UndoLastCommand_PropertyChanged;
         SubscribeToPanelStatus();
         UpdateMatchModeVisualState();
         UpdatePrimaryCallToAction();
@@ -109,6 +114,9 @@ public sealed partial class HomePage : Page
 
     private void HomePage_Unloaded(object sender, RoutedEventArgs e)
     {
+        _focusReturn.Cancel();
+        _pendingUndoFocus = null;
+        ViewModel.UndoLastCommand.PropertyChanged -= UndoLastCommand_PropertyChanged;
         ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
         _notificationService.ContentChanged -= _notificationContentChangedHandler;
@@ -745,7 +753,7 @@ public sealed partial class HomePage : Page
             if (PairedReviewList.ContainerFromItem(row) is ListViewItem item && item.Focus(FocusState.Programmatic))
                 return;
 
-            if (CanReceiveFocus(fallback))
+            if (_focusReturn.CanReceiveFocus(fallback))
                 fallback.Focus(FocusState.Programmatic);
         });
     }
@@ -843,13 +851,9 @@ public sealed partial class HomePage : Page
             return;
         }
 
-        var originalFocusState = button.FocusState;
+        var request = _focusReturn.Capture(button);
         await ViewModel.MatchByProviderIdCommand.ExecuteAsync(row);
-        RestoreReviewFocus(
-            button,
-            "MatchByProviderIdButton",
-            pair,
-            originalFocusState);
+        RestoreReviewFocus(request, pair);
     }
 
     private async void ChooseMatch_Click(object sender, RoutedEventArgs args)
@@ -861,14 +865,9 @@ public sealed partial class HomePage : Page
             return;
         }
 
-        var originalFocusState = button.FocusState;
+        var request = _focusReturn.Capture(button);
         await ViewModel.ChooseMatchCommand.ExecuteAsync(row);
-        RestoreReviewFocus(
-            button,
-            "ChooseMatchButton",
-            pair,
-            originalFocusState,
-            preferAffectedRow: true);
+        RestoreReviewFocus(request, pair);
     }
 
     private async void MatchPreviewButton_Click(
@@ -876,7 +875,7 @@ public sealed partial class HomePage : Page
         SplitButtonClickEventArgs args) =>
         await RunMatchWithFocusReturnAsync();
 
-    private async Task RunMatchWithFocusReturnAsync()
+    private async Task RunMatchWithFocusReturnAsync(bool isShortcut = false)
     {
         if (!ViewModel.MatchCommand.CanExecute(null))
         {
@@ -884,91 +883,94 @@ public sealed partial class HomePage : Page
             return;
         }
 
-        var returnTarget =
-            FocusManager.GetFocusedElement(XamlRoot) as Control ??
-            MatchPreviewButton;
-        var originalFocusState = returnTarget.FocusState;
-        await ViewModel.MatchCommand.ExecuteAsync(null);
-        RestoreReviewFocus(
-            returnTarget,
-            "MatchPreviewButton",
-            affectedRow: null,
-            originalFocusState);
+        var request = _focusReturn.Capture(MatchPreviewButton, isShortcut);
+        var shortcut = !isShortcut ? null : request.Target switch
+        {
+            ListViewItem { Content: PairedReviewItemViewModel row } => new ReviewShortcutOrigin(row, null),
+            { DataContext: PairedReviewItemViewModel row } target => new ReviewShortcutOrigin(row, ReviewControlId(target)),
+            _ => null
+        };
+        if (shortcut is { IsReviewOnly: true })
+        {
+            request.TryFollowRemoval = item =>
+                item.Content is PairedReviewItemViewModel next &&
+                PairedReviewList.IndexFromContainer(item) >= 0 &&
+                shortcut.TryFollowRemoval(ViewModel.PairedReviewRows, next);
+        }
+
+        var match = ViewModel.MatchCommand.ExecuteAsync(null);
+        // Match clears the old preview synchronously. Account for a container
+        // taking focus during layout before yielding to any subsequent UIA move.
+        if (request.TryFollowRemoval is not null && XamlRoot is { } root &&
+            ReferenceEquals(request.Root, root.Content))
+        {
+            PairedReviewList.UpdateLayout();
+            request.RecordRemovalFallback(FocusManager.GetFocusedElement(root) as DependencyObject);
+        }
+        await match;
+        RestoreReviewFocus(request, shortcut: shortcut,
+            cancelledPath: isShortcut ? null : ViewModel.LastCancelledMatchPath);
+    }
+
+    private static string ReviewControlId(Control control) =>
+        FocusReturnPolicy.ResolveFocusIdentity(AutomationProperties.GetAutomationId(control), control.Name);
+
+    // Click captures the invoker before the bound command disables the button.
+    // Keep the binding as the sole executor; Ctrl+Z observes the same completion.
+    private void RevertBatchButton_Click(object sender, RoutedEventArgs args) =>
+        _pendingUndoFocus = _focusReturn.Capture(RevertBatchButton);
+
+    private void UndoLastCommand_PropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(ViewModel.UndoLastCommand.IsRunning) ||
+            ViewModel.UndoLastCommand.IsRunning || _pendingUndoFocus is not { } request)
+        {
+            return;
+        }
+
+        _pendingUndoFocus = null;
+        RestoreReviewFocus(request);
     }
 
     private void RestoreReviewFocus(
-        Control invoker,
-        string automationId,
-        PairedReviewItemViewModel? affectedRow,
-        FocusState originalFocusState,
-        bool preferAffectedRow = false) =>
-        DispatcherQueue.TryEnqueue(() =>
+        PageFocusReturn.Request request,
+        PairedReviewItemViewModel? affectedRow = null,
+        ReviewShortcutOrigin? shortcut = null,
+        string? cancelledPath = null) =>
+        _focusReturn.Queue(request, () =>
         {
-            var focusedElement =
-                FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
-            if (!FocusReturnPolicy.ShouldRestore(
-                    hasFocusedElement: focusedElement is not null,
-                    focusedAutomationId: focusedElement is null
-                        ? null
-                        : FocusReturnPolicy.ResolveFocusIdentity(
-                            AutomationProperties.GetAutomationId(focusedElement),
-                            GetElementName(focusedElement)),
-                    focusedIsUsable: IsUsableFocusedElement(focusedElement),
-                    isCapturedElement: ReferenceEquals(
-                        focusedElement,
-                        invoker),
-                    restoreCapturedElement: true))
+            if (!IsRenameModeActive)
+                return [];
+
+            // Preview additions run on the dispatcher before this low-priority return.
+            if (cancelledPath is not null)
+                affectedRow = ReviewShortcutOrigin.FindByCurrentPath(
+                    ViewModel.PairedReviewRows.Where(pair => pair.CanChooseMatch), cancelledPath);
+
+            Control? invoker;
+            if (shortcut is not null)
             {
-                return;
+                affectedRow = shortcut.ResolveRow(ViewModel.PairedReviewRows);
+                invoker = affectedRow is null ? null : FindActionableReviewControl(affectedRow, shortcut);
+            }
+            else
+            {
+                invoker = affectedRow is null || ReferenceEquals(request.Target?.DataContext, affectedRow)
+                    ? request.Target
+                    : null;
             }
 
-            var affectedRowAction =
-                FindActionableReviewControl(affectedRow);
-            var rowAction = FindActionableReviewControl();
-            var invokerCandidate = new FocusReturnCandidate<Control>(
-                ResolveCandidateIdentity(invoker, automationId),
-                invoker,
-                CanReceiveFocus(invoker));
-            var affectedRowCandidate = new FocusReturnCandidate<Control>(
-                ResolveCandidateIdentity(affectedRowAction, "ChooseMatchButton"),
-                affectedRowAction,
-                CanReceiveFocus(affectedRowAction));
-            var rowCandidate = new FocusReturnCandidate<Control>(
-                ResolveCandidateIdentity(rowAction, "ChooseMatchButton"),
-                rowAction,
-                CanReceiveFocus(rowAction));
-            var listCandidate = new FocusReturnCandidate<Control>(
-                "PairedReviewList",
-                PairedReviewList,
-                CanReceiveFocus(PairedReviewList));
-            var candidates = preferAffectedRow
-                ? new[]
-                {
-                    affectedRowCandidate,
-                    invokerCandidate,
-                    rowCandidate,
-                    listCandidate
-                }
-                : new[]
-                {
-                    invokerCandidate,
-                    affectedRowCandidate,
-                    rowCandidate,
-                    listCandidate
-                };
-            var focusState =
-                originalFocusState == FocusState.Keyboard
-                    ? FocusState.Keyboard
-                    : FocusState.Programmatic;
-            foreach (var target in FocusReturnPolicy.OrderAvailable(candidates))
-            {
-                if (target.Focus(focusState))
-                    return;
-            }
+            return FocusReturnPolicy.OrderReviewTargets(
+                _focusReturn.Candidate(invoker),
+                _focusReturn.Candidate(affectedRow is null ? null : FindActionableReviewControl(affectedRow)),
+                _focusReturn.Candidate(MatchPreviewButton),
+                _focusReturn.Candidate(FindActionableReviewControl()),
+                _focusReturn.Candidate(PairedReviewList));
         });
 
     private Control? FindActionableReviewControl(
-        PairedReviewItemViewModel? affectedRow = null)
+        PairedReviewItemViewModel? affectedRow = null,
+        ReviewShortcutOrigin? shortcut = null)
     {
         for (var index = 0; index < PairedReviewList.Items.Count; index++)
         {
@@ -978,15 +980,28 @@ public sealed partial class HomePage : Page
                 continue;
             }
 
-            if (PairedReviewList.ContainerFromIndex(index) is not DependencyObject container)
+            if (affectedRow is not null && PairedReviewList.ContainerFromIndex(index) is null)
+            {
+                PairedReviewList.ScrollIntoView(affectedRow);
+                PairedReviewList.UpdateLayout();
+            }
+
+            if (PairedReviewList.ContainerFromIndex(index) is not ListViewItem container ||
+                (affectedRow is not null && !ReferenceEquals(container.Content, affectedRow)))
                 continue;
+
+            if (shortcut?.IsContainer == true)
+                return container;
 
             var target = FindDescendant<Control>(
                 container,
                 child =>
-                    CanReceiveFocus(child) &&
-                    AutomationProperties.GetAutomationId(child) is
-                        "ChooseMatchButton" or "MatchByProviderIdButton");
+                    (affectedRow is null || ReferenceEquals(child.DataContext, affectedRow)) &&
+                    (shortcut is not null
+                        ? shortcut.MatchesControl(ReviewControlId(child))
+                        : AutomationProperties.GetAutomationId(child) is
+                            "ChooseMatchButton" or "MatchByProviderIdButton" or "PairedInclusionCheckBox") &&
+                    _focusReturn.CanReceiveFocus(child));
             if (target is not null)
                 return target;
         }
@@ -1104,7 +1119,10 @@ public sealed partial class HomePage : Page
 
             case VirtualKey.Z when sender.Modifiers == VirtualKeyModifiers.Control:
                 if (IsRenameModeActive && ViewModel.UndoLastCommand.CanExecute(null))
+                {
+                    _pendingUndoFocus = _focusReturn.Capture(RevertBatchButton, isShortcut: true);
                     ViewModel.UndoLastCommand.Execute(null);
+                }
                 else if (IsRenameModeActive)
                     ViewModel.StatusMessage = "Nothing to revert.";
                 args.Handled = true;
@@ -1125,7 +1143,7 @@ public sealed partial class HomePage : Page
             case VirtualKey.M when sender.Modifiers == VirtualKeyModifiers.Control:
                 args.Handled = true;
                 if (canRunRenameCommand(ViewModel.MatchCommand.CanExecute(null)))
-                    await RunMatchWithFocusReturnAsync();
+                    await RunMatchWithFocusReturnAsync(isShortcut: true);
                 break;
 
             case VirtualKey.T when
@@ -1288,39 +1306,6 @@ public sealed partial class HomePage : Page
 
         return false;
     }
-
-    private static bool CanReceiveFocus(Control? control) =>
-        control is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible };
-
-    private static string? GetElementName(DependencyObject element) =>
-        element switch
-        {
-            FrameworkElement frameworkElement => frameworkElement.Name,
-            Microsoft.UI.Xaml.Documents.TextElement textElement => textElement.Name,
-            _ => null
-        };
-
-    private static bool IsUsableFocusedElement(DependencyObject? element) =>
-        FocusReturnPolicy.IsUsableFocusedElement(
-            hasElement: element is not null,
-            isControl: element is Control,
-            isFrameworkElement: element is FrameworkElement,
-            isLoaded: element is FrameworkElement
-                { IsLoaded: true },
-            isEnabled: element is not Control control ||
-                control.IsEnabled,
-            isVisible: element is not FrameworkElement frameworkElement ||
-                frameworkElement.Visibility == Visibility.Visible);
-
-    private static string ResolveCandidateIdentity(
-        Control? control,
-        string fallbackAutomationId) =>
-        FocusReturnPolicy.ResolveCandidateIdentity(
-            control is null
-                ? null
-                : AutomationProperties.GetAutomationId(control),
-            control?.Name,
-            fallbackAutomationId);
 
     private static T? FindDescendant<T>(
         DependencyObject root,

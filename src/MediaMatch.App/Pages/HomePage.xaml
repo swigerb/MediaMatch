@@ -38,6 +38,19 @@
             <Setter Property="MinWidth" Value="92" />
             <Setter Property="MinHeight" Value="32" />
         </Style>
+        <Style x:Key="ConflictActionButtonStyle" TargetType="Button">
+            <Setter Property="MinWidth" Value="32" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" TextAlignment="Center" TextWrapping="Wrap" />
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Page.Resources>
 
     <Page.KeyboardAccelerators>
@@ -209,8 +222,10 @@
                     Visibility="{x:Bind ViewModel.HasCompletedBatch, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                     AutomationProperties.AutomationId="CompletedBatchActionStrip">
                     <Button
+                        x:Name="RevertBatchButton"
                         Content="Revert Batch"
                         Style="{StaticResource CompletedActionButtonStyle}"
+                        Click="RevertBatchButton_Click"
                         Command="{x:Bind ViewModel.UndoLastCommand}"
                         ToolTipService.ToolTip="Revert only this completed batch (Ctrl+Z)"
                         AutomationProperties.Name="Revert this completed batch"
@@ -1125,34 +1140,42 @@
                                         <Button
                                             MinHeight="32"
                                             Padding="6,2"
+                                            Style="{StaticResource ConflictActionButtonStyle}"
                                             Content="Edit filename"
                                             Click="EditDestinationFileName_Click"
+                                            ToolTipService.ToolTip="Edit filename for this destination"
                                             AutomationProperties.Name="Edit filename for this destination"
                                             AutomationProperties.AutomationId="EditConflictFileNameButton" />
                                         <Button
                                             Grid.Column="1"
                                             MinHeight="32"
                                             Padding="6,2"
+                                            Style="{StaticResource ConflictActionButtonStyle}"
                                             Content="Choose folder"
                                             Click="ChooseDestinationFolder_Click"
+                                            ToolTipService.ToolTip="Choose folder for this destination"
                                             AutomationProperties.Name="Choose folder for this destination"
                                             AutomationProperties.AutomationId="ChooseConflictFolderButton" />
                                         <Button
                                             Grid.Column="2"
                                             MinHeight="32"
                                             Padding="6,2"
+                                            Style="{StaticResource ConflictActionButtonStyle}"
                                             Content="Auto-number"
                                             Click="AutoNumberReviewedUnit_Click"
                                             IsEnabled="{x:Bind CanAutoNumberConflict, Mode=OneWay}"
+                                            ToolTipService.ToolTip="Auto-number this conflicted unit"
                                             AutomationProperties.Name="Auto-number this conflicted unit"
                                             AutomationProperties.AutomationId="AutoNumberConflictButton" />
                                         <Button
                                             Grid.Row="1"
                                             MinHeight="32"
                                             Padding="6,2"
+                                            Style="{StaticResource ConflictActionButtonStyle}"
                                             Content="Replace"
                                             Click="ReplaceReviewedUnit_Click"
                                             IsEnabled="{x:Bind CanReplaceConflict, Mode=OneWay}"
+                                            ToolTipService.ToolTip="Replace reviewed existing file after confirmation"
                                             AutomationProperties.Name="Replace reviewed existing file after confirmation"
                                             AutomationProperties.AutomationId="ReplaceConflictButton" />
                                         <Button
@@ -1160,8 +1183,10 @@
                                             Grid.Column="1"
                                             MinHeight="32"
                                             Padding="6,2"
+                                            Style="{StaticResource ConflictActionButtonStyle}"
                                             Content="Skip"
                                             Click="SkipReviewedUnit_Click"
+                                            ToolTipService.ToolTip="Skip this reviewed file and companions"
                                             AutomationProperties.Name="Skip this reviewed file and companions"
                                             AutomationProperties.AutomationId="SkipConflictButton" />
                                     </Grid>

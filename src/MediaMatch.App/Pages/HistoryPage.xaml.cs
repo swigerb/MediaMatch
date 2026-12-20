@@ -208,8 +208,10 @@ public sealed partial class HistoryPage : Page
         var sessionHeader = sessionIndex is int index
             ? HistorySessionList.ContainerFromIndex(index) as Control
             : null;
-        foreach (var target in FocusReturnPolicy.OrderAvailable(
-            Candidate(showResult ? resultDismiss : request.Invoker),
+        foreach (var target in FocusReturnPolicy.OrderHistoryTargets(
+            showResult,
+            Candidate(resultDismiss),
+            Candidate(request.Invoker),
             Candidate(sessionHeader, "HistorySessionHeader"),
             Candidate(sessionIndex is null ? null : HistorySessionList),
             Candidate(RevertSessionButton),

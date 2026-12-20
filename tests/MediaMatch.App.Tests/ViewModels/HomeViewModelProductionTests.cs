@@ -2342,11 +2342,21 @@ public sealed class HomeViewModelProductionTests
                 return Task.FromResult<MatchSelection?>(null);
             };
             vm.AddFiles(sources);
+            var firstSource = vm.PairedReviewRows[0];
+            var shortcut = new ReviewShortcutOrigin(firstSource, "PairedInclusionCheckBox");
 
             await vm.MatchCommand.ExecuteAsync(null);
             await vm.MatchCommand.ExecuteAsync(null);
 
             selectorCalls.Should().Be(4);
+            vm.LastCancelledMatchPath.Should().Be(sources[1],
+                "fallback must identify the last cancelled file, not just its non-unique basename");
+            vm.PairedReviewRows.Should().OnlyContain(pair => pair.CanChooseMatch && !pair.CanChangeInclusion);
+            shortcut.ResolveRow(vm.PairedReviewRows).Should().BeSameAs(firstSource,
+                "Ctrl+M must return to the original row even when its checkbox is disabled");
+            ReviewShortcutOrigin.FindByCurrentPath(
+                    vm.PairedReviewRows.Where(pair => pair.CanChooseMatch), vm.LastCancelledMatchPath!)
+                .Should().BeSameAs(vm.PairedReviewRows[1], "button activation recovers the last cancelled row");
             vm.MatchedFiles.Should().HaveCount(2);
             vm.MatchedFiles.Should().OnlyContain(row =>
                 row.NeedsReview &&

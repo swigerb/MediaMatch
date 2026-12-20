@@ -1223,11 +1223,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private Task MatchAsync() =>
         MatchWithDatasourceOverrideAsync(ActiveDatasource);
 
+    internal string? LastCancelledMatchPath { get; private set; }
+
     private async Task MatchWithDatasourceOverrideAsync(string? datasource)
     {
         if (IsProcessing)
             return;
 
+        LastCancelledMatchPath = null;
         var filePaths = GetFilesToMatch();
         if (filePaths.Count == 0)
         {
@@ -1605,7 +1608,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     ct)
                 .ConfigureAwait(true);
             if (selection is null)
+            {
+                LastCancelledMatchPath = preview.OriginalPath;
                 continue;
+            }
 
             var selected = await selectionPreview
                 .PreviewSelectedAsync(

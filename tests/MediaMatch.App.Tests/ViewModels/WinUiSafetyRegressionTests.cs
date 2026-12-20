@@ -528,16 +528,12 @@ public sealed class WinUiSafetyRegressionTests
     {
         var document = XDocument.Parse(
             Read("src/MediaMatch.App/Pages/HomePage.xaml"));
-        var conflictRow = document.Descendants()
-            .Single(element =>
-                element.Name.LocalName == "Grid" &&
-                element.Elements().Any(child =>
-                    (string?)child.Attribute("AutomationProperties.AutomationId") ==
-                    "AutoNumberConflictButton"));
+        var conflictRow = GetConflictActions(document);
         var conflictButtons = conflictRow.Elements()
-            .Where(element => element.Name.LocalName == "Button")
+            .Where(element => element.Name.LocalName is not ("Grid.ColumnDefinitions" or "Grid.RowDefinitions"))
             .ToList();
 
+        conflictButtons.Should().HaveCount(5).And.OnlyContain(element => element.Name.LocalName == "Button");
         conflictButtons.Select(element => (
                 (string?)element.Attribute("AutomationProperties.AutomationId"),
                 (string?)element.Attribute("Content"),
@@ -549,27 +545,11 @@ public sealed class WinUiSafetyRegressionTests
                 ("AutoNumberConflictButton", "Auto-number", "AutoNumberReviewedUnit_Click", null),
                 ("ReplaceConflictButton", "Replace", "ReplaceReviewedUnit_Click", null),
                 ("SkipConflictButton", "Skip", "SkipReviewedUnit_Click", null));
-        conflictButtons.Should().HaveCount(5);
-        ((string?)conflictRow.Parent!.Attribute("AutomationProperties.AutomationId"))
-            .Should().Be("PairedReviewRow", "the destination half alone clipped labels at 520 DIP");
-        ((string?)conflictRow.Attribute("Tag")).Should().Be("review");
-        ((int?)conflictRow.Attribute("Grid.ColumnSpan")).Should().Be(3);
-        ((int?)conflictRow.Attribute("Grid.Row")).Should().Be(2, "actions must also clear the stacked destination");
-        var ns = conflictRow.Name.Namespace;
-        conflictRow.Parent.Element(ns + "Grid.RowDefinitions")!.Elements()
-            .Select(row => (string?)row.Attribute("Height")).Should().Equal("Auto", "Auto", "Auto");
-        ((string?)conflictRow.Attribute("Visibility")).Should().Contain("CanResolveConflict");
-        ((int?)conflictRow.Attribute("MaxWidth") ?? int.MaxValue).Should().BeGreaterThanOrEqualTo(400);
-        conflictRow.Element(ns + "Grid.ColumnDefinitions")!.Elements()
-            .Select(column => (string?)column.Attribute("Width")).Should().Equal("*", "*", "*");
-        conflictRow.Element(ns + "Grid.RowDefinitions")!.Elements()
-            .Select(row => (string?)row.Attribute("Height")).Should().Equal("Auto", "Auto");
-        conflictButtons.Select(button => (
-                (int?)button.Attribute("Grid.Row") ?? 0,
-                (int?)button.Attribute("Grid.Column") ?? 0))
-            .Should().Equal((0, 0), (0, 1), (0, 2), (1, 0), (1, 1));
+        conflictButtons.Select(button => (string?)button.Attribute("AutomationProperties.Name"))
+            .Should().Equal("Edit filename for this destination", "Choose folder for this destination",
+                "Auto-number this conflicted unit", "Replace reviewed existing file after confirmation",
+                "Skip this reviewed file and companions");
         conflictButtons.Should().OnlyContain(element =>
-            !string.IsNullOrWhiteSpace((string?)element.Attribute("AutomationProperties.Name")) &&
             (int?)element.Attribute("MinHeight") >= 32 &&
             element.Attribute("Width") == null &&
             element.Attribute("Grid.ColumnSpan") == null);
@@ -578,14 +558,14 @@ public sealed class WinUiSafetyRegressionTests
             .Should()
             .NotContain(attribute =>
                 attribute.Value.Contains("Overwrite", StringComparison.OrdinalIgnoreCase));
-        conflictRow.Descendants()
+        conflictRow.Parent!.Descendants()
             .Where(element =>
                 element.Name.LocalName == "TextBlock" &&
                 ((string?)element.Attribute("Text"))?.Contains(
                     "Summary",
                     StringComparison.Ordinal) == true)
             .Should()
-            .OnlyContain(element =>
+            .HaveCount(2).And.OnlyContain(element =>
                 element.Attribute("AutomationProperties.Name") == null,
                 "static UIA names must not hide the bound comparison summary");
     }
@@ -615,6 +595,76 @@ public sealed class WinUiSafetyRegressionTests
         source.Should().Contain("DefaultButton = ContentDialogButton.Primary");
         source.Should().NotContain("Application.Current.Resources[");
     }
+
+    [Fact]
+    public void HomePage_ConflictRow_UsesFullPairedWidthInKeyboardOrder()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var ns = document.Root!.Name.Namespace;
+        var actions = GetConflictActions(document);
+        actions.Name.LocalName.Should().Be("Grid",
+            "a horizontal StackPanel measures without a width limit and pushes Skip offscreen at 520 DIP");
+        var pair = actions.Parent!;
+        ((string?)pair.Attribute("AutomationProperties.AutomationId")).Should().Be("PairedReviewRow",
+            "the actions must not compete with the selection checkbox in the matched half");
+        ((string?)actions.Attribute("Tag")).Should().Be("review", "keyboard selection uses the nearest review tag");
+        ((string?)actions.Attribute("Visibility")).Should().Be(
+            "{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+        ((int?)actions.Attribute("MaxWidth") ?? int.MaxValue).Should().BeGreaterThanOrEqualTo(400);
+        ((int?)actions.Attribute("Grid.Column") ?? 0).Should().Be(0);
+        ((int?)actions.Attribute("Grid.ColumnSpan")).Should().Be(3).And.Be(
+            pair.Element(ns + "Grid.ColumnDefinitions")!.Elements().Count());
+        ((int?)actions.Attribute("Grid.Row")).Should().Be(2, "actions must also clear the stacked destination");
+        pair.Element(ns + "Grid.RowDefinitions")!.Elements()
+            .Select(row => (string?)row.Attribute("Height")).Should().Equal("Auto", "Auto", "Auto");
+
+        actions.Element(ns + "Grid.ColumnDefinitions")!.Elements()
+            .Select(column => (string?)column.Attribute("Width"))
+            .Should().Equal(["*", "*", "*"], "each action needs a bounded share, including Skip");
+        actions.Element(ns + "Grid.RowDefinitions")!.Elements()
+            .Select(row => (string?)row.Attribute("Height")).Should().Equal("Auto", "Auto");
+        var buttons = actions.Elements(ns + "Button").ToList();
+        buttons.Select(button => (
+                (int?)button.Attribute("Grid.Row") ?? 0,
+                (int?)button.Attribute("Grid.Column") ?? 0))
+            .Should().Equal((0, 0), (0, 1), (0, 2), (1, 0), (1, 1));
+        buttons.Should().OnlyContain(button =>
+            button.Attribute("TabIndex") == null && button.Attribute("IsTabStop") == null &&
+            button.Attribute("Visibility") == null,
+            "all five actions must appear in keyboard order when the conflict group is visible");
+        buttons.Select(button => (string?)button.Attribute("IsEnabled")).Should().Equal(
+            null, null, "{x:Bind CanAutoNumberConflict, Mode=OneWay}", "{x:Bind CanReplaceConflict, Mode=OneWay}", null);
+    }
+
+    [Fact]
+    public void HomePage_ConflictRow_WrapsVisibleButtonContentAtLargeTextSizes()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var ns = document.Root!.Name.Namespace;
+        var x = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var actions = GetConflictActions(document);
+        actions.Elements(ns + "Button").Should().HaveCount(5).And.OnlyContain(button =>
+            (string?)button.Attribute("Style") == "{StaticResource ConflictActionButtonStyle}" &&
+            !string.IsNullOrWhiteSpace((string?)button.Attribute("ToolTipService.ToolTip")));
+
+        var style = document.Descendants(ns + "Style").Single(element =>
+            (string?)element.Attribute(x + "Key") == "ConflictActionButtonStyle");
+        var setters = style.Elements(ns + "Setter");
+        var label = setters.Single(setter => (string?)setter.Attribute("Property") == "ContentTemplate")
+            .Descendants(ns + "TextBlock").Single();
+        ((string?)label.Attribute("Text")).Should().Be("{Binding}", "the label must display the button's Content");
+        ((string?)label.Attribute("TextWrapping")).Should().Be("Wrap", "even long individual words must fit");
+        actions.Elements(ns + "Button").Append(actions).Append(label).Attributes()
+            .Select(attribute => attribute.Name.LocalName)
+            .Concat(setters.Select(setter => (string)setter.Attribute("Property")!))
+            .Should().NotIntersectWith(
+                ["Width", "Height", "MaxHeight", "MaxLines", "TextTrimming", "IsTextScaleFactorEnabled"],
+                "available width and scaled text must determine each action's size");
+    }
+
+    private static XElement GetConflictActions(XDocument document) =>
+        document.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "AutoNumberConflictButton").Parent!;
 
     [Fact]
     public void HomePage_DatasourceIsRadioSelectorAndReviewActionsHaveStableIds()
@@ -2313,6 +2363,33 @@ public sealed class WinUiSafetyRegressionTests
         scroller.Attribute("Margin").Should().BeNull(
             "the result scroller must remain inside the rounded results border");
         border.Attribute("CornerRadius").Should().NotBeNull();
+    }
+
+    [Fact]
+    public void EpisodesResults_SearchAndSeriesSelection_KeepFocusInThePanelWithoutStealingItBack()
+    {
+        var panel = XDocument.Parse(Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml"));
+        var buttons = panel.Descendants().Where(element =>
+            element.Name.LocalName == "Button" &&
+            (string?)element.Attribute("AutomationProperties.AutomationId") is
+                "FindEpisodesButton" or "{Binding AutomationId}").ToArray();
+        buttons.Should().HaveCount(2).And.OnlyContain(button =>
+            (string?)button.Attribute("Click") == "LoadEpisodes_Click" && button.Attribute("Command") == null,
+            "both paths must await a single command before handing off keyboard focus");
+
+        var code = Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml.cs");
+        var handler = code[code.IndexOf("private async void LoadEpisodes_Click", StringComparison.Ordinal)..];
+        var steps = new[]
+        {
+            "FindEpisodesButton.Focus(FocusState.Keyboard)",
+            "await command.ExecuteAsync(candidate)",
+            "DispatcherQueue.TryEnqueue",
+            "ViewModel.HasEpisodes",
+            "ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), FindEpisodesButton)",
+            "EpisodeResultsScrollViewer.Focus(FocusState.Keyboard)"
+        };
+        steps.Select(step => handler.IndexOf(step, StringComparison.Ordinal)).Should()
+            .OnlyContain(index => index >= 0).And.BeInAscendingOrder();
     }
 
     [Fact]
