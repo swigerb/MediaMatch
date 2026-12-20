@@ -1433,6 +1433,11 @@ public sealed class WinUiSafetyRegressionTests
         subtitle.Should().Contain("Target=\"LanguageSelector.(Grid.Row)\" Value=\"1\"");
         subtitle.Should().Contain("Target=\"FindSubtitlesButton.(Grid.Row)\" Value=\"1\"");
         subtitle.Should().NotContain("<StackPanel Grid.Row=\"0\" Orientation=\"Horizontal\"");
+        var destination = subtitleDocument.Descendants(presentationNamespace + "TextBox")
+            .Single(element => (string?)element.Attribute("AutomationProperties.AutomationId") == "SubtitleDestinationPath");
+        ((string?)destination.Attribute("TextWrapping")).Should().Be("Wrap",
+            "the source-folder default must remain readable beside the two folder actions");
+        destination.Attribute("Height").Should().BeNull("the destination needs a second line at minimum width");
         history.Should().NotContain("MaxWidth=\"400\"");
         XDocument.Parse(history).Descendants()
             .Should().Contain(element =>
@@ -1475,6 +1480,24 @@ public sealed class WinUiSafetyRegressionTests
         xaml.Should().NotContain("{SeriesName}");
         xaml.Should().NotContain("{Season:D2}");
         xaml.Should().NotContain("Use {Name}, {Year}");
+    }
+
+    [Fact]
+    public void SettingsPage_ProviderDeepLinksDoNotWaitForScrollingToRealizeTheirTargets()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/SettingsPage.xaml"));
+        XNamespace toolkit = "using:CommunityToolkit.WinUI.Controls";
+        var providers = document.Descendants(toolkit + "SettingsExpander").Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "SettingsProvidersGroup");
+        var targets = providers.Descendants().Where(element =>
+            element.Name.LocalName is "PasswordBox" or "LocalImdbIndexControl").ToList();
+
+        targets.Should().NotBeEmpty();
+        foreach (var target in targets)
+        {
+            target.Ancestors(toolkit + "SettingsExpander.Items").Should().BeEmpty(
+                "a virtualized provider field cannot take initial focus and steals it when scrolled into view later");
+        }
     }
 
     [Fact]

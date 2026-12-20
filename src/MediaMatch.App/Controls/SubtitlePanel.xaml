@@ -123,6 +123,9 @@
                 Header="Save to"
                 Text="{x:Bind ViewModel.DestinationDisplayText, Mode=OneWay}"
                 IsReadOnly="True"
+                TextWrapping="Wrap"
+                MaxHeight="88"
+                ToolTipService.ToolTip="{x:Bind ViewModel.DestinationDisplayText, Mode=OneWay}"
                 AutomationProperties.Name="Subtitle save destination"
                 AutomationProperties.HelpText="Defaults to the source video's folder. Choose a custom folder to override it."
                 AutomationProperties.AutomationId="SubtitleDestinationPath" />
