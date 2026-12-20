@@ -1116,6 +1116,11 @@ public sealed class WinUiSafetyRegressionTests
             .Should().Be("using:CommunityToolkit.WinUI.Controls");
         xaml.Should().Contain("<toolkit:SettingsExpander")
             .And.Contain("<toolkit:SettingsCard");
+        XNamespace toolkit = "using:CommunityToolkit.WinUI.Controls";
+        document.Descendants(toolkit + "SettingsExpander.Items")
+            .Elements().Should().NotBeEmpty()
+            .And.OnlyContain(item => item.Name == toolkit + "SettingsCard",
+                "SettingsExpander applies a SettingsCard style directly to each realized item");
         xaml.Should().NotContain("SettingsDirtyBar")
             .And.NotContain("SettingsSaveButton")
             .And.NotContain("SaveSettingsCommand");
