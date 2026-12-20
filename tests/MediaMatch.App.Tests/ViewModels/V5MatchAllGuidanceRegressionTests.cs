@@ -58,12 +58,22 @@ public sealed class V5MatchAllGuidanceRegressionTests
             .Be("Choose Match to preview all {0} files.");
         source.Should()
             .Contain("Microsoft.Windows.ApplicationModel.Resources.ResourceManager")
-            .And.Contain("\"MediaMatch.App.pri\"")
+            .And.Contain("#if MEDIAMATCH_STORE")
+            .And.Contain("const string resourceFileName = \"resources.pri\";")
+            .And.Contain("const string resourceFileName = \"MediaMatch.App.pri\";")
+            .And.Contain("Path.Combine(AppContext.BaseDirectory, resourceFileName)")
             .And.Contain("File.Exists(resourceFilePath)")
             .And.Contain(".GetSubtree(\"Resources\")")
             .And.Contain("HomeMatchAllSingle")
             .And.Contain("HomeMatchAllPlural")
             .And.NotContain("GetForViewIndependentUse");
+        var storeBranch = source.IndexOf("#if MEDIAMATCH_STORE", StringComparison.Ordinal);
+        var directBranch = source.IndexOf("#else", storeBranch, StringComparison.Ordinal);
+        var branchEnd = source.IndexOf("#endif", directBranch, StringComparison.Ordinal);
+        source[storeBranch..directBranch].Should().Contain("\"resources.pri\"")
+            .And.NotContain("\"MediaMatch.App.pri\"");
+        source[directBranch..branchEnd].Should().Contain("\"MediaMatch.App.pri\"")
+            .And.NotContain("\"resources.pri\"");
         ((string?)matchButton.Attribute("ToolTipService.ToolTip")).Should()
             .Be("{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}");
         ((string?)matchButton.Attribute("AutomationProperties.HelpText")).Should()

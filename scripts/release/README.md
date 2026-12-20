@@ -24,7 +24,9 @@ to the same release.
 Release notes are selected as `docs\releases\windows-<Version>.md`; the packaging route fails
 before restore when that file is absent. Store packaging keeps the numeric four-part
 `Package.appxmanifest` identity and verifies that its major/minor/patch prefix matches the shared
-MSBuild version.
+MSBuild version in placeholder local-validation mode. Reserved Store builds
+instead require the owner-confirmed Store version supplied to
+`scripts\release\pack-store-bundle.ps1`; see `docs\distribution\store-readiness.md`.
 
 `-Version` is optional, but when supplied it must exactly match the project property; a mismatch
 stops before restore or publish. `-ArtifactRoot` can isolate validation output outside the default

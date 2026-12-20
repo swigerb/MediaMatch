@@ -203,8 +203,13 @@ public static class HomeWorkflowState
             fileCount,
             resourceId =>
             {
+#if MEDIAMATCH_STORE
+                const string resourceFileName = "resources.pri";
+#else
+                const string resourceFileName = "MediaMatch.App.pri";
+#endif
                 var resourceFilePath =
-                    Path.Combine(AppContext.BaseDirectory, "MediaMatch.App.pri");
+                    Path.Combine(AppContext.BaseDirectory, resourceFileName);
                 if (!File.Exists(resourceFilePath))
                     return null;
 

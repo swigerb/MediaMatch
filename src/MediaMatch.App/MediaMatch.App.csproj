@@ -31,6 +31,7 @@
 
   <PropertyGroup Condition="'$(MediaMatchStore)' == 'true'">
     <WindowsPackageType>MSIX</WindowsPackageType>
+    <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
@@ -48,8 +49,9 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(MediaMatchStore)' == 'true'">
+    <Compile Remove="Services\VelopackStartup.cs" />
     <TargetDeviceFamily Include="Windows.Desktop">
-      <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+      <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
       <TargetPlatformVersion>10.0.26226.0</TargetPlatformVersion>
     </TargetDeviceFamily>
   </ItemGroup>
@@ -82,6 +84,11 @@
 
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(MediaMatchStore)' == 'true' and '$(MediaMatchStoreManifest)' != ''">
+    <AppxManifest Remove="@(AppxManifest)" />
+    <AppxManifest Include="$(MediaMatchStoreManifest)" />
   </ItemGroup>
 
   <!--

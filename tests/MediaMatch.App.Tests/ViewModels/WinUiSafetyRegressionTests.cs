@@ -1050,6 +1050,11 @@ public sealed class WinUiSafetyRegressionTests
             .Should().Be("using:CommunityToolkit.WinUI.Controls");
         xaml.Should().Contain("<toolkit:SettingsExpander")
             .And.Contain("<toolkit:SettingsCard");
+        XNamespace toolkit = "using:CommunityToolkit.WinUI.Controls";
+        document.Descendants(toolkit + "SettingsExpander.Items")
+            .Elements().Should().NotBeEmpty()
+            .And.OnlyContain(item => item.Name == toolkit + "SettingsCard",
+                "SettingsExpander applies a SettingsCard style directly to each realized item");
         xaml.Should().NotContain("SettingsDirtyBar")
             .And.NotContain("SettingsSaveButton")
             .And.NotContain("SaveSettingsCommand");
@@ -1501,17 +1506,10 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("ViewModel.PrimaryAction == RenamePrimaryAction.AddFiles")
             .And.Contain("ViewModel.PrimaryAction == RenamePrimaryAction.Match")
             .And.Contain("ViewModel.PrimaryAction == RenamePrimaryAction.Apply");
-        var accentSource = app.Descendants()
-            .Single(element =>
-                element.Name.LocalName == "ResourceDictionary" &&
-                (string?)element.Attribute("Source") is
-                    "Styles/AccentSplitButton.xaml" or
-                    "Styles\\AccentSplitButton.xaml")
-            .Attribute("Source")!
-            .Value;
-        accentSource.Replace('\\', '/').Should().Be("Styles/AccentSplitButton.xaml");
+        app.ToString().Replace('\\', '/').Should().NotContain("Styles/AccentSplitButton.xaml",
+            "the Match state dictionary cannot also be parented by the application");
 
-        var accentSplitStyle = accentDictionary.Descendants()
+        var accentSplitStyle = app.Descendants()
             .SingleOrDefault(element =>
                 element.Name.LocalName == "Style" &&
                 (string?)element.Attribute(xamlNamespace + "Key") ==
@@ -1528,8 +1526,10 @@ public sealed class WinUiSafetyRegressionTests
                 element.Name.LocalName == "Style" &&
                 (string?)element.Attribute(xamlNamespace + "Key") == "SplitButtonStyle",
                 "the SplitButton style inherited by the app resource must resolve in WinUI");
-        code.Should().Contain("\"AccentSplitButtonResources\"")
-            .And.Contain("MatchPreviewButton.Resources.MergedDictionaries.Add");
+        code.Should().Contain("ms-appx:///Styles/AccentSplitButton.xaml")
+            .And.Contain("MatchPreviewButton.Resources.MergedDictionaries.Add")
+            .And.Contain("MatchPreviewButton.Resources.MergedDictionaries.Remove")
+            .And.NotContain("MergedDictionaries.Clear()");
 
         var requiredStateResources = new[]
         {
@@ -1549,11 +1549,8 @@ public sealed class WinUiSafetyRegressionTests
             "SplitButtonBorderBrushDisabled",
             "SplitButtonBorderBrushDivider"
         };
-        var accentResources = accentDictionary.Descendants()
-            .Single(element =>
-                element.Name.LocalName == "ResourceDictionary" &&
-                (string?)element.Attribute(xamlNamespace + "Key") ==
-                    "AccentSplitButtonResources");
+        var accentResources = accentDictionary.Root!.Elements()
+            .Single(element => element.Name.LocalName == "ResourceDictionary.ThemeDictionaries");
         foreach (var themeName in new[] { "Light", "Dark", "HighContrast" })
         {
             var theme = accentResources.Descendants()
