@@ -1,0 +1,17 @@
+4d0f37f875156aee91ec1d3f12a26e17287c8db4 x64 theme=1 minimum, no provider credentials
+ImdbLocal focus='LocalImdbIncludeTvToggle' class=ToggleSwitch, 107x30, offscreen=False
+tab focus='LocalImdbDownloadButton' class=Button, 275x48, offscreen=False
+reverse focus='LocalImdbIncludeTvToggle' class=ToggleSwitch, 107x30, offscreen=False
+exit origin focus='LocalImdbDownloadButton' class=Button, 275x48, offscreen=False
+TmdbMovie focus='SettingsTmdbApiKey' class=PasswordBox, 420x48, offscreen=False
+tab focus='SettingsTmdbKeyLink' class=Hyperlink, 128x48, offscreen=False
+reverse focus='SettingsTmdbApiKey' class=PasswordBox, 420x48, offscreen=False
+exit origin focus='SettingsTmdbKeyLink' class=Hyperlink, 128x48, offscreen=False
+OmdbMovie focus='SettingsOmdbApiKey' class=PasswordBox, 420x48, offscreen=False
+tab focus='SettingsOmdbKeyLink' class=Hyperlink, 128x48, offscreen=False
+reverse focus='SettingsOmdbApiKey' class=PasswordBox, 420x48, offscreen=False
+exit origin focus='SettingsOmdbKeyLink' class=Hyperlink, 128x48, offscreen=False
+TvDb focus='SettingsTvdbApiKey' class=PasswordBox, 420x49, offscreen=False
+tab focus='SettingsTvdbPin' class=PasswordBox, 420x48, offscreen=False
+reverse focus='SettingsTvdbApiKey' class=PasswordBox, 420x49, offscreen=False
+Original intact, no API keys entered, no downloads accepted or journal.

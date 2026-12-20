@@ -1,0 +1,11 @@
+1a7139bda294105c2e5ee0b425764b0e1f5cc072 Dark, five presets from prior synthetic cycle, default desktop
+before enter Delete preset QA Updated, 57x37, enabled=True
+prompt title=Delete preset?; primary=Delete; focused=CloseButton/Cancel
+after enter stored=5, custom=1
+before esc Delete preset QA Updated, 57x37, enabled=True
+prompt title=Delete preset?; primary=Delete; focused=CloseButton/Cancel
+after esc stored=5, custom=1
+before explicit Delete preset QA Updated, 57x37, enabled=True
+prompt title=Delete preset?; primary=Delete; focused=CloseButton/Cancel
+after explicit stored=4, custom=0
+No media or external actions.

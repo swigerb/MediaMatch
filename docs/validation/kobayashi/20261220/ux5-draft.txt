@@ -1,0 +1,6 @@
+1a7139bda294105c2e5ee0b425764b0e1f5cc072 x64 Dark, isolated Settings autosave
+initial input={n} ({y}){extension}; stored={n} ({y}){extension}; status=; preview=Movie (in place): Inception (2010).mkv
+invalid input={n} - {unknown_token}{extension}; stored={n} ({y}){extension}; status=Pattern not saved. Movie pattern is invalid. Unknown token 'unknown_token'. Choose a token from the current category. The last valid pattern remains active.; preview=Movie: Error — Movie pattern is invalid. Unknown token 'unknown_token'. Choose a token from the current category.
+corrected input=Recovered - {n} ({y}){extension}; stored=Recovered - {n} ({y}){extension}; status=Patterns saved.; preview=Movie (in place): Recovered - Inception (2010).mkv
+relaunch input=Recovered - {n} ({y}){extension}; stored=Recovered - {n} ({y}){extension}; status=; preview=Movie (in place): Recovered - Inception (2010).mkv
+No files loaded, no journal.

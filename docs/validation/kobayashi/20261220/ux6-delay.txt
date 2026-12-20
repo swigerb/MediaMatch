@@ -1,0 +1,7 @@
+fbf86b0d78273ff1edc6f2574b2f0719e4023636 x64 Dark, no provider credentials. Settings load held via isolated lock.
+before focus='OpenSubtitleApiKeySettingsButton' class=Button, 241x48, offscreen=False
+hold focus='MainNavigationConsole' class=Button, 48x48, offscreen=False
+deliberate focus='SettingsThemeSelector' class=ComboBox, 342x59, offscreen=False
+release focus='SettingsOpenSubtitlesApiKey' class=PasswordBox, 420x48, offscreen=False
+settled focus='SettingsOpenSubtitlesApiKey' class=PasswordBox, 420x48, offscreen=False
+No key entered, external action or journal.

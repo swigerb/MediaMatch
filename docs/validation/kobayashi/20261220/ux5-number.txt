@@ -1,0 +1,13 @@
+1a7139bda294105c2e5ee0b425764b0e1f5cc072 Light x64 Edit, Cancel, Auto-number, Test Plan (no Apply)
+Before: Breaking Bad - S01E01 - Pilot (1).mkv:84DFA09AF9778D729951CE891C4ABEAFE47E0B460507AB5C68D8247A26B0A821; Breaking Bad - S01E01 - Pilot.mkv:FDC75648AF5321A3F90688D8431579D9E738A281923CECCC07BE58537EAE881B; Breaking.Bad.S01E01.mkv:F190A872AE76BFB900D79A451D6A6E841B08CDAAAA3AF5AD1F93634962222128
+'bad?.mkv' Update=False message=Destination segment 'bad?.mkv' contains invalid characters.
+'CON.mkv' Update=False message=Destination segment 'CON.mkv' is a reserved device name.
+'bad.mkv.' Update=False message=Destination segment 'bad.mkv.' ends with a dot or space.
+'bad.mkv ' Update=False message=Destination segment 'bad.mkv ' ends with a dot or space.
+'..\escape.mkv' Update=False message=Use only a filename, not a path.
+'Breaking Bad - S01E01 - Pilot (1).mkv' Update=False message=This filename already exists: Breaking Bad - S01E01 - Pilot (1).mkv
+'ready.mkv' Update=True message=
+Esc Proposed destination: <test>\source\Breaking Bad - S01E01 - Pilot.mkv; Apply=False
+Auto-number Proposed destination: <test>\source\Breaking Bad - S01E01 - Pilot (2).mkv
+Test Plan complete — 1 valid row, 0 failed rows; no files changed. Proposed destination: <test>\source\Breaking Bad - S01E01 - Pilot (2).mkv
+The full 3-file inventory and hashes stayed identical; no journal.

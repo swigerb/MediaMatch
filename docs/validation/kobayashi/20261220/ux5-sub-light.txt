@@ -1,0 +1,6 @@
+1a7139bda294105c2e5ee0b425764b0e1f5cc072 theme=1 x64 isolated, no provider credentials
+default area=2382x1314; controls=8; outside=0; warning=1 false-empty=0 destination='Same folder as source video'
+maximized area=3364x1877; controls=8; outside=0; warning=1 false-empty=0 destination='Same folder as source video'
+minimum area=680x762; controls=8; outside=0; warning=1 false-empty=0 destination='Same folder as source video'
+Settings focus=MainNavigationConsole, provider field=x, offscreen=
+No downloaded files or journal; source hash intact.

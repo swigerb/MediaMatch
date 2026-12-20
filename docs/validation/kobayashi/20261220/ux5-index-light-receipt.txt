@@ -1,0 +1,10 @@
+1a7139bda294105c2e5ee0b425764b0e1f5cc072 theme=1 x64, one 255-byte synthetic invalid index below isolated settings
+Remove enabled=True
+The local IMDb index is damaged or uses an unsupported format. Choose Repair / Re-download to replace it, or remove the corrupt index first.
+consent primary=Accept and download; close=Cancel; focus=PrimaryButton Accept and download
+declined synthetic database unchanged; no temporary index.
+remove primary=Remove; close=Cancel; focus=CloseButton Cancel
+default synthetic database unchanged; no temporary index.
+confirmed primary=Remove; close=Cancel; focus=CloseButton Cancel
+After explicit Remove: status=Not installed Remove enabled=False
+Only the synthetic corrupt file was removed. Did not accept terms or request download.

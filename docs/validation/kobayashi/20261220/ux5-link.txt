@@ -1,0 +1,8 @@
+1a7139bda294105c2e5ee0b425764b0e1f5cc072 Light x64 Hardlink: same folder, source id=0x0000000000000000001800000029fb17 SHA-256=471FB943AA23C511F6F72F8D1652D9C880CFA392AD80503120547703E56A2BE5
+preview Preview ready: 1/1 valid. ; File action: Hardlink. Creates a hard link on the same volume only and preserves the original; unsupported volumes fail closed. ; Proposed destination: <test>\source\Breaking Bad - S01E01 - Pilot.mkv ; Apply=True
+tested Test Plan complete — 1 valid row, 0 failed rows; no files changed. ; File action: Hardlink. Creates a hard link on the same volume only and preserves the original; unsupported volumes fail closed. ; Proposed destination: <test>\source\Breaking Bad - S01E01 - Pilot.mkv ; Apply=True
+applied Batch complete — 1 file(s) applied. ; File action: Hardlink. Creates a hard link on the same volume only and preserves the original; unsupported volumes fail closed. ; Current path: <test>\source\Breaking Bad - S01E01 - Pilot.mkv ; Apply=False
+Applied source id=0x0000000000000000001800000029fb17, target id=0x0000000000000000001800000029fb17; links=2
+Revert Batch prompt default=Cancel
+reverted Reverted 1 file. ; File action: Hardlink. Creates a hard link on the same volume only and preserves the original; unsupported volumes fail closed. ; Proposed destination: <test>\source\Breaking Bad - S01E01 - Pilot.mkv ; Apply=False
+Reverted source id=0x0000000000000000001800000029fb17, hash intact, destination absent, links=1; focus=MatchPreviewButton
