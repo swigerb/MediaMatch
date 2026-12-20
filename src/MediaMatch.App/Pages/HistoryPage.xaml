@@ -42,6 +42,21 @@
                     </VisualState.StateTriggers>
                 </VisualState>
             </VisualStateGroup>
+            <VisualStateGroup x:Name="HistoryResultHeightStates">
+                <VisualState x:Name="ShortHistoryResults">
+                    <VisualState.Setters>
+                        <Setter Target="HistoryRevertResultDetails.MaxHeight" Value="56" />
+                    </VisualState.Setters>
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowHeight="0" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+                <VisualState x:Name="TallHistoryResults">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowHeight="760" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+            </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -402,7 +417,7 @@
             </Grid>
         </Grid>
 
-        <!-- Keep the conditional close button out of the Tab path from the toolbar to Sessions. -->
+        <!-- Keep the conditional result stops out of the Tab path from the toolbar to Sessions. -->
         <StackPanel Grid.Row="2" Spacing="8">
             <InfoBar
                 IsOpen="{x:Bind ViewModel.HasLegacySelection, Mode=OneWay}"
@@ -421,6 +436,26 @@
                 AutomationProperties.AutomationId="HistoryRevertResultInfoBar"
                 AutomationProperties.LiveSetting="{x:Bind local:HistoryPage.ResultLiveSetting(ViewModel.RevertResultSeverity), Mode=OneWay}"
                 IsOpen="{x:Bind ViewModel.IsRevertResultOpen, Mode=TwoWay}" />
+            <ScrollViewer
+                x:Name="HistoryRevertResultDetails"
+                MaxHeight="160"
+                Padding="4,4,16,4"
+                VerticalScrollMode="Enabled"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled"
+                IsTabStop="True"
+                UseSystemFocusVisuals="True"
+                Visibility="{x:Bind ViewModel.ShowRevertDetails, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                AutomationProperties.Name="Revert results by file"
+                AutomationProperties.AutomationId="HistoryRevertResultDetails">
+                <ItemsRepeater ItemsSource="{x:Bind ViewModel.LastUndoResults, Mode=OneTime}">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <TextBlock Margin="0,2" Text="{x:Bind}" TextWrapping="Wrap" />
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </ScrollViewer>
         </StackPanel>
 
         <!-- Status Bar -->
