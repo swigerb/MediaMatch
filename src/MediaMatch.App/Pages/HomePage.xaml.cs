@@ -495,7 +495,28 @@ public sealed partial class HomePage : Page
             return;
 
         ModeSelectorBar.SelectedItem = RenameMode;
-        await ViewModel.PreviewEpisodesHandoffAsync(e);
+        var firstMatch = await ViewModel.PreviewEpisodesHandoffAsync(e);
+        if (firstMatch is null)
+            return;
+
+        // The preview queues its row additions. Resolve the exact handoff item after them.
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!IsLoaded || !IsRenameModeActive || ViewModel.IsProcessing)
+                return;
+
+            var row = ViewModel.PairedReviewRows.FirstOrDefault(pair => ReferenceEquals(pair.Review, firstMatch));
+            if (row is null || !row.IsReviewMatched)
+                return;
+
+            PairedReviewList.ScrollIntoView(row);
+            PairedReviewList.UpdateLayout();
+            if (PairedReviewList.ContainerFromItem(row) is ListViewItem item && item.Focus(FocusState.Programmatic))
+                return;
+
+            if (CanReceiveFocus(RenameApplyButton))
+                RenameApplyButton.Focus(FocusState.Programmatic);
+        });
     }
 
     private void FilterPanel_UseLoadedRenameFilesRequested(object? sender, EventArgs e)

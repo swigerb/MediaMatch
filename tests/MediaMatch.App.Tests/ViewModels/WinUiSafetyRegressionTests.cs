@@ -304,6 +304,45 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void EpisodesPanel_CompactFooter_GivesTheSummaryItsOwnFullWidthRow()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var summary = document.Descendants().Single(element =>
+            (string?)element.Attribute("Text") == "{x:Bind ViewModel.EpisodeSelectionSummary, Mode=OneWay}");
+        var compact = document.Descendants().Single(element =>
+            (string?)element.Attribute(x + "Name") == "Compact");
+        var setters = compact.Descendants()
+            .Where(element => element.Name.LocalName == "Setter")
+            .ToDictionary(element => element.Attribute("Target")!.Value,
+                element => element.Attribute("Value")!.Value);
+
+        ((string?)summary.Attribute("TextWrapping")).Should().Be("Wrap");
+        ((int?)summary.Attribute("Grid.ColumnSpan") ?? 1).Should().Be(1, "wide mode shares the row with actions");
+        var name = summary.Attribute(x + "Name")!.Value;
+        setters.Should().Contain($"{name}.(Grid.ColumnSpan)", "3")
+            .And.Contain("CopyEpisodes.(Grid.Row)", "1")
+            .And.Contain("SendEpisodes.(Grid.Row)", "1");
+    }
+
+    [Fact]
+    public void EpisodesHandoff_AfterPreview_FocusesTheStagedRowOnlyInRename()
+    {
+        var page = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        var start = page.IndexOf("private async void EpisodesPanel_RenameHandoffRequested", StringComparison.Ordinal);
+        var end = page.IndexOf("\n    private ", start + 1, StringComparison.Ordinal);
+        var handler = page[start..end];
+
+        handler.Should().Contain("await ViewModel.PreviewEpisodesHandoffAsync(e)")
+            .And.Contain("DispatcherQueue.TryEnqueue")
+            .And.Contain("!IsRenameModeActive")
+            .And.Contain("ReferenceEquals(pair.Review, firstMatch)")
+            .And.Contain("PairedReviewList.ScrollIntoView(row)")
+            .And.Contain("PairedReviewList.ContainerFromItem(row)")
+            .And.Contain("item.Focus(FocusState.Programmatic)");
+    }
+
+    [Fact]
     public void Issue223Panels_ExposeDropSelectionCapabilityAndClippingContracts()
     {
         var subtitles = XDocument.Parse(
