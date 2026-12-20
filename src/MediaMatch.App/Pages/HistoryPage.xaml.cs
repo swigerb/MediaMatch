@@ -27,7 +27,7 @@ public sealed partial class HistoryPage : Page
             new(
                 ViewModel,
                 nameof(HistoryViewModel.StatusMessage),
-                () => ViewModel.StatusMessage,
+                () => ViewModel.StatusAnnouncement,
                 text => LiveRegionAnnouncer.Raise(HistoryStatusText, text)),
             new(
                 ViewModel,

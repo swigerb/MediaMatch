@@ -3,8 +3,11 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.App.Services;
+using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 #if !MEDIAMATH_TESTS
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
@@ -27,9 +30,12 @@ public partial class HistoryViewModel : ViewModelBase
     };
 
     private readonly IUndoService _undoService;
+    private readonly ILogger<HistoryViewModel> _logger;
     private readonly Func<Task<bool>> _confirmClearHistory;
     private readonly Func<HistorySessionViewModel, Task<bool>> _confirmRevertSession;
     private readonly Func<HistoryEntryViewModel, Task<bool>> _revealEntry;
+    private string? _sessionStatus;
+    private bool _isRefreshingAfterRevert;
 #if !MEDIAMATH_TESTS
     private readonly IDialogService? _dialogService;
 #endif
@@ -69,7 +75,7 @@ public partial class HistoryViewModel : ViewModelBase
     [ObservableProperty]
     public partial string LastUndoSummary { get; set; } = string.Empty;
 
-    /// <summary>Gets a value indicating whether the last revert attempt succeeded.</summary>
+    /// <summary>Whether the current result is a complete revert with refreshed history.</summary>
     internal bool LastRevertSucceeded { get; private set; }
 
     /// <summary>Gets a value indicating whether the current search has no matches.</summary>
@@ -81,9 +87,9 @@ public partial class HistoryViewModel : ViewModelBase
     /// <summary>Gets a value indicating whether history can be exported.</summary>
     public bool CanExportHistory => HasHistory;
 
-    /// <summary>Gets a value indicating whether the selected session has a stable identity.</summary>
+    /// <summary>Whether the selected session has a stable identity and an undoable operation.</summary>
     public bool CanRevertSelected =>
-        SelectedSession is not null && SelectedSession.SessionId != Guid.Empty;
+        SelectedSession is { } session && session.SessionId != Guid.Empty && CountRevertible(session) > 0;
 
     /// <summary>Gets a value indicating whether the selection is a legacy, identity-less session.</summary>
     public bool HasLegacySelection =>
@@ -92,6 +98,20 @@ public partial class HistoryViewModel : ViewModelBase
     /// <summary>Gets or sets the status message displayed on the History page.</summary>
     [ObservableProperty]
     public partial string StatusMessage { get; set; } = "Loading history…";
+
+    // The expander already announces its summary. The footer owns all other status changes.
+    internal string StatusAnnouncement => StatusMessage == LastUndoSummary ? string.Empty : StatusMessage;
+
+    private string HistorySummary
+    {
+        get
+        {
+            if (IsEmpty) return "No rename history found.";
+            if (SelectedSession is not null && !HasLegacySelection && !CanRevertSelected)
+                return "This session has no operations to revert.";
+            return FormatHistorySummary(Sessions.Count, Sessions.Sum(session => session.FileCount));
+        }
+    }
 
     /// <summary>Gets the display entries for the currently selected session.</summary>
     public IReadOnlyList<HistoryEntryViewModel> SelectedSessionEntries =>
@@ -106,14 +126,15 @@ public partial class HistoryViewModel : ViewModelBase
         IUndoService undoService,
         Func<Task<bool>>? confirmClearHistory = null,
         Func<HistorySessionViewModel, Task<bool>>? confirmRevertSession = null,
-        Func<HistoryEntryViewModel, Task<bool>>? revealEntry = null
+        Func<HistoryEntryViewModel, Task<bool>>? revealEntry = null,
 #if !MEDIAMATH_TESTS
-        , IDialogService? dialogService = null
+        IDialogService? dialogService = null,
 #endif
-    )
+        ILogger<HistoryViewModel>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(undoService);
         _undoService = undoService;
+        _logger = logger ?? NullLogger<HistoryViewModel>.Instance;
 #if !MEDIAMATH_TESTS
         _dialogService = dialogService;
 #endif
@@ -135,86 +156,154 @@ public partial class HistoryViewModel : ViewModelBase
 #endif
     }
 
-    partial void OnSearchTextChanged(string value) => RefreshFilteredSessions();
+    partial void OnSearchTextChanged(string value)
+    {
+        ClearRevertResult();
+        RefreshFilteredSessions();
+    }
 
     partial void OnSelectedSessionChanged(HistorySessionViewModel? value)
     {
+        ClearRevertResult();
         OnPropertyChanged(nameof(SelectedSessionEntries));
         OnPropertyChanged(nameof(CanRevertSelected));
         OnPropertyChanged(nameof(HasLegacySelection));
         RevertSelectedCommand.NotifyCanExecuteChanged();
     }
 
-    [RelayCommand]
-    private async Task LoadHistoryAsync()
+    private void ShowSessionStatus(string status)
     {
+        _sessionStatus = status;
+        StatusMessage = status;
+    }
+
+    private void ClearRevertResult(string? status = null)
+    {
+        LastRevertSucceeded = false;
+        LastUndoSummary = string.Empty;
+        if (HasUndoResults)
+            LastUndoResults.Clear();
+
+        // A search or selection change must not dismiss an unrelated status (e.g. a failed load).
+        if (status is not null)
+        {
+            _sessionStatus = null;
+            StatusMessage = status;
+        }
+        else if (StatusMessage == _sessionStatus)
+        {
+            ShowSessionStatus(HistorySummary);
+        }
+    }
+
+    [RelayCommand]
+    private async Task<bool> LoadHistoryAsync()
+    {
+        if (!_isRefreshingAfterRevert)
+            ClearRevertResult("Loading history…");
+
         try
         {
             var journal = await _undoService.GetJournalAsync();
-            Sessions.Clear();
-
-            if (journal.Count == 0)
-            {
-                FilteredSessions.Clear();
-                IsEmpty = true;
-                StatusMessage = "No rename history found.";
-                SelectedSession = null;
-                OnPropertyChanged(nameof(HasNoSearchResults));
-                return;
-            }
-
             var sessions = GroupIntoSessions(journal);
+            Sessions.Clear();
             foreach (var session in sessions)
-            {
                 Sessions.Add(session);
-            }
 
-            IsEmpty = false;
+            IsEmpty = Sessions.Count == 0;
             RefreshFilteredSessions();
-            StatusMessage = FormatHistorySummary(Sessions.Count, journal.Count);
+            if (!_isRefreshingAfterRevert)
+                ShowSessionStatus(HistorySummary);
+            return true;
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error loading history: {ex.Message}";
+            _logger.LogError(ex, "Could not load rename history");
+            StatusMessage = ex is TimeoutException
+                ? "History is busy. Wait a moment, then reopen History."
+                : "Could not load history. Check folder permissions, then reopen History.";
+            return false;
         }
     }
 
     [RelayCommand(CanExecute = nameof(CanRevertSelected))]
     private async Task RevertSelectedAsync()
     {
-        if (SelectedSession is null) return;
-        if (SelectedSession.SessionId == Guid.Empty)
+        var session = SelectedSession;
+        if (session is null) return;
+        if (!CanRevertSelected)
         {
-            StatusMessage = "This legacy history session has no stable identity and cannot be safely reverted.";
+            ClearRevertResult(string.Empty);
+            ShowSessionStatus(HasLegacySelection
+                ? "This legacy history session has no stable identity and cannot be safely reverted."
+                : HistorySummary);
             return;
         }
 
-        if (!await _confirmRevertSession(SelectedSession)) return;
-
         try
         {
-            var result = await _undoService.UndoSessionAsync(SelectedSession.SessionId);
-            LastRevertSucceeded = true;
-            LastUndoResults.Clear();
+            if (!await _confirmRevertSession(session) || SelectedSession != session) return;
+
+            // Clear both live regions before waiting on the journal, even for identical retries.
+            ClearRevertResult(string.Empty);
+            var result = await _undoService.UndoSessionAsync(session.SessionId);
+
+            // Reload can change the selection. Publish this attempt only after that settles.
+            _isRefreshingAfterRevert = true;
+            var refreshed = await LoadHistoryAsync();
             foreach (var entry in result.Entries)
             {
                 LastUndoResults.Add(
-                    $"{Path.GetFileName(entry.NewPath)}: {(entry.Success ? "Reverted" : "Not undone")} — {entry.Reason}");
+                    $"{Path.GetFileName(entry.NewPath)}: {(entry.Success ? "Reverted" : "Not undone")} — {GetRevertReason(entry)}");
             }
 
-            var revertSummary = FormatUndoSummary(result);
-            LastUndoSummary = revertSummary;
-
-            await LoadHistoryAsync();
-            StatusMessage = revertSummary;
-            RevertCompleted?.Invoke(this, EventArgs.Empty);
+            var summary = FormatUndoSummary(result);
+            LastRevertSucceeded = refreshed && HasUndoResults && result.NotUndoneCount == 0;
+            if (HasUndoResults)
+                LastUndoSummary = !refreshed && result.SucceededCount > 0
+                    ? $"{summary} History may be out of date."
+                    : summary;
+            if (refreshed)
+                ShowSessionStatus(summary);
         }
         catch (Exception ex)
         {
-            LastRevertSucceeded = false;
-            StatusMessage = $"Revert error: {ex.Message}";
-            RevertCompleted?.Invoke(this, EventArgs.Empty);
+            _logger.LogError(ex, "Could not revert history session {SessionId}", session.SessionId);
+            ClearRevertResult(string.Empty);
+            ShowSessionStatus(ex switch
+            {
+                TimeoutException => "Revert error: History is busy. Wait a moment, then try again.",
+                IOException or UnauthorizedAccessException =>
+                    "Revert error: Close open files and check folder permissions before trying again.",
+                _ => "Revert error: Reopen History and review the session before trying again."
+            });
         }
+        finally
+        {
+            _isRefreshingAfterRevert = false;
+        }
+
+        RevertCompleted?.Invoke(this, EventArgs.Empty);
+    }
+
+    private string GetRevertReason(UndoEntryResult entry)
+    {
+        // UndoService may include an exception or a recovery path in its diagnostic reason.
+        if (entry.Reason is "Destination is missing." or "Destination changed after it was created."
+            or "Destination changed after copy." or "Original path is no longer free."
+            or "Destination identity was not recorded; unsafe to delete."
+            or "Moved destination back to the original path."
+            or "Removed the unchanged destination; original preserved."
+            or "Undo completed; the filesystem state was verified.")
+            return entry.Reason;
+
+        if (entry.Success)
+            return "Undo completed.";
+
+        _logger.LogWarning("Could not revert history entry {EntryId}: {Reason}", entry.EntryId, entry.Reason);
+        return entry.Reason.StartsWith("Undo failed. Temporary path retained", StringComparison.Ordinal)
+            ? "A temporary file was kept. Check the diagnostic log for its location."
+            : "This operation could not be reverted safely. Check the diagnostic log.";
     }
 
 #if !MEDIAMATH_TESTS
@@ -242,7 +331,8 @@ public partial class HistoryViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Export error: {ex.Message}";
+            _logger.LogError(ex, "Could not export history");
+            StatusMessage = "Export error: Check folder permissions and try again.";
         }
     }
 
@@ -255,20 +345,20 @@ public partial class HistoryViewModel : ViewModelBase
         {
             if (!await _confirmClearHistory()) return;
 
+            ClearRevertResult(string.Empty);
             await _undoService.ClearAsync();
 
             Sessions.Clear();
             FilteredSessions.Clear();
             SelectedSession = null;
-            LastUndoResults.Clear();
-            LastUndoSummary = string.Empty;
             SearchText = string.Empty;
             IsEmpty = true;
             StatusMessage = "History cleared.";
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Clear error: {ex.Message}";
+            _logger.LogError(ex, "Could not clear history");
+            ClearRevertResult("Clear error: Reopen History and try again.");
         }
     }
 
@@ -285,7 +375,8 @@ public partial class HistoryViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Reveal error: {ex.Message}";
+            _logger.LogError(ex, "Could not reveal history entry");
+            StatusMessage = $"Reveal error: Windows could not reveal {entry.NewFileName}.";
         }
     }
 
@@ -318,10 +409,11 @@ public partial class HistoryViewModel : ViewModelBase
 
     private async Task<bool> ConfirmRevertSessionAsync(HistorySessionViewModel session)
     {
+        var count = CountRevertible(session);
         var dialog = new ContentDialog
         {
             Title = "Revert this session?",
-            Content = $"Revert {session.FileCount} operation{(session.FileCount == 1 ? string.Empty : "s")} from {session.FormattedTimestamp}? Files from other history sessions will not be changed.",
+            Content = $"Revert {count} operation{(count == 1 ? string.Empty : "s")} from {session.FormattedTimestamp}? Files from other history sessions will not be changed.",
             PrimaryButtonText = "Revert",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close
@@ -363,8 +455,14 @@ public partial class HistoryViewModel : ViewModelBase
         return sessions.OrderByDescending(session => session.Timestamp).ToList();
     }
 
+    private static int CountRevertible(HistorySessionViewModel session) =>
+        session.Entries.Count(entry => entry.State is UndoEntryState.Committed or UndoEntryState.RollbackFailed);
+
     internal static string FormatUndoSummary(UndoSessionResult result)
     {
+        if (result.Entries.Count == 0)
+            return "No operations were reverted.";
+
         var summary = $"Reverted {result.SucceededCount} operation" +
             $"{(result.SucceededCount == 1 ? string.Empty : "s")}";
         return result.NotUndoneCount == 0
@@ -383,9 +481,9 @@ public partial class HistoryViewModel : ViewModelBase
         foreach (var session in Sessions.Where(MatchesSearch))
             FilteredSessions.Add(session);
 
-        SelectedSession = selected is not null && FilteredSessions.Contains(selected)
-            ? selected
-            : FilteredSessions.FirstOrDefault();
+        SelectedSession = FilteredSessions.FirstOrDefault(session =>
+            session == selected || (session.SessionId != Guid.Empty && session.SessionId == selected?.SessionId))
+            ?? FilteredSessions.FirstOrDefault();
         OnPropertyChanged(nameof(HasNoSearchResults));
     }
 

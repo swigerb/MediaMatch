@@ -378,6 +378,7 @@
                 x:Name="HistoryStatusText"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                TextWrapping="Wrap"
                 AutomationProperties.LiveSetting="Polite" />
         </Grid>
     </Grid>
