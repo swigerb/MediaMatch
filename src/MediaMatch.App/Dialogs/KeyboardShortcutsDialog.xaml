@@ -30,6 +30,11 @@
                   AutomationProperties.Name="Keyboard shortcut list"
                   AutomationProperties.AutomationId="ShortcutScrollViewer">
         <StackPanel MinWidth="0" Margin="0,0,0,8" Spacing="16">
+            <StackPanel.Resources>
+                <Style TargetType="TextBlock">
+                    <Setter Property="TextWrapping" Value="Wrap" />
+                </Style>
+            </StackPanel.Resources>
             <TextBlock
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Style="{StaticResource BodyTextBlockStyle}"
@@ -104,7 +109,8 @@
                     <TextBlock Grid.Row="8" Grid.Column="1" Text="Open Presets" VerticalAlignment="Center" />
 
                     <Border Grid.Row="9" Style="{StaticResource ShortcutKeycapStyle}">
-                        <TextBlock Text="Ctrl + Shift + 1 through 9" />
+                        <TextBlock Text="Ctrl + Shift + 1&#x2013;9"
+                                   AutomationProperties.Name="Ctrl + Shift + 1 through 9" />
                     </Border>
                     <TextBlock Grid.Row="9" Grid.Column="1"
                                Text="Apply a preset assigned to that numbered slot"

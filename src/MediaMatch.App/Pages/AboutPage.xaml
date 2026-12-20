@@ -78,7 +78,6 @@
                     Text="Links"
                     AutomationProperties.HeadingLevel="Level2" />
                 <HyperlinkButton
-                    TabIndex="1"
                     Command="{x:Bind ViewModel.OpenGitHubCommand}"
                     Content="GitHub Repository"
                     AutomationProperties.AutomationId="AboutGitHubLink"

@@ -1628,6 +1628,13 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)link.Attribute("ToolTipService.ToolTip")).Should()
             .Be("{Binding Text}");
 
+        var stops = new[] { "CopyVersionEnvironmentButton", "AboutGitHubLink", "AboutDataSourcesExpander" };
+        layout.Descendants()
+            .Where(element => stops.Contains((string?)element.Attribute("AutomationProperties.AutomationId")))
+            .OrderBy(element => (int?)element.Attribute("TabIndex") ?? int.MaxValue)
+            .Select(element => (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .Should().Equal(stops, "keyboard traversal should follow the visible About actions");
+
         document.Descendants()
             .Where(element =>
                 (string?)element.Attribute("Foreground") is string foreground &&
@@ -3254,6 +3261,22 @@ public sealed class WinUiSafetyRegressionTests
                 element.Name.LocalName == "ColumnDefinition" &&
                 (string?)element.Attribute("Width") == "*")
             .Should().NotBeNull();
+    }
+
+    [Fact]
+    public void KeyboardShortcuts_PresetKeycapFitsBothEndpointsAndKeepsTheSpokenRange()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/KeyboardShortcutsDialog.xaml"));
+        var description = document.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "ShortcutPresetRange");
+        var keycap = description.ElementsBeforeSelf().Single(element =>
+            element.Name.LocalName == "Border" &&
+            (string?)element.Attribute("Grid.Row") == (string?)description.Attribute("Grid.Row"));
+        var label = keycap.Elements().Single();
+
+        ((string?)label.Attribute("Text")).Should().Be("Ctrl + Shift + 1–9",
+            "the expanded phrase clips the final digit in the fixed key column");
+        ((string?)label.Attribute("AutomationProperties.Name")).Should().Be("Ctrl + Shift + 1 through 9");
     }
 
     [Fact]
