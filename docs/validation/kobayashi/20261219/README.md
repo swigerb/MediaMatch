@@ -4,6 +4,26 @@
 
 **20 December update:** All seven post-V components cleared independent review for integration into [#245](https://github.com/swigerb/MediaMatch/pull/245), not for merge. See the [final decisions and exact-head reconciliation](#final-integration-decision).
 
+## Corrective engineering reviews | 20 December
+
+These are code reviews and direct-launch observations, **not** protected designer verdicts. Neither rejected revision is an installation target. The [seven witnessed rows](../../scout/SCOUT-ACTION-REQUIRED.md) cannot inherit any of these results.
+
+- **Keaton, cycle 1: `NOT_SIGNED_OFF`**, `8fd0de44601d090f9eb4af54e329538535abdf6f`, tree `3285ff2c721a44a3c4e6a5c80a26be16ebdea57e`. Ctrl+M lost the first source checkbox, Clear could overlap Revert, and a pending revert stole focus after a deliberate move through the footer to Export. The private package was rejected.
+- **Keaton, cycle 2: `NOT_SIGNED_OFF`**, `65f273bf90d075da9904cac7df0b813d79a02f27`, tree `9054da3b1c0805fe0228e746a77c48e4a43f2212`. Independent revisions resolved all three previous findings. New finding: Ctrl+M from a discovered subtitle's review checkbox lost its origin when the preview recreated the row. The native reproduction landed on the first **video** row even though the subtitle checkbox was available. No writes.
+
+### Evidence for the second review only
+
+Windows x64, 144 DPI, isolated settings and logs, self-contained EXE and DLL `1.0.0+65f273bf90d075da9904cac7df0b813d79a02f27`. Release solution and WinUI builds: zero warnings or errors. Nine suites: 3,154 passed (1,042 desktop), zero failed, five skipped (ReFS, 8.3 and three Unix cases). Pester: 105 passed. Static audit: 40 XAML files, no findings.
+
+| Scenario | What was observed |
+|---|---|
+| [History success and lock failure](../20261220/v65-history-result.png) | Two identical successes per size and theme. Space and Enter exposed details. Keyboard focus was visible on the result, then on Revert after timeout. The filter persisted, the stale result disappeared, and Clear was disabled during the wait. Export retained deliberate focus by both routes. Four Tabs reached Sessions before and after: Export, Clear, Search, session row. |
+| [Two UIA observers](../20261220/v65-announcements.csv) | Both listeners recorded one polite 20024 per success, including the first, and one safe error per timeout. Two 500-file load/remove cycles each raised one load and one clear event. The CSV pairs observations, not separate announcements. This is not speech evidence. |
+| [Conflict, cancellation and Undo focus](../20261220/v65-actions.png) | Light/Dark, default and 520 × 640 DIP: Edit, Choose folder and Skip were reachable. Apply was blocked; Skip preserved both files. Four automatic and six manual Escape cases returned to the second row, Tab reached the provider action, and no approval or journal write occurred. Ctrl+M and two Escapes restored the first **source** checkbox. |
+| Apply and recovery | One Copy and two Move sessions each recorded three successful TVmaze GET attempts during Match and zero more at Apply or settle. Undo Batch or Ctrl+Z restored the exact bytes, removed the reviewed output and focused Match. |
+| [Console cancellations](../20261220/v65-cycles.csv) | One responsive PID, five distinct choices per cycle, ten UIA cancels with a 30-second minimum dwell each, ten exits 130. No source or journal writes. |
+| Console retention and shortcuts | The 10,500-file scan exited 0, retained 1,000 entries, discarded 9,507 and cleared to zero. A separate in-memory clipboard replay verified all 1,000 copied lines in order. Draft retention, modal suppression and console overflow worked at minimum. No system clipboard, uninterrupted scroll-resume or physical held-key claim. |
+
 ## Candidate V
 
 Source `e16a32e1d5d52328f640acc8d24efd7580640afd`, tree `ab5603c06c5402067f7c2ff94f9d122e6406b81e`. ProductVersion `1.0.0+e16a32e1d5d52328f640acc8d24efd7580640afd`. No candidate changes.
