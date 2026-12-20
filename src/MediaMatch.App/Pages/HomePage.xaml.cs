@@ -1030,11 +1030,13 @@ public sealed partial class HomePage : Page
                     (affectedRow is null || ReferenceEquals(child.DataContext, affectedRow)) &&
                     (shortcut is not null
                         ? shortcut.MatchesControl(ReviewControlId(child))
-                        : AutomationProperties.GetAutomationId(child) is
-                            "ChooseMatchButton" or "MatchByProviderIdButton" or "PairedInclusionCheckBox") &&
+                        : FocusReturnPolicy.IsReviewFallback(affectedRow, AutomationProperties.GetAutomationId(child))) &&
                     _focusReturn.CanReceiveFocus(child));
             if (target is not null)
                 return target;
+
+            if (shortcut is null && affectedRow is { CanResolveConflict: true })
+                return container;
         }
 
         return null;
