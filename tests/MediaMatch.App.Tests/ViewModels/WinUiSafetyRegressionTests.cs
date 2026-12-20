@@ -1215,6 +1215,54 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void History_NarrowFailureLayout_UsesOneColumnAndSharesTheSearchRow()
+    {
+        var page = XDocument.Parse(Read("src/MediaMatch.App/Pages/HistoryPage.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XElement Named(string name) => page.Descendants()
+            .Single(element => (string?)element.Attribute(x + "Name") == name);
+        var narrow = Named("NarrowHistoryLayout").Descendants()
+            .Where(element => element.Name.LocalName == "Setter")
+            .ToDictionary(element => (string)element.Attribute("Target")!,
+                element => (string)element.Attribute("Value")!);
+
+        // At 520 x 640 with the failure InfoBar open, a separate search row
+        // left only 40 DIPs for the two-line session item.
+        narrow["HistorySearchBox.(Grid.Row)"].Should().Be("0");
+        narrow["HistorySearchBox.(Grid.Column)"].Should().Be("1");
+        narrow["SessionDetailPanel.(Grid.Row)"].Should().Be("1");
+        narrow["SessionDetailPanel.(Grid.Column)"].Should().Be("0");
+        narrow["HistoryMasterDetail.ColumnSpacing"].Should().Be("0");
+        narrow["DetailColumn.Width"].Should().Be("0");
+        Named("DetailColumn").Parent!.Parent!.Should().BeSameAs(Named("HistoryMasterDetail"));
+        var header = Named("HistorySearchBox").Parent!;
+        header.Elements().Should().Contain(element => (string?)element.Attribute("Text") == "Sessions");
+        header.Element(header.GetDefaultNamespace() + "Grid.ColumnDefinitions")!.Elements()
+            .Select(column => (string?)column.Attribute("Width")).Should().Equal("Auto", "*");
+        int.Parse(narrow["HistoryLayoutRoot.RowSpacing"]).Should().BeLessThanOrEqualTo(8);
+    }
+
+    [Fact]
+    public void History_DetailActions_LeaveRoomForEllipsizedNamesAndFullPaths()
+    {
+        var page = XDocument.Parse(Read("src/MediaMatch.App/Pages/HistoryPage.xaml"));
+        var check = page.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "HistoryEntryRevertCheckBox");
+        ((int?)check.Attribute("MinWidth")).Should().Be(32,
+            "the default 120 DIP checkbox crowds out the names and Reveal button");
+        var entry = check.Parent!;
+        ((string?)entry.Attribute("ToolTipService.ToolTip")).Should().Be("{x:Bind FullPathTooltip, Mode=OneTime}");
+        ((string?)entry.Attribute("AutomationProperties.Name")).Should().Contain("EntryAutomationName(OriginalPath, NewPath)");
+        foreach (var field in new[] { "OriginalFileName", "NewFileName", "DirectoryLabel" })
+        {
+            var text = entry.Descendants().Single(element =>
+                (string?)element.Attribute("Text") == $"{{x:Bind {field}, Mode=OneTime}}");
+            ((string?)text.Attribute("TextWrapping")).Should().Be("NoWrap", field);
+            ((string?)text.Attribute("TextTrimming")).Should().Be("CharacterEllipsis", field);
+        }
+    }
+
+    [Fact]
     public void HistoryConfirmations_StateJournalAndSessionBoundaries()
     {
         var viewModel = Read("src/MediaMatch.App/ViewModels/HistoryViewModel.cs");
