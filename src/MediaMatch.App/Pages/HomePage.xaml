@@ -870,7 +870,7 @@
                                 <Grid
                                     x:Name="PairedReviewRow"
                                     MinHeight="56"
-                                    Padding="8,4"
+                                    Padding="8,0,8,4"
                                     ColumnSpacing="8"
                                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                     BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
@@ -1023,6 +1023,8 @@
                                                 Text="{x:Bind DestinationSecondaryDisplay, Mode=OneWay}"
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                 Style="{StaticResource CaptionTextBlockStyle}"
+                                                TextWrapping="NoWrap"
+                                                MaxLines="1"
                                                 TextTrimming="CharacterEllipsis"
                                                 ToolTipService.ToolTip="{x:Bind DestinationSecondaryDisplay, Mode=OneWay}"
                                                 AutomationProperties.Name="{x:Bind DestinationSecondaryDisplay, Mode=OneWay}" />

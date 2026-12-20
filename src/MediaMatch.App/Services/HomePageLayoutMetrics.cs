@@ -10,7 +10,10 @@ public static class HomePageLayoutMetrics
     /// <summary>Budget for a standard two-line pair with its cards side by side.</summary>
     public const double CompactReviewRowHeight = 56;
 
-    /// <summary>Two 20 + 16 DIP text blocks, 16 DIP of padding, a separator and room for rounding.</summary>
+    /// <summary>
+    /// Two 20 + 16 DIP text groups, 12 DIP of padding and a separator. Across three pairs
+    /// the remaining space allows for rounding and one extra line of filename text.
+    /// </summary>
     public const double StackedReviewRowHeight = 92;
 
     /// <summary>Keep at least three complete standard paired rows in the review list.</summary>

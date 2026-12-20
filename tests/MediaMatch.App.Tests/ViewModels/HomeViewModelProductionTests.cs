@@ -3743,7 +3743,11 @@ public sealed class HomeViewModelProductionTests
 
         var pair = new PairedReviewItemViewModel(source, review);
 
-        pair.DestinationSecondaryDisplay.Should().StartWith(expectedPrefix);
+        pair.DestinationSecondaryDisplay.Should().Be(
+            $"{expectedPrefix} · fixture #movie-1 · {Path.GetDirectoryName(destinationPath)}",
+            "the action and provider must precede the potentially long folder in the single-line caption");
+        pair.PreviewDestination.Should().Be(destinationPath);
+        pair.DestinationAutomationName.Should().Be($"Proposed destination: {destinationPath}");
     }
 
     [Fact]

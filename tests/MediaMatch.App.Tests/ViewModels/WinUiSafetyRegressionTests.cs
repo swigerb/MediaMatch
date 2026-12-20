@@ -120,6 +120,11 @@ public sealed class WinUiSafetyRegressionTests
             "a single-line warning should fit alongside seven clean pairs without clipping");
         (3 * Math.Ceiling(stacked * 1.5)).Should().BeLessThanOrEqualTo(
             HomePageLayoutMetrics.ListViewportMinimum(0, isStacked: true) * 1.5);
+        // At 520×640 DIP the real list was 413 physical pixels high. S01E03 used
+        // one more filename line than S01E01; keep that line, not a two-line cap.
+        const int extraTitleLinePixels = 206 - 177;
+        (3 * Math.Ceiling(stacked * 1.5) + extraTitleLinePixels).Should().BeLessThanOrEqualTo(413,
+            "the clean S01E01, S01E03 and S01E04 pairs should fit including the wrapped title");
         row.DescendantsAndSelf().Where(element => element.Name.LocalName == "Grid")
             .Should().OnlyContain(grid => grid.Attribute("Height") == null && grid.Attribute("MaxHeight") == null,
                 "long names, scaled text, warnings and conflict actions must still grow the pair");
@@ -2770,6 +2775,18 @@ public sealed class WinUiSafetyRegressionTests
             text.Attribute("MaxLines").Should().BeNull($"the last season, extension or warning must survive wrapping: {binding}");
             text.Attribute("MaxHeight").Should().BeNull();
         }
+        var caption = row.Descendants().Single(element =>
+            (string?)element.Attribute(xamlNamespace + "Name") == "DestinationSecondaryText");
+        ((string?)caption.Attribute("TextWrapping")).Should().Be("NoWrap",
+            "CaptionTextBlockStyle otherwise wraps the folder to three lines (72 px at 144 DPI)");
+        ((int?)caption.Attribute("MaxLines")).Should().Be(1);
+        ((string?)caption.Attribute("TextTrimming")).Should().Be("CharacterEllipsis");
+        foreach (var attribute in new[] { "Text", "ToolTipService.ToolTip", "AutomationProperties.Name" })
+            ((string?)caption.Attribute(attribute)).Should().Be("{x:Bind DestinationSecondaryDisplay, Mode=OneWay}");
+        var destinationName = row.Descendants().Single(element =>
+            (string?)element.Attribute(xamlNamespace + "Name") == "DestinationFileNameText");
+        ((string?)destinationName.Attribute("ToolTipService.ToolTip")).Should().Be("{x:Bind PreviewDestination, Mode=OneWay}");
+        ((string?)destinationName.Attribute("AutomationProperties.Name")).Should().Be("{x:Bind DestinationAutomationName, Mode=OneWay}");
         row.Descendants().Single(element => (string?)element.Attribute("Text") == "{x:Bind PreviewWarning, Mode=OneWay}")
             .Attribute("Visibility")!.Value.Should().Be("{x:Bind HasPreviewWarning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
         row.Descendants().Single(element => (string?)element.Attribute("Text") == "{x:Bind ReviewStatusLabel, Mode=OneWay}")

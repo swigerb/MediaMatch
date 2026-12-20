@@ -187,9 +187,10 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
             var provider = string.IsNullOrWhiteSpace(_review.ProviderId)
                 ? _review.DisplayProviderSource
                 : $"{_review.DisplayProviderSource} #{_review.ProviderId}";
+            // Keep the action and provider ahead of the folder when the caption is ellipsized.
             return string.Join(
                 " · ",
-                new[] { location, destination, provider }
+                new[] { location, provider, destination }
                     .Where(value => !string.IsNullOrWhiteSpace(value)));
         }
     }
