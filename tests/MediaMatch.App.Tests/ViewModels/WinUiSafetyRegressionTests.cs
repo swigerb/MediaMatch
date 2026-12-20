@@ -3297,6 +3297,30 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void PresetEditor_ResizingKeepsTheLastFieldInsideTheScrollableBody()
+    {
+        var editor = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml"));
+        var body = AssertDialogBodyScrolls(editor, "PresetEditorScrollViewer");
+        ((string?)editor.Root!.Attribute("FullSizeDesired")).Should().NotBeEquivalentTo("True",
+            "the full-size dialog can measure its body behind the command row");
+        editor.Descendants().Count(element => element.Name.LocalName == "ScrollViewer")
+            .Should().Be(1);
+        ((string?)body.Parent!.Attribute("VerticalScrollMode")).Should().Be("Enabled");
+        var ids = body.Descendants().Attributes("AutomationProperties.AutomationId")
+            .Select(attribute => attribute.Value).ToList();
+        ids.Should().ContainInOrder("PresetOptionsExpander", "PresetKeyboardShortcut",
+            "PresetOutputFolder", "BrowsePresetOutputFolder");
+        ((string?)body.Attribute("Margin")).Should().Be("0,0,16,16",
+            "clearance after Output Folder must be part of the scroll extent");
+
+        var code = Read("src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml.cs");
+        code.Should().Contain("PresetEditorScrollViewer.MaxHeight")
+            .And.Contain("XamlRoot.Size.Height")
+            .And.Contain("XamlRoot.Changed += XamlRoot_Changed")
+            .And.Contain("XamlRoot.Changed -= XamlRoot_Changed");
+    }
+
+    [Fact]
     public void PresetDialogs_ShrinkWithoutHidingActionsOrFields()
     {
         var editor = XDocument.Parse(

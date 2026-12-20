@@ -9,20 +9,18 @@
     Title="Edit Preset"
     CloseButtonText="Cancel"
     DefaultButton="Primary"
-    FullSizeDesired="True"
     IsPrimaryButtonEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}"
     PrimaryButtonText="Save"
     mc:Ignorable="d">
 
     <ScrollViewer
         x:Name="PresetEditorScrollViewer"
-        Padding="0,0,0,16"
         HorizontalScrollBarVisibility="Disabled"
         VerticalScrollBarVisibility="Auto"
-        VerticalScrollMode="Auto"
+        VerticalScrollMode="Enabled"
         AutomationProperties.Name="Preset settings"
         AutomationProperties.AutomationId="PresetEditorScrollViewer">
-    <StackPanel MinWidth="0" MaxWidth="760" Margin="0,0,16,0" Spacing="16">
+        <StackPanel MinWidth="0" MaxWidth="760" Margin="0,0,16,16" Spacing="16">
 
             <!-- Name -->
             <StackPanel Spacing="4">
@@ -44,7 +42,7 @@
                     Severity="Error"
                     AutomationProperties.Name="{x:Bind ViewModel.NameValidationMessage, Mode=OneWay}"
                     AutomationProperties.LiveSetting="Polite" />
-            </StackPanel>
+                </StackPanel>
 
             <!-- Input Folder -->
             <StackPanel Spacing="4">
