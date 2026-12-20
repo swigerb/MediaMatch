@@ -12,6 +12,9 @@ Run in a **non-elevated** PowerShell on each fresh guest, before any install. On
 
 ```powershell
 $ErrorActionPreference = 'Stop'
+$os = Get-CimInstance Win32_OperatingSystem
+if ($os.ProductType -ne 1 -or [int]$os.BuildNumber -lt 22000) { throw 'Windows 11 client required' }
+if ((Read-Host 'In the approved disposable guest console, type DISPOSABLE-X64; otherwise press Enter') -cne 'DISPOSABLE-X64') { throw 'Stopped before changing the profile' }
 if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -or $env:MEDIAMATCH_SETTINGS_DIR -or $env:MEDIAMATCH_LOG_DIR) { throw 'Wrong guest or existing overrides' }
 foreach ($p in 'C:\MM-Validation-U',"$env:LOCALAPPDATA\MediaMatch","$env:LOCALAPPDATA\MediaMatch.Desktop") {
     if (Test-Path -LiteralPath $p) { throw 'Not clean; stop without changing it' }
@@ -80,7 +83,7 @@ Test-Path "$env:LOCALAPPDATA\MediaMatch"
 
 On the trusted reporting PC use one `$runId = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ')` for A/B/C. Create `D:\MediaMatch_Scout\Returns\docs\validation\scout\candidate-v-e16a32e1\PC-X64\<runId>\` and copy `PC-X64\report` there as the starting template. Checkpoint **before each reset** via approved private transfer. Keep `.gitattributes`, `README.md` (actual identity, Windows build, DPI, UTC, witness decisions, missing evidence), `observations.json` (original keys, results, evidence IDs and notes; unassigned rows `NOT RUN` with reason, not waived), `evidence-redacted.zip` and `manifest.sha256.txt`. Follow the kit's `RETURN.md` format. ZIP only reviewed `screenshots\<ID>.png`, `narrator\U-NAR.txt`, `matrix.csv`, `inventories\hashes.csv` and `timeline.csv` (before/during/after). Explain missing captures. Never include installers, PML, logs, journals, identifiers, secrets or private paths. If nothing is releasable, omit the ZIP, explain why and report partial.
 
-Run **inside the final return folder** after review. Send the resulting location, manifest digest, seven outcomes, first failure and any missing approvals privately to the maintainer for #215. No push, PR, merge or publication.
+Run **inside the final return folder** after review. Send the resulting location, manifest digest, seven outcomes, first failure and any missing approvals privately to the maintainer for #215. Never substitute a package extraction, desktop unit suite or Windows Server capture for a watched row. Do not assign other rows to Scout: Squad retains the automatable work. No push, PR, merge or publication.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
