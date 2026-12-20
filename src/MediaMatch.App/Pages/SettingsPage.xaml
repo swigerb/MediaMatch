@@ -225,7 +225,12 @@
                                 AutomationProperties.Name="Anime title language selector" />
                         </toolkit:SettingsCard>
 
-                        <controls:LocalImdbIndexControl x:Name="LocalImdbSettingsCard" />
+                        <toolkit:SettingsCard
+                            Header="Local Offline Index"
+                            Description="Keyless offline movie and series identity matching."
+                            IsClickEnabled="False">
+                            <controls:LocalImdbIndexControl x:Name="LocalImdbSettingsCard" />
+                        </toolkit:SettingsCard>
 
                         <toolkit:SettingsCard
                             Header="TMDB"
