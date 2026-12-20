@@ -181,6 +181,121 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
+    public async Task EpisodeHandoff_RepeatSendDuringPreview_StagesOneRowAndAllowsALaterSend()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_episode_repeat_").FullName;
+        try
+        {
+            var source = await CreateFileAsync(root, "Severance.S01E01.mkv");
+            var (vm, handoff, pending, plan) = CreatePendingEpisodePreview(root, source);
+            var notifications = new NotificationService();
+            vm.SetNotificationService(notifications);
+            var sourceId = vm.OriginalFiles.Single().RowId;
+
+            var first = vm.PreviewEpisodesHandoffAsync(handoff);
+            first.IsCompleted.Should().BeFalse();
+            var repeated = vm.PreviewEpisodesHandoffAsync(handoff);
+            var stillBusy = vm.IsProcessing;
+            pending.SetResult(plan);
+            var staged = await first;
+            var duplicate = await repeated;
+
+            vm.MatchedFiles.Select(row => row.RowId).Should().Equal([sourceId],
+                "each source can own only one review row; status: {0}", vm.StatusMessage);
+            stillBusy.Should().BeTrue("a rejected Send cannot release the first preview");
+            duplicate.Should().BeNull("only the active Send can return a focus target");
+            staged.Should().NotBeNull().And.BeSameAs(vm.PairedReviewRows.Single().Review);
+            vm.PairedReviewRows.Single().ReviewAutomationName.Should()
+                .Contain(Path.GetFileName(source)).And.Contain("Pilot.mkv");
+            vm.IsProcessing.Should().BeFalse();
+            vm.CanApplyRenames.Should().BeTrue();
+            vm.StatusMessage.Should().Contain("Episode preview: 1/1 valid").And.Contain("Review before applying");
+            notifications.PublishedMessages.Should().Equal(vm.StatusMessage);
+
+            var retry = await vm.PreviewEpisodesHandoffAsync(handoff);
+            retry.Should().NotBeNull().And.NotBeSameAs(staged).And.BeSameAs(vm.MatchedFiles.Single());
+            (await File.ReadAllTextAsync(source)).Should().Be(Path.GetFileName(source));
+            File.Exists(plan.Items.Single().NewPath).Should().BeFalse("Send is preview only");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EpisodeHandoff_NewWorkflowBeforePreviewResumes_DiscardsQueuedResultOrFailure(bool fails)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_episode_stale_").FullName;
+        try
+        {
+            var source = await CreateFileAsync(root, "Severance.S01E01.mkv");
+            var (vm, handoff, pending, plan) = CreatePendingEpisodePreview(root, source);
+            var notifications = new NotificationService();
+            vm.SetNotificationService(notifications);
+            var queue = new QueuedSynchronizationContext();
+            var previous = SynchronizationContext.Current;
+            Task<FileItemViewModel?> preview;
+            try
+            {
+                SynchronizationContext.SetSynchronizationContext(queue);
+                preview = vm.PreviewEpisodesHandoffAsync(handoff);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(previous);
+            }
+
+            if (fails)
+                pending.SetException(new IOException("Superseded preview failed"));
+            else
+                pending.SetResult(plan);
+            preview.IsCompleted.Should().BeFalse("publication is still queued on the UI context");
+            vm.AddFiles([source]); // Filter/List can re-send even the same source.
+            var newerStatus = vm.StatusMessage;
+            queue.Drain();
+
+            (await preview.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeNull();
+            vm.MatchedFiles.Should().BeEmpty();
+            vm.PairedReviewRows.Single().HasReview.Should().BeFalse();
+            vm.CanApplyRenames.Should().BeFalse();
+            vm.IsProcessing.Should().BeFalse();
+            vm.StatusMessage.Should().Be(newerStatus);
+            notifications.PublishedMessages.Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EpisodeHandoff_ActionChangedDuringPreview_DoesNotApproveMoveAsCopy()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_episode_action_").FullName;
+        try
+        {
+            var source = await CreateFileAsync(root, "Severance.S01E01.mkv");
+            var (vm, handoff, pending, plan) = CreatePendingEpisodePreview(root, source);
+            var preview = vm.PreviewEpisodesHandoffAsync(handoff);
+            vm.SelectRenameActionCommand.Execute("Copy");
+            pending.SetResult(plan);
+
+            (await preview).Should().BeNull();
+            vm.IsCopyRenameAction.Should().BeTrue();
+            vm.MatchedFiles.Should().BeEmpty();
+            vm.CanApplyRenames.Should().BeFalse();
+            vm.StatusMessage.Should().Contain("Send the episodes again");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ReplaceReviewedUnit_CancelBatch_LeavesConflictUnchanged()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_replace_cancel_").FullName;
@@ -3704,6 +3819,28 @@ public sealed class HomeViewModelProductionTests
         var path = Path.Combine(root, name);
         await File.WriteAllTextAsync(path, name);
         return path;
+    }
+
+    private static (
+        HomeViewModel ViewModel,
+        EpisodesRenameHandoffEventArgs Handoff,
+        TaskCompletionSource<FileOrganizationPlan> Pending,
+        FileOrganizationPlan Plan) CreatePendingEpisodePreview(string root, string source)
+    {
+        var preview = new Mock<IRenamePreviewService>();
+        var pending = new TaskCompletionSource<FileOrganizationPlan>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var plan = CreatePlan(root, RenameAction.Move, [source], [Path.Combine(root, "Pilot.mkv")]);
+        preview.As<IOptionsRenamePreviewService>()
+            .SetupSequence(service => service.PreviewPlanAsync(
+                It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), root,
+                RenameAction.Move, It.IsAny<MatchingOptions>(), It.IsAny<CancellationToken>()))
+            .Returns(pending.Task)
+            .ReturnsAsync(plan);
+        var vm = CreateProductionSelectionViewModel(preview.Object, root);
+        vm.AddFiles([source]);
+        var handoff = Handoff([source], "Severance", 101, [new Episode("Severance", 1, 1, "Pilot")]);
+        return (vm, handoff, pending, plan);
     }
 
     private static EpisodesRenameHandoffEventArgs Handoff(

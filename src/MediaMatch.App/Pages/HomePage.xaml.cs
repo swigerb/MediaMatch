@@ -150,7 +150,10 @@ public sealed partial class HomePage : Page
     protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
     {
         if (!e.Cancel)
+        {
+            _focusReturn.Cancel();
             ClearNotificationForNavigation();
+        }
 
         base.OnNavigatingFrom(e);
     }
@@ -720,29 +723,55 @@ public sealed partial class HomePage : Page
     {
         if (e.LoadedFiles.Count == 0)
             return;
+        if (ViewModel.ShellIsBusy)
+        {
+            EpisodesPanel.ViewModel.StatusMessage = "Wait for Rename to finish, then send the episodes again.";
+            return;
+        }
 
         App.MainWindow.NavigateToHome("rename");
+        var request = CaptureRenameHandoffFocus();
         var firstMatch = await ViewModel.PreviewEpisodesHandoffAsync(e);
         if (firstMatch is null)
+        {
+            _focusReturn.TryRelease(request);
             return;
+        }
 
         QueueRenameHandoffFocus(
+            request,
             pair => ReferenceEquals(pair.Review, firstMatch) && pair.IsReviewMatched,
             RenameApplyButton);
     }
 
-    private void QueueRenameHandoffFocus(Func<PairedReviewItemViewModel, bool> matches, Control fallback)
+    private PageFocusReturn.Request? CaptureRenameHandoffFocus() =>
+        XamlRoot is null ? null : _focusReturn.Capture();
+
+    private void QueueRenameHandoffFocus(
+        PageFocusReturn.Request? request,
+        Func<PairedReviewItemViewModel, bool> matches,
+        Control fallback)
     {
-        if (XamlRoot is not { } root)
+        if (request is null)
             return;
 
-        // Let queued row additions finish, but don't follow a user who has moved on.
-        var origin = FocusManager.GetFocusedElement(root);
-        DispatcherQueue.TryEnqueue(() =>
+        if (!DispatcherQueue.TryEnqueue(FocusRow))
+            _focusReturn.TryRelease(request);
+
+        void FocusRow()
         {
-            if (!IsLoaded || !IsRenameModeActive || ViewModel.IsProcessing ||
-                !ReferenceEquals(XamlRoot, root) || !ReferenceEquals(FocusManager.GetFocusedElement(root), origin))
+            if (!_focusReturn.TryRelease(request) ||
+                !IsLoaded || !IsRenameModeActive || ViewModel.IsProcessing ||
+                !ReferenceEquals(Frame?.Content, this) ||
+                XamlRoot is not { } root || !ReferenceEquals(root.Content, request.Root) ||
+                !request.Policy.ShouldFocusHandoff(
+                    request.InitialFocus,
+                    FocusManager.GetFocusedElement(root),
+                    App.MainWindow.IsCommandConsoleOpen,
+                    App.MainWindow.HasOpenModalDialog()))
+            {
                 return;
+            }
 
             var row = ViewModel.PairedReviewRows.FirstOrDefault(matches);
             if (row is null)
@@ -750,12 +779,13 @@ public sealed partial class HomePage : Page
 
             PairedReviewList.ScrollIntoView(row);
             PairedReviewList.UpdateLayout();
-            if (PairedReviewList.ContainerFromItem(row) is ListViewItem item && item.Focus(FocusState.Programmatic))
+            if (PairedReviewList.ContainerFromItem(row) is ListViewItem item &&
+                ReferenceEquals(item.Content, row) && item.Focus(FocusState.Programmatic))
                 return;
 
             if (_focusReturn.CanReceiveFocus(fallback))
                 fallback.Focus(FocusState.Programmatic);
-        });
+        }
     }
 
     private void FilterPanel_UseLoadedRenameFilesRequested(object? sender, EventArgs e)
@@ -804,6 +834,7 @@ public sealed partial class HomePage : Page
             ? $"Selected {paths.Count} {source} file{(paths.Count == 1 ? string.Empty : "s")} in Rename."
             : $"Sent {addedCount} {source} file{(addedCount == 1 ? string.Empty : "s")} to Rename.";
         QueueRenameHandoffFocus(
+            CaptureRenameHandoffFocus(),
             pair => pair.Source is { IsSelected: true } file && selectedPaths.Contains(file.FilePath),
             MatchPreviewButton);
     }

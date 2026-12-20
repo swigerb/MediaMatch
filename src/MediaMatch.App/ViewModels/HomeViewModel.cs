@@ -1327,7 +1327,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 includeSidecars: true);
             plan = ValidatePlanSafety(plan).Plan;
 
-            if (workflowVersion != Interlocked.Read(ref _workflowVersion))
+            if (!IsCurrentWorkflow(workflowVersion))
             {
                 StatusMessage = "Files changed while matching. Choose Match to create a current preview.";
                 return;
@@ -1353,7 +1353,12 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
                 if (matchedItem.IsMatched)
                     previewCount++;
-                Enqueue(() => MatchedFiles.Add(matchedItem));
+                Enqueue(() =>
+                {
+                    // An episode handoff can replace this Match before the dispatcher runs.
+                    if (IsCurrentWorkflow(workflowVersion))
+                        MatchedFiles.Add(matchedItem);
+                });
             }
 
             var alreadyOrganizedCount = plan.Items.Count(item =>
@@ -1405,11 +1410,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// <summary>
     /// Builds a nonmutating Rename review from one explicitly selected Episodes series.
     /// </summary>
-    /// <returns>The first matched item staged by this handoff, or null if none matched.</returns>
+    /// <returns>The first staged match, or null for a busy, superseded, or unsuccessful handoff.</returns>
     public async Task<FileItemViewModel?> PreviewEpisodesHandoffAsync(
         EpisodesRenameHandoffEventArgs handoff)
     {
         ArgumentNullException.ThrowIfNull(handoff);
+        if (ShellIsBusy)
+            return null;
+
         if (_previewService is not IOptionsRenamePreviewService previewService)
         {
             StatusMessage =
@@ -1449,12 +1457,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             return null;
         }
 
+        var workflowVersion = Interlocked.Read(ref _workflowVersion);
+        var action = GetSelectedRenameAction();
+        var preparing = $"Preparing an episode preview for \"{handoff.Series.Name}\"...";
         IsProcessing = true;
-        StatusMessage = $"Preparing an episode preview for \"{handoff.Series.Name}\"...";
+        StatusMessage = preparing;
         try
         {
             var configuration = await GetPreviewConfigurationAsync(compatiblePaths);
-            _previewConfiguration = configuration;
             var mediaType = string.Equals(
                     handoff.ProviderName,
                     "AniDB",
@@ -1479,26 +1489,33 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             foreach (var group in compatiblePaths.GroupBy(
                          path => (Pattern: configuration.Patterns[path], OutputRoot: configuration.RootFor(path))))
             {
+                if (!IsCurrentWorkflow(workflowVersion))
+                    return null;
+
                 var groupPlan = await previewService.PreviewPlanAsync(
                     group.ToList(),
                     group.Key.Pattern,
                     group.Key.OutputRoot,
-                    GetSelectedRenameAction(),
+                    action,
                     options,
                     CancellationToken.None);
                 planItems.AddRange(
                     groupPlan.Items.Select(configuration.ResolveDestination));
             }
 
+            if (!IsCurrentWorkflow(workflowVersion))
+                return null;
+
             var plan = CompanionPlanBuilder.Expand(
                 new FileOrganizationPlan(
                     Guid.NewGuid(),
                     configuration.OutputRoot,
-                    GetSelectedRenameAction(),
+                    action,
                     planItems),
                 includeSubtitles: true,
                 includeSidecars: true);
             plan = ValidatePlanSafety(plan).Plan;
+            _previewConfiguration = configuration;
             _approvedPlan = plan;
             var safeSelectionPaths = GetSafeInitialSelectionPaths(plan);
             var previewCount = 0;
@@ -1518,7 +1535,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     firstMatch ??= matchedItem;
                     previewCount++;
                 }
-                Enqueue(() => MatchedFiles.Add(matchedItem));
+                // Publish on the captured UI context before releasing IsProcessing or returning a focus target.
+                MatchedFiles.Add(matchedItem);
             }
 
             var alreadyOrganizedCount = plan.Items.Count(item =>
@@ -1544,6 +1562,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         }
         catch (Exception ex)
         {
+            if (!IsCurrentWorkflow(workflowVersion))
+                return null;
+
             _logger.LogError(
                 ex,
                 "Episode handoff preview failed for {SeriesName}",
@@ -1554,7 +1575,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         }
         finally
         {
-            IsProcessing = false;
+            if (!IsCurrentWorkflow(workflowVersion) && StatusMessage == preparing)
+                StatusMessage = "Rename settings changed. Send the episodes again to create a current preview.";
+            if (!IsScanning)
+                IsProcessing = false;
         }
     }
 
@@ -4131,6 +4155,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         OnPropertyChanged(nameof(ApplyButtonLabel));
         OnPropertyChanged(nameof(FileCountDisplay));
     }
+
+    private bool IsCurrentWorkflow(long version) => version == Interlocked.Read(ref _workflowVersion);
 
     private void InvalidateApprovedPlan(
         bool preserveCompletedApplication = false,

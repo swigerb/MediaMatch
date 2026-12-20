@@ -71,6 +71,14 @@ internal sealed class FocusReturnPolicy
     // erase a move made in the window before that dialog appeared.
     public void ObserveInput(bool isDialogInput) => _hasUserMovedOn |= !isDialogInput;
 
+    public bool ShouldFocusHandoff(
+        object? initialFocus,
+        object? currentFocus,
+        bool isConsoleOpen,
+        bool hasOpenDialog) =>
+        !_hasUserMovedOn && !isConsoleOpen && !hasOpenDialog &&
+        ReferenceEquals(initialFocus, currentFocus);
+
     // Mirrors the UIA AutomationId fallback: WinUI template parts such as the
     // TitleBar's PART_BackButton only have x:Name, so the attached
     // AutomationProperties.AutomationId is empty and the peer reports Name.

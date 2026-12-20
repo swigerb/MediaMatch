@@ -7,6 +7,22 @@ public sealed class FocusReturnPolicyTests
 {
     private readonly FocusReturnPolicy _policy = new();
 
+    [Fact]
+    public void ShouldFocusHandoff_OnlyUninterruptedPreviewCanMoveFocusToTheRow()
+    {
+        var origin = new object();
+        _policy.ShouldFocusHandoff(origin, origin, false, false).Should().BeTrue();
+        _policy.ShouldFocusHandoff(null, null, false, false).Should().BeTrue();
+        _policy.ShouldFocusHandoff(origin, new object(), false, false).Should().BeFalse();
+        _policy.ShouldFocusHandoff(origin, origin, true, false).Should().BeFalse(
+            "the console can be visible before its queued input focus runs");
+        _policy.ShouldFocusHandoff(origin, origin, false, true).Should().BeFalse();
+
+        _policy.ObserveInput(isDialogInput: false);
+        _policy.ShouldFocusHandoff(origin, origin, false, false).Should().BeFalse(
+            "returning to the same control must not undo an intentional move during preview");
+    }
+
     [Theory]
     [InlineData("MatchPreviewButton", "AddFilesButton", false, "MatchPreviewButton")]
     [InlineData("MatchPreviewButton", "PART_BackButton", false, "MatchPreviewButton")]

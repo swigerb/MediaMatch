@@ -417,17 +417,28 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("QueueRenameHandoffFocus(")
             .And.Contain("ReferenceEquals(pair.Review, firstMatch)")
             .And.Contain("pair.IsReviewMatched")
-            .And.Contain("RenameApplyButton");
+            .And.Contain("RenameApplyButton")
+            .And.Match("*if (ViewModel.ShellIsBusy)*return;*NavigateToHome(\"rename\");*" +
+                "var request = CaptureRenameHandoffFocus();*await ViewModel.PreviewEpisodesHandoffAsync(e);*" +
+                "if (firstMatch is null)*_focusReturn.TryRelease(request);*QueueRenameHandoffFocus(*request,*",
+                "busy sends must not navigate, and focus intent must be captured before the preview yields");
+        page.Should().Match("*OnNavigatingFrom(*if (!e.Cancel)*_focusReturn.Cancel();*")
+            .And.Match("*private PageFocusReturn.Request? CaptureRenameHandoffFocus()*_focusReturn.Capture();*");
 
         var targetStart = page.IndexOf("private void QueueRenameHandoffFocus(", StringComparison.Ordinal);
         var targetEnd = page.IndexOf("\n    private ", targetStart + 1, StringComparison.Ordinal);
         page[targetStart..targetEnd].Should().Contain("DispatcherQueue.TryEnqueue")
+            .And.Match("*!_focusReturn.TryRelease(request)*!ReferenceEquals(Frame?.Content, this)*" +
+                "!ReferenceEquals(root.Content, request.Root)*!request.Policy.ShouldFocusHandoff(*" +
+                "request.InitialFocus,*FocusManager.GetFocusedElement(root),*App.MainWindow.IsCommandConsoleOpen,*" +
+                "App.MainWindow.HasOpenModalDialog()*return;*PairedReviewList.ScrollIntoView(row)*")
             .And.Contain("!IsRenameModeActive")
             .And.Contain("!IsLoaded")
             .And.Contain("ViewModel.IsProcessing")
             .And.Contain("ViewModel.PairedReviewRows.FirstOrDefault(")
             .And.Contain("PairedReviewList.ScrollIntoView(row)")
             .And.Contain("PairedReviewList.ContainerFromItem(row)")
+            .And.Contain("ReferenceEquals(item.Content, row)")
             .And.Contain("item.Focus(FocusState.Programmatic)");
     }
 
@@ -3433,7 +3444,7 @@ public sealed class WinUiSafetyRegressionTests
         var start = codeBehind.IndexOf("private void SendFilesToRename(", StringComparison.Ordinal);
         var end = codeBehind.IndexOf("\n    private ", start + 1, StringComparison.Ordinal);
         codeBehind[start..end].Should().Match(
-            "*NavigateToHome(\"rename\")*QueueRenameHandoffFocus(*pair.Source*IsSelected: true*selectedPaths.Contains(*MatchPreviewButton*",
+            "*NavigateToHome(\"rename\")*QueueRenameHandoffFocus(*CaptureRenameHandoffFocus(),*pair.Source*IsSelected: true*selectedPaths.Contains(*MatchPreviewButton*",
             "Filter and List must land on a sent row, not the footer or the first unrelated file");
     }
 
