@@ -74,7 +74,7 @@ internal sealed class SubtitleCommand
         {
             var message = _providers.Count == 0
                 ? "No subtitle providers are registered."
-                : "No subtitle provider is configured. Set opensubtitles_api_key with 'mediamatch config set'.";
+                : "No subtitle provider is configured. Set opensubtitles_api_key with the 'config set' command.";
             return WriteError(isJson, message);
         }
 
