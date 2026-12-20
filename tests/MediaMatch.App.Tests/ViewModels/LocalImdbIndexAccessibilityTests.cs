@@ -9,6 +9,24 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class LocalImdbIndexAccessibilityTests
 {
     [Fact]
+    public void IncludeTvToggle_InsideSettingsCard_ReservesSeparateSpaceForLabelAndState()
+    {
+        var document = XDocument.Parse(
+            Read("src/MediaMatch.App/Controls/LocalImdbIndexControl.xaml"));
+        var toggle = document.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "LocalImdbIncludeTvToggle");
+
+        toggle.Attribute("Header").Should().BeNull("the native header overlapped the switch state");
+        ((string?)toggle.Attribute("AutomationProperties.Name")).Should().Be("Include TV series in local IMDb index");
+        toggle.Parent!.Name.LocalName.Should().Be("StackPanel");
+        ((string?)toggle.Parent.Attribute("Orientation") ?? "Vertical").Should().Be("Vertical");
+        var label = toggle.ElementsBeforeSelf().Last();
+        label.Name.LocalName.Should().Be("TextBlock");
+        ((string?)label.Attribute("Text")).Should().Be("Include TV series");
+        ((string?)label.Attribute("TextWrapping")).Should().Be("Wrap");
+    }
+
+    [Fact]
     public void LocalImdbIndexControl_LiveRegionsAndDisclaimerKeepAccessibleContracts()
     {
         var document = XDocument.Parse(
