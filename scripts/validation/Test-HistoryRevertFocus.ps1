@@ -30,7 +30,7 @@ foreach ($pair in @{MEDIAMATCH_SETTINGS_DIR='settings'; MEDIAMATCH_LOG_DIR='logs
 }
 $settings = $start.Environment['MEDIAMATCH_SETTINGS_DIR']
 '{"themeMode":1}' | Set-Content "$settings\settings.json"
-$journal = foreach ($n in 1..3) {
+$journal = foreach ($n in 1..4) {
     $path = "$root\Breaking-renamed-$n.mkv"
     [IO.File]::WriteAllText($path, "Synthetic History fixture $n")
     $file = Get-Item -LiteralPath $path
@@ -108,20 +108,27 @@ try {
         throw 'The blocked session changed on disk.'
     }
 
-    # Export is also WinUI's automatic toolbar fallback. Deliberately focusing it
-    # during the journal wait must NOT send the user back to the result on success.
-    $lock = Hold-Journal
-    try {
-        Revert
-        $null = Uia @('focus','ExportHistoryButton')
-    } finally { $lock.Dispose() }
-    $null = Uia @('wait-for','HistoryRevertResultToggle','-t','4000')
-    Assert-Focus 'ExportHistoryButton'
-    foreach ($n in 1,2) {
+    # Export is also WinUI's automatic toolbar fallback. Exercise both direct UIA
+    # focus and a detour through the window footer, without invoking either button.
+    foreach ($viaFooter in $false,$true) {
+        $lock = Hold-Journal
+        try {
+            Revert
+            $null = Uia @('wait-for','HistoryRevertResultToggle','--gone','-t','1500')
+            if ($viaFooter) {
+                $null = Uia @('focus','LogViewerButton')
+                Assert-Focus 'LogViewerButton'
+            }
+            $null = Uia @('focus','ExportHistoryButton')
+        } finally { $lock.Dispose() }
+        $null = Uia @('wait-for','HistoryRevertResultToggle','-t','4000')
+        Assert-Focus 'ExportHistoryButton'
+    }
+    foreach ($n in 1..3) {
         if ([IO.File]::ReadAllText("$root\Breaking-original-$n.mkv") -ne "Synthetic History fixture $n" -or
             (Test-Path "$root\Breaking-renamed-$n.mkv")) { throw "Unexpected revert outcome for $n" }
     }
-    if (!(Test-Path "$root\Breaking-renamed-3.mkv") -or (Test-Path "$root\Breaking-original-3.mkv")) {
+    if (!(Test-Path "$root\Breaking-renamed-4.mkv") -or (Test-Path "$root\Breaking-original-4.mkv")) {
         throw 'The unrelated session changed.'
     }
 } finally {
@@ -137,4 +144,4 @@ try {
         $app.Dispose()
     }
 }
-"PASS: actual header focus, lock failure, deliberate Export focus and file outcomes. Fixture: $root"
+"PASS: header focus, lock failure, direct and footer-to-Export focus and file outcomes. Fixture: $root"

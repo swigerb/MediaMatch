@@ -60,11 +60,12 @@ internal sealed class PageFocusReturn
 
     private void OnGettingFocus(UIElement sender, GettingFocusEventArgs args)
     {
-        // UIA can move from Revert to Export without a key or pointer event. A move
-        // from a disabled/removed command or a closing dialog is WinUI's fallback.
+        // UIA can move through the window footer and back to a toolbar command
+        // without a key or pointer event. Only return targets are page-scoped.
         if (_pending is { } request && !ReferenceEquals(request.Target, args.NewFocusedElement) &&
-            CanReceiveFocus(args.OldFocusedElement as Control) &&
-            CanReceiveFocus(args.NewFocusedElement as Control) && !App.MainWindow.HasOpenModalDialog())
+            IsUsableControlIn(args.OldFocusedElement, request.Root) &&
+            IsUsableControlIn(args.NewFocusedElement, request.Root) &&
+            !App.MainWindow.HasOpenModalDialog())
         {
             request.Policy.ObserveInput(isDialogInput: false);
         }
@@ -154,9 +155,16 @@ internal sealed class PageFocusReturn
             control,
             CanReceiveFocus(control));
 
-    public bool CanReceiveFocus(Control? control) =>
-        control is { ActualWidth: > 0, ActualHeight: > 0 } &&
-        IsUsableFocusedElement(control) && AncestorsAndSelf(control).Contains(_page);
+    public bool CanReceiveFocus(Control? control) => IsUsableControlIn(control, _page);
+
+    // Disabling/removing a command, closing a dialog or falling back to the
+    // title bar can move focus automatically. None is evidence of user intent.
+    private bool IsUsableControlIn(DependencyObject? element, UIElement scope) =>
+        element is Control { ActualWidth: > 0, ActualHeight: > 0 } &&
+        IsUsableFocusedElement(element) &&
+        AncestorsAndSelf(element)
+            .TakeWhile(parent => parent is not (TitleBar or ContentDialog))
+            .Contains(scope);
 
     private bool IsUsableFocusedElement(DependencyObject? element) =>
         FocusReturnPolicy.IsUsableFocusedElement(

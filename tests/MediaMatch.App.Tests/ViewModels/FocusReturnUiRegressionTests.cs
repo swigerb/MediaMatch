@@ -30,8 +30,12 @@ public sealed class FocusReturnUiRegressionTests
         code.Should()
             .Match("*MatchPreviewButton_Click(*await RunMatchWithFocusReturnAsync();*")
             .And.Match("*case VirtualKey.M *await RunMatchWithFocusReturnAsync(isShortcut: true);*")
-            .And.Match("*_focusReturn.Capture(MatchPreviewButton, isShortcut)*request.Target?.DataContext as PairedReviewItemViewModel;*await ViewModel.MatchCommand.ExecuteAsync(null);*RestoreReviewFocus(request, affectedRow);*")
-            .And.Match("*ViewModel.LastCancelledMatchPath is { } path*pair.Key, path,*RestoreReviewFocus(request, affectedRow);*")
+            .And.Match("*_focusReturn.Capture(MatchPreviewButton, isShortcut)*" +
+                "var affectedRow = request.Target?.DataContext as PairedReviewItemViewModel;*" +
+                "await ViewModel.MatchCommand.ExecuteAsync(null);*" +
+                "if (!isShortcut && ViewModel.LastCancelledMatchPath is { } path)*" +
+                "pair.Key, path,*RestoreReviewFocus(request, affectedRow);*")
+            .And.Match("*ReferenceEquals(request.Target?.DataContext, affectedRow)*_focusReturn.Candidate(invoker)*FindActionableReviewControl(affectedRow)*")
             .And.Contain("FocusReturnPolicy.OrderReviewTargets(")
             .And.Contain("_focusReturn.Candidate(MatchPreviewButton)")
             .And.Contain("_focusReturn.Candidate(PairedReviewList)");
@@ -171,6 +175,19 @@ public sealed class FocusReturnUiRegressionTests
             .And.Contain("element is Page or Frame")
             .And.Contain("Visibility: Visibility.Collapsed")
             .And.NotContain("Task.Delay(");
+    }
+
+    [Fact]
+    public void FocusReturn_FocusOnlyMovesAcrossTheFooter_ObserveTheWindowButReturnOnlyToThePage()
+    {
+        Read("src/MediaMatch.App/Services/PageFocusReturn.cs").Should()
+            .Match("*OnGettingFocus(*IsUsableControlIn(args.OldFocusedElement, request.Root)*" +
+                "IsUsableControlIn(args.NewFocusedElement, request.Root)*" +
+                "!App.MainWindow.HasOpenModalDialog()*request.Policy.ObserveInput(isDialogInput: false);*")
+            .And.Contain("CanReceiveFocus(Control? control) => IsUsableControlIn(control, _page);")
+            .And.Match("*IsUsableControlIn(DependencyObject? element, UIElement scope)*" +
+                "IsUsableFocusedElement(element)*AncestorsAndSelf(element)*" +
+                "parent is not (TitleBar or ContentDialog)*.Contains(scope)*");
     }
 
     [Fact]

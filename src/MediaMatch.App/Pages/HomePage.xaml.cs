@@ -560,7 +560,9 @@ public sealed partial class HomePage : Page
         var request = _focusReturn.Capture(MatchPreviewButton, isShortcut);
         var affectedRow = request.Target?.DataContext as PairedReviewItemViewModel;
         await ViewModel.MatchCommand.ExecuteAsync(null);
-        if (ViewModel.LastCancelledMatchPath is { } path)
+        // Only a button invocation follows the last cancelled file. Ctrl+M's
+        // recycling check must use the row where the shortcut was pressed.
+        if (!isShortcut && ViewModel.LastCancelledMatchPath is { } path)
             affectedRow = ViewModel.PairedReviewRows.FirstOrDefault(
                 pair => string.Equals(pair.Key, path, StringComparison.OrdinalIgnoreCase));
         RestoreReviewFocus(request, affectedRow);
