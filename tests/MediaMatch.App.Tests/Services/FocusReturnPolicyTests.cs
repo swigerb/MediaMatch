@@ -25,6 +25,7 @@ public sealed class FocusReturnPolicyTests
     }
 
     [Theory]
+    [InlineData("", true, true)]
     [InlineData("AddFilesButton", true, true)]
     [InlineData("PairedSourceSelectionCheckBox", true, true)]
     [InlineData("ExportHistoryButton", true, true)]
@@ -362,6 +363,7 @@ public sealed class FocusReturnPolicyTests
     [InlineData("UndoBatchButton", false, true, "MatchPreviewButton")]
     [InlineData("UndoBatchButton", false, false, "ChooseMatchButton")]
     [InlineData("PairedSourceSelectionCheckBox", true, true, "PairedSourceSelectionCheckBox")]
+    [InlineData("PairedMatchSelectionCheckBox", false, true, "MatchPreviewButton")]
     [InlineData("PART_PaneToggleButton", true, true, "MatchPreviewButton")]
     public void OrderReviewTargets_UndoKeepsUsableOriginOrReturnsToReview(
         string origin, bool canReturn, bool canMatch, string expected)

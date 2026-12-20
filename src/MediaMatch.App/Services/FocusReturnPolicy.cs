@@ -1,3 +1,5 @@
+using MediaMatch.App.ViewModels;
+
 namespace MediaMatch.App.Services;
 
 internal readonly record struct FocusReturnCandidate<T>(
@@ -5,6 +7,36 @@ internal readonly record struct FocusReturnCandidate<T>(
     T? Target,
     bool IsAvailable)
     where T : class;
+
+internal sealed class ReviewShortcutOrigin(PairedReviewItemViewModel row, string? controlId)
+{
+    // Match detaches review-only pairs, clearing Key before their replacements arrive.
+    private readonly string _rowKey = row.Key;
+    private PairedReviewItemViewModel _focusedRow = row;
+
+    public bool IsReviewOnly { get; } = row.Source is null;
+    public bool IsContainer => controlId is null;
+
+    public bool MatchesControl(string id) => id.Length != 0 && id == controlId;
+
+    public PairedReviewItemViewModel? ResolveRow(IEnumerable<PairedReviewItemViewModel> rows) =>
+        string.IsNullOrEmpty(_rowKey) ? null : rows.FirstOrDefault(candidate =>
+            string.Equals(candidate.Key, _rowKey,
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+
+    // Removing several companions can move focus through successive surviving containers.
+    // A move away from a row that is still present is not removal displacement.
+    public bool TryFollowRemoval(
+        ICollection<PairedReviewItemViewModel> rows,
+        PairedReviewItemViewModel next)
+    {
+        if (rows.Contains(_focusedRow) || !rows.Contains(next))
+            return false;
+
+        _focusedRow = next;
+        return true;
+    }
+}
 
 internal sealed class FocusReturnPolicy
 {

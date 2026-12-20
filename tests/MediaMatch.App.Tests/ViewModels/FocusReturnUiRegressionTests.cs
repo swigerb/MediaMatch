@@ -31,14 +31,40 @@ public sealed class FocusReturnUiRegressionTests
             .Match("*MatchPreviewButton_Click(*await RunMatchWithFocusReturnAsync();*")
             .And.Match("*case VirtualKey.M *await RunMatchWithFocusReturnAsync(isShortcut: true);*")
             .And.Match("*_focusReturn.Capture(MatchPreviewButton, isShortcut)*" +
-                "var affectedRow = request.Target?.DataContext as PairedReviewItemViewModel;*" +
-                "await ViewModel.MatchCommand.ExecuteAsync(null);*" +
+                "!isShortcut ? null : request.Target switch*" +
+                "DataContext: PairedReviewItemViewModel*new ReviewShortcutOrigin(*ReviewControlId(*" +
+                "ViewModel.MatchCommand.ExecuteAsync(null);*await match;*" +
                 "if (!isShortcut && ViewModel.LastCancelledMatchPath is { } path)*" +
-                "pair.Key, path,*RestoreReviewFocus(request, affectedRow);*")
+                "pair.Key, path,*RestoreReviewFocus(request, affectedRow, shortcut);*")
             .And.Match("*ReferenceEquals(request.Target?.DataContext, affectedRow)*_focusReturn.Candidate(invoker)*FindActionableReviewControl(affectedRow)*")
             .And.Contain("FocusReturnPolicy.OrderReviewTargets(")
             .And.Contain("_focusReturn.Candidate(MatchPreviewButton)")
             .And.Contain("_focusReturn.Candidate(PairedReviewList)");
+    }
+
+    [Fact]
+    public void HomePage_CtrlM_ResolvesTheCurrentRowAndControlOnlyInsideGuardedFocusReturn()
+    {
+        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should()
+            .Match("*_focusReturn.Queue(request,*if (!IsRenameModeActive)*" +
+                "shortcut.ResolveRow(ViewModel.PairedReviewRows)*" +
+                "FindActionableReviewControl(affectedRow, shortcut)*_focusReturn.Candidate(invoker)*")
+            .And.Match("*PairedReviewList.ScrollIntoView(affectedRow)*PairedReviewList.UpdateLayout()*" +
+                "ReferenceEquals(container.Content, affectedRow)*ReferenceEquals(child.DataContext, affectedRow)*" +
+                "shortcut.MatchesControl(ReviewControlId(child))*_focusReturn.CanReceiveFocus(child)*");
+    }
+
+    [Fact]
+    public void HomePage_RemovingTheFocusedCompanion_TracksOnlyItsOwnListDisplacement()
+    {
+        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should()
+            .Match("*if (shortcut is { IsReviewOnly: true })*request.TryFollowRemoval = item*" +
+                "PairedReviewList.IndexFromContainer(item) >= 0*shortcut.TryFollowRemoval(ViewModel.PairedReviewRows, next)*" +
+                "ViewModel.MatchCommand.ExecuteAsync(null)*request.RecordRemovalFallback(*await match;*");
+        Read("src/MediaMatch.App/Services/PageFocusReturn.cs").Should()
+            .Match("*OnGettingFocus(*ReferenceEquals(args.OldFocusedElement, request.RemovalFallback ?? request.Target)*" +
+                "request.RecordRemovalFallback(args.NewFocusedElement)*request.Policy.ObserveInput(isDialogInput: false);*")
+            .And.Contain("ReferenceEquals(focused, request.RemovalFallback)");
     }
 
     [Theory]

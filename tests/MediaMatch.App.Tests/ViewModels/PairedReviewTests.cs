@@ -1,5 +1,6 @@
 using FluentAssertions;
 using MediaMatch.Application.Services;
+using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
@@ -12,6 +13,70 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class PairedReviewTests
 {
+    [Fact]
+    public async Task MatchCommand_DiscoveredSubtitleIsRebuilt_RestoresItsReviewCheckboxNotTheVideoOrSource()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_pair_focus_").FullName;
+        try
+        {
+            var video = await CreateFileAsync(root, "Show.S01E01.mkv");
+            var subtitle = await CreateFileAsync(root, "Show.S01E01.en.srt");
+            var preview = new Mock<IRenamePreviewService>();
+            preview.Setup(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), root,
+                    RenameAction.Move, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new FileOrganizationPlan(Guid.NewGuid(), root, RenameAction.Move, [Result(video, 1)]));
+            var vm = CreateViewModel(root, preview.Object);
+            vm.AddFiles([video]);
+            await vm.MatchCommand.ExecuteAsync(null);
+
+            var videoRow = vm.PairedReviewRows.Single(pair => pair.Key == video);
+            var original = vm.PairedReviewRows.Single(pair => pair.Key == subtitle);
+            original.Source.Should().BeNull();
+            original.IsReviewMatched.Should().BeTrue();
+            var origin = new ReviewShortcutOrigin(original, "PairedMatchSelectionCheckBox");
+            origin.TryFollowRemoval(vm.PairedReviewRows, videoRow).Should().BeFalse();
+
+            var displaced = false;
+            vm.PairedReviewRows.CollectionChanged += (_, change) =>
+            {
+                if (change.OldItems?.Contains(original) == true)
+                    displaced = origin.TryFollowRemoval(vm.PairedReviewRows, videoRow);
+            };
+            await vm.MatchCommand.ExecuteAsync(null);
+
+            displaced.Should().BeTrue("WinUI transfers focus to the surviving video item on removal");
+            var replacement = vm.PairedReviewRows.Single(pair => pair.Key == subtitle);
+            replacement.Should().NotBeSameAs(original);
+            replacement.IsReviewMatched.Should().BeTrue();
+            origin.ResolveRow(vm.PairedReviewRows).Should().BeSameAs(replacement);
+            new[] { "PairedSourceSelectionCheckBox", "PairedMatchSelectionCheckBox", "ChooseMatchButton" }
+                .Where(origin.MatchesControl).Should().Equal("PairedMatchSelectionCheckBox");
+            origin.TryFollowRemoval(vm.PairedReviewRows, replacement).Should().BeFalse(
+                "a subsequent move off the still-present video is deliberate");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ReviewShortcutOrigin_MissingCompanion_DoesNotFollowReusedIndexOrDuplicateName()
+    {
+        var firstPath = Path.GetFullPath(Path.Combine("First", "movie.srt"));
+        var secondPath = Path.GetFullPath(Path.Combine("Second", "movie.srt"));
+        var first = new PairedReviewItemViewModel(null, Review(firstPath, "Movie.srt", Guid.Empty));
+        var second = new PairedReviewItemViewModel(null, Review(secondPath, "Movie.srt", Guid.Empty));
+        var replacement = new PairedReviewItemViewModel(null, Review(first.Key, "New name.srt", Guid.Empty));
+        var origin = new ReviewShortcutOrigin(first, "PairedMatchSelectionCheckBox");
+
+        first.Update(null, null);
+
+        origin.ResolveRow([second]).Should().BeNull();
+        origin.ResolveRow([second, replacement]).Should().BeSameAs(replacement);
+    }
+
     [Fact]
     public async Task MatchCommand_CleanBoundaryPreselected_UncertainAndPartialCountsStayAccurate()
     {

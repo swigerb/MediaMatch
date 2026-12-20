@@ -558,15 +558,39 @@ public sealed partial class HomePage : Page
             return;
 
         var request = _focusReturn.Capture(MatchPreviewButton, isShortcut);
-        var affectedRow = request.Target?.DataContext as PairedReviewItemViewModel;
-        await ViewModel.MatchCommand.ExecuteAsync(null);
-        // Only a button invocation follows the last cancelled file. Ctrl+M's
-        // recycling check must use the row where the shortcut was pressed.
+        var shortcut = !isShortcut ? null : request.Target switch
+        {
+            ListViewItem { Content: PairedReviewItemViewModel row } => new ReviewShortcutOrigin(row, null),
+            { DataContext: PairedReviewItemViewModel row } target => new ReviewShortcutOrigin(row, ReviewControlId(target)),
+            _ => null
+        };
+        if (shortcut is { IsReviewOnly: true })
+        {
+            request.TryFollowRemoval = item =>
+                item.Content is PairedReviewItemViewModel next &&
+                PairedReviewList.IndexFromContainer(item) >= 0 &&
+                shortcut.TryFollowRemoval(ViewModel.PairedReviewRows, next);
+        }
+
+        var match = ViewModel.MatchCommand.ExecuteAsync(null);
+        // Match clears the old preview synchronously. Account for a container
+        // taking focus during layout before yielding to any subsequent UIA move.
+        if (request.TryFollowRemoval is not null && XamlRoot is { } root &&
+            ReferenceEquals(request.Root, root.Content))
+        {
+            PairedReviewList.UpdateLayout();
+            request.RecordRemovalFallback(FocusManager.GetFocusedElement(root) as DependencyObject);
+        }
+        await match;
+        PairedReviewItemViewModel? affectedRow = null;
         if (!isShortcut && ViewModel.LastCancelledMatchPath is { } path)
             affectedRow = ViewModel.PairedReviewRows.FirstOrDefault(
                 pair => string.Equals(pair.Key, path, StringComparison.OrdinalIgnoreCase));
-        RestoreReviewFocus(request, affectedRow);
+        RestoreReviewFocus(request, affectedRow, shortcut);
     }
+
+    private static string ReviewControlId(Control control) =>
+        FocusReturnPolicy.ResolveFocusIdentity(AutomationProperties.GetAutomationId(control), control.Name);
 
     // Click captures the invoker before the bound command disables the button.
     // Keep the binding as the sole executor; Ctrl+Z observes the same completion.
@@ -587,17 +611,27 @@ public sealed partial class HomePage : Page
 
     private void RestoreReviewFocus(
         PageFocusReturn.Request request,
-        PairedReviewItemViewModel? affectedRow = null) =>
+        PairedReviewItemViewModel? affectedRow = null,
+        ReviewShortcutOrigin? shortcut = null) =>
         _focusReturn.Queue(request, () =>
         {
             if (!IsRenameModeActive)
                 return [];
 
-            // A recycled button may now belong to a different file. After a full
-            // Undo the entire action strip is gone and Match is the next action.
-            var invoker = affectedRow is null || ReferenceEquals(request.Target?.DataContext, affectedRow)
-                ? request.Target
-                : null;
+            Control? invoker;
+            if (shortcut is not null)
+            {
+                // Preview additions run on the dispatcher before this low-priority return.
+                affectedRow = shortcut.ResolveRow(ViewModel.PairedReviewRows);
+                invoker = affectedRow is null ? null : FindActionableReviewControl(affectedRow, shortcut);
+            }
+            else
+            {
+                invoker = affectedRow is null || ReferenceEquals(request.Target?.DataContext, affectedRow)
+                    ? request.Target
+                    : null;
+            }
+
             return FocusReturnPolicy.OrderReviewTargets(
                 _focusReturn.Candidate(invoker),
                 _focusReturn.Candidate(affectedRow is null ? null : FindActionableReviewControl(affectedRow)),
@@ -607,7 +641,8 @@ public sealed partial class HomePage : Page
         });
 
     private Control? FindActionableReviewControl(
-        PairedReviewItemViewModel? affectedRow = null)
+        PairedReviewItemViewModel? affectedRow = null,
+        ReviewShortcutOrigin? shortcut = null)
     {
         for (var index = 0; index < PairedReviewList.Items.Count; index++)
         {
@@ -623,14 +658,20 @@ public sealed partial class HomePage : Page
                 PairedReviewList.UpdateLayout();
             }
 
-            if (PairedReviewList.ContainerFromIndex(index) is not DependencyObject container)
+            if (PairedReviewList.ContainerFromIndex(index) is not ListViewItem container ||
+                (affectedRow is not null && !ReferenceEquals(container.Content, affectedRow)))
                 continue;
+
+            if (shortcut?.IsContainer == true)
+                return container;
 
             var target = FindDescendant<Control>(
                 container,
                 child =>
-                    AutomationProperties.GetAutomationId(child) is
-                        "ChooseMatchButton" or "MatchByProviderIdButton" &&
+                    (affectedRow is null || ReferenceEquals(child.DataContext, affectedRow)) &&
+                    (shortcut is not null
+                        ? shortcut.MatchesControl(ReviewControlId(child))
+                        : AutomationProperties.GetAutomationId(child) is "ChooseMatchButton" or "MatchByProviderIdButton") &&
                     _focusReturn.CanReceiveFocus(child));
             if (target is not null)
                 return target;

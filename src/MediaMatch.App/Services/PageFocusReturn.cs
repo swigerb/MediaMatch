@@ -19,6 +19,17 @@ internal sealed class PageFocusReturn
         FocusState State)
     {
         public FocusReturnPolicy Policy { get; } = new();
+        public Func<ListViewItem, bool>? TryFollowRemoval { get; set; }
+        public ListViewItem? RemovalFallback { get; private set; }
+
+        public bool RecordRemovalFallback(DependencyObject? focused)
+        {
+            if (focused is not ListViewItem item || TryFollowRemoval?.Invoke(item) != true)
+                return false;
+
+            RemovalFallback = item;
+            return true;
+        }
     }
 
     private readonly Page _page;
@@ -60,9 +71,22 @@ internal sealed class PageFocusReturn
 
     private void OnGettingFocus(UIElement sender, GettingFocusEventArgs args)
     {
+        if (_pending is not { } request)
+            return;
+
+        // When a focused item leaves the list, WinUI can park focus on another
+        // container instead of the title bar. Remember only that specific transfer.
+        if ((args.OldFocusedElement is null ||
+             ReferenceEquals(args.OldFocusedElement, request.RemovalFallback ?? request.Target) ||
+             ReferenceEquals(args.OldFocusedElement, request.ActionGroup)) &&
+            request.RecordRemovalFallback(args.NewFocusedElement))
+        {
+            return;
+        }
+
         // UIA can move through the window footer and back to a toolbar command
         // without a key or pointer event. Only return targets are page-scoped.
-        if (_pending is { } request && !ReferenceEquals(request.Target, args.NewFocusedElement) &&
+        if (!ReferenceEquals(request.Target, args.NewFocusedElement) &&
             IsUsableControlIn(args.OldFocusedElement, request.Root) &&
             IsUsableControlIn(args.NewFocusedElement, request.Root) &&
             !App.MainWindow.HasOpenModalDialog())
@@ -189,6 +213,7 @@ internal sealed class PageFocusReturn
     private static bool IsCommandFallback(Request request, DependencyObject? focused) =>
         request.Target is not null &&
         (ReferenceEquals(focused, request.InitialFocus) ||
+         (request.RemovalFallback is not null && ReferenceEquals(focused, request.RemovalFallback)) ||
          (request.ActionGroup is { } group && focused is Control && AncestorsAndSelf(focused).Contains(group)));
 
     private static IEnumerable<DependencyObject> AncestorsAndSelf(DependencyObject element)
