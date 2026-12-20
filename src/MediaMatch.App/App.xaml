@@ -8,7 +8,6 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
-                <ResourceDictionary Source="Styles/AccentSplitButton.xaml" />
                 <!-- Other merged dictionaries here -->
             </ResourceDictionary.MergedDictionaries>
             <ResourceDictionary.ThemeDictionaries>
@@ -27,6 +26,13 @@
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
+            <Style x:Key="AccentSplitButtonStyle"
+                   TargetType="SplitButton"
+                   BasedOn="{StaticResource SplitButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource AccentControlElevationBorderBrush}" />
+            </Style>
             <FontFamily x:Key="ConsoleMonospaceFontFamily">Cascadia Mono</FontFamily>
             <Style x:Key="ConsoleMonospaceTextStyle" TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="{StaticResource ConsoleMonospaceFontFamily}" />
