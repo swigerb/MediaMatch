@@ -58,11 +58,15 @@ internal static class FocusReturnPolicy
         string? focusedAutomationId,
         bool focusedIsUsable,
         bool isCapturedElement,
-        bool restoreCapturedElement) =>
-        !hasFocusedElement ||
-        !focusedIsUsable ||
-        (isCapturedElement && restoreCapturedElement) ||
-        IsTitleBarNavigationPart(focusedAutomationId);
+        bool restoreCapturedElement,
+        bool isCommandFallback = false,
+        bool userIntervened = false) =>
+        !userIntervened &&
+        (!hasFocusedElement ||
+         !focusedIsUsable ||
+         (isCapturedElement && restoreCapturedElement) ||
+         isCommandFallback ||
+         IsTitleBarNavigationPart(focusedAutomationId));
 
     public static T? Select<T>(
         params FocusReturnCandidate<T>[] candidates)
@@ -71,6 +75,11 @@ internal static class FocusReturnPolicy
 
     public static IEnumerable<T> OrderAvailable<T>(
         params FocusReturnCandidate<T>[] candidates)
+        where T : class =>
+        OrderAvailable((IEnumerable<FocusReturnCandidate<T>>)candidates);
+
+    public static IEnumerable<T> OrderAvailable<T>(
+        IEnumerable<FocusReturnCandidate<T>> candidates)
         where T : class =>
         candidates
             .Where(candidate =>

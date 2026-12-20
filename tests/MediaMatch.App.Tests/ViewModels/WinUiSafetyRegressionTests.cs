@@ -336,7 +336,7 @@ public sealed class WinUiSafetyRegressionTests
             Read("src/MediaMatch.App/Pages/HomePage.xaml"));
         var conflictRow = document.Descendants()
             .Single(element =>
-                element.Name.LocalName == "StackPanel" &&
+                element.Name.LocalName == "Grid" &&
                 ((string?)element.Attribute("Visibility")) ==
                     "{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
         var conflictButtons = conflictRow.Elements()
@@ -352,7 +352,11 @@ public sealed class WinUiSafetyRegressionTests
                 ("EditConflictFileNameButton", "Edit filename", "EditDestinationFileName_Click", null),
                 ("ChooseConflictFolderButton", "Choose folder", "ChooseDestinationFolder_Click", null),
                 ("SkipConflictButton", "Skip", "SkipReviewedUnit_Click", null));
-        conflictRow.Elements().Should().HaveCount(3);
+        ((string?)conflictRow.Parent!.Attribute("AutomationProperties.AutomationId")).Should().Be("PairedReviewRow");
+        ((int?)conflictRow.Attribute("Grid.ColumnSpan")).Should().Be(2, "both card widths are needed at 520 DIP");
+        ((int?)conflictRow.Attribute("Grid.Row")).Should().Be(1);
+        conflictButtons.Select(element => (int?)element.Attribute("Grid.Column") ?? 0)
+            .Should().Equal(0, 1, 2);
         conflictButtons.Should().OnlyContain(element =>
             ((string?)element.Attribute("AutomationProperties.Name"))
                 != null);
@@ -503,7 +507,7 @@ public sealed class WinUiSafetyRegressionTests
                 (string?)button.Attribute("AutomationProperties.Name") != null);
         strip.Attribute("Visibility")!.Value.Should().Contain(
             "ViewModel.HasCompletedBatch");
-        xaml.Should().Contain("Command=\"{x:Bind ViewModel.UndoLastCommand}\"");
+        xaml.Should().Contain("Click=\"UndoBatchButton_Click\"");
         xaml.Should().NotContain("Label=\"Undo last apply\"");
         xaml.Should().Contain("{StaticResource CompletedStatusBadgeStyle}");
         xaml.Should().Contain("{ThemeResource SystemFillColorSuccessBackgroundBrush}");
@@ -1410,7 +1414,7 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().NotContain("override void OnKeyboardAcceleratorInvoked");
         codeBehind.Should().Contain("\"Nothing to undo.\"");
         xaml.Should().Contain("AutomationProperties.AutomationId=\"UndoBatchButton\"");
-        xaml.Should().Contain("Command=\"{x:Bind ViewModel.UndoLastCommand}\"");
+        codeBehind.Should().Contain("await ViewModel.UndoLastCommand.ExecuteAsync(null)");
     }
 
     [Fact]

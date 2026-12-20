@@ -5,6 +5,18 @@ namespace MediaMatch.App.Tests.Services;
 
 public sealed class FocusReturnPolicyTests
 {
+    [Theory]
+    [InlineData("AddFilesButton", true, false, true)]
+    [InlineData("ExportHistoryButton", true, false, true)]
+    [InlineData("AddFilesButton", true, true, false)]
+    [InlineData("ExportHistoryButton", true, true, false)]
+    [InlineData("PART_PaneToggleButton", false, true, false)]
+    [InlineData("HistorySearchBox", false, false, false)]
+    public void ShouldRestore_CommandRelocationIsNotDeliberateInput(
+        string id, bool fallback, bool userIntervened, bool expected) =>
+        FocusReturnPolicy.ShouldRestore(true, id, true, false, true, fallback, userIntervened)
+            .Should().Be(expected);
+
     [Fact]
     public void ShouldRestore_UserMovedToAnotherUsableControl_DoesNotRestore()
     {

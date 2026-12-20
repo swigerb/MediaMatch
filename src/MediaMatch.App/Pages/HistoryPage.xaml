@@ -99,20 +99,33 @@
                 Severity="Warning"
                 Title="Legacy session"
                 Message="This session has no stable identity and cannot be safely reverted." />
-            <Expander
-                x:Name="LastUndoResultExpander"
-                HorizontalAlignment="Stretch"
-                HorizontalContentAlignment="Stretch"
-                IsExpanded="False"
+            <StackPanel
+                x:Name="RevertResultPanel"
                 Visibility="{x:Bind ViewModel.HasUndoResults, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                <Expander.Header>
-                    <TextBlock
-                        x:Name="LastUndoSummaryText"
-                        Text="{x:Bind ViewModel.LastUndoSummary, Mode=OneWay}"
-                        TextWrapping="Wrap"
-                        AutomationProperties.LiveSetting="Polite" />
-                </Expander.Header>
+                <ToggleButton
+                    x:Name="HistoryRevertResultToggle"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    UseSystemFocusVisuals="True"
+                    AutomationProperties.Name="{x:Bind ViewModel.LastUndoSummary, Mode=OneWay}"
+                    AutomationProperties.HelpText="Show or hide per-entry undo results"
+                    AutomationProperties.AutomationId="HistoryRevertResultToggle">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            x:Name="LastUndoSummaryText"
+                            Text="{x:Bind ViewModel.LastUndoSummary, Mode=OneWay}"
+                            TextWrapping="Wrap"
+                            AutomationProperties.LiveSetting="Polite" />
+                        <FontIcon Grid.Column="1" Glyph="{x:Bind local:HistoryPage.ResultChevron(HistoryRevertResultToggle.IsChecked), Mode=OneWay}" />
+                    </Grid>
+                </ToggleButton>
                 <ListView
+                    MaxHeight="160"
+                    Visibility="{x:Bind HistoryRevertResultToggle.IsChecked, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                     ItemsSource="{x:Bind ViewModel.LastUndoResults, Mode=OneWay}"
                     SelectionMode="None"
                     AutomationProperties.Name="Per-entry undo results">
@@ -124,7 +137,7 @@
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
-            </Expander>
+            </StackPanel>
         </StackPanel>
 
         <!-- Main content: master-detail or empty state -->
@@ -150,6 +163,13 @@
                     HorizontalAlignment="Center"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Rename operations will appear here after you process files." />
+                <HyperlinkButton
+                    x:Name="EmptyHistoryRenameLink"
+                    Content="Return to Rename"
+                    Click="ReturnToRename_Click"
+                    HorizontalAlignment="Center"
+                    AutomationProperties.Name="Return to Rename"
+                    AutomationProperties.AutomationId="EmptyHistoryRenameLink" />
             </StackPanel>
 
             <!-- Master-detail layout -->

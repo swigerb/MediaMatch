@@ -520,13 +520,11 @@ public sealed partial class HomePage : Page
             return;
         }
 
-        var originalFocusState = button.FocusState;
+        using var focus = new CommandFocusReturn(this, button);
+        var key = pair.Key;
         await ViewModel.MatchByProviderIdCommand.ExecuteAsync(row);
-        RestoreReviewFocus(
-            button,
-            "MatchByProviderIdButton",
-            pair,
-            originalFocusState);
+        await focus.RestoreAsync(
+            () => ReviewTargets(key, "MatchByProviderIdButton"));
     }
 
     private async void ChooseMatch_Click(object sender, RoutedEventArgs args)
@@ -538,14 +536,11 @@ public sealed partial class HomePage : Page
             return;
         }
 
-        var originalFocusState = button.FocusState;
+        using var focus = new CommandFocusReturn(this, button);
+        var key = pair.Key;
         await ViewModel.ChooseMatchCommand.ExecuteAsync(row);
-        RestoreReviewFocus(
-            button,
-            "ChooseMatchButton",
-            pair,
-            originalFocusState,
-            preferAffectedRow: true);
+        await focus.RestoreAsync(
+            () => ReviewTargets(key, "ChooseMatchButton"));
     }
 
     private async void MatchPreviewButton_Click(
@@ -558,114 +553,63 @@ public sealed partial class HomePage : Page
         if (!ViewModel.MatchCommand.CanExecute(null))
             return;
 
-        var returnTarget =
-            FocusManager.GetFocusedElement(XamlRoot) as Control ??
-            MatchPreviewButton;
-        var originalFocusState = returnTarget.FocusState;
+        using var focus = new CommandFocusReturn(this, MatchPreviewButton);
         await ViewModel.MatchCommand.ExecuteAsync(null);
-        RestoreReviewFocus(
-            returnTarget,
-            "MatchPreviewButton",
-            affectedRow: null,
-            originalFocusState);
+        await focus.RestoreAsync(
+            () => ReviewTargets(ViewModel.LastCancelledMatchPath, null));
     }
 
-    private void RestoreReviewFocus(
-        Control invoker,
-        string automationId,
-        PairedReviewItemViewModel? affectedRow,
-        FocusState originalFocusState,
-        bool preferAffectedRow = false) =>
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            var focusedElement =
-                FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
-            if (!FocusReturnPolicy.ShouldRestore(
-                    hasFocusedElement: focusedElement is not null,
-                    focusedAutomationId: focusedElement is null
-                        ? null
-                        : FocusReturnPolicy.ResolveFocusIdentity(
-                            AutomationProperties.GetAutomationId(focusedElement),
-                            GetElementName(focusedElement)),
-                    focusedIsUsable: IsUsableFocusedElement(focusedElement),
-                    isCapturedElement: ReferenceEquals(
-                        focusedElement,
-                        invoker),
-                    restoreCapturedElement: true))
-            {
-                return;
-            }
-
-            var affectedRowAction =
-                FindActionableReviewControl(affectedRow);
-            var rowAction = FindActionableReviewControl();
-            var invokerCandidate = new FocusReturnCandidate<Control>(
-                ResolveCandidateIdentity(invoker, automationId),
-                invoker,
-                CanReceiveFocus(invoker));
-            var affectedRowCandidate = new FocusReturnCandidate<Control>(
-                ResolveCandidateIdentity(affectedRowAction, "ChooseMatchButton"),
-                affectedRowAction,
-                CanReceiveFocus(affectedRowAction));
-            var rowCandidate = new FocusReturnCandidate<Control>(
-                ResolveCandidateIdentity(rowAction, "ChooseMatchButton"),
-                rowAction,
-                CanReceiveFocus(rowAction));
-            var listCandidate = new FocusReturnCandidate<Control>(
-                "PairedReviewList",
-                PairedReviewList,
-                CanReceiveFocus(PairedReviewList));
-            var candidates = preferAffectedRow
-                ? new[]
-                {
-                    affectedRowCandidate,
-                    invokerCandidate,
-                    rowCandidate,
-                    listCandidate
-                }
-                : new[]
-                {
-                    invokerCandidate,
-                    affectedRowCandidate,
-                    rowCandidate,
-                    listCandidate
-                };
-            var focusState =
-                originalFocusState == FocusState.Keyboard
-                    ? FocusState.Keyboard
-                    : FocusState.Programmatic;
-            foreach (var target in FocusReturnPolicy.OrderAvailable(candidates))
-            {
-                if (target.Focus(focusState))
-                    return;
-            }
-        });
-
-    private Control? FindActionableReviewControl(
-        PairedReviewItemViewModel? affectedRow = null)
+    private IEnumerable<Control?> ReviewTargets(string? key, string? actionId)
     {
-        for (var index = 0; index < PairedReviewList.Items.Count; index++)
+        if (actionId is null)
+            yield return MatchPreviewButton;
+
+        // Never focus a recycled button belonging to a different file.
+        var row = ViewModel.PairedReviewRows.FirstOrDefault(pair =>
+            string.Equals(pair.Key, key, StringComparison.OrdinalIgnoreCase))
+            ?? ViewModel.PairedReviewRows.FirstOrDefault();
+        if (row is not null)
         {
-            if (affectedRow is not null &&
-                !ReferenceEquals(PairedReviewList.Items[index], affectedRow))
+            PairedReviewList.ScrollIntoView(row);
+            PairedReviewList.UpdateLayout();
+            if (PairedReviewList.ContainerFromItem(row) is Control container)
             {
-                continue;
+                if (actionId is not null)
+                    yield return FindRowAction(container, actionId);
+                if (actionId != "ChooseMatchButton")
+                    yield return FindRowAction(container, "ChooseMatchButton");
+                if (actionId != "MatchByProviderIdButton")
+                    yield return FindRowAction(container, "MatchByProviderIdButton");
+                yield return FindRowAction(container, "PairedSourceSelectionCheckBox");
+                yield return container;
             }
-
-            if (PairedReviewList.ContainerFromIndex(index) is not DependencyObject container)
-                continue;
-
-            var target = FindDescendant<Control>(
-                container,
-                child =>
-                    CanReceiveFocus(child) &&
-                    AutomationProperties.GetAutomationId(child) is
-                        "ChooseMatchButton" or "MatchByProviderIdButton");
-            if (target is not null)
-                return target;
         }
 
-        return null;
+        if (actionId is not null)
+            yield return MatchPreviewButton;
+        if (PairedReviewList.Items.Count > 0)
+            yield return PairedReviewList;
+        else
+            yield return AddFilesButton;
+    }
+
+    private static Control? FindRowAction(Control container, string id) =>
+        FindDescendant<Control>(container, child =>
+            AutomationProperties.GetAutomationId(child) == id && CommandFocusReturn.CanReceiveFocus(child));
+
+    private async void UndoBatchButton_Click(object sender, RoutedEventArgs args) =>
+        await RunUndoWithFocusReturnAsync();
+
+    private async Task RunUndoWithFocusReturnAsync()
+    {
+        if (!ViewModel.UndoLastCommand.CanExecute(null))
+            return;
+
+        using var focus = new CommandFocusReturn(this, UndoBatchButton);
+        var key = ViewModel.PairedReviewRows.FirstOrDefault(pair => pair.IsCompleted)?.Key;
+        await ViewModel.UndoLastCommand.ExecuteAsync(null);
+        await focus.RestoreAsync(
+            () => ReviewTargets(key, null).Prepend(UndoBatchButton));
     }
 
     private async void EditDestinationFileName_Click(object sender, RoutedEventArgs args)
@@ -759,11 +703,11 @@ public sealed partial class HomePage : Page
                 break;
 
             case VirtualKey.Z when sender.Modifiers == VirtualKeyModifiers.Control:
+                args.Handled = true;
                 if (IsRenameModeActive && ViewModel.UndoLastCommand.CanExecute(null))
-                    ViewModel.UndoLastCommand.Execute(null);
+                    await RunUndoWithFocusReturnAsync();
                 else if (IsRenameModeActive)
                     ViewModel.StatusMessage = "Nothing to undo.";
-                args.Handled = true;
                 break;
 
             case VirtualKey.F5 when sender.Modifiers == VirtualKeyModifiers.None:
@@ -947,39 +891,6 @@ public sealed partial class HomePage : Page
 
         return false;
     }
-
-    private static bool CanReceiveFocus(Control? control) =>
-        control is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible };
-
-    private static string? GetElementName(DependencyObject element) =>
-        element switch
-        {
-            FrameworkElement frameworkElement => frameworkElement.Name,
-            Microsoft.UI.Xaml.Documents.TextElement textElement => textElement.Name,
-            _ => null
-        };
-
-    private static bool IsUsableFocusedElement(DependencyObject? element) =>
-        FocusReturnPolicy.IsUsableFocusedElement(
-            hasElement: element is not null,
-            isControl: element is Control,
-            isFrameworkElement: element is FrameworkElement,
-            isLoaded: element is FrameworkElement
-                { IsLoaded: true },
-            isEnabled: element is not Control control ||
-                control.IsEnabled,
-            isVisible: element is not FrameworkElement frameworkElement ||
-                frameworkElement.Visibility == Visibility.Visible);
-
-    private static string ResolveCandidateIdentity(
-        Control? control,
-        string fallbackAutomationId) =>
-        FocusReturnPolicy.ResolveCandidateIdentity(
-            control is null
-                ? null
-                : AutomationProperties.GetAutomationId(control),
-            control?.Name,
-            fallbackAutomationId);
 
     private static T? FindDescendant<T>(
         DependencyObject root,

@@ -182,20 +182,25 @@ public partial class HistoryViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanRevertSelected))]
     private async Task RevertSelectedAsync()
     {
-        if (SelectedSession is null) return;
-        if (SelectedSession.SessionId == Guid.Empty)
+        var session = SelectedSession;
+        if (session is null) return;
+        if (session.SessionId == Guid.Empty)
         {
             StatusMessage = "This legacy history session has no stable identity and cannot be safely reverted.";
             return;
         }
 
-        if (!await _confirmRevertSession(SelectedSession)) return;
+        if (!await _confirmRevertSession(session)) return;
 
+        // A confirmed attempt owns the results surface, even while the journal is busy.
+        LastRevertSucceeded = false;
+        LastUndoResults.Clear();
+        LastUndoSummary = string.Empty;
+        StatusMessage = "Reverting selected session…";
         try
         {
-            var result = await _undoService.UndoSessionAsync(SelectedSession.SessionId);
-            LastRevertSucceeded = true;
-            LastUndoResults.Clear();
+            var result = await _undoService.UndoSessionAsync(session.SessionId);
+            LastRevertSucceeded = result.NotUndoneCount == 0;
             foreach (var entry in result.Entries)
             {
                 LastUndoResults.Add(
@@ -207,14 +212,17 @@ public partial class HistoryViewModel : ViewModelBase
 
             await LoadHistoryAsync();
             StatusMessage = revertSummary;
-            RevertCompleted?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
         {
             LastRevertSucceeded = false;
-            StatusMessage = $"Revert error: {ex.Message}";
-            RevertCompleted?.Invoke(this, EventArgs.Empty);
+            LastUndoResults.Clear();
+            LastUndoSummary = string.Empty;
+            StatusMessage = ex is TimeoutException
+                ? "Revert error: History is busy. Wait a moment, then try again."
+                : $"Revert error: {ex.Message}";
         }
+        RevertCompleted?.Invoke(this, EventArgs.Empty);
     }
 
 #if !MEDIAMATH_TESTS

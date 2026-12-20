@@ -1919,6 +1919,8 @@ public sealed class HomeViewModelProductionTests
             await vm.MatchCommand.ExecuteAsync(null);
 
             selectorCalls.Should().Be(4);
+            vm.LastCancelledMatchPath.Should().Be(sources[1],
+                "fallback must identify the last cancelled file, not just its non-unique basename");
             vm.MatchedFiles.Should().HaveCount(2);
             vm.MatchedFiles.Should().OnlyContain(row =>
                 row.NeedsReview &&

@@ -139,7 +139,7 @@ public sealed class V5HistoryFocusRegressionTests
         undo.Setup(service => service.UndoSessionAsync(
                 failedId,
                 It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new IOException("undo.json.lock timed out"));
+            .ThrowsAsync(new TimeoutException(@"Timed out waiting for D:\private\undo.json.lock"));
         var viewModel = new HistoryViewModel(
             undo.Object,
             confirmRevertSession: _ => Task.FromResult(true));
@@ -148,10 +148,12 @@ public sealed class V5HistoryFocusRegressionTests
             completionStates.Add(viewModel.LastRevertSucceeded);
 
         await viewModel.LoadHistoryCommand.ExecuteAsync(null);
+        viewModel.SearchText = "original";
         viewModel.SelectedSession = viewModel.Sessions.Single(
             session => session.SessionId == successfulId);
         await viewModel.RevertSelectedCommand.ExecuteAsync(null);
         viewModel.LastRevertSucceeded.Should().BeTrue();
+        viewModel.HasUndoResults.Should().BeTrue();
 
         viewModel.SelectedSession = viewModel.Sessions.Single(
             session => session.SessionId == failedId);
@@ -160,7 +162,12 @@ public sealed class V5HistoryFocusRegressionTests
         completionStates.Should().Equal(true, false);
         viewModel.LastRevertSucceeded.Should().BeFalse();
         viewModel.StatusMessage.Should()
-            .Be("Revert error: undo.json.lock timed out");
+            .Be("Revert error: History is busy. Wait a moment, then try again.");
+        viewModel.LastUndoResults.Should().BeEmpty();
+        viewModel.LastUndoSummary.Should().BeEmpty();
+        viewModel.HasUndoResults.Should().BeFalse("the previous success header must leave the visual tree");
+        viewModel.SearchText.Should().Be("original");
+        viewModel.SelectedSession!.SessionId.Should().Be(failedId);
     }
 
     private static UndoEntry CreateEntry(

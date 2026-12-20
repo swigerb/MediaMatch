@@ -16,7 +16,6 @@ public sealed class FocusReturnUiRegressionTests
             .Single(element =>
                 (string?)element.Attribute("AutomationProperties.AutomationId") ==
                 "MatchPreviewButton");
-        var code = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
 
         ((string?)matchButton.Attribute("Command")).Should().BeNull();
         ((string?)matchButton.Attribute("Click")).Should()
@@ -25,93 +24,34 @@ public sealed class FocusReturnUiRegressionTests
             .Be("MatchPreviewButton");
         ((string?)matchButton.Attribute("IsEnabled")).Should().Contain(
             "ViewModel.CanMatchFiles");
-        var compactCode = string.Concat(
-            code.Where(character => !char.IsWhiteSpace(character)));
-        code.Should().Contain("await ViewModel.MatchCommand.ExecuteAsync(null);")
-            .And.Contain(
-                "FocusManager.GetFocusedElement(XamlRoot) as Control")
-            .And.Contain(
-                "FocusReturnPolicy.ShouldRestore(")
-            .And.Contain(
-                "FindActionableReviewControl(affectedRow)")
-            .And.Contain("originalFocusState == FocusState.Keyboard")
-            .And.Contain("target.Focus(focusState)");
-        compactCode.Should()
-            .Contain(
-                "RestoreReviewFocus(returnTarget,\"MatchPreviewButton\",affectedRow:null")
-            .And.Contain(
-                "RestoreReviewFocus(button,\"ChooseMatchButton\",pair,originalFocusState,preferAffectedRow:true)")
-            .And.Contain(
-                "RestoreReviewFocus(button,\"MatchByProviderIdButton\",pair");
+        var commands = new[]
+        {
+            ("ChooseMatchButton", "ChooseMatch_Click"),
+            ("MatchByProviderIdButton", "MatchByProviderId_Click"),
+            ("UndoBatchButton", "UndoBatchButton_Click")
+        };
+        foreach (var (id, handler) in commands)
+        {
+            var button = xaml.Descendants().Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") == id);
+            ((string?)button.Attribute("Command")).Should().BeNull("the page awaits the command before returning focus");
+            ((string?)button.Attribute("Click")).Should().Be(handler);
+        }
     }
 
     [Fact]
-    public void HistoryPage_RevertCompletionTargetsResultHeaderWithoutExtraExpanderTabStop()
+    public void HistoryPage_ResultHeaderIsTheNamedInteractivePeerThatOwnsDetails()
     {
         var xaml = XDocument.Parse(Read(
             "src/MediaMatch.App/Pages/HistoryPage.xaml"));
-        var expander = xaml.Descendants()
+        var toggle = xaml.Descendants()
             .Single(element =>
-                (string?)element.Attribute(
-                    XNamespace.Get(
-                        "http://schemas.microsoft.com/winfx/2006/xaml") +
-                    "Name") == "LastUndoResultExpander");
-        var code = Read("src/MediaMatch.App/Pages/HistoryPage.xaml.cs");
-        var viewModelCode = Read(
-            "src/MediaMatch.App/ViewModels/HistoryViewModel.cs");
-
-        ((string?)expander.Attribute("IsTabStop")).Should().BeNull();
-        code.Should().Contain(
-                "ViewModel.RevertCompleted += ViewModel_RevertCompleted")
-            .And.Contain("FocusReturnPolicy.ShouldRestore(")
-            .And.Contain("ViewModel.LastRevertSucceeded")
-            .And.Contain("FindDescendant<ToggleButton>")
-            .And.Contain("\"ExpanderHeader\"")
-            .And.Contain(
-                "\"HistoryRevertResultToggle\"")
-            .And.Contain("restoreCapturedElement: restoreResultHeader")
-            .And.Contain("LastUndoResultExpander.UpdateLayout()")
-            .And.Contain("originalFocusState == FocusState.Keyboard")
-            .And.Contain("headerToggle.Focus(focusState)");
-        viewModelCode.IndexOf(
-                "await LoadHistoryAsync();",
-                StringComparison.Ordinal)
-            .Should().BeLessThan(viewModelCode.IndexOf(
-                "RevertCompleted?.Invoke(this, EventArgs.Empty);",
-                StringComparison.Ordinal));
-    }
-
-    [Theory]
-    [InlineData("src/MediaMatch.App/Pages/HomePage.xaml.cs")]
-    [InlineData("src/MediaMatch.App/Pages/HistoryPage.xaml.cs")]
-    public void Pages_ResolveFocusedTitleBarPartsByNameLikeUia(string path)
-    {
-        var compactCode = string.Concat(
-            Read(path).Where(character => !char.IsWhiteSpace(character)));
-
-        compactCode.Should()
-            .Contain(
-                "FocusManager.GetFocusedElement(XamlRoot)asDependencyObject")
-            .And.Contain(
-                "FocusReturnPolicy.ResolveFocusIdentity(AutomationProperties.GetAutomationId(focusedElement),GetElementName(focusedElement))")
-            .And.Contain(
-                "FocusReturnPolicy.IsUsableFocusedElement(")
-            .And.Contain("FrameworkElementframeworkElement=>frameworkElement.Name")
-            .And.NotContain(
-                "focusedAutomationId:focusedElementisnull?null:AutomationProperties.GetAutomationId(focusedElement)");
-    }
-
-    [Fact]
-    public void HomePage_ResolvesCandidateIdentityThroughHeadlessPolicy()
-    {
-        var compactCode = string.Concat(
-            Read("src/MediaMatch.App/Pages/HomePage.xaml.cs")
-                .Where(character => !char.IsWhiteSpace(character)));
-
-        compactCode.Should()
-            .Contain("FocusReturnPolicy.ResolveCandidateIdentity(")
-            .And.NotContain(
-                "AutomationProperties.GetAutomationId(control)??fallbackAutomationId");
+                (string?)element.Attribute("AutomationProperties.AutomationId") == "HistoryRevertResultToggle");
+        toggle.Name.LocalName.Should().Be("ToggleButton");
+        ((string?)toggle.Attribute("AutomationProperties.Name")).Should().Contain("LastUndoSummary");
+        ((string?)toggle.Parent!.Attribute("Visibility")).Should().Contain("ViewModel.HasUndoResults");
+        var details = toggle.ElementsAfterSelf().Single(element => element.Name.LocalName == "ListView");
+        ((string?)details.Attribute("Visibility")).Should().Contain("HistoryRevertResultToggle.IsChecked");
     }
 
     private static string Read(string relativePath) =>

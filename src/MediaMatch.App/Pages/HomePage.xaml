@@ -697,9 +697,11 @@
                 <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.CompletedBatchSummary, Mode=OneWay}" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button
+                        x:Name="UndoBatchButton"
                         Content="Undo Batch"
                         Style="{StaticResource CompletedActionButtonStyle}"
-                        Command="{x:Bind ViewModel.UndoLastCommand}"
+                        Click="UndoBatchButton_Click"
+                        IsEnabled="{x:Bind ViewModel.CanUndoLast, Mode=OneWay}"
                         ToolTipService.ToolTip="Undo only this completed batch (Ctrl+Z)"
                         AutomationProperties.Name="Undo this completed batch"
                         AutomationProperties.AutomationId="UndoBatchButton"
@@ -922,6 +924,10 @@
                                             </MenuFlyoutItem>
                                         </MenuFlyout>
                                     </Grid.ContextFlyout>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="*" />
@@ -975,7 +981,6 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
@@ -1064,36 +1069,45 @@
                                             MaxLines="2"
                                             TextTrimming="CharacterEllipsis"
                                             Visibility="{x:Bind HasPreviewWarning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
-                                        <StackPanel
+                                    </Grid>
+                                    <!-- Recovery needs the full paired row, not the remaining
+                                         width of the destination text column at 520 DIP. -->
+                                    <Grid
+                                        Grid.Row="1"
+                                        Grid.ColumnSpan="2"
+                                        Tag="review"
+                                        Margin="0,4,0,0"
+                                        MaxWidth="480"
+                                        ColumnSpacing="4"
+                                        Visibility="{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button
+                                            MinHeight="32"
+                                            Padding="6,2"
+                                            Content="Edit filename"
+                                            Click="EditDestinationFileName_Click"
+                                            AutomationProperties.Name="Edit destination filename"
+                                            AutomationProperties.AutomationId="EditConflictFileNameButton" />
+                                        <Button
                                             Grid.Column="1"
-                                            Grid.ColumnSpan="2"
-                                            Grid.Row="3"
-                                            Margin="0,2,0,0"
-                                            Orientation="Horizontal"
-                                            Spacing="4"
-                                            Visibility="{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                                            <Button
-                                                MinHeight="28"
-                                                Padding="6,2"
-                                                Content="Edit filename"
-                                                Click="EditDestinationFileName_Click"
-                                                AutomationProperties.Name="Edit destination filename"
-                                                AutomationProperties.AutomationId="EditConflictFileNameButton" />
-                                            <Button
-                                                MinHeight="28"
-                                                Padding="6,2"
-                                                Content="Choose folder"
-                                                Click="ChooseDestinationFolder_Click"
-                                                AutomationProperties.Name="Choose another destination folder"
-                                                AutomationProperties.AutomationId="ChooseConflictFolderButton" />
-                                            <Button
-                                                MinHeight="28"
-                                                Padding="6,2"
-                                                Content="Skip"
-                                                Click="SkipReviewedUnit_Click"
-                                                AutomationProperties.Name="Skip this reviewed file and companions"
-                                                AutomationProperties.AutomationId="SkipConflictButton" />
-                                        </StackPanel>
+                                            MinHeight="32"
+                                            Padding="6,2"
+                                            Content="Choose folder"
+                                            Click="ChooseDestinationFolder_Click"
+                                            AutomationProperties.Name="Choose another destination folder"
+                                            AutomationProperties.AutomationId="ChooseConflictFolderButton" />
+                                        <Button
+                                            Grid.Column="2"
+                                            MinHeight="32"
+                                            Padding="6,2"
+                                            Content="Skip"
+                                            Click="SkipReviewedUnit_Click"
+                                            AutomationProperties.Name="Skip this reviewed file and companions"
+                                            AutomationProperties.AutomationId="SkipConflictButton" />
                                     </Grid>
                                 </Grid>
                             </DataTemplate>
