@@ -1,0 +1,26 @@
+{
+  "target": "#238",
+  "sha": "688eddbccd397c15ebcc3e69117df8ba1f9677f5",
+  "tree": "908ce4b8ec648a3921407a06bf0fdd44da327bbb",
+  "productVersion": "1.0.0+688eddbccd397c15ebcc3e69117df8ba1f9677f5",
+  "architecture": "x64",
+  "sourceDate": "2026-12-20",
+  "decision": "BLOCKED",
+  "engineeringBlockers": [],
+  "missingEvidence": [
+    "High Contrast",
+    "installed run",
+    "owner approval",
+    "Uno visuals",
+    "keyboard/focus/Narrator including InfoBar announcement"
+  ],
+  "limitations": "Cycle-2 minimum-size blocker resolved (minHist Light/Dark checked/success/failed/partial at 520x640). The search box is now on the Sessions row and fully visible, names end in an ellipsis, and both lists scroll. Success, Revert failed (safe busy message) and Revert incomplete all show the right severity, with no stale or internal message. Desktop tests: 1038. Minor: trimmed names have no ToolTip; lists are tight in the partial state.",
+  "retests": [
+    "High Contrast at minimum",
+    "Narrator announcement of InfoBar changes",
+    "keyboard path from search to list to checkbox to Revert",
+    "text scaling"
+  ],
+  "integration": "non-rejected; cleared for #245 integration",
+  "mergeApproval": "not approved (owner approval and missing evidence outstanding)"
+}

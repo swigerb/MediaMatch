@@ -1,0 +1,25 @@
+{
+  "target": "#242",
+  "sha": "bb66816da98f77ae8370bfe597224016c0224b51",
+  "tree": "1c3c371230433b5963bae9c1d6b4a549dd7f7858",
+  "productVersion": "1.0.0+bb66816da98f77ae8370bfe597224016c0224b51",
+  "architecture": "x64",
+  "sourceDate": "2026-12-20",
+  "decision": "BLOCKED",
+  "engineeringBlockers": [],
+  "missingEvidence": [
+    "High Contrast",
+    "installed run",
+    "owner approval",
+    "Uno visuals",
+    "keyboard/Narrator"
+  ],
+  "limitations": "Cycle-2 clipped labels resolved. Postfix Light/Dark at minimum show Edit filename, Choose folder, Auto-number, Replace and Skip in full and reachable, and the skipped state is clean. Desktop tests: 1040. Hashes preserved and no journal after Skip, as reported to me (not verified). Minor: buttons sit under the source card; full path in the error line.",
+  "retests": [
+    "High Contrast conflict card",
+    "keyboard tab order through the five actions and Narrator names",
+    "text scaling"
+  ],
+  "integration": "non-rejected; cleared for #245 integration",
+  "mergeApproval": "not approved (owner approval and missing evidence outstanding)"
+}

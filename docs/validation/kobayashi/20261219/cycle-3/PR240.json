@@ -1,0 +1,27 @@
+{
+  "target": "#240",
+  "sha": "5c910d22b5e6d7ada045e790cc05defeae2f0641",
+  "tree": "c7bc45766fafa60f50e1e16341d761b80febb918",
+  "productVersion": "1.0.0+5c910d22b5e6d7ada045e790cc05defeae2f0641",
+  "architecture": "x64",
+  "sourceDate": "2026-12-20",
+  "decision": "BLOCKED",
+  "engineeringBlockers": [],
+  "missingEvidence": [
+    "High Contrast",
+    "installed run",
+    "owner approval",
+    "Uno visuals",
+    "keyboard/Narrator",
+    "text scaling"
+  ],
+  "limitations": "Cycle-2 blocker resolved. FullSizeDesired removed; the editor viewport is capped (UIA in the shortcut, advanced and shortcut-open states: 150-774 px, Save/Cancel row at 810). Scrolled to the end, Advanced options and Keyboard Shortcut are fully visible and usable in Light and Dark, and the drop-down lists all options. Desktop tests: 1052. The editor-min UIA reading still shows the old unbounded viewport while the PNG shows correct bounds; treated as minor. Drop-down opens outside the window (minor).",
+  "retests": [
+    "editor-min UIA re-read once layout has settled",
+    "150%/200% text scaling",
+    "High Contrast",
+    "keyboard scroll to Keyboard Shortcut and Save"
+  ],
+  "integration": "non-rejected; cleared for #245 integration",
+  "mergeApproval": "not approved (owner approval and missing evidence outstanding)"
+}

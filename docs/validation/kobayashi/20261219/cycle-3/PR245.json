@@ -1,0 +1,27 @@
+{
+  "target": "#245 local rehearsal (unpublished; not live head 80839189)",
+  "sha": "be8239a5ef9cd1825fb9a71f91748627b6d95466",
+  "tree": "16fb9d2eac5d0e88228197d7ca14c57d5c45c624",
+  "productVersion": "1.0.0+be8239a5ef9cd1825fb9a71f91748627b6d95466",
+  "architecture": "x64",
+  "sourceDate": "2026-12-20",
+  "decision": "BLOCKED",
+  "engineeringBlockers": [],
+  "missingEvidence": [
+    "published #245 head identity",
+    "High Contrast",
+    "installed run",
+    "owner approval",
+    "Uno visuals",
+    "keyboard/Narrator"
+  ],
+  "limitations": "Contains 688eddbc, 5c910d22 and bb66816d as ancestors. History and Preset editor files match the component heads; HomePage differs only through the other integrated PRs. Joint History, preset and conflict captures in Light/Dark at minimum show all three fixes with no new defect; the six Settings cases are clean. Tests: 3347 desktop plus 136 Pester. Applies only to this exact tree.",
+  "retests": [
+    "after publishing, confirm the #245 head SHA and tree match be8239a5 / 16fb9d2e or recapture",
+    "High Contrast",
+    "keyboard/Narrator",
+    "Uno visuals"
+  ],
+  "integration": "cleared to advance as the #245 candidate, provided the tree is identical",
+  "mergeApproval": "not approved (owner approval and missing evidence outstanding)"
+}

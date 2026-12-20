@@ -2,6 +2,8 @@
 
 **Hold #215.** Kobayashi reviewed the submitted evidence independently. The [original review](review.json) contains the findings and ten decisions. Its paths identify local evidence at review time, not public download links. The individual files below reproduce each decision. Neither a local decision nor a passing build grants protected-environment approval.
 
+**20 December update:** All seven post-V components cleared independent review for integration into [#245](https://github.com/swigerb/MediaMatch/pull/245), not for merge. See the [final decisions and exact-head reconciliation](#final-integration-decision).
+
 ## Candidate V
 
 Source `e16a32e1d5d52328f640acc8d24efd7580640afd`, tree `ab5603c06c5402067f7c2ff94f9d122e6406b81e`. ProductVersion `1.0.0+e16a32e1d5d52328f640acc8d24efd7580640afd`. No candidate changes.
@@ -45,6 +47,10 @@ Combined `80839189feeb9f17685b96f363da9e800466ebf0`: [3,340 passed including des
 
 The [early build receipt](baseline-builds.csv) records original heads, not the current PRs. At `eca74447`, the comparison covered #231 Rename, #236 Console and #239 About. The #237 Settings crash and #243 Settings readiness timeout blocked the original path. #244 had no GUI change (CLI: 162 passed, two skipped). Do not infer that all six passed visual review. The revised self-contained builds below ran with isolated settings/logs, synthetic media and per-process UI Automation. [48 measurements](settings-uia.csv) show the revised [TV label and switch](toggle-after.png) visible with an 18-19 physical pixel gap at default, minimum and maximized sizes in Light and Dark. The last six rows are a local rehearsal, **not** the published #245 head.
 
+[Integrated comparisons](integrated.png): each row shows the corresponding pre-merge parent on the left and `eca74447` on the right. From top to bottom: #231 moved Add files to the start of the command bar, #236 added the Console expand action and #239 grouped attribution under an expander. Other changes also landed between these snapshots.
+
+Original `eca74447` reference crops: [History sessions](baseline-history.png), [Episodes](baseline-episodes.png) and [empty Rename](baseline-rename.png). These are default-size Dark reference states, not matched minimum-size failures. The original import crash prevents a like-for-like collision comparison. The clipped-action and clipped-footer crops below are from pre-correction UX builds, not the baseline.
+
 | Revised target | Desktop passed | Hosted build | Evidence and limits |
 |---|---:|---|---|
 | #232 `c60e4cee` | 1,031 | [pass](https://github.com/swigerb/MediaMatch/actions/runs/50582503047) | [Filter: baseline above, revised below](filter.png). List and Inspector opened. Synthetic media produced an Inspector error, not a successful metadata read. F1 was blocked. |
@@ -60,4 +66,22 @@ Windows declined foreground access for several keyboard and hover steps. No focu
 
 ## Minimum-size corrections
 
-On [#242 `bb66816d`](https://github.com/swigerb/MediaMatch/actions/runs/50584715994), all [five recovery actions](conflict-after.png) fit at 520 x 640 DIP in Light and Dark. Choose folder measured 152 x 48 px, Auto-number 147 x 48 and Skip 62 x 47. After resizing and exercising each policy selection, inline Skip preserved both hashes without creating a journal. Selecting Replace did not execute it. Desktop: 1,040 passed.
+At 520 x 640 DIP, 144 DPI, the following results held in Light and Dark on each standalone build **and** on combined `be8239a5ef9cd1825fb9a71f91748627b6d95466`. Crops show standalone builds. The links in the first column are successful hosted cross-platform builds.
+
+| Target | Desktop passed | Observations |
+|---|---:|---|
+| [#238 `688eddbc`](https://github.com/swigerb/MediaMatch/actions/runs/50585271719) | 1,038 | [Search, session list, success, failure and ellipsized Details](history-minimum.png). Sessions had 193 px checked, 107 after success, 136 after lock timeout (previously 60), 80 after [partial completion](partial-minimum.png). No stale success or raw lock path in either error. |
+| [#240 `5c910d22`](https://github.com/swigerb/MediaMatch/actions/runs/50585274163) | 1,052 | [Scrolled to the last field, then expanded Options](preset-minimum.png). Keyboard Shortcut ended 36 px above Save/Cancel. UIA opened its menu and exposed Ctrl+Shift+1. No preset saved. |
+| [#242 `bb66816d`](https://github.com/swigerb/MediaMatch/actions/runs/50584715994) | 1,040 | All [five recovery actions](conflict-after.png) fit. Choose folder measured 152 x 48 px, Auto-number 147 x 48 and Skip 62 x 47. After resizing and exercising each policy selection, inline Skip preserved both hashes without creating a journal. Selecting Replace did not execute it. |
+
+[24 fresh Settings measurements](final-settings.csv) replace the previous measurements for these three targets and #245. Together with the unchanged four targets in [the earlier receipt](settings-uia.csv), this gives 48 current measurements, not 72 unique cases.
+
+Combined tree `16fb9d2eac5d0e88228197d7ca14c57d5c45c624` includes all seven revised heads, not #235. Release results: App 1,163; Application 971; CLI 168; Commands 152; Core 83; EndToEnd 168; Infrastructure 589; Infrastructure.Unix 34; ShellExtension 19. Total **3,347 passed, eight skipped, zero failed**, plus **136 Pester passes**. The frozen V total is separate: 976 desktop and 258 terminal passes. These are revision-specific test executions, not unique definitions. No evidence from the revised branches changes the disposition of V.
+
+## Final integration decision
+
+The [third review](cycle-3/review.json) cleared [#238](cycle-3/PR238.json), [#240](cycle-3/PR240.json), [#242](cycle-3/PR242.json) and the [combined rehearsal](cycle-3/PR245.json) for integration with the four non-rejected second-review heads. All eight decisions remain **BLOCKED for merge**. Missing evidence includes High Contrast, installed behavior, keyboard and Narrator use, text scaling, Uno/macOS visuals and protected owner sign-off. These are not additional Scout assignments for Candidate V.
+
+After that review, #245 advanced by fast-forward from `80839189` to [the exact reviewed commit](https://github.com/swigerb/MediaMatch/commit/be8239a5ef9cd1825fb9a71f91748627b6d95466). GitHub's PR head and Git tree matched the rehearsal above. [Combined hosted build](https://github.com/swigerb/MediaMatch/actions/runs/50586607582). The original review records are preserved: “unpublished” describes the time of review, and “3347 desktop” in the reviewer's limitations means **3,347 across nine suites, including 1,163 desktop**, not 3,347 desktop tests.
+
+Follow-up on the #240 viewport reading: three seconds after resize, before scrolling, UIA still reported a height of 890 px, extending 230 px into the command area on both builds in both themes. After scrolling to Keyboard Shortcut and expanding Options, the viewport measured 624 px with 36 px clearance in all four runs. The field and its choices were reachable. The initial geometry discrepancy remains open; waiting alone did not remove it.
