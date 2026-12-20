@@ -538,7 +538,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
 
             return CommandExecutionResult.Failure(
                 request.Command,
-                "Native console post-actions are not supported. Post-actions require the terminal mediamatch CLI or a future reviewed-plan post-action design; no files were changed.",
+                "Native console post-actions are not supported. Post-actions require the MediaMatch terminal CLI or a future reviewed-plan post-action design; no files were changed.",
                 MediaMatchExitCodes.UsageOrConfiguration);
         }
 
@@ -674,7 +674,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 request.Command,
                 _subtitleProviders.Count == 0
                     ? "No subtitle providers are registered."
-                    : "No subtitle provider is configured. Set opensubtitles_api_key with 'mediamatch config set'.",
+                    : "No subtitle provider is configured. Set opensubtitles_api_key with the 'config set' command.",
                 MediaMatchExitCodes.UsageOrConfiguration);
 
         var query = Path.GetFileNameWithoutExtension(path);

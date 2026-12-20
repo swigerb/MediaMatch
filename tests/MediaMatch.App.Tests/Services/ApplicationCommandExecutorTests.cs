@@ -812,6 +812,42 @@ public sealed class ApplicationCommandExecutorTests
         }
     }
 
+    [Fact]
+    public async Task ExecuteAsync_SubtitleProviderUnconfigured_NamesHostNeutralConfigCommand()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_native_opensubtitles_unconfigured_");
+        var file = Path.Combine(root.FullName, "Dune.2021.mkv");
+        await File.WriteAllTextAsync(file, "media");
+        var provider = new Mock<ISubtitleProvider>(MockBehavior.Strict);
+        provider.SetupGet(candidate => candidate.IsAvailable).Returns(false);
+        var settings = new Mock<ISettingsRepository>(MockBehavior.Strict);
+        settings.Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        var executor = CreateExecutor(
+            settings.Object,
+            Mock.Of<IFileOrganizationService>(),
+            subtitleProviders: [provider.Object]);
+
+        try
+        {
+            var result = await executor.ExecuteAsync(
+                new SubtitleRequest(
+                    file,
+                    "en",
+                    new CommandOutputOptions(Format: CommandOutputFormat.Json)),
+                CreateContext(root.FullName, new RecordingConsoleOutput()));
+
+            result.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+            result.Errors.Should().ContainSingle()
+                .Which.Should().Be(
+                    "No subtitle provider is configured. Set opensubtitles_api_key with the 'config set' command.");
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("prompt")]
     [InlineData("cancel")]
@@ -1264,7 +1300,8 @@ public sealed class ApplicationCommandExecutorTests
 
             result.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
             result.Errors.Should().ContainSingle()
-                .Which.Should().Contain("Native console post-actions are not supported");
+                .Which.Should().Contain("Native console post-actions are not supported")
+                .And.NotContain("mediamatch");
             action.Verify(
                 value => value.ExecuteAsync(It.IsAny<FileOrganizationResult>(), It.IsAny<CancellationToken>()),
                 Times.Never);
