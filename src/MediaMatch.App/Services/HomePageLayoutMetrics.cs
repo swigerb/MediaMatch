@@ -106,7 +106,7 @@ public static class HomePageLayoutMetrics
         double flexibleRowMarginTop,
         double flexibleRowMarginBottom)
     {
-        if (double.IsNaN(viewportHeight) || viewportHeight <= 0)
+        if (!double.IsFinite(viewportHeight) || viewportHeight <= 0)
             return double.NaN;
 
         var fixedHeight = Positive(verticalPadding) + Positive(rowSpacing) * Math.Max(0, rowHeights.Count - 1);
@@ -116,12 +116,15 @@ public static class HomePageLayoutMetrics
                 fixedHeight += Positive(rowHeights[i]);
         }
 
-        return Math.Ceiling(Math.Max(
+        var height = Math.Ceiling(Math.Max(
             viewportHeight,
             fixedHeight +
             Positive(minimumFlexibleRowHeight) +
             Positive(flexibleRowMarginTop) +
             Positive(flexibleRowMarginBottom)));
+
+        // During navigation an unbounded measure can reach LayoutUpdated before Unloaded.
+        return height < float.MaxValue ? height : double.NaN;
     }
 
     private static double Positive(double value) => double.IsNaN(value) || value < 0 ? 0 : value;

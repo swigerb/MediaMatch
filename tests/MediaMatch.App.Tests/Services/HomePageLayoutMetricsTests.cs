@@ -35,6 +35,17 @@ public sealed class HomePageLayoutMetricsTests
     }
 
     [Fact]
+    public void ContentHeight_UnboundedNavigationMeasurement_DefersUntilNextLayout()
+    {
+        HomePageLayoutMetrics.ContentHeight(double.PositiveInfinity, 24, 0, MinimumWindowRows, 6, 110, 4, 0)
+            .Should().Be(double.NaN);
+        HomePageLayoutMetrics.ContentHeight(320, 24, 0, [double.PositiveInfinity, 0], 1, 110, 4, 0)
+            .Should().Be(double.NaN);
+        HomePageLayoutMetrics.ContentHeight(320, 24, 0, [40, 0], 1, 110, 4, 0)
+            .Should().Be(320);
+    }
+
+    [Fact]
     public void ContentHeight_TallViewport_FillsViewportSoListsTakeRemainingSpace()
     {
         var height = HomePageLayoutMetrics.ContentHeight(
