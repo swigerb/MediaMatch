@@ -1,0 +1,6 @@
+empty enabled=False match=False Add files, then match, review, and apply.
+all enabled=True match=True Choose Match to preview 1 file.
+explicit enabled=True match=True Choose Match to generate a rename preview.
+none enabled=False match=False Select at least one source file, then choose Match to generate a new preview.
+review enabled=True match=True Tick at least one reviewed row to enable Apply.
+apply enabled=True match=True 1 reviewed row selected. Apply will use the exact reviewed plan.
