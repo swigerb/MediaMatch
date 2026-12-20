@@ -13,8 +13,16 @@
     PrimaryButtonText="Save"
     mc:Ignorable="d">
 
+    <ContentDialog.Resources>
+        <!-- The native template measures the title and commands at the current text
+             size and gives the form the remaining height on every layout pass. -->
+        <Style TargetType="local:PresetEditorDialog" BasedOn="{StaticResource DefaultContentDialogStyle}" />
+        <Style TargetType="local:PresetEditorComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}" />
+    </ContentDialog.Resources>
+
     <ScrollViewer
         x:Name="PresetEditorScrollViewer"
+        BringIntoViewOnFocusChange="True"
         HorizontalScrollBarVisibility="Disabled"
         VerticalScrollBarVisibility="Auto"
         VerticalScrollMode="Enabled"
@@ -223,7 +231,7 @@
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Text="Language" />
-                            <ComboBox
+                            <local:PresetEditorComboBox
                                 HorizontalAlignment="Stretch"
                                 ItemsSource="{x:Bind ViewModel.LanguageOptions, Mode=OneTime}"
                                 SelectedIndex="{x:Bind ViewModel.SelectedLanguageIndex, Mode=TwoWay}"
@@ -237,7 +245,7 @@
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Text="Episode Order" />
-                            <ComboBox
+                            <local:PresetEditorComboBox
                                 HorizontalAlignment="Stretch"
                                 ItemsSource="{x:Bind ViewModel.EpisodeOrderOptions, Mode=OneTime}"
                                 SelectedIndex="{x:Bind ViewModel.SelectedEpisodeOrderIndex, Mode=TwoWay}"
@@ -251,7 +259,7 @@
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Text="Match Mode" />
-                            <ComboBox
+                            <local:PresetEditorComboBox
                                 HorizontalAlignment="Stretch"
                                 ItemsSource="{x:Bind ViewModel.MatchModeOptions, Mode=OneTime}"
                                 SelectedIndex="{x:Bind ViewModel.SelectedMatchModeIndex, Mode=TwoWay}"
@@ -265,7 +273,7 @@
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Text="Rename Action" />
-                            <ComboBox
+                            <local:PresetEditorComboBox
                                 HorizontalAlignment="Stretch"
                                 ItemsSource="{x:Bind ViewModel.RenameActionOptions, Mode=OneTime}"
                                 SelectedIndex="{x:Bind ViewModel.SelectedRenameActionIndex, Mode=TwoWay}"
@@ -283,7 +291,7 @@
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Keyboard Shortcut" />
-                <ComboBox
+                <local:PresetEditorComboBox
                     x:Name="PresetKeyboardShortcutComboBox"
                     ItemsSource="{x:Bind ViewModel.KeyboardShortcutOptions, Mode=OneTime}"
                     SelectedIndex="{x:Bind ViewModel.SelectedShortcutIndex, Mode=TwoWay}"

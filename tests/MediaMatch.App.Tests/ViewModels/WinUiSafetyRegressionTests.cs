@@ -3318,18 +3318,91 @@ public sealed class WinUiSafetyRegressionTests
         editor.Descendants().Count(element => element.Name.LocalName == "ScrollViewer")
             .Should().Be(1);
         ((string?)body.Parent!.Attribute("VerticalScrollMode")).Should().Be("Enabled");
+        ((string?)body.Parent.Attribute("BringIntoViewOnFocusChange")).Should().Be("True");
+        body.Parent.Attribute("Height").Should().BeNull("the viewport must follow its measured slot");
         var ids = body.Descendants().Attributes("AutomationProperties.AutomationId")
             .Select(attribute => attribute.Value).ToList();
         ids.Should().ContainInOrder("PresetOptionsExpander", "PresetKeyboardShortcut",
             "PresetOutputFolder", "BrowsePresetOutputFolder");
         ((string?)body.Attribute("Margin")).Should().Be("0,0,16,16",
             "clearance after Output Folder must be part of the scroll extent");
+        editor.Descendants().Attributes("IsTextScaleFactorEnabled")
+            .Should().NotContain(attribute => attribute.Value.Equals("False", StringComparison.OrdinalIgnoreCase));
 
         var code = Read("src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml.cs");
-        code.Should().Contain("PresetEditorScrollViewer.MaxHeight")
-            .And.Contain("XamlRoot.Size.Height")
-            .And.Contain("XamlRoot.Changed += XamlRoot_Changed")
-            .And.Contain("XamlRoot.Changed -= XamlRoot_Changed");
+        code.Should().NotContain("PresetEditorScrollViewer.MaxHeight")
+            .And.NotContain("ChangeView(");
+    }
+
+    [Fact]
+    public void PresetEditor_ScaledTitleAndCommandsAreMeasuredBeforeTheForm()
+    {
+        var editor = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml"));
+        var dialog = editor.Root!;
+        ((string?)dialog.Attribute("PrimaryButtonText")).Should().Be("Save");
+        ((string?)dialog.Attribute("CloseButtonText")).Should().Be("Cancel");
+        ((string?)dialog.Attribute("IsPrimaryButtonEnabled")).Should()
+            .Be("{x:Bind ViewModel.CanSave, Mode=OneWay}");
+
+        // Check the actual SDK template selected by the derived dialog, not an estimated
+        // height for its title, padding and buttons at a particular text scale.
+        var style = PresetEditorStyle(dialog, "PresetEditorDialog", "DefaultContentDialogStyle");
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XElement Part(string name) => style.Descendants()
+            .Single(element => (string?)element.Attribute(x + "Name") == name);
+        static IEnumerable<string?> Rows(XElement grid) => grid
+            .Element(grid.Name.Namespace + "Grid.RowDefinitions")!.Elements()
+            .Select(row => (string?)row.Attribute("Height"));
+
+        Rows(Part("DialogSpace")).Should().Equal("*", "Auto");
+        ((string?)Part("CommandSpace").Attribute("Grid.Row")).Should().Be("1");
+        var outer = Part("ContentScrollViewer");
+        ((string?)outer.Attribute("VerticalScrollBarVisibility")).Should().Be("Disabled",
+            "the dialog must pass a finite height to the form, not scroll the title");
+        var content = Part("Content");
+        content.Parent.Should().BeSameAs(Part("Title").Parent);
+        content.Parent!.Parent.Should().BeSameAs(outer);
+        Rows(content.Parent!).Should().Equal("Auto", "*");
+        ((string?)content.Attribute("Grid.Row")).Should().Be("1");
+    }
+
+    [Fact]
+    public void PresetEditor_OffscreenComboBoxFacesStayInTheScrollPlane()
+    {
+        var editor = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml"));
+        var selectors = editor.Descendants().Where(element => element.Attribute("SelectedIndex") != null)
+            .ToList();
+        selectors.Select(element => (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .Should().BeEquivalentTo("PresetLanguage", "PresetEpisodeOrder", "PresetMatchMode",
+                "PresetRenameAction", "PresetKeyboardShortcut");
+        var comboBox = editor.Root!.GetNamespaceOfPrefix("local")! + "PresetEditorComboBox";
+        selectors.Should().OnlyContain(element => element.Name == comboBox,
+            "both the shortcut and the expanded options can be outside the viewport");
+
+        var style = PresetEditorStyle(editor.Root, "PresetEditorComboBox", "DefaultComboBoxStyle");
+        var face = style.Descendants().Where(element => element.Attribute("Translation") != null)
+            .Should().ContainSingle("review the depth workaround when the SDK template changes").Which;
+        face.Name.LocalName.Should().Be("Border");
+        ((string?)face.Attribute(XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml") + "Name"))
+            .Should().Be("Background");
+
+        var code = Read("src/MediaMatch.App/Dialogs/PresetEditorComboBox.cs");
+        code.Should().Contain("base.OnApplyTemplate()")
+            .And.Contain("GetTemplateChild(\"Background\")")
+            .And.Contain("background.Translation = background.Translation with { Z = 0 }");
+    }
+
+    private static XElement PresetEditorStyle(XElement dialog, string type, string key)
+    {
+        var ns = dialog.Name.Namespace;
+        var style = dialog.Elements(ns + "ContentDialog.Resources").Elements(ns + "Style")
+            .Where(element => (string?)element.Attribute("TargetType") == $"local:{type}")
+            .Should().ContainSingle($"{type} needs its native WinUI template").Which;
+        ((string?)style.Attribute("BasedOn")).Should().Be($"{{StaticResource {key}}}");
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        style.Attribute(x + "Key").Should().BeNull("the derived control needs an implicit style");
+        return LoadWinUiThemeXaml().Descendants(ns + "Style")
+            .Single(element => (string?)element.Attribute(x + "Key") == key);
     }
 
     [Fact]
