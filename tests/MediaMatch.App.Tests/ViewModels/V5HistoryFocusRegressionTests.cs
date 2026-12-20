@@ -3,6 +3,7 @@ using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
+using Microsoft.Extensions.Logging;
 using Moq;
 
 namespace MediaMatch.App.Tests.ViewModels;
@@ -68,7 +69,7 @@ public sealed class V5HistoryFocusRegressionTests
     }
 
     [Fact]
-    public async Task FailedRevert_CompletesFocusRecoveryWithoutChangingErrorAnnouncement()
+    public async Task FailedRevert_CompletesFocusRecoveryWithSafeFileAccessGuidance()
     {
         var sessionId = Guid.NewGuid();
         var entry = CreateEntry(
@@ -82,7 +83,7 @@ public sealed class V5HistoryFocusRegressionTests
                 sessionId,
                 It.IsAny<IReadOnlyCollection<Guid>>(),
                 It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new IOException("destination is read-only"));
+            .ThrowsAsync(new IOException(@"Access denied: C:\private\destination.mkv"));
         var viewModel = new HistoryViewModel(
             undo.Object,
             confirmRevertSession: (_, _) => Task.FromResult(true));
@@ -94,7 +95,7 @@ public sealed class V5HistoryFocusRegressionTests
 
         completionCount.Should().Be(1);
         viewModel.StatusMessage.Should().Contain("1 session");
-        viewModel.RevertResultMessage.Should().Be("destination is read-only");
+        viewModel.RevertResultMessage.Should().Contain("permissions").And.NotContain("private");
         viewModel.Sessions.Should().ContainSingle();
         viewModel.LastUndoSummary.Should().Be("Revert failed.");
         viewModel.LastUndoResults.Should().BeEmpty();
@@ -140,14 +141,18 @@ public sealed class V5HistoryFocusRegressionTests
                         "Restored original.")
                 ]);
             });
+        var logger = new Mock<ILogger<HistoryViewModel>>();
+        var timeout = new TimeoutException(
+            @"Timed out waiting for undo journal lock 'C:\private\MediaMatch\undo.json.lock'.");
         undo.Setup(service => service.UndoSessionAsync(
                 failedId,
                 It.IsAny<IReadOnlyCollection<Guid>>(),
                 It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new IOException("undo.json.lock timed out"));
+            .ThrowsAsync(timeout);
         var viewModel = new HistoryViewModel(
             undo.Object,
-            confirmRevertSession: (_, _) => Task.FromResult(true));
+            confirmRevertSession: (_, _) => Task.FromResult(true),
+            logger: logger.Object);
         var completionStates = new List<bool>();
         viewModel.RevertCompleted += (_, _) =>
             completionStates.Add(viewModel.LastRevertSucceeded);
@@ -164,9 +169,21 @@ public sealed class V5HistoryFocusRegressionTests
 
         completionStates.Should().Equal(true, false);
         viewModel.LastRevertSucceeded.Should().BeFalse();
-        viewModel.StatusMessage.Should().Contain("1 session");
+        viewModel.StatusMessage.Should().Contain("1 session").And.NotContain("private");
+        viewModel.LastUndoSummary.Should().Be("Revert failed.");
+        viewModel.LastUndoResults.Should().BeEmpty();
+        viewModel.IsRevertResultOpen.Should().BeTrue();
+        viewModel.RevertResultSeverity.Should().Be(Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
+        viewModel.RevertResultTitle.Should().Be("Revert failed");
         viewModel.RevertResultMessage.Should()
-            .Be("undo.json.lock timed out");
+            .Contain("busy").And.Contain("try again")
+            .And.NotContain("private").And.NotContain("undo.json.lock");
+        logger.Verify(item => item.Log(
+            LogLevel.Error,
+            It.IsAny<EventId>(),
+            It.IsAny<It.IsAnyType>(),
+            timeout,
+            It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
     }
 
     private static UndoEntry CreateEntry(

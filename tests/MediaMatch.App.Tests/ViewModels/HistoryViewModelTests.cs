@@ -646,6 +646,37 @@ public sealed class HistoryViewModelTests
     }
 
     [Fact]
+    public async Task CheckedRevert_PartialFailureAndReloadTimeout_KeepPathsOutOfResultAndStatus()
+    {
+        var sessionId = Guid.NewGuid();
+        var entry = CreateEntry(DateTimeOffset.UtcNow, sessionId: sessionId);
+        _undoServiceMock.SetupSequence(service => service.GetJournalAsync())
+            .ReturnsAsync([entry])
+            .ThrowsAsync(new TimeoutException("Timed out waiting for undo journal lock '/private/undo.json.lock'."));
+        _undoServiceMock.Setup(service => service.UndoSessionAsync(
+                sessionId,
+                It.IsAny<IReadOnlyCollection<Guid>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UndoSessionResult(
+            [
+                new UndoEntryResult(entry.EntryId, entry.OriginalPath, entry.NewPath,
+                    false, @"Undo failed: Access denied to 'C:\private\file.mkv'.")
+            ]));
+        var vm = new HistoryViewModel(
+            _undoServiceMock.Object,
+            confirmRevertCheckedFiles: (_, _) => Task.FromResult(true));
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+        vm.SelectedSessionEntries[0].IsChecked = true;
+
+        await vm.RevertCheckedFilesCommand.ExecuteAsync(null);
+
+        vm.RevertResultTitle.Should().Be("Revert incomplete");
+        vm.RevertResultMessage.Should().Contain("1 not undone").And.NotContain("private");
+        vm.LastUndoResults.Should().ContainSingle().Which.Should().Contain("Not undone").And.NotContain("private");
+        vm.StatusMessage.Should().Contain("reopen History").And.NotContain("private").And.NotContain("undo.json.lock");
+    }
+
+    [Fact]
     public async Task CheckedRevert_StaleSelection_ReportsErrorWithoutClearingHistory()
     {
         var sessionId = Guid.NewGuid();
