@@ -20,16 +20,17 @@
             <VisualStateGroup x:Name="HistoryLayoutStates">
                 <VisualState x:Name="NarrowHistoryLayout">
                     <VisualState.Setters>
-                        <Setter Target="SessionListPanel.(Grid.Row)" Value="0" />
-                        <Setter Target="SessionListPanel.(Grid.Column)" Value="0" />
+                        <Setter Target="HistoryLayoutRoot.RowSpacing" Value="8" />
+                        <Setter Target="HistoryMasterDetail.ColumnSpacing" Value="0" />
+                        <Setter Target="DetailColumn.Width" Value="0" />
                         <Setter Target="SessionListPanel.(Grid.RowSpan)" Value="1" />
-                        <Setter Target="SessionListPanel.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="SessionListPanel.MinHeight" Value="120" />
+                        <Setter Target="HistorySearchBox.(Grid.Row)" Value="0" />
+                        <Setter Target="HistorySearchBox.(Grid.Column)" Value="1" />
+                        <Setter Target="HistorySearchBox.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="HistorySearchBox.Margin" Value="12,0,0,0" />
                         <Setter Target="SessionDetailPanel.(Grid.Row)" Value="1" />
                         <Setter Target="SessionDetailPanel.(Grid.Column)" Value="0" />
                         <Setter Target="SessionDetailPanel.(Grid.RowSpan)" Value="1" />
-                        <Setter Target="SessionDetailPanel.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="SessionDetailPanel.MinHeight" Value="120" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="0" />
@@ -158,32 +159,42 @@
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="2*" MinWidth="240" />
-                    <ColumnDefinition Width="5*" MinWidth="0" />
+                    <ColumnDefinition x:Name="DetailColumn" Width="5*" MinWidth="0" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Left panel: Session list -->
                 <Grid x:Name="SessionListPanel" Grid.Column="0" Grid.Row="0" Grid.RowSpan="2" RowSpacing="8">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <TextBlock
-                        Grid.Row="0"
-                        Style="{StaticResource SubtitleTextBlockStyle}"
-                        Text="Sessions"
-                        AutomationProperties.HeadingLevel="Level2" />
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Style="{StaticResource SubtitleTextBlockStyle}"
+                            Text="Sessions"
+                            AutomationProperties.HeadingLevel="Level2" />
+                        <TextBox
+                            x:Name="HistorySearchBox"
+                            Grid.Row="1"
+                            Grid.ColumnSpan="2"
+                            Margin="0,8,0,0"
+                            PlaceholderText="Search history"
+                            Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="Search rename history"
+                            AutomationProperties.AutomationId="HistorySearchBox" />
+                    </Grid>
 
-                    <TextBox
-                        x:Name="HistorySearchBox"
-                        Grid.Row="1"
-                        PlaceholderText="Search history"
-                        Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        AutomationProperties.Name="Search rename history"
-                        AutomationProperties.AutomationId="HistorySearchBox" />
-
-                    <Grid Grid.Row="2">
+                    <Grid Grid.Row="1">
                         <ListView
                             x:Name="HistorySessionList"
                             ItemsSource="{x:Bind ViewModel.FilteredSessions, Mode=OneWay}"
@@ -303,6 +314,7 @@
                                         Grid.Row="0"
                                         Grid.RowSpan="2"
                                         Grid.Column="0"
+                                        MinWidth="32"
                                         VerticalAlignment="Center"
                                         IsEnabled="{x:Bind IsRevertible, Mode=OneTime}"
                                         IsChecked="{x:Bind IsChecked, Mode=TwoWay}"
@@ -325,6 +337,7 @@
                                                 MinWidth="0"
                                                 VerticalAlignment="Center"
                                                 Text="{x:Bind OriginalFileName, Mode=OneTime}"
+                                                TextWrapping="NoWrap"
                                                 TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                         <FontIcon
@@ -343,6 +356,7 @@
                                                 VerticalAlignment="Center"
                                                 FontWeight="SemiBold"
                                                 Text="{x:Bind NewFileName, Mode=OneTime}"
+                                                TextWrapping="NoWrap"
                                                 TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </Grid>
@@ -363,6 +377,7 @@
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                             Style="{StaticResource CaptionTextBlockStyle}"
                                             Text="{x:Bind DirectoryLabel, Mode=OneTime}"
+                                            TextWrapping="NoWrap"
                                             TextTrimming="CharacterEllipsis" />
                                         <TextBlock
                                             Grid.Column="1"
