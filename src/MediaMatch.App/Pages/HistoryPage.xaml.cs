@@ -2,6 +2,7 @@ using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 
 namespace MediaMatch.App.Pages;
@@ -10,6 +11,7 @@ public sealed partial class HistoryPage : Page
 {
     public HistoryViewModel ViewModel { get; }
     private readonly List<LiveRegionAnnouncementObserver> _liveRegionObservers;
+    private readonly HistoryResultAnnouncement _resultAnnouncement = new();
     private readonly PageFocusReturn _focusReturn;
     private (PageFocusReturn.Request Request, int SessionIndex)? _pendingRevert;
 
@@ -30,7 +32,7 @@ public sealed partial class HistoryPage : Page
                 ViewModel,
                 nameof(HistoryViewModel.LastUndoSummary),
                 () => ViewModel.LastUndoSummary,
-                text => LiveRegionAnnouncer.Raise(LastUndoSummaryText, text)),
+                OnRevertSummaryChanged),
             new(
                 ViewModel,
                 nameof(HistoryViewModel.HasNoSearchResults),
@@ -44,11 +46,52 @@ public sealed partial class HistoryPage : Page
         {
             _focusReturn.Cancel();
             _pendingRevert = null;
+            OnRevertSummaryChanged(string.Empty);
             foreach (var observer in _liveRegionObservers)
                 observer.Detach();
             ViewModel.RevertCompleted -= ViewModel_RevertCompleted;
         };
     }
+
+    private void OnRevertSummaryChanged(string text)
+    {
+        StopWaitingForSummary();
+        _resultAnnouncement.Update(text);
+        if (!TryQueueSummary())
+        {
+            // The first result reveals a previously collapsed subtree. Its binding,
+            // load and initial layout need not finish in the same notification.
+            LastUndoSummaryText.Loaded += OnSummaryLayoutChanged;
+            LastUndoSummaryText.LayoutUpdated += OnSummaryLayoutChanged;
+        }
+    }
+
+    private void OnSummaryLayoutChanged(object? sender, object args)
+    {
+        if (TryQueueSummary())
+            StopWaitingForSummary();
+    }
+
+    private void StopWaitingForSummary()
+    {
+        LastUndoSummaryText.Loaded -= OnSummaryLayoutChanged;
+        LastUndoSummaryText.LayoutUpdated -= OnSummaryLayoutChanged;
+    }
+
+    private bool TryQueueSummary() => _resultAnnouncement.TryQueue(
+        RevertResultPanel.Visibility == Visibility.Visible &&
+            LastUndoSummaryText is { IsLoaded: true, ActualWidth: > 0, ActualHeight: > 0 },
+        LastUndoSummaryText.Text,
+        () => FrameworkElementAutomationPeer.FromElement(LastUndoSummaryText)
+            ?? FrameworkElementAutomationPeer.CreatePeerForElement(LastUndoSummaryText),
+        QueueSummary);
+
+    private void QueueSummary(string text, Func<AutomationPeer?> currentPeer) =>
+        LiveRegionAnnouncer.Raise(LastUndoSummaryText, text, () =>
+            IsLoaded && ReferenceEquals(Frame?.Content, this) && ViewModel.HasUndoResults &&
+            ViewModel.LastUndoSummary == text && LastUndoSummaryText.Text == text
+                ? currentPeer()
+                : null);
 
     private async void HistoryPage_Loaded(object sender, RoutedEventArgs e)
     {

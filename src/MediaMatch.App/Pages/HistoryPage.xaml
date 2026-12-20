@@ -69,7 +69,6 @@
                 Icon="Undo"
                 IsEnabled="{x:Bind ViewModel.CanRevertSelected, Mode=OneWay}"
                 Label="Revert Selected"
-                TabIndex="1"
                 ToolTipService.ToolTip="Revert the selected session"
                 AutomationProperties.Name="Revert selected session"
                 AutomationProperties.AutomationId="UndoSelectedSessionButton" />
@@ -77,7 +76,6 @@
                 Command="{x:Bind ViewModel.ExportCommand}"
                 Icon="Save"
                 Label="Export"
-                TabIndex="2"
                 ToolTipService.ToolTip="Export history as JSON"
                 AutomationProperties.AutomationId="ExportHistoryButton"
                 AutomationProperties.Name="Export history as JSON" />
@@ -86,59 +84,10 @@
                 Command="{x:Bind ViewModel.ClearHistoryCommand}"
                 Icon="Delete"
                 Label="Clear History"
-                TabIndex="3"
                 ToolTipService.ToolTip="Clear all rename history"
                 AutomationProperties.Name="Clear all rename history"
                 AutomationProperties.AutomationId="ClearHistoryButton" />
         </CommandBar>
-
-        <StackPanel Grid.Row="2" Spacing="8">
-            <InfoBar
-                IsOpen="{x:Bind ViewModel.HasLegacySelection, Mode=OneWay}"
-                IsClosable="False"
-                Severity="Warning"
-                Title="Legacy session"
-                Message="This session has no stable identity and cannot be safely reverted." />
-            <StackPanel
-                x:Name="RevertResultPanel"
-                Visibility="{x:Bind ViewModel.HasUndoResults, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                <ToggleButton
-                    x:Name="HistoryRevertResultToggle"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Stretch"
-                    UseSystemFocusVisuals="True"
-                    AutomationProperties.Name="{x:Bind ViewModel.LastUndoSummary, Mode=OneWay}"
-                    AutomationProperties.HelpText="Show or hide per-entry undo results"
-                    AutomationProperties.AutomationId="HistoryRevertResultToggle">
-                    <Grid ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock
-                            x:Name="LastUndoSummaryText"
-                            Text="{x:Bind ViewModel.LastUndoSummary, Mode=OneWay}"
-                            TextWrapping="Wrap"
-                            AutomationProperties.LiveSetting="Polite" />
-                        <FontIcon Grid.Column="1" Glyph="{x:Bind local:HistoryPage.ResultChevron(HistoryRevertResultToggle.IsChecked), Mode=OneWay}" />
-                    </Grid>
-                </ToggleButton>
-                <ListView
-                    MaxHeight="160"
-                    Visibility="{x:Bind HistoryRevertResultToggle.IsChecked, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
-                    ItemsSource="{x:Bind ViewModel.LastUndoResults, Mode=OneWay}"
-                    SelectionMode="None"
-                    AutomationProperties.Name="Per-entry undo results">
-                    <ListView.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock
-                                Text="{Binding}"
-                                TextWrapping="Wrap" />
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
-            </StackPanel>
-        </StackPanel>
 
         <!-- Main content: master-detail or empty state -->
         <Grid Grid.Row="3">
@@ -215,7 +164,9 @@
                             ItemsSource="{x:Bind ViewModel.FilteredSessions, Mode=OneWay}"
                             SelectedItem="{x:Bind ViewModel.SelectedSession, Mode=TwoWay}"
                             SelectionMode="Single"
-                            TabIndex="10"
+                            IsTabStop="True"
+                            TabFocusNavigation="Once"
+                            AutomationProperties.AutomationId="HistorySessionList"
                             AutomationProperties.Name="Rename session list">
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="vm:HistorySessionViewModel">
@@ -294,7 +245,7 @@
                         Grid.Row="1"
                         ItemsSource="{x:Bind ViewModel.SelectedSessionEntries, Mode=OneWay}"
                         SelectionMode="None"
-                        TabIndex="20"
+                        AutomationProperties.AutomationId="HistorySessionEntriesList"
                         AutomationProperties.Name="Session detail entries">
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="vm:HistoryEntryViewModel">
@@ -387,6 +338,61 @@
                 </Grid>
             </Grid>
         </Grid>
+
+        <!-- Keep results visually above the sessions, but after them in native Tab order.
+             Showing or expanding a result must not add a stop on the way to Sessions. -->
+        <StackPanel Grid.Row="2" Spacing="8">
+            <InfoBar
+                IsOpen="{x:Bind ViewModel.HasLegacySelection, Mode=OneWay}"
+                IsClosable="False"
+                Severity="Warning"
+                Title="Legacy session"
+                Message="This session has no stable identity and cannot be safely reverted." />
+            <StackPanel
+                x:Name="RevertResultPanel"
+                Visibility="{x:Bind ViewModel.HasUndoResults, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                <ToggleButton
+                    x:Name="HistoryRevertResultToggle"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    IsTabStop="True"
+                    UseSystemFocusVisuals="True"
+                    AutomationProperties.Name="{x:Bind ViewModel.LastUndoSummary, Mode=OneWay}"
+                    AutomationProperties.HelpText="Show or hide per-entry undo results"
+                    AutomationProperties.AutomationId="HistoryRevertResultToggle">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            x:Name="LastUndoSummaryText"
+                            Text="{x:Bind ViewModel.LastUndoSummary, Mode=OneWay}"
+                            TextWrapping="Wrap"
+                            AutomationProperties.AutomationId="LastUndoSummaryText"
+                            AutomationProperties.LiveSetting="Polite" />
+                        <FontIcon Grid.Column="1" Glyph="{x:Bind local:HistoryPage.ResultChevron(HistoryRevertResultToggle.IsChecked), Mode=OneWay}" />
+                    </Grid>
+                </ToggleButton>
+                <ListView
+                    MaxHeight="160"
+                    Visibility="{x:Bind HistoryRevertResultToggle.IsChecked, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                    ItemsSource="{x:Bind ViewModel.LastUndoResults, Mode=OneWay}"
+                    SelectionMode="None"
+                    IsTabStop="True"
+                    TabFocusNavigation="Once"
+                    AutomationProperties.AutomationId="HistoryRevertResultsList"
+                    AutomationProperties.Name="Per-entry undo results">
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock
+                                Text="{Binding}"
+                                TextWrapping="Wrap" />
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </StackPanel>
+        </StackPanel>
 
         <!-- Status Bar -->
         <Grid
