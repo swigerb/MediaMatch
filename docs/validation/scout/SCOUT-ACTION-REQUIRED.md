@@ -1,8 +1,10 @@
-# STATUS: SCOUT RUN REQUIRED (MINIMAL SCOPE — 7 CHECKS)
+# STATUS: CANDIDATE V RUN RETIRED — DO NOT INSTALL V
+
+**20 December: the owner selected a corrected successor for 1.0.** The seven checks below are preserved to define the clean-image and physical evidence needed. They are **not executable against a new build** until its exact source, tree, ProductVersion, installer and package hashes, and a distinct return folder have been recorded. Do not rerun or reset ARM64. See [owner decisions](../MAINTAINER-DECISIONS.md).
 
 **Microsoft Scout: Windows 11 x64 only, watched by the maintainer.** This list replaces the broad task list in the old kit. Preserve [the 131-file preflight](https://github.com/swigerb/MediaMatch/issues/138#issuecomment-7868254986). Do **not** repeat preflight as a run, retest ARM64/Surface, reset a personal device, rerun Squad checks, test UX branches or certify Store packages. Seven assignments are **not** seven passes or a waiver of the other original rows.
 
-**Wait for owner confirmation that V is still the target before starting.** [Known x64 failures](../kobayashi/20261219/README.md) are with engineering, not Scout. If V is replaced, stop: do not substitute another installer or reuse this return folder.
+The [known x64 failures](../kobayashi/20261219/README.md) are with engineering. Do not substitute another installer into these V-specific instructions or reuse this return folder.
 
 ## One target for every row
 
