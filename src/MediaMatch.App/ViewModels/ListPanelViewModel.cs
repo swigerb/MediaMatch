@@ -256,16 +256,20 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
     private void SendToRename()
     {
         var paths = GetRealFilePaths();
+        if (paths.Count != Files.Count(file => !file.IsGenerated))
+        {
+            StatusMessage = "One or more listed files are unavailable. Check the files and try again.";
+            return;
+        }
         if (paths.Count == 0)
         {
             StatusMessage = "Generate entries can be exported but not sent to Rename.";
             return;
         }
 
-        RenameHandoffRequested?.Invoke(
-            this,
-            new ListRenameHandoffEventArgs(paths));
-        StatusMessage = $"Sent {paths.Count} file(s) to Rename.";
+        var request = new ListRenameHandoffEventArgs(paths);
+        RenameHandoffRequested?.Invoke(this, request);
+        StatusMessage = request.Refusal ?? $"Sent {paths.Count} file(s) to Rename.";
     }
 
     /// <summary>Formats list output without modifying the collection.</summary>
@@ -533,4 +537,6 @@ public sealed class ListRenameHandoffEventArgs(IReadOnlyList<string> filePaths) 
 {
     /// <summary>Gets the real files to add to Rename.</summary>
     public IReadOnlyList<string> FilePaths { get; } = filePaths;
+
+    internal string? Refusal { get; set; }
 }

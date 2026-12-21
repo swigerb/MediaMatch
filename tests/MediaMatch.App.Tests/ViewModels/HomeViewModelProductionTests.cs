@@ -505,6 +505,66 @@ public sealed class HomeViewModelProductionTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CaseOnlyMove_AlreadyNamedSubtitle_TestsAndMovesOnlyCheckedVideo(bool header)
+    {
+        var root = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, $"case-{Guid.NewGuid():N}")).FullName;
+        try
+        {
+            var video = await CreateFileAsync(root, "series.s01e01.mkv");
+            var subtitle = await CreateFileAsync(root, "Series.S01E01.en.srt");
+            var destination = Path.Combine(root, "Series.S01E01.mkv");
+            var (vm, _) = CreateViewModel(root, CreatePlan(root, RenameAction.Move, [video], [destination]));
+            vm.AddFiles([video]);
+            await vm.MatchCommand.ExecuteAsync(null);
+            var companion = vm.MatchedFiles.Single(row => row.FilePath == subtitle);
+            companion.UnitId.Should().Be(vm.MatchedFiles[0].UnitId).And.NotBeEmpty();
+            companion.IsAlreadyOrganized.Should().BeTrue();
+            vm.SetReviewedFilesSelected(false);
+
+            if (header)
+                vm.SetReviewedFilesSelected(true);
+            else
+                vm.PairedReviewRows[0].IsReviewSelected = true;
+
+            vm.MatchedFiles.Single(row => row.IsSelected).FilePath.Should().Be(video);
+            vm.AreAllReviewedFilesSelected.Should().BeTrue();
+            companion.NewFileName = "edited.srt";
+            vm.CanApplyRenames.Should().BeFalse();
+            companion.NewFileName = Path.GetFileName(subtitle);
+            vm.TestPlanCommand.CanExecute(null).Should().BeTrue();
+
+            var changed = false;
+            vm.BatchProgress.PropertyChanged += (_, args) =>
+            {
+                if (changed || args.PropertyName != nameof(BatchProgressViewModel.IsRunning) ||
+                    !vm.BatchProgress.IsRunning) return;
+                changed = true;
+                companion.ReviewState = MatchReviewState.Conflict;
+                companion.ReviewState = MatchReviewState.AlreadyOrganized;
+            };
+            await vm.TestPlanCommand.ExecuteAsync(null);
+            changed.Should().BeTrue();
+            vm.BatchProgress.TotalFiles.Should().Be(0);
+
+            await vm.TestPlanCommand.ExecuteAsync(null);
+            vm.BatchProgress.TotalFiles.Should().Be(1);
+            vm.CanApplyRenames.Should().BeTrue();
+            await vm.RenameCommand.ExecuteAsync(null);
+
+            vm.BatchProgress.TotalFiles.Should().Be(1);
+            Directory.GetFiles(root).Should().BeEquivalentTo([destination, subtitle]);
+            (await File.ReadAllTextAsync(subtitle)).Should().Be("Series.S01E01.en.srt");
+            companion.IsAlreadyOrganized.Should().BeTrue();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task RenameCommand_SkippedNoOp_MarksRowAlreadyOrganizedWithoutWarning()
     {

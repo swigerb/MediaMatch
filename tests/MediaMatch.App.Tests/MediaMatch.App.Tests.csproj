@@ -47,6 +47,7 @@
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\FileItemViewModel.cs" Link="LinkedSources\FileItemViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\PairedReviewItemViewModel.cs" Link="LinkedSources\PairedReviewItemViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\HomeViewModel.cs" Link="LinkedSources\HomeViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Pages\HomePage.xaml.cs" Link="LinkedSources\HomePage.xaml.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\BatchProgressViewModel.cs" Link="LinkedSources\BatchProgressViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\AboutViewModel.cs" Link="LinkedSources\AboutViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\PresetEditorViewModel.cs" Link="LinkedSources\PresetEditorViewModel.cs" />

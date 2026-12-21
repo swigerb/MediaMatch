@@ -322,6 +322,7 @@
                 VerticalAlignment="Center">
                 <DropDownButton
                     x:Name="PresetsDropDown"
+                    IsEnabled="{x:Bind ViewModel.CanEditInput, Mode=OneWay}"
                     AutomationProperties.Name="Presets"
                     AutomationProperties.AutomationId="HomeRenamePresets"
                     AutomationProperties.AcceleratorKey="Control+P"
@@ -406,6 +407,7 @@
             <AppBarSeparator />
             <AppBarButton
                 Label="{x:Bind ViewModel.DatasourceButtonLabel, Mode=OneWay}"
+                IsEnabled="{x:Bind ViewModel.CanEditInput, Mode=OneWay}"
                 ToolTipService.ToolTip="Choose a metadata datasource"
                 AutomationProperties.Name="{x:Bind ViewModel.DatasourceButtonLabel, Mode=OneWay}"
                 AutomationProperties.AutomationId="MatchDatasourceButton">
@@ -541,6 +543,7 @@
             <AppBarSeparator />
             <AppBarButton
                 Label="{x:Bind ViewModel.SelectedRenameActionLabel, Mode=OneWay}"
+                IsEnabled="{x:Bind ViewModel.CanEditInput, Mode=OneWay}"
                 ToolTipService.ToolTip="{x:Bind ViewModel.SelectedRenameActionAutomationName, Mode=OneWay}"
                 AutomationProperties.Name="{x:Bind ViewModel.SelectedRenameActionAutomationName, Mode=OneWay}"
                 AutomationProperties.AutomationId="RenameActionSelector">
@@ -802,7 +805,7 @@
                         MinHeight="32"
                         IsThreeState="True"
                         IsChecked="{x:Bind ViewModel.AreAllOriginalFilesSelected, Mode=OneWay}"
-                        IsEnabled="{x:Bind ViewModel.HasFiles, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.HasSelectableOriginalFiles, Mode=OneWay}"
                         Click="SelectAllSourceFiles_Click"
                         AutomationProperties.Name="Select all source files"
                         AutomationProperties.AutomationId="SelectAllSourceFilesCheckBox" />
@@ -822,6 +825,7 @@
                     <CheckBox
                         Grid.Column="1"
                         Content="Select all"
+                        Tag="review"
                         MinWidth="0"
                         MinHeight="32"
                         IsThreeState="True"
@@ -966,6 +970,7 @@
                                             MinHeight="32"
                                             VerticalAlignment="Center"
                                             IsChecked="{x:Bind IsSourceSelected, Mode=TwoWay}"
+                                            IsEnabled="{x:Bind CanSelectSource, Mode=OneWay}"
                                             AutomationProperties.Name="{x:Bind SourceSelectionAutomationName, Mode=OneWay}"
                                             AutomationProperties.AutomationId="PairedSourceSelectionCheckBox" />
                                         <TextBlock
@@ -1006,7 +1011,7 @@
                                             MinHeight="32"
                                             VerticalAlignment="Center"
                                             IsChecked="{x:Bind IsReviewSelected, Mode=TwoWay}"
-                                            IsEnabled="{x:Bind IsReviewMatched, Mode=OneWay}"
+                                            IsEnabled="{x:Bind CanSelectReview, Mode=OneWay}"
                                             Visibility="{x:Bind IsPendingPreview, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                                             AutomationProperties.Name="{x:Bind MatchSelectionAutomationName, Mode=OneWay}"
                                             AutomationProperties.AutomationId="PairedMatchSelectionCheckBox" />
