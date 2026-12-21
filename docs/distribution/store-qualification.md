@@ -3,6 +3,9 @@
 This guide covers automated checks for the Store bundle and qualification
 evidence. It does not substitute for Microsoft certification or release
 approval. Do not use a personal Windows profile for installation or WACK.
+If you are moving validation to a different machine, start with the
+[portable x64 and ARM64 operator guide](validate-on-another-pc.md). It distinguishes
+a diagnostic in a separate test account from the protected native VM jobs below.
 
 ## Release gate
 

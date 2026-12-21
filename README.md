@@ -163,6 +163,8 @@ Neither channel updates the other, and moving between them hasn't been tested ye
 
 **Release gate:** Build the Store upload once from integrated `master`. Before submission or creation of a Windows release draft, both native Windows 11 targets (x64 and ARM64) must pass installed first launch and the Windows App Certification Kit (WACK). Submit only the exact unsigned upload promoted by the [qualification workflow](docs/distribution/store-qualification.md#release-gate), never a local rehearsal or a later rebuild.
 
+**Testing on a different PC?** Start with [Validate Media Match on another Windows PC](docs/distribution/validate-on-another-pc.md) to reuse an existing WACK installation, select the native x64 or ARM64 package, and return the right evidence.
+
 ### Platform support
 
 | Platform or route | 1.0 support status | Availability and limitations |
