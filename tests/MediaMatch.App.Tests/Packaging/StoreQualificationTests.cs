@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Xml.Linq;
 using FluentAssertions;
 
 namespace MediaMatch.App.Tests.Packaging;
@@ -80,6 +81,58 @@ public sealed class StoreQualificationTests : IDisposable
 
         result.ExitCode.Should().NotBe(0);
         result.Output.Should().Contain("not byte-for-byte identical");
+    }
+
+    [Fact]
+    public async Task Qualification_SignedOuterBundle_RejectsEvenWithUnsignedPackages()
+    {
+        var fixture = CreateFixture(bundle => WriteEntry(bundle, "AppxSignature.p7x", "signature fixture"));
+
+        var result = await RunQualificationAsync(fixture);
+
+        result.ExitCode.Should().NotBe(0);
+        result.Output.Should().Contain("Store bundle must be unsigned");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Qualification_ExtraOrMissingBundlePackage_RejectsWithMatchingLedger(bool extra)
+    {
+        var fixture = CreateFixture(bundle =>
+        {
+            if (extra)
+                WriteEntry(bundle, "extra.msix", CreatePackage("x64", "extra"));
+            else
+                bundle.GetEntry("arm64.msix")!.Delete();
+        });
+
+        var result = await RunQualificationAsync(fixture);
+
+        result.ExitCode.Should().NotBe(0);
+        result.Output.Should().Contain("unlisted or missing app package");
+    }
+
+    [Theory]
+    [InlineData("Version", "1.2.4.0", "filename or version is invalid for arm64")]
+    [InlineData("Type", "resource", "arm64 must be an application package")]
+    public async Task Qualification_InconsistentBundleManifest_RejectsBeforeNativeChecks(
+        string attribute, string value, string error)
+    {
+        var fixture = CreateFixture(bundle =>
+        {
+            using var stream = bundle.GetEntry("AppxMetadata/AppxBundleManifest.xml")!.Open();
+            var manifest = XDocument.Load(stream);
+            manifest.Descendants().Single(node => (string?)node.Attribute("Architecture") == "arm64")
+                .SetAttributeValue(attribute, value);
+            stream.SetLength(0);
+            manifest.Save(stream);
+        });
+
+        var result = await RunQualificationAsync(fixture);
+
+        result.ExitCode.Should().NotBe(0);
+        result.Output.Should().Contain(error);
     }
 
     [Fact]
@@ -397,16 +450,20 @@ public sealed class StoreQualificationTests : IDisposable
         result.Output.Should().Contain("not a placeholder");
     }
 
-    private Fixture CreateFixture()
+    private Fixture CreateFixture(Action<ZipArchive>? changeBundle = null)
     {
         var x64Package = Path.Combine(_fixtureDirectory, "x64.msix");
         var arm64Package = Path.Combine(_fixtureDirectory, "arm64.msix");
         File.WriteAllBytes(x64Package, CreatePackage("x64", "payload"));
         File.WriteAllBytes(arm64Package, CreatePackage("arm64", "payload"));
 
-        var bundle = CreateBundle(x64Package, arm64Package);
         var bundlePath = Path.Combine(_fixtureDirectory, "MediaMatch.msixbundle");
-        File.WriteAllBytes(bundlePath, bundle);
+        File.WriteAllBytes(bundlePath, CreateBundle(x64Package, arm64Package));
+        if (changeBundle is not null)
+        {
+            using var bundle = ZipFile.Open(bundlePath, ZipArchiveMode.Update);
+            changeBundle(bundle);
+        }
         var x64Symbols = Path.Combine(_fixtureDirectory, "x64.appxsym");
         var arm64Symbols = Path.Combine(_fixtureDirectory, "arm64.appxsym");
         File.WriteAllText(x64Symbols, "x64 symbol fixture");
@@ -415,7 +472,7 @@ public sealed class StoreQualificationTests : IDisposable
         using (var stream = File.Create(upload))
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create))
         {
-            WriteEntry(archive, "MediaMatch.msixbundle", bundle);
+            WriteEntry(archive, "MediaMatch.msixbundle", File.ReadAllBytes(bundlePath));
             WriteEntry(archive, Path.GetFileName(x64Symbols), File.ReadAllBytes(x64Symbols));
             WriteEntry(archive, Path.GetFileName(arm64Symbols), File.ReadAllBytes(arm64Symbols));
         }

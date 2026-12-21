@@ -78,9 +78,10 @@ Use the direct script examples below for diagnostics; they cannot authorize a re
 The bundle builder's `ArtifactRoot` must contain:
 
 - `MediaMatch.msixupload` — exact upload candidate.
-- `MediaMatch.msixbundle` — exact bundle packaged in the upload. The bundle
-  identity version must match the owner-confirmed version of both application
-  packages; do not use MakeAppx's default timestamp version.
+- `MediaMatch.msixbundle` — the exact unsigned bundle in the upload. Both
+  entries must be application packages, not resource packages. The bundle
+  and both packages must use the owner-confirmed version, not MakeAppx's
+  default timestamp version.
 - `bundle-input\*.msix` — exactly one x64 and one ARM64 unsigned package.
 - One `.appxsym` under each architecture output directory (`win-x64` and
   `win-arm64`), both included in the upload.

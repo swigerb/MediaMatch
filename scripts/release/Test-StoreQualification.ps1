@@ -366,6 +366,9 @@ finally {
 
 $bundleArchive = [System.IO.Compression.ZipFile]::OpenRead($expectedBundlePath)
 try {
+    if ($bundleArchive.GetEntry('AppxSignature.p7x')) {
+        throw 'The Store bundle must be unsigned. Only separate WACK input copies may be test-signed.'
+    }
     $bundleManifestText = Read-ZipEntryText -Archive $bundleArchive -Name 'AppxMetadata/AppxBundleManifest.xml'
     $bundleManifest = ConvertTo-SecureXml $bundleManifestText
     $bundleIdentity = $bundleManifest.SelectSingleNode("/*[local-name()='Bundle']/*[local-name()='Identity']")
@@ -386,6 +389,9 @@ try {
         $fileName = $node.GetAttribute('FileName')
         if ($architecture -notin @('x64', 'arm64') -or $bundlePackages.ContainsKey($architecture)) {
             throw "Bundle contains a missing, duplicate, or unsupported application architecture: $architecture."
+        }
+        if ($node.GetAttribute('Type') -cne 'application') {
+            throw "The bundle entry for $architecture must be an application package."
         }
         if ([string]::IsNullOrWhiteSpace($fileName) -or
             [System.IO.Path]::GetFileName($fileName) -cne $fileName -or
