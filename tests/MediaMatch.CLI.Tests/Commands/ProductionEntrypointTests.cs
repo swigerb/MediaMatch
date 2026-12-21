@@ -2647,7 +2647,7 @@ public sealed class ProductionEntrypointTests
             "<movie><title>The Matrix</title><year>1999</year></movie>");
         var sourceHash = await Sha256Async(source);
         var nfoHash = await Sha256Async(nfo);
-        var config = Path.Combine(fixture.Root, "command-defaults.json");
+        var config = Path.Combine(fixture.Root, "command defaults.json");
         await File.WriteAllTextAsync(config,
             $$"""
             {
@@ -2676,9 +2676,9 @@ public sealed class ProductionEntrypointTests
         var journalPath = Path.Combine(fixture.SettingsDirectory, "undo.json");
         var journalHash = File.Exists(journalPath) ? await Sha256Async(journalPath) : null;
 
+        var reviewOptions = $"--yes\n--config-path\n\"{config}\"\n--format\njson";
         var previewResponse = Path.Combine(fixture.Root, "preview.rsp");
-        await File.WriteAllTextAsync(previewResponse,
-            $"--yes\n--config-path\n{config}\n--format\njson");
+        await File.WriteAllTextAsync(previewResponse, reviewOptions);
         var preview = await fixture.RunAsync(
             "rename",
             "--plan",
@@ -2697,8 +2697,7 @@ public sealed class ProductionEntrypointTests
         var destination = Path.Combine(output, "The.Matrix.1999.mkv");
         var destinationNfo = Path.ChangeExtension(destination, ".nfo");
         var applyResponse = Path.Combine(fixture.Root, "apply.rsp");
-        await File.WriteAllTextAsync(applyResponse,
-            $"--dry-run=false\n--yes\n--config-path\n{config}\n--format\njson");
+        await File.WriteAllTextAsync(applyResponse, $"--dry-run=false\n{reviewOptions}");
         var applied = await fixture.RunAsync(
             "rename",
             "--plan",
