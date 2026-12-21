@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Text;
 using System.Xml.Linq;
 using FluentAssertions;
 
@@ -170,6 +171,32 @@ public sealed class StorePackagingTests : IDisposable
     }
 
     [Theory]
+    [InlineData("MediaMatch.App.dll", "UpdateCheckService")]
+    [InlineData("MediaMatch.App.dll", "DownloadAndApplyAsync")]
+    [InlineData("MediaMatch.App.dll", "UpdateViewModel")]
+    [InlineData("MediaMatch.App.dll", "Velopack not yet integrated", true)]
+    [InlineData("MediaMatch.App.deps.json", """{"libraries":{"Velopack/1.2.161":{}}}""")]
+    public async Task ValidatePayload_DirectUpdaterWithoutSeparateDll_Rejects(
+        string entry, string content, bool utf16Literal = false)
+    {
+        var package = CreatePayloadFixture("MightyB.MediaMatchFixture", MightyBPublisher, "1.0.0.0");
+        using (var archive = ZipFile.Open(package, ZipArchiveMode.Update))
+        {
+            using var stream = archive.GetEntry(entry)!.Open();
+            stream.SetLength(0);
+            if (utf16Literal)
+                stream.WriteByte(0x01);
+            stream.Write((utf16Literal ? Encoding.Unicode : Encoding.UTF8).GetBytes(content));
+        }
+
+        var result = await ValidateAsync(package,
+            "-ExpectedPackageName", "MightyB.MediaMatchFixture", "-ExpectedPublisher", MightyBPublisher);
+
+        result.ExitCode.Should().NotBe(0);
+        result.Output.Should().Contain("Direct updater content");
+    }
+
+    [Theory]
     [InlineData("MediaMatch.StoreIdentityPending", MightyBPublisher, "non-placeholder")]
     [InlineData("MightyB.MediaMatchFixture", "CN=AppPublisher", "CN=<GUID>")]
     [InlineData("MightyB.PodWin", MightyBPublisher, "non-placeholder")]
@@ -216,7 +243,7 @@ public sealed class StorePackagingTests : IDisposable
             "Assets/SplashScreen.scale-200.png"
         })
         {
-            WriteEntry(entry, "payload fixture");
+            WriteEntry(entry, entry == "MediaMatch.App.dll" ? "IUpdateCheckService" : "payload fixture");
         }
         if (extraEntry is not null)
         {

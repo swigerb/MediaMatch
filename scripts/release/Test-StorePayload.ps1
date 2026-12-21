@@ -175,8 +175,11 @@ try {
     }
 
     $binary = Read-EntryText 'MediaMatch.App.dll'
-    if ($binary -match '(?i)Velopack|MediaMatchVelopack') {
-        throw 'Direct Velopack updater references were compiled into the Store assembly.'
+    # CLR identifiers are UTF-8, but the updater's name can also occur in UTF-16LE literals.
+    if ($binary -match '\bUpdateCheckService\b|UpdateViewModel|DownloadAndApplyAsync' -or
+        $binary.Replace("`0", '') -match 'Velopack' -or
+        (Read-EntryText 'MediaMatch.App.deps.json') -match 'Velopack') {
+        throw 'Direct updater content found in the Store application assembly or dependency manifest.'
     }
 
     Write-Output "Unsigned Store payload passed $Architecture validation: $packagePath"

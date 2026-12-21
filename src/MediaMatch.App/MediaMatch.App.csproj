@@ -50,6 +50,8 @@
 
   <ItemGroup Condition="'$(MediaMatchStore)' == 'true'">
     <Compile Remove="Services\VelopackStartup.cs" />
+    <Compile Remove="Services\UpdateCheckService.cs" />
+    <Compile Remove="ViewModels\UpdateViewModel.cs" />
     <TargetDeviceFamily Include="Windows.Desktop">
       <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
       <TargetPlatformVersion>10.0.26226.0</TargetPlatformVersion>

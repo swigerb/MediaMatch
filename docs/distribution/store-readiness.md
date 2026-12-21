@@ -45,10 +45,10 @@ If the installer's entry is missing or the hashes don't match, stop and don't
 run the installer. A matching checksum is not a code signature. SmartScreen
 may warn you, and Smart App Control may block the unsigned installer.
 
-The Store route never enables `MediaMatchVelopack`, excludes the Velopack
-package reference, and does not run `VelopackApp.Build().Run()`. Microsoft
-Store owns updates for the MSIX channel; future Velopack direct updates must
-not be activated in a Store build.
+The Store build excludes the Velopack dependency, startup hook, background
+check, update service and update view model. In **Settings > Maintenance**,
+verify that **Updates** says "Microsoft Store manages updates." and **Check for
+updates** is disabled. The app must not prompt you to download or restart.
 
 ## Media Match identity
 
@@ -82,7 +82,7 @@ These are separate from the Product identity values.
 
 | Item | Current state |
 | --- | --- |
-| Package version for first submission | Pending; must be non-zero and end in `.0` |
+| Package version for first submission | Target `1.0.0.0`. The owner must confirm it is higher than any previous submission in Partner Center. |
 | Store architectures | x64 and native ARM64 are planned, subject to qualification and owner approval ([#246](https://github.com/swigerb/MediaMatch/issues/246), [#247](https://github.com/swigerb/MediaMatch/issues/247)) |
 | Privacy policy URL | Pending owner review and publication; see the [draft](store-privacy-policy.md) |
 | Listing category, screenshots, description, price, and age rating | Drafts and owner decisions in the [listing field map](store-listing.md) |
@@ -104,9 +104,11 @@ Microsoft re-signs Store MSIX packages after certification. A local
 development certificate is needed only for sideloading a copy for WACK;
 production signing material must not be committed.
 
-Run generic validation now, without treating the result as uploadable:
+Run the linked Settings tests in Store mode and check the local package.
+This does not produce an upload candidate:
 
 ```powershell
+dotnet test .\tests\MediaMatch.App.Tests -p:MediaMatchStore=true --filter "FullyQualifiedName~SettingsViewModelTests"
 .\scripts\release\pack-store.ps1 -LocalValidation -RuntimeIdentifier win-x64
 ```
 

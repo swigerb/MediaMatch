@@ -1347,6 +1347,25 @@ public sealed class SettingsViewModelTests
         navigation.Verify(service => service.NavigateTo("home"), Times.Once);
     }
 
+#if MEDIAMATCH_STORE
+    [Fact]
+    public async Task CheckForUpdates_StoreBuild_NeverCallsDirectService()
+    {
+        var updates = new Mock<IUpdateCheckService>(MockBehavior.Strict);
+        var viewModel = new SettingsViewModel(
+            Mock.Of<ISettingsRepository>(),
+            updateCheckService: updates.Object);
+
+        viewModel.UpdateAvailabilityText.Should().Be("Microsoft Store manages updates.");
+        viewModel.CheckForUpdatesCommand.CanExecute(null).Should().BeFalse();
+        await viewModel.CheckForUpdatesCommand.ExecuteAsync(null);
+
+        viewModel.StatusMessage.Should().Be(viewModel.UpdateAvailabilityText);
+        viewModel.IsUpdateAvailable.Should().BeFalse();
+        viewModel.UpdateMessage.Should().BeEmpty();
+        updates.VerifyNoOtherCalls();
+    }
+#else
     [Fact]
     public void UnsupportedUpdateService_DisablesCheckCommand()
     {
@@ -1361,6 +1380,7 @@ public sealed class SettingsViewModelTests
             .Be("Unavailable in portable/preview build");
         viewModel.CheckForUpdatesCommand.CanExecute(null).Should().BeFalse();
     }
+#endif
 
     [Fact]
     public async Task InvalidRenameBinding_DoesNotPersistAndExplainsToken()

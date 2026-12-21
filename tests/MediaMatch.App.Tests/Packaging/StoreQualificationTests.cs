@@ -247,6 +247,19 @@ public sealed class StoreQualificationTests : IDisposable
     }
 
     [Fact]
+    public async Task Qualification_PublisherDisplayNameDiffersOnlyInBuildLedger_RejectsBeforeNativeChecks()
+    {
+        var fixture = CreateFixture();
+        fixture.BuildEvidence.PublisherDisplayName = "Other Publisher";
+        await WriteBuildEvidenceAsync(fixture);
+
+        var result = await RunQualificationAsync(fixture);
+
+        result.ExitCode.Should().NotBe(0);
+        result.Output.Should().Contain("does not match the reserved identity");
+    }
+
+    [Fact]
     public async Task TargetRunner_RequiresExplicitDisposableTargetAuthorization()
     {
         var result = await RunPowerShellFileAsync(
@@ -425,6 +438,7 @@ public sealed class StoreQualificationTests : IDisposable
             PackageName = PackageName,
             DisplayName = DisplayName,
             Publisher = Publisher,
+            PublisherDisplayName = PublisherDisplayName,
             Version = Version,
             PackageFamilyNameOwnerSupplied = FamilyName,
             StoreIdOwnerSupplied = StoreId,
@@ -887,6 +901,7 @@ public sealed class StoreQualificationTests : IDisposable
         public required string PackageName { get; init; }
         public required string DisplayName { get; init; }
         public required string Publisher { get; init; }
+        public required string PublisherDisplayName { get; set; }
         public required string Version { get; init; }
         public required string PackageFamilyNameOwnerSupplied { get; init; }
         public required string StoreIdOwnerSupplied { get; init; }

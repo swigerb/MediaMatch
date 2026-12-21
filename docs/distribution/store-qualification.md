@@ -92,8 +92,8 @@ The bundle builder's `ArtifactRoot` must contain:
 
 The verifier requires build evidence to include `SourceSha`, `RunId`,
 `SourceDirty`, `LocalValidation`, `PackageName`, `DisplayName`, `Publisher`,
-`Version`, `PackageFamilyNameOwnerSupplied`, `StoreIdOwnerSupplied`, and a
-`Files` array containing exactly those six artifacts as
+`PublisherDisplayName`, `Version`, `PackageFamilyNameOwnerSupplied`,
+`StoreIdOwnerSupplied`, and a `Files` array containing exactly those six artifacts as
 `{ "Name": "...", "Sha256": "..." }`. It fails closed if any value or hash is
 absent or mismatched. `RunId` must match the qualification record's exact
 `BuildRun`; a local build without a run ID is not sufficient provenance.

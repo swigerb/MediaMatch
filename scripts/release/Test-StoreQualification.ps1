@@ -269,7 +269,7 @@ catch {
 }
 foreach ($field in @(
     'SourceSha', 'RunId', 'SourceDirty', 'LocalValidation', 'PackageName', 'DisplayName', 'Publisher',
-    'Version', 'PackageFamilyNameOwnerSupplied', 'StoreIdOwnerSupplied', 'Files'
+    'PublisherDisplayName', 'Version', 'PackageFamilyNameOwnerSupplied', 'StoreIdOwnerSupplied', 'Files'
 )) {
     if ($null -eq $buildEvidenceData.$field) {
         throw "Store build evidence is missing required field: $field"
@@ -282,6 +282,7 @@ if ($buildEvidenceData.SourceSha -cne $ExpectedSourceCommit -or
     $buildEvidenceData.PackageName -cne $ExpectedPackageName -or
     $buildEvidenceData.DisplayName -cne $ExpectedDisplayName -or
     $buildEvidenceData.Publisher -cne $ExpectedPublisher -or
+    $buildEvidenceData.PublisherDisplayName -cne $ExpectedPublisherDisplayName -or
     $buildEvidenceData.Version -cne $ExpectedVersion -or
     $buildEvidenceData.PackageFamilyNameOwnerSupplied -cne $ExpectedPackageFamilyName -or
     $buildEvidenceData.StoreIdOwnerSupplied -cne $ExpectedStoreId) {
