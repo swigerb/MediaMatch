@@ -21,11 +21,14 @@ $processArch = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture
 if ($os.ProductType -ne 1 -or [int]$os.BuildNumber -lt 22000 -or
     $arch -notin 'x64','arm64' -or $processArch -ne $arch -or
     [Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) { throw 'Use an interactive, native Windows 11 x64 or ARM64 session.' }
-$kits = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots' -ErrorAction SilentlyContinue).KitsRoot10
-if (-not $kits) { $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10' }
+$registered = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots' -ErrorAction SilentlyContinue).KitsRoot10
+$kits = @($registered, (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10')) | Where-Object { $_ } | Select-Object -Unique
 $appcert = $env:MEDIAMATCH_STORE_APPCERT
 if (-not $appcert) { $appcert = (Get-Command appcert.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source }
-if (-not $appcert) { $appcert = Join-Path $kits 'App Certification Kit\appcert.exe' }
+if (-not $appcert) {
+    $appcert = Join-Path $kits 'App Certification Kit\appcert.exe' |
+        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+}
 $signtool = $env:MEDIAMATCH_STORE_SIGNTOOL
 if (-not $signtool) { $signtool = (Get-Command signtool.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source }
 if (-not $signtool) {
@@ -45,7 +48,8 @@ If WACK is already present, do not reinstall or reset it. If missing, use the [M
 
 Get these from the release coordinator using approved private transfer:
 
-- The **full source SHA**, **run ID and attempt** (`<id>-<attempt>`), **upload SHA-256** and **build-ledger SHA-256** from the trusted build job. Get the expected hashes independently of the files you receive.
+- The **full source SHA**, **run ID and attempt** (`<id>-<attempt>`), **approved Store version**, **upload SHA-256** and **build-ledger SHA-256** from the trusted build job. Get the expected hashes independently of the files you receive.
+- Confirmation that the [six Media Match identity fields](store-readiness.md#confirm-the-reserved-product-identity) match the owner's reservation. This diagnostic expects `MightyB.MediaMatch` as `Identity/Name`. If the reservation differs, stop. Don't infer the identity from the app name or edit the ledger.
 - A trusted checkout or source export of that SHA, and the complete [build folder](store-qualification.md#artifact-contract): `MediaMatch.msixupload`, `MediaMatch.msixbundle`, `store-build-evidence.json`, `qualification.json`, `bundle-input`, `win-x64` and `win-arm64`.
 - An approved **test-signed copy** of the matching architecture package at `signed\<arch>.msix`. Keep the unsigned originals intact. The signing certificate must already be trusted on the target. Never bring a PFX, password, Store token, another app's files or raw user data.
 
@@ -57,6 +61,7 @@ With Git, clone `https://github.com/swigerb/MediaMatch.git` into a fresh folder 
 $root = (Get-Item -LiteralPath (Read-Host 'Private build folder')).FullName
 $sha = (Read-Host 'Full source SHA from the build job').Trim()
 $run = (Read-Host 'Exact run ID-attempt or designated local diagnostic build ID').Trim()
+$version = (Read-Host 'Approved Store version (Major.Minor.Build.0)').Trim()
 $uploadHash = (Read-Host 'Upload SHA-256 from the build job').Trim()
 $ledgerHash = (Read-Host 'Build-ledger SHA-256 from the build job').Trim()
 $ledger = Join-Path $root 'store-build-evidence.json'
@@ -70,7 +75,7 @@ if ($sha -notmatch '^[0-9a-f]{40}$' -or $run -notmatch '^(?:[1-9][0-9]*-[1-9][0-
     (Get-FileHash -LiteralPath (Join-Path $root 'MediaMatch.msixupload')).Hash -ine $uploadHash -or
     (Get-FileHash -LiteralPath $ledger).Hash -ine $ledgerHash) { throw 'Wrong build or transfer; do not install.' }
 $build = Get-Content -LiteralPath $ledger -Raw | ConvertFrom-Json
-if ($build.SourceSha -cne $sha -or $build.RunId -cne $run -or $build.LocalValidation -ne $false -or
+if ($build.SourceSha -cne $sha -or $build.RunId -cne $run -or $build.Version -cne $version -or $build.LocalValidation -ne $false -or
     $build.SourceDirty -ne $false -or $build.PackageName -cne 'MightyB.MediaMatch' -or
     $build.DisplayName -cne 'Media Match' -or $build.PublisherDisplayName -cne 'MightyB') { throw 'Not the reserved Media Match build.' }
 $slice = @(Get-ChildItem -LiteralPath (Join-Path $root "win-$arch") -Recurse -File -Filter '*.msix')
