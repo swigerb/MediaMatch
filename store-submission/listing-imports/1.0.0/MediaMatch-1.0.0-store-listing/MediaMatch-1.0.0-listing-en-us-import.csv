@@ -1,0 +1,65 @@
+Field,ID,Type (Type),default,en-us
+Description,2,Text,,"Media Match is a free, open-source Windows 11 app that matches your TV episodes and movies to their metadata, shows you every proposed name, and changes nothing until you approve it.
+
+No account or API key needed. TV episodes are matched with TVmaze, anime with AniList and Jikan, and movies with Wikidata. Media Match can also read NFO and XML files stored next to your videos, with no network at all. If you have your own TMDb, TheTVDB or OMDb key, you can add it in Settings.
+
+Review before anything changes. Every row pairs the original file name with its proposed new name. Uncertain matches are left unchecked until you choose a match. When a destination already exists, edit the file name, choose another folder, auto-number the file or skip it, and replace the existing file only after you confirm.
+
+Test, then apply. Test Plan checks the whole plan and reports valid and failed rows without touching a single file. Apply then uses exactly the plan you reviewed, with Move, Copy, Hardlink or Symlink.
+
+Undo with confidence. Every batch is recorded in the history journal. Revert a whole session, or only the files you check.
+
+Make it yours. Use built-in presets for Plex and Jellyfin style naming, save your own presets with keyboard shortcuts, and build names with the expression editor and its live preview. Filter loaded files by type, inspect how file names are parsed, and run Media Match commands from the built-in command console.
+
+Made for Windows 11 on x64 and ARM64, with light and dark themes and keyboard shortcuts (press F1 for the list). Naming tokens such as resolution and HDR format use the optional ffprobe tool when it is on your PATH.
+
+Privacy: no account and no telemetry. Settings and logs stay on your PC, and provider keys you add are encrypted for your Windows account. Online matching sends only search terms such as a title, year or ID to the provider; your files are never uploaded.
+
+Media Match is open source under the MIT license. TV data provided by TVmaze, licensed under CC BY-SA 4.0. Movie data from Wikidata, available under CC0 1.0 (public domain). Anime data provided by the AniList public API and by Jikan, an unofficial MyAnimeList API. This product uses the TMDB API but is not endorsed or certified by TMDB."
+Title,4,Text,,Media Match
+ShortDescription,8,Text,,"Media Match is a free, open-source Windows 11 app that matches your TV episodes and movies to their metadata, shows every proposed name for review, and changes your files only after you approve. Undo any batch from History."
+DevStudio,9,Text,,MightyB
+CopyrightTrademarkInformation,12,Text,,Copyright (c) 2025-2026 MediaMatch Contributors. MIT License. Plex and Jellyfin are trademarks of their respective owners.
+DesktopScreenshot1,100,Relative path (or URL to file in Partner Center),,MediaMatch-1.0.0-store-listing/screenshots/01-rename-review-light.png
+DesktopScreenshot2,101,Relative path (or URL to file in Partner Center),,MediaMatch-1.0.0-store-listing/screenshots/02-rename-review-dark.png
+DesktopScreenshot3,102,Relative path (or URL to file in Partner Center),,MediaMatch-1.0.0-store-listing/screenshots/03-test-plan-no-files-changed-light.png
+DesktopScreenshot4,103,Relative path (or URL to file in Partner Center),,MediaMatch-1.0.0-store-listing/screenshots/04-rename-conflict-light.png
+DesktopScreenshot5,104,Relative path (or URL to file in Partner Center),,MediaMatch-1.0.0-store-listing/screenshots/05-batch-complete-revert-light.png
+DesktopScreenshot6,105,Relative path (or URL to file in Partner Center),,MediaMatch-1.0.0-store-listing/screenshots/06-history-revert-light.png
+DesktopScreenshot7,106,Relative path (or URL to file in Partner Center),,MediaMatch-1.0.0-store-listing/screenshots/07-presets-flyout-light.png
+DesktopScreenshot8,107,Relative path (or URL to file in Partner Center),,MediaMatch-1.0.0-store-listing/screenshots/08-tools-filter-light.png
+DesktopScreenshot9,108,Relative path (or URL to file in Partner Center),,MediaMatch-1.0.0-store-listing/screenshots/09-settings-providers-light.png
+DesktopScreenshot10,109,Relative path (or URL to file in Partner Center),,MediaMatch-1.0.0-store-listing/screenshots/10-command-console-light.png
+DesktopScreenshotCaption1,150,Text,,Rename review with fictional sample episodes and films matched from local NFO files. Each source name sits beside its new name; every row is checked and Apply is ready.
+DesktopScreenshotCaption2,151,Text,,"The same review in the dark theme, with a banner confirming that every proposed name is valid."
+DesktopScreenshotCaption3,152,Text,,Test Plan checks the whole plan without touching your files. The banner reports valid and failed rows and confirms that no files changed.
+DesktopScreenshotCaption4,153,Text,,"Conflict review: when a destination file already exists, the row compares the existing and incoming files and offers Edit filename, Choose folder, Auto-number, Replace or Skip."
+DesktopScreenshotCaption5,154,Text,,"After Apply, a batch summary offers Revert Batch, Open Folder and Clear Completed, and every row is marked Renamed."
+DesktopScreenshotCaption6,155,Text,,Rename History keeps every session with the original and new names. Revert a whole session or only the files you check.
+DesktopScreenshotCaption7,156,Text,,"Presets for Plex and Jellyfin style naming and simple in-place renames, each with a keyboard shortcut, plus Edit Presets for your own."
+DesktopScreenshotCaption8,157,Text,,"The Filter tool sorts loaded files into movies, TV series and more. The Parsed Filename tab shows the media type, quality, source and clean title it detected."
+DesktopScreenshotCaption9,158,Text,,"Settings lists the built-in providers that work without an API key, an anime title language choice and an optional local offline index."
+DesktopScreenshotCaption10,159,Text,,The command console runs Media Match commands below the Rename page. This scan lists the detected episodes and exits with code 0.
+Feature1,700,Text,,"Match TV episodes, anime and movies without an account or API key"
+Feature2,701,Text,,Read NFO and XML files stored next to your videos for offline matching
+Feature3,702,Text,,Review every proposed name before anything changes
+Feature4,703,Text,,"Resolve an occupied destination with Edit filename, Choose folder, Auto-number, Replace or Skip"
+Feature5,704,Text,,"Check the whole plan with Test Plan, which never changes your files"
+Feature6,705,Text,,"Apply exactly the plan you reviewed with Move, Copy, Hardlink or Symlink"
+Feature7,706,Text,,Revert a whole session or only the files you check from History
+Feature8,707,Text,,"Use built-in presets for Plex and Jellyfin style naming, or save your own with keyboard shortcuts"
+Feature9,708,Text,,Build names with the expression editor and its live preview
+Feature10,709,Text,,Filter loaded files by type and inspect how each file name is parsed
+Feature11,710,Text,,Run Media Match commands from the built-in command console
+Feature12,711,Text,,"Add your own TMDb, TheTVDB or OMDb key, encrypted for your Windows account"
+Feature13,712,Text,,Native Windows 11 app for x64 and ARM64 with light and dark themes
+Feature14,713,Text,,Common actions have keyboard shortcuts; press F1 for the list
+Feature15,714,Text,,No account and no telemetry; settings and logs stay on your PC
+Feature16,715,Text,,Open source under the MIT license
+SearchTerm1,900,Text,,rename files
+SearchTerm2,901,Text,,media renamer
+SearchTerm3,902,Text,,TV episode renamer
+SearchTerm4,903,Text,,movie file organizer
+SearchTerm5,904,Text,,batch rename
+SearchTerm6,905,Text,,NFO metadata
+SearchTerm7,906,Text,,file organizer

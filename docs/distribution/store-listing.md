@@ -38,9 +38,16 @@ claims.
 | Age rating | Owner completes the rating questionnaire truthfully for the final package; no rating is asserted here. |
 | Artwork and screenshots | Real screenshots of the packaged app using fictional media only, at 1920 × 1080 with a caption each. The package supplies the Store logos; no logo override is set. Confirm [packaged-app image requirements](https://learn.microsoft.com/windows/apps/publish/publish-your-app/msix/screenshots-and-images) if they change. |
 
-Screenshots use synthetic media and fictional paths. They show no names,
-personal files, paths, keys or unreleased features, and no screenshot is reused
-from another product.
+Screenshots use fictional media matched offline from local NFO files, with
+fictional `C:\Media` paths. They show no real titles, personal files or paths,
+keys or unreleased features, and no screenshot is reused from another product.
+The ten 1920 × 1080 captures, in listing order, are: Rename review (light),
+Rename review (dark), Test Plan, a destination conflict, a completed batch,
+History revert, the Presets menu, the Filter tool, Settings providers and the
+command console. Two cosmetic quirks of the app are visible and are not edited
+out: the status bar counts include hidden NFO companion rows (for example
+"9 file(s) | 18 matched"), and History labels the mixed TV and movie batch
+"TV series". Re-capture any screenshot whose app text changes before submission.
 
 ## Restricted capability explanation
 

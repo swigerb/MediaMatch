@@ -149,7 +149,13 @@ These helpers are implemented components, not a claim that every entry point use
 
 ## Screenshots
 
-> *Screenshots coming soon — the Windows app uses WinUI 3, Mica, dark mode and paired Rename rows.*
+The sample files are fictional and were matched offline from local NFO files. The [Store listing folder](store-submission/listing-imports/1.0.0/MediaMatch-1.0.0-store-listing/screenshots) also has captures of presets, the Filter tool, provider settings and the command console.
+
+| Review every proposed name | The same review in the dark theme |
+|---|---|
+| ![Media Match Rename page in light theme: fictional TV episodes and films with each source file name beside its new matched name, all rows checked and the Apply button highlighted.](store-submission/listing-imports/1.0.0/MediaMatch-1.0.0-store-listing/screenshots/01-rename-review-light.png) | ![Media Match Rename page in dark theme with the same matched list and a green banner reading Preview ready.](store-submission/listing-imports/1.0.0/MediaMatch-1.0.0-store-listing/screenshots/02-rename-review-dark.png) |
+| **Resolve conflicts on the row** | **Revert by session or by file** |
+| ![Media Match Rename page with an amber review banner and one row showing that the destination file already exists, with Edit filename, Choose folder, Auto-number, Replace and Skip buttons.](store-submission/listing-imports/1.0.0/MediaMatch-1.0.0-store-listing/screenshots/04-rename-conflict-light.png) | ![Media Match Rename History page with a session list, original and new file names, and Revert Session, Revert Checked Files, Export and Clear History buttons.](store-submission/listing-imports/1.0.0/MediaMatch-1.0.0-store-listing/screenshots/06-history-revert-light.png) |
 
 ---
 
