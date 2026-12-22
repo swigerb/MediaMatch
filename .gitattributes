@@ -7,3 +7,7 @@
 
 # Preserve upstream license bytes and their inventory hashes.
 THIRD_PARTY_LICENSES/** -text
+
+# Ship identical project notice bytes from every OS (#202).
+LICENSE text eol=lf
+THIRD_PARTY_NOTICES.md text eol=lf

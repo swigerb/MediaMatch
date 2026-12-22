@@ -1,5 +1,5 @@
 name: UX designer review
-run-name: PR #${{ inputs.pr_number }} @ ${{ inputs.head_sha }} [${{ inputs.correlation_id }}]
+run-name: "PR #${{ inputs.pr_number }} @ ${{ inputs.head_sha }} [${{ inputs.correlation_id }}]"
 
 on:
   workflow_dispatch:

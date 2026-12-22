@@ -95,11 +95,24 @@ conflict row as the only conflict interface (#195).
 
 ## Test evidence
 
-No independent native Windows 11 acceptance sign-off accompanies this release;
-[#138](https://github.com/swigerb/MediaMatch/issues/138) tracks that gate and
-the other open acceptance items. The Windows packages were built and
-round-trip verified from the exact release commit by the release workflow.
+The owner waived the independent native Windows 11 acceptance sign-off for 1.0
+on 22 December 2026 and recorded the decision in
+[MAINTAINER-DECISIONS.md](https://github.com/swigerb/MediaMatch/blob/v1.0.0/docs/validation/MAINTAINER-DECISIONS.md).
+The sign-off was waived, not passed. Every other hosted check (build, all test
+suites and the cross-platform builds) passed on the release commit, and the
+release workflow built and round-trip verified the Windows packages from that
+exact commit.
 
+A Windows App Certification Kit 10.0.26100.7705 diagnostic of the
+reserved-identity Store packages on a hosted Windows 11 client found no failed
+required test in either the x64 or the ARM64 package (21 of 24 tests passed).
+The two optional findings are duplicate type GUIDs in the Windows App SDK
+metadata files and references to process-launch APIs, which the app uses to
+open folders and links. The one warning concerns DPI awareness that the app
+manifest does declare (`PerMonitorV2`). Partner Center runs its own
+certification on submission.
+
+- [Owner decisions and the 1.0 waiver](https://github.com/swigerb/MediaMatch/blob/v1.0.0/docs/validation/MAINTAINER-DECISIONS.md)
 - [Independent native Windows 11 acceptance gate (#138)](https://github.com/swigerb/MediaMatch/issues/138)
 - [Native Windows ARM64 installer evidence and Snapdragon checklist](https://github.com/swigerb/MediaMatch/issues/210)
 - [ARM64 native installer packaging](https://github.com/swigerb/MediaMatch/pull/212)

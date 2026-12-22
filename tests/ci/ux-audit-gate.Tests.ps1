@@ -893,6 +893,23 @@ exit /b 0
 }
 
 Describe 'ux-audit hosted report workflow' {
+    It 'quotes the review run-name so the Hyper-V orchestrator can find its dispatched run' {
+        $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+        $workflow = Get-Content -LiteralPath (Join-Path $repoRoot '.github/workflows/ux-designer-review.yml')
+        $runName = @($workflow | Where-Object { $_ -match '^run-name:' })
+        $runName.Count | Should -Be 1
+        # Unquoted, " #" starts a YAML comment and every run is titled just "PR".
+        $runName[0] | Should -Match '^run-name: "[^"]+"\s*$'
+        $template = [regex]::Match($runName[0], '^run-name: "([^"]+)"').Groups[1].Value
+        $rendered = $template.Replace('${{ inputs.pr_number }}', '96').
+            Replace('${{ inputs.head_sha }}', ('a' * 40)).
+            Replace('${{ inputs.correlation_id }}', '11111111-1111-4111-8111-111111111111')
+
+        $orchestrator = Get-Content -LiteralPath (Join-Path $repoRoot 'infra/ux-runner/hyperv/Invoke-HyperVUxReview.ps1') -Raw
+        $orchestrator | Should -Match ([regex]::Escape('$expectedDisplayTitle = "PR #$PrNumber @ $HeadSha [$correlationId]"'))
+        $rendered | Should -BeExactly "PR #96 @ $('a' * 40) [11111111-1111-4111-8111-111111111111]"
+    }
+
     It 'schedules the required pull request job for validation-only evidence updates' {
         $workflow = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../.github/workflows/ux-audit.yml') -Raw
         $paths = [regex]::Match($workflow, '(?m)^  pull_request:\s+paths:\r?\n((?:      - .+\r?\n)+)').Groups[1].Value

@@ -53,11 +53,18 @@ straight from a checkout.
 4. **Store listings > English (United States) > Import listings > Import folder:** choose the
    unzipped `MediaMatch-1.0.0-store-listing` folder. Fix anything the import reports; nothing is
    saved until every error is resolved. Check the description, screenshots and captions once.
-5. **Properties:** category, the privacy policy URL
-   `https://swigerb.github.io/MediaMatch/privacy.html`, website, support contact and system
-   requirements.
-6. **Pricing and availability** and **Age ratings:** complete them yourself; these are your decisions.
-7. **Submission options:** paste the restricted-capability explanation and the reviewer notes from
+5. **Properties:** category **Utilities & tools** (no subcategory needed), privacy policy URL
+   `https://swigerb.github.io/MediaMatch/privacy.html`, website `https://github.com/swigerb/MediaMatch`,
+   support contact `https://github.com/swigerb/MediaMatch/issues`. System requirements: Windows 11,
+   x64 or ARM64; leave hardware minimums at their defaults. Do not tick "tested to meet accessibility
+   guidelines" (no independent accessibility sign-off exists for 1.0).
+6. **Pricing and availability:** Free, all markets, public and discoverable, "Publish as soon as it
+   passes certification". No free trial, sale or in-app purchases.
+7. **Age ratings:** choose the app (not game) questionnaire and answer from what the app does. It has
+   no chat, user-to-user content, ads, purchases, gambling, web browser or location sharing; it reads
+   and renames local files and looks up film and TV metadata (titles, episode names, posters) from
+   public providers. These answers normally produce the lowest rating (IARC 3+, ESRB Everyone).
+8. **Submission options:** paste the restricted-capability explanation and the reviewer notes from
    [the listing guide](store-listing.md), then submit for certification.
 
 After certification, add the real Store URL to the README and the project site, and verify installation

@@ -1,5 +1,15 @@
 # Media Match 1.0 | Owner decisions
 
+**22 December 2026 — 1.0 landing waiver approved by the owner ("Waiver approved.").** This supersedes the 21 December "landing blocked" record below wherever they conflict.
+
+- [x] **What is waived.** The native Windows 11 designer sign-off required by [Overall Gate Evaluation](https://github.com/swigerb/MediaMatch/rules/30052969), the Scout witness checks and the independent native review items below, for 1.0 only. They are waived, not passed.
+- [x] **How it was used.** One landing of the exact hosted-CI-tested release commit on `master` by fast-forward. A repository-admin bypass was added to ruleset 30052969 for that push only, removed immediately, and the ruleset was verified identical to its saved state. The waiver is recorded on [#215](https://github.com/swigerb/MediaMatch/pull/215).
+- [x] **Why.** Native sign-off was unobtainable: the `MediaMatch-UX-Review` guest administrator credential was unavailable, and `ux-designer-review.yml` titled every run "PR" (an unquoted ` #` is a YAML comment), so the Hyper-V orchestrator could never identify its run. The release commit quotes the title and adds a test for it.
+- [x] **Evidence instead.** Every hosted check except the gate is green on the landed commit. The rename-selection stop below is closed by #258 (findings 1–4 fixed and re-verified against the production view models). A [Windows App Certification Kit diagnostic](https://github.com/swigerb/MediaMatch/pull/215#issuecomment-7971825294) on a hosted Windows 11 client found no failed required test in the reserved-identity x64 or ARM64 package.
+- [x] **Release authorizations.** Dispatch and publish `v1.0.0` (unsigned Velopack x64 and ARM64 plus portable ZIPs), build the Store `.msixupload` from `master`, and close the issues the release delivers. The owner uploads the `.msixupload` and listing folder in Partner Center.
+
+## History: 21 December 2026 (superseded by the waiver above)
+
 **21 December 2026 UTC — landing blocked.** No bypass, release dispatch (even a draft), signing or Store submission.
 
 ## Resolve the engineering stop first
