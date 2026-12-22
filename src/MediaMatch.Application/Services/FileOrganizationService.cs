@@ -17,6 +17,11 @@ namespace MediaMatch.Application.Services;
 /// </summary>
 public sealed class FileOrganizationService : IFileOrganizationService
 {
+    private const string MissingReplacementDestination =
+        "Replace is blocked because the reviewed destination is now missing.";
+
+    private sealed class ReplacementNotStartedException(string message) : IOException(message) { }
+
     private readonly IRenamePreviewService _previewService;
     private readonly IFileSystem _fileSystem;
     private readonly ILogger<FileOrganizationService> _logger;
@@ -167,9 +172,11 @@ public sealed class FileOrganizationService : IFileOrganizationService
                             $"Destination is a directory: {item.NewPath}");
                     }
 
-                    if (item.ConflictResolution == ConflictResolution.Replace &&
-                        _fileSystem.FileExists(item.NewPath))
+                    if (item.ConflictResolution == ConflictResolution.Replace)
                     {
+                        if (!_fileSystem.FileExists(item.NewPath))
+                            throw new IOException(MissingReplacementDestination);
+
                         if (_undoJournal is null ||
                             _checksumService is null ||
                             string.IsNullOrWhiteSpace(item.ExistingDestinationSha256) ||
@@ -352,7 +359,8 @@ public sealed class FileOrganizationService : IFileOrganizationService
                     var currentCompleted = completed.Any(
                         operation => operation.EntryId == entryId);
                     var restored = true;
-                    if (!currentCompleted)
+                    var mayHaveDisplaced = displacedPath is not null && ex is not ReplacementNotStartedException;
+                    if (!currentCompleted && mayHaveDisplaced)
                     {
                         restored = await RestoreDisplacedAfterFailureAsync(
                             item.NewPath,
@@ -375,7 +383,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
                             }
                             else
                             {
-                                if (displacedPath is not null)
+                                if (mayHaveDisplaced)
                                 {
                                     await _undoJournal.MarkRolledBackAsync(
                                         entryId,
@@ -493,8 +501,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
                 if (item.ConflictResolution == ConflictResolution.Replace &&
                     !_fileSystem.FileExists(item.NewPath))
                 {
-                    return (item,
-                        error: "Replace is blocked because the reviewed destination is now missing.");
+                    return (item, error: MissingReplacementDestination);
                 }
 
                 if (_fileSystem.FileExists(item.NewPath) &&
@@ -625,20 +632,21 @@ public sealed class FileOrganizationService : IFileOrganizationService
         if (!DestinationPathSafety.TryValidateDestination(outputRoot, destination, out error))
             throw new IOException(error);
 
-        if (_fileSystem.FileExists(destination) &&
-            !CaseSafeFileMove.IsSameFile(_fileSystem, source, destination))
+        if (displacedPath is not null)
         {
-            if (displacedPath is null || displacedSha256 is null || _checksumService is null)
-                throw new IOException($"Destination already exists: {destination}");
+            if (!_fileSystem.FileExists(destination))
+                throw new ReplacementNotStartedException(MissingReplacementDestination);
+            if (displacedSha256 is null || _checksumService is null)
+                throw new ReplacementNotStartedException("Replace is blocked because recoverability evidence is unavailable.");
             var identityError = GetReplacementIdentityError(source, destination);
             if (identityError is not null)
-                throw new IOException(identityError);
+                throw new ReplacementNotStartedException(identityError);
 
             var currentHash = await _checksumService
                 .ComputeAsync(destination, ChecksumAlgorithm.Sha256, ct: ct)
                 .ConfigureAwait(false);
             if (!string.Equals(currentHash, displacedSha256, StringComparison.OrdinalIgnoreCase))
-                throw new IOException(
+                throw new ReplacementNotStartedException(
                     "Replace blocked because the existing destination changed after review.");
 
             _fileSystem.MoveFile(destination, displacedPath);
@@ -669,6 +677,11 @@ public sealed class FileOrganizationService : IFileOrganizationService
                 throw new IOException(
                     "Replace blocked because the reviewed source changed after review.");
             }
+        }
+        else if (_fileSystem.FileExists(destination) &&
+                 !CaseSafeFileMove.IsSameFile(_fileSystem, source, destination))
+        {
+            throw new IOException($"Destination already exists: {destination}");
         }
 
         switch (action)

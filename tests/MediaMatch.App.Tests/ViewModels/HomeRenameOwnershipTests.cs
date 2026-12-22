@@ -815,6 +815,42 @@ public sealed class HomeRenameOwnershipTests : IDisposable
     }
 
     [Fact]
+    public async Task Match_UncheckedSourceSubtitle_RequiresExplicitReviewOfWholeUnit()
+    {
+        var subtitle = Path.ChangeExtension(_a, ".en.srt");
+        File.WriteAllText(subtitle, "subtitle");
+        _home.AddFiles([subtitle]);
+        _home.SetOriginalFilesSelected(true);
+        _home.OriginalFiles.Single(row => row.FilePath == subtitle).IsSelected = false;
+
+        await _home.MatchCommand.ExecuteAsync(null);
+
+        _previews.Single().Should().Equal(_a);
+        _home.MatchedFiles.Select(row => row.FilePath).Should().Equal(_a, subtitle);
+        _home.MatchedFiles.Should().OnlyContain(row => !row.IsSelected);
+        await AssertNoDispatchAsync();
+
+        _home.PairedReviewRows.Single(row => row.Review?.FilePath == _a).IsReviewSelected = true;
+        await _home.RenameCommand.ExecuteAsync(null);
+        _executions.Single().Items.Select(item => item.OriginalPath).Should().Equal(_a, subtitle);
+    }
+
+    [Fact]
+    public async Task Match_UncheckedSourceSubtitle_DoesNotAffectOtherUnits()
+    {
+        var subtitle = Path.ChangeExtension(_a, ".en.srt");
+        File.WriteAllText(subtitle, "subtitle");
+        _home.AddFiles([subtitle, _b]);
+        _home.SetOriginalFilesSelected(true);
+        _home.OriginalFiles.Single(row => row.FilePath == subtitle).IsSelected = false;
+
+        await _home.MatchCommand.ExecuteAsync(null);
+
+        _home.MatchedFiles.Where(row => row.IsSelected).Select(row => row.FilePath).Should().Equal(_b);
+        await AssertOnlyExecutionAsync(_b);
+    }
+
+    [Fact]
     public async Task Match_UncheckedVideoDuringPublication_DoesNotApproveLaterSubtitle()
     {
         var subtitle = Path.ChangeExtension(_a, ".en.srt");

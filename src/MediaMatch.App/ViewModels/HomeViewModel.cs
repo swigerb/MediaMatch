@@ -3981,11 +3981,16 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         }
     }
 
-    private static HashSet<string> GetSafeInitialSelectionPaths(FileOrganizationPlan plan)
+    private HashSet<string> GetSafeInitialSelectionPaths(FileOrganizationPlan plan)
     {
         var comparer = OperatingSystem.IsWindows()
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
+        // Discovery can bring an unchecked subtitle back into its video's review unit.
+        // Keep the unit together, but require an explicit review check before applying it.
+        var excluded = _hasExplicitSourceSelection
+            ? OriginalFiles.Where(row => !row.IsSelected).Select(row => row.FilePath).ToHashSet(comparer)
+            : null;
         var safePaths = new HashSet<string>(comparer);
         foreach (var unit in plan.Items.GroupBy(item =>
                      item.UnitId == Guid.Empty
@@ -3993,6 +3998,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                          : item.UnitId.ToString()))
         {
             if (unit.All(item =>
+                    excluded?.Contains(item.OriginalPath) != true &&
                     HomeWorkflowState.IsSafeForInitialSelection(item) &&
                     !FileOrganizationNoOp.IsSameFileDestination(item, plan.Action) &&
                     !FileOrganizationNoOp.HasAlreadyOrganizedMessage(item)))
