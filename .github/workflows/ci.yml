@@ -113,6 +113,12 @@ jobs:
           dotnet build tests/MediaMatch.EndToEnd.Tests --no-restore -c Release
           dotnet build tests/MediaMatch.ShellExtension.Tests --no-restore -c Release
 
+      - name: Test Store-managed updates in the linked Settings view model
+        run: >-
+          dotnet test tests/MediaMatch.App.Tests --no-restore -c Release -p:MediaMatchStore=true
+          --filter "FullyQualifiedName~SettingsViewModelTests.CheckForUpdates_StoreBuild_NeverCallsDirectService"
+          -- RunConfiguration.TreatNoTestsAsError=true
+
       - name: Build Windows GUI (Debug and Release x64)
         run: |
           $PSNativeCommandUseErrorActionPreference = $true

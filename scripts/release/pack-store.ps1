@@ -11,11 +11,21 @@ param(
     [Parameter(ParameterSetName = 'ReservedIdentity')]
     [string]$ExpectedVersion,
 
+    [Parameter(ParameterSetName = 'ReservedIdentity')]
+    [string]$ExpectedDisplayName,
+
+    [Parameter(ParameterSetName = 'ReservedIdentity')]
+    [string]$ExpectedPublisherDisplayName,
+
     [Parameter(Mandatory, ParameterSetName = 'LocalValidation')]
     [switch]$LocalValidation,
 
     [ValidateSet('win-x64', 'win-arm64')]
     [string]$RuntimeIdentifier = 'win-x64',
+
+    [string]$PdbCmfPath,
+
+    [string]$NuGetSource = 'https://packagefeedproxy.microsoft.io/nuget/v3/index.json',
 
     [string]$ArtifactRoot
 )
@@ -28,7 +38,6 @@ $ProjectPath = Join-Path $RepositoryRoot 'src\MediaMatch.App\MediaMatch.App.cspr
 $BuildPropertiesPath = Join-Path $RepositoryRoot 'Directory.Build.props'
 $ManifestPath = Join-Path $RepositoryRoot 'src\MediaMatch.App\Package.appxmanifest'
 $ValidatorPath = Join-Path $PSScriptRoot 'Test-StorePayload.ps1'
-$NuGetSource = 'https://packagefeedproxy.microsoft.io/nuget/v3/index.json'
 $architecture = if ($RuntimeIdentifier -eq 'win-x64') { 'x64' } else { 'arm64' }
 
 $versionNodes = @(Select-Xml -LiteralPath $BuildPropertiesPath -XPath '/Project/PropertyGroup/Version')
@@ -42,27 +51,39 @@ if ($projectVersion -notmatch '^(?<major>[0-9]+)\.(?<minor>[0-9]+)\.(?<patch>[0-
 $projectNumericPrefix = "$($Matches.major).$($Matches.minor).$($Matches.patch)"
 [xml]$manifest = Get-Content -LiteralPath $ManifestPath -Raw
 $manifestVersion = $manifest.Package.Identity.Version
-if (-not $manifestVersion.StartsWith("$projectNumericPrefix.", [StringComparison]::Ordinal)) {
+if ($LocalValidation -and -not $manifestVersion.StartsWith("$projectNumericPrefix.", [StringComparison]::Ordinal)) {
     throw "Store manifest version '$manifestVersion' does not match project Version '$projectVersion'."
 }
 
 if (-not $LocalValidation) {
     if ([string]::IsNullOrWhiteSpace($ExpectedPackageName) -or
         $ExpectedPackageName -eq 'MediaMatch.StoreIdentityPending' -or
-        $ExpectedPackageName -eq 'MightyB.PodWin') {
+        $ExpectedPackageName -match '(?i)podwin') {
         throw 'Reserved Store packaging requires a non-placeholder MediaMatch package name.'
     }
     if ($ExpectedPublisher -cnotmatch '\ACN=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\z') {
         throw 'Reserved Store packaging requires a Partner Center Publisher of the form CN=<GUID>.'
     }
-    if ($manifest.Package.Identity.Name -cne $ExpectedPackageName -or
-        $manifest.Package.Identity.Publisher -cne $ExpectedPublisher) {
-        throw 'The source manifest does not match the supplied Partner Center reservation.'
+    if ($ExpectedVersion -notmatch '^[1-9][0-9]*\.[0-9]+\.[0-9]+\.0$' -or
+        @($ExpectedVersion.Split('.') | Where-Object { [uint64]$_ -gt 65535 }).Count -gt 0) {
+        throw 'An owner-confirmed Store version of Major.Minor.Build.0 is required (each component <= 65535).'
+    }
+    if ([string]::IsNullOrWhiteSpace($ExpectedDisplayName) -or
+        [string]::IsNullOrWhiteSpace($ExpectedPublisherDisplayName)) {
+        throw 'The exact reserved display name and publisher display name are required.'
+    }
+    if ($ExpectedDisplayName -match '(?i)podwin' -or
+        $ExpectedPublisherDisplayName -match '(?i)podwin') {
+        throw 'PodWin identity fields cannot be used for Media Match.'
     }
 }
 
 if (-not (Test-Path -LiteralPath $DotNetPath -PathType Leaf)) {
     throw "Required dotnet host not found: $DotNetPath"
+}
+if (-not [string]::IsNullOrWhiteSpace($PdbCmfPath) -and
+    -not (Test-Path -LiteralPath $PdbCmfPath -PathType Leaf)) {
+    throw "Symbol packaging tool not found: $PdbCmfPath"
 }
 
 $artifactRoot = if ([string]::IsNullOrWhiteSpace($ArtifactRoot)) {
@@ -78,6 +99,18 @@ if (Test-Path -LiteralPath $packageDirectory) {
     throw "Store output already exists; choose a fresh ArtifactRoot to preserve prior artifacts: $packageDirectory"
 }
 New-Item -ItemType Directory -Path $packageDirectory -Force | Out-Null
+$buildManifest = $null
+if (-not $LocalValidation) {
+    $manifest.Package.Identity.Name = $ExpectedPackageName
+    $manifest.Package.Identity.Publisher = $ExpectedPublisher
+    $manifest.Package.Identity.Version = $ExpectedVersion
+    $manifest.Package.Properties.DisplayName = $ExpectedDisplayName
+    $manifest.Package.Properties.PublisherDisplayName = $ExpectedPublisherDisplayName
+    $visual = $manifest.SelectSingleNode("//*[local-name()='VisualElements']")
+    $visual.SetAttribute('DisplayName', $ExpectedDisplayName)
+    $buildManifest = Join-Path $packageDirectory 'MediaMatch.Store.appxmanifest'
+    $manifest.Save($buildManifest)
+}
 
 function Invoke-DotNet {
     param([Parameter(Mandatory)][string[]]$Arguments)
@@ -97,7 +130,7 @@ Invoke-DotNet -Arguments @(
     '--source',
     $NuGetSource
 )
-Invoke-DotNet -Arguments @(
+$buildArguments = @(
     'build',
     $ProjectPath,
     '--no-restore',
@@ -110,6 +143,13 @@ Invoke-DotNet -Arguments @(
     '-p:AppxPackageSigningEnabled=false',
     "-p:AppxPackageDir=$($packageDirectory.TrimEnd('\'))\"
 )
+if ($buildManifest) {
+    $buildArguments += "-p:MediaMatchStoreManifest=$buildManifest"
+}
+if (-not [string]::IsNullOrWhiteSpace($PdbCmfPath)) {
+    $buildArguments += "-p:MsPdbCmfExeFullpath=$PdbCmfPath"
+}
+Invoke-DotNet -Arguments $buildArguments
 
 $packages = @(Get-ChildItem -LiteralPath $packageDirectory -Recurse -File -Filter '*.msix')
 if ($packages.Count -ne 1) {
@@ -119,6 +159,7 @@ if ($packages.Count -ne 1) {
 $validatorArguments = @{
     Package = $packages[0].FullName
     Architecture = $architecture
+    VerifyNotices = $true
 }
 if ($LocalValidation) {
     $validatorArguments.AllowUnreservedIdentity = $true
@@ -126,12 +167,9 @@ if ($LocalValidation) {
 else {
     $validatorArguments.ExpectedPackageName = $ExpectedPackageName
     $validatorArguments.ExpectedPublisher = $ExpectedPublisher
-    if (-not [string]::IsNullOrWhiteSpace($ExpectedVersion)) {
-        $validatorArguments.ExpectedVersion = $ExpectedVersion
-    }
-    else {
-        $validatorArguments.ExpectedVersion = $manifestVersion
-    }
+    $validatorArguments.ExpectedVersion = $ExpectedVersion
+    $validatorArguments.ExpectedDisplayName = $ExpectedDisplayName
+    $validatorArguments.ExpectedPublisherDisplayName = $ExpectedPublisherDisplayName
 }
 
 & $ValidatorPath @validatorArguments

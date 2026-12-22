@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <DefineConstants>$(DefineConstants);MEDIAMATH_TESTS</DefineConstants>
+    <DefineConstants Condition="'$(MediaMatchStore)' == 'true'">$(DefineConstants);MEDIAMATCH_STORE</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

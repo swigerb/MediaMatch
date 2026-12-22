@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Text;
 using System.Xml.Linq;
 using FluentAssertions;
 
@@ -47,6 +48,7 @@ public sealed class StorePackagingTests : IDisposable
         projectText.Should().Contain("<WindowsPackageType>MSIX</WindowsPackageType>");
         projectText.Should().Contain("<AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>");
         projectText.Should().Contain("<DefineConstants>$(DefineConstants);MEDIAMATCH_STORE</DefineConstants>");
+        projectText.Should().Contain("<Compile Remove=\"Services\\VelopackStartup.cs\" />");
         projectText.Should().Contain("MediaMatchStore and MediaMatchVelopack cannot be enabled together.");
         projectText.Should().Contain(
             "Condition=\"'$(MediaMatchStore)' != 'true'\"");
@@ -87,6 +89,73 @@ public sealed class StorePackagingTests : IDisposable
         result.ExitCode.Should().Be(0, result.Output);
     }
 
+    [Fact]
+    public async Task ValidatePayload_ChangedNotice_RejectsWhenComparingWithSource()
+    {
+        var package = CreatePayloadFixture("MediaMatch.StoreIdentityPending", "CN=AppPublisher", "1.0.0.0");
+        var result = await ValidateAsync(package, "-AllowUnreservedIdentity", "-VerifyNotices");
+
+        result.ExitCode.Should().NotBe(0);
+        result.Output.Should().Contain("notice differs from source: LICENSE.txt");
+    }
+
+    [Theory]
+    [InlineData("10.0.17763.0", "Windows.FullTrustApplication", "Windows 11")]
+    [InlineData("10.0.22000.0", "Other.EntryPoint", "entry point")]
+    public async Task ValidatePayload_UnsupportedPlatformOrEntrypoint_Rejects(
+        string minVersion, string entryPoint, string error)
+    {
+        var package = CreatePayloadFixture("MediaMatch.StoreIdentityPending", "CN=AppPublisher", "1.0.0.0",
+            minVersion: minVersion, entryPoint: entryPoint);
+        var result = await ValidateAsync(package, "-AllowUnreservedIdentity");
+
+        result.ExitCode.Should().NotBe(0);
+        result.Output.Should().Contain(error);
+    }
+
+    [Fact]
+    public async Task PackStore_MissingOwnerVersion_RejectsBeforeCreatingOutput()
+    {
+        var output = Path.Combine(_tempDirectory, "untouched");
+        var result = await RunScriptAsync("pack-store.ps1",
+            "-ExpectedPackageName", "MightyB.MediaMatchFixture", "-ExpectedPublisher", MightyBPublisher,
+            "-ArtifactRoot", output, "-DotNetPath", Path.Combine(_tempDirectory, "absent-dotnet"));
+
+        result.ExitCode.Should().NotBe(0);
+        result.Output.Should().Contain("owner-confirmed Store version");
+        Directory.Exists(output).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task PackStoreBundle_MismatchedPackageFamily_RejectsBeforeCreatingOutput()
+    {
+        var git = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = RepositoryRoot,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        git.ArgumentList.Add("rev-parse");
+        git.ArgumentList.Add("HEAD");
+        using var process = Process.Start(git) ?? throw new InvalidOperationException("git did not start.");
+        var sha = (await process.StandardOutput.ReadToEndAsync()).Trim();
+        await process.WaitForExitAsync();
+        process.ExitCode.Should().Be(0);
+        var output = Path.Combine(_tempDirectory, "bad-family");
+        var result = await RunScriptAsync("pack-store-bundle.ps1",
+            "-ExpectedPackageName", "Contoso.MediaMatchTestFixture",
+            "-ExpectedPublisher", "CN=00000000-0000-0000-0000-000000000001",
+            "-ExpectedVersion", "1.0.2.0", "-ExpectedDisplayName", "Media Match Fixture",
+            "-ExpectedPublisherDisplayName", "Fixture Publisher",
+            "-ExpectedPackageFamilyName", "Contoso.MediaMatchTestFixture_0000000000000",
+            "-StoreId", "TEST00000000", "-SourceSha", sha, "-ArtifactRoot", output);
+
+        result.ExitCode.Should().NotBe(0);
+        result.Output.Should().Contain("Package family name does not match");
+        Directory.Exists(output).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData("Velopack.dll", "Direct updater content")]
     [InlineData("nested/Update.exe", "Direct updater content")]
@@ -99,6 +168,32 @@ public sealed class StorePackagingTests : IDisposable
 
         result.ExitCode.Should().NotBe(0);
         result.Output.Should().Contain(error);
+    }
+
+    [Theory]
+    [InlineData("MediaMatch.App.dll", "UpdateCheckService")]
+    [InlineData("MediaMatch.App.dll", "DownloadAndApplyAsync")]
+    [InlineData("MediaMatch.App.dll", "UpdateViewModel")]
+    [InlineData("MediaMatch.App.dll", "Velopack not yet integrated", true)]
+    [InlineData("MediaMatch.App.deps.json", """{"libraries":{"Velopack/1.2.161":{}}}""")]
+    public async Task ValidatePayload_DirectUpdaterWithoutSeparateDll_Rejects(
+        string entry, string content, bool utf16Literal = false)
+    {
+        var package = CreatePayloadFixture("MightyB.MediaMatchFixture", MightyBPublisher, "1.0.0.0");
+        using (var archive = ZipFile.Open(package, ZipArchiveMode.Update))
+        {
+            using var stream = archive.GetEntry(entry)!.Open();
+            stream.SetLength(0);
+            if (utf16Literal)
+                stream.WriteByte(0x01);
+            stream.Write((utf16Literal ? Encoding.Unicode : Encoding.UTF8).GetBytes(content));
+        }
+
+        var result = await ValidateAsync(package,
+            "-ExpectedPackageName", "MightyB.MediaMatchFixture", "-ExpectedPublisher", MightyBPublisher);
+
+        result.ExitCode.Should().NotBe(0);
+        result.Output.Should().Contain("Direct updater content");
     }
 
     [Theory]
@@ -122,7 +217,8 @@ public sealed class StorePackagingTests : IDisposable
     }
 
     private string CreatePayloadFixture(
-        string name, string publisher, string version, string? extraEntry = null)
+        string name, string publisher, string version, string? extraEntry = null,
+        string minVersion = "10.0.22000.0", string entryPoint = "Windows.FullTrustApplication")
     {
         var path = Path.Combine(_tempDirectory, "payload.msix");
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
@@ -132,8 +228,8 @@ public sealed class StorePackagingTests : IDisposable
                      xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities">
               <Identity Name="{name}" Publisher="{publisher}" Version="{version}" ProcessorArchitecture="x64" />
               <Properties><DisplayName>Media Match</DisplayName><PublisherDisplayName>MightyB</PublisherDisplayName></Properties>
-              <Dependencies><TargetDeviceFamily Name="Windows.Desktop" /></Dependencies>
-              <Applications><Application Id="App"><uap:VisualElements DisplayName="Media Match" /></Application></Applications>
+              <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="{minVersion}" /></Dependencies>
+              <Applications><Application Id="App" Executable="MediaMatch.App.exe" EntryPoint="{entryPoint}"><uap:VisualElements DisplayName="Media Match" /></Application></Applications>
               <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
             </Package>
             """);
@@ -141,10 +237,13 @@ public sealed class StorePackagingTests : IDisposable
         foreach (var entry in new[]
         {
             "resources.pri", "MediaMatch.App.exe", "MediaMatch.App.dll", "MediaMatch.App.deps.json",
-            "MediaMatch.App.runtimeconfig.json", "LICENSE.txt", "THIRD_PARTY_NOTICES.md"
+            "MediaMatch.App.runtimeconfig.json", "LICENSE.txt", "THIRD_PARTY_NOTICES.md",
+            "Assets/StoreLogo.png", "Assets/Square150x150Logo.scale-200.png",
+            "Assets/Square44x44Logo.scale-200.png", "Assets/Wide310x150Logo.scale-200.png",
+            "Assets/SplashScreen.scale-200.png"
         })
         {
-            WriteEntry(entry, "payload fixture");
+            WriteEntry(entry, entry == "MediaMatch.App.dll" ? "IUpdateCheckService" : "payload fixture");
         }
         if (extraEntry is not null)
         {

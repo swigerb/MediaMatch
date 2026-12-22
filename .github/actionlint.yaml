@@ -2,3 +2,6 @@ self-hosted-runner:
   labels:
     - windows-11
     - hyperv-ephemeral
+    - store-controller
+    - store-win11-x64
+    - store-win11-arm64

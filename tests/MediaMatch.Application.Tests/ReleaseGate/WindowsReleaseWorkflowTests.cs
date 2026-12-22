@@ -119,6 +119,83 @@ public sealed class WindowsReleaseWorkflowTests
             "    [bool]$ExpectedPrerelease");
     }
 
+    [Theory]
+    [InlineData("pass", null)]
+    [InlineData("moved-master", "current integrated master")]
+    [InlineData("old-build", "exact release SHA")]
+    [InlineData("other-workflow", "exact release SHA")]
+    [InlineData("failed-run", "exact release SHA")]
+    [InlineData("missing-arm", "qualification job")]
+    [InlineData("skipped-wack", "qualification step")]
+    [InlineData("wrong-upload", "qualification job")]
+    [InlineData("api-error", "could not verify")]
+    public void WindowsDraft_RequiresSuccessfulNativeWackForTheseBytes(string scenario, string? rejection)
+    {
+        RunPowerShell("""
+            $ErrorActionPreference = 'Stop'
+            $sha = 'a' * 40
+            $hash = 'B' * 64
+            function gh {
+                $global:LASTEXITCODE = 0
+                $path = $args[-1]
+                switch ($path) {
+                    'repos/example/test/git/ref/heads/master' {
+                        $tip = if ($env:WACK_CASE -eq 'moved-master') { 'f' * 40 } else { $sha }
+                        @{object=@{sha=$tip}} | ConvertTo-Json
+                    }
+                    'repos/example/test/actions/workflows/store-qualification.yml' { '{"id":11}' }
+                    'repos/example/test/actions/runs/99' {
+                        $repo=@{full_name='example/test'}
+                        $run=@{id=99; workflow_id=11; path='.github/workflows/store-qualification.yml';
+                          repository=$repo;head_repository=$repo; head_sha=$sha; run_attempt=2;
+                          event='workflow_dispatch';head_branch='master';status='completed';conclusion='success'}
+                        switch($env:WACK_CASE){
+                            'old-build' {$run.head_sha='c' * 40}
+                            'other-workflow' {$run.workflow_id=12}
+                            'failed-run' {$run.conclusion='failure'}
+                        }
+                        $run | ConvertTo-Json -Depth 4
+                    }
+                    'repos/example/test/actions/runs/99/attempts/2/jobs?per_page=100' {
+                        if ($env:WACK_CASE -eq 'api-error') { $global:LASTEXITCODE=1; return }
+                        $jobs = @(foreach ($name in 'Build integrated Store upload','Installed WACK x64',
+                            'Installed WACK arm64',"Qualify Store upload $hash") {
+                            if($name -eq 'Installed WACK arm64' -and $env:WACK_CASE -eq 'missing-arm'){continue}
+                            $step = if ($name.StartsWith('Build')) { 'Build once and pin upload and build evidence' }
+                                elseif ($name.StartsWith('Qualify')) { 'Verify both native reports and promote the tested bytes' }
+                                else { 'Install, launch and run WACK' }
+                            $conclusion=if($name -eq 'Installed WACK x64' -and $env:WACK_CASE -eq 'skipped-wack'){'skipped'}else{'success'}
+                            @{name=$name;status='completed';conclusion='success';steps=@(@{name=$step;status='completed';conclusion=$conclusion})}
+                        })
+                        @{total_count=$jobs.Count;jobs=$jobs} | ConvertTo-Json -Depth 6
+                    }
+                    default { throw "Unexpected API call: $path" }
+                }
+            }
+            $requested=if($env:WACK_CASE -eq 'wrong-upload'){'D' * 64}else{$hash}
+            & $env:WACK_GATE -Repository example/test -SourceSha $sha -RunId 99 -UploadSha256 $requested
+            """, new Dictionary<string, string?>
+            {
+                ["WACK_CASE"] = scenario,
+                ["WACK_GATE"] = Path.Combine(RepositoryRoot, "scripts", "release", "Assert-StoreWackRun.ps1")
+            }, expectedSuccess: rejection is null, expectedError: rejection);
+    }
+
+    [Fact]
+    public void NoWindowsDraftWithoutStoreQualificationAndNoPromotionBeforeBothNativeJobs()
+    {
+        var workflow = File.ReadAllText(WorkflowPath);
+        var draft = workflow[workflow.IndexOf("- name: Create private draft release", StringComparison.Ordinal)..];
+        var proof = draft.IndexOf("Assert-StoreWackRun.ps1", StringComparison.Ordinal);
+        proof.Should().BeGreaterThanOrEqualTo(0);
+        proof.Should().BeLessThan(draft.IndexOf("gh release create", StringComparison.Ordinal));
+        var store = File.ReadAllText(Path.Combine(RepositoryRoot, ".github", "workflows", "store-qualification.yml"));
+        GetJobBlock(store, "arm64").Should().Contain("needs: [package, x64]").And.Contain("-Stage arm64");
+        GetJobBlock(store, "x64").Should().Contain("-Stage x64");
+        GetJobBlock(store, "qualify").Should().Contain("needs: [package, x64, arm64]").And.Contain("-Stage Promote");
+        store.Should().NotContain("continue-on-error").And.NotContain("upload-artifact");
+    }
+
     [Fact]
     public void Workflow_PinsEveryActionAndPreservesProvenanceChecks()
     {

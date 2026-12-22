@@ -8,10 +8,12 @@ param(
     [string]$Architecture,
 
     [switch]$AllowUnreservedIdentity,
+    [switch]$VerifyNotices,
 
     [string]$ExpectedPackageName,
     [string]$ExpectedPublisher,
     [string]$ExpectedVersion,
+    [string]$ExpectedDisplayName = 'Media Match',
     [string]$ExpectedPublisherDisplayName = 'MightyB'
 )
 
@@ -58,11 +60,13 @@ try {
         "/*[local-name()='Package']/*[local-name()='Capabilities']/*"))
     $families = @($manifest.SelectNodes(
         "/*[local-name()='Package']/*[local-name()='Dependencies']/*[local-name()='TargetDeviceFamily']"))
+    $dependencies = @($manifest.SelectNodes(
+        "/*[local-name()='Package']/*[local-name()='Dependencies']/*"))
 
     if ($identity.ProcessorArchitecture -ne $Architecture) {
         throw "Store manifest architecture mismatch: expected $Architecture, found $($identity.ProcessorArchitecture)."
     }
-    if ($identity.Name -eq 'MightyB.PodWin') {
+    if ($identity.Name -match '(?i)podwin') {
         throw 'PodWin product identity cannot be reused for MediaMatch.'
     }
     if ($AllowUnreservedIdentity) {
@@ -101,18 +105,26 @@ try {
     if ($properties.PublisherDisplayName -cne $ExpectedPublisherDisplayName) {
         throw "PublisherDisplayName must be '$ExpectedPublisherDisplayName'."
     }
-    if ($properties.DisplayName -cne 'Media Match') {
-        throw 'The package display name must be Media Match.'
+    if ($properties.DisplayName -cne $ExpectedDisplayName) {
+        throw "The package display name must be '$ExpectedDisplayName'."
     }
-    if ($families.Count -ne 1 -or $families[0].GetAttribute('Name') -cne 'Windows.Desktop') {
+    if ($dependencies.Count -ne 1 -or $families.Count -ne 1 -or
+        $families[0].GetAttribute('Name') -cne 'Windows.Desktop') {
         throw 'Store package must declare exactly one Windows.Desktop target family.'
+    }
+    if ($families[0].GetAttribute('MinVersion') -cne '10.0.22000.0') {
+        throw 'Store package must target Windows 11 build 22000 or newer.'
     }
     if ($applications.Count -ne 1 -or $applications[0].GetAttribute('Id') -cne 'App') {
         throw 'Store package must declare exactly one Application with Id App.'
     }
+    if ($applications[0].GetAttribute('Executable') -cne 'MediaMatch.App.exe' -or
+        $applications[0].GetAttribute('EntryPoint') -cne 'Windows.FullTrustApplication') {
+        throw 'Store application entry point must be the full-trust MediaMatch.App.exe.'
+    }
     $visualElements = $applications[0].SelectSingleNode("*[local-name()='VisualElements']")
-    if (-not $visualElements -or $visualElements.GetAttribute('DisplayName') -cne 'Media Match') {
-        throw 'The Store application display name must be Media Match.'
+    if (-not $visualElements -or $visualElements.GetAttribute('DisplayName') -cne $ExpectedDisplayName) {
+        throw "The Store application display name must be '$ExpectedDisplayName'."
     }
     if ($capabilities.Count -ne 1 -or $capabilities[0].LocalName -cne 'Capability' -or
         $capabilities[0].GetAttribute('Name') -cne 'runFullTrust') {
@@ -125,6 +137,11 @@ try {
         'MediaMatch.App.dll',
         'MediaMatch.App.deps.json',
         'MediaMatch.App.runtimeconfig.json',
+        'Assets/StoreLogo.png',
+        'Assets/Square150x150Logo.scale-200.png',
+        'Assets/Square44x44Logo.scale-200.png',
+        'Assets/Wide310x150Logo.scale-200.png',
+        'Assets/SplashScreen.scale-200.png',
         'LICENSE.txt',
         'THIRD_PARTY_NOTICES.md'
     )) {
@@ -133,9 +150,36 @@ try {
         }
     }
 
+    if ($VerifyNotices) {
+        $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+        $sources = @(
+            @{ Source = (Join-Path $root 'LICENSE'); Entry = 'LICENSE.txt' }
+            @{ Source = (Join-Path $root 'THIRD_PARTY_NOTICES.md'); Entry = 'THIRD_PARTY_NOTICES.md' }
+        )
+        $licenseRoot = Join-Path $root 'THIRD_PARTY_LICENSES'
+        foreach ($file in Get-ChildItem -LiteralPath $licenseRoot -Recurse -File) {
+            $relative = [IO.Path]::GetRelativePath($licenseRoot, $file.FullName).Replace('\', '/')
+            $sources += @{ Source = $file.FullName; Entry = "THIRD_PARTY_LICENSES/$relative" }
+        }
+        foreach ($item in $sources) {
+            $entry = $zip.GetEntry($item.Entry)
+            if (-not $entry) { throw "Store payload is missing notice: $($item.Entry)" }
+            $stream = $entry.Open()
+            $hasher = [Security.Cryptography.SHA256]::Create()
+            try { $actual = [Convert]::ToHexString($hasher.ComputeHash($stream)) }
+            finally { $stream.Dispose(); $hasher.Dispose() }
+            if ($actual -cne (Get-FileHash -LiteralPath $item.Source -Algorithm SHA256).Hash) {
+                throw "Store payload notice differs from source: $($item.Entry)"
+            }
+        }
+    }
+
     $binary = Read-EntryText 'MediaMatch.App.dll'
-    if ($binary -match '(?i)Velopack|MediaMatchVelopack') {
-        throw 'Direct Velopack updater references were compiled into the Store assembly.'
+    # CLR identifiers are UTF-8, but the updater's name can also occur in UTF-16LE literals.
+    if ($binary -match '\bUpdateCheckService\b|UpdateViewModel|DownloadAndApplyAsync' -or
+        $binary.Replace("`0", '') -match 'Velopack' -or
+        (Read-EntryText 'MediaMatch.App.deps.json') -match 'Velopack') {
+        throw 'Direct updater content found in the Store application assembly or dependency manifest.'
     }
 
     Write-Output "Unsigned Store payload passed $Architecture validation: $packagePath"

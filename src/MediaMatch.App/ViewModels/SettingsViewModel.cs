@@ -369,6 +369,10 @@ public partial class SettingsViewModel : ViewModelBase
 
     public string CredentialRecoveryArchivePath { get; private set; } = string.Empty;
 
+#if MEDIAMATCH_STORE
+    public bool CanCheckForUpdates => false;
+    public string UpdateAvailabilityText => "Microsoft Store manages updates.";
+#else
     /// <summary>Gets a value indicating whether this build supports update checks.</summary>
     public bool CanCheckForUpdates => _updateCheckService?.SupportsUpdateChecks == true;
 
@@ -377,6 +381,7 @@ public partial class SettingsViewModel : ViewModelBase
         CanCheckForUpdates
             ? "Check for an application update."
             : "Unavailable in portable/preview build";
+#endif
 
     /// <summary>Gets a value indicating whether a failed settings load can be retried.</summary>
     public bool NeedsSettingsLoadRetry =>
@@ -897,6 +902,13 @@ public partial class SettingsViewModel : ViewModelBase
     }
 
     [RelayCommand(CanExecute = nameof(CanCheckForUpdates))]
+#if MEDIAMATCH_STORE
+    private Task CheckForUpdatesAsync()
+    {
+        SetStatus(UpdateAvailabilityText);
+        return Task.CompletedTask;
+    }
+#else
     private async Task CheckForUpdatesAsync()
     {
         if (_updateCheckService is null)
@@ -934,6 +946,7 @@ public partial class SettingsViewModel : ViewModelBase
             SetStatus("Could not check for updates. Try again later.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
         }
     }
+#endif
 
     [RelayCommand]
     private void ClearMovieOutputFolder() => MovieOutputFolder = string.Empty;

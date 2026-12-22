@@ -2,65 +2,91 @@
 
 ## Status
 
-MediaMatch is **not Store-submission ready**. The repository now has a separate
-unsigned MSIX build and local payload validation, but no Microsoft or Partner
-Center account is connected. Do not upload, publish, or associate a package
-until the owner reserves a new MediaMatch product and confirms its exact
-identity values.
+**Microsoft Store (MSIX), published by `MightyB`, is the official Windows
+distribution channel for Media Match.** The maintainer recorded this decision
+in [#38](https://github.com/swigerb/MediaMatch/issues/38) and has reserved the
+app name in Partner Center under `MightyB`. Do not reserve or create another
+product.
 
-The Velopack route remains separate. `scripts\release\pack-windows.ps1`
-publishes the per-user `MediaMatch.Desktop` installer under `win-x64-preview`
-for prerelease versions and `win-x64` for label-less stable versions. The
-Store route never enables `MediaMatchVelopack`, excludes the Velopack
-package reference, and does not run `VelopackApp.Build().Run()`. Microsoft
-Store owns updates for the MSIX channel; future Velopack direct updates must
-not be activated in a Store build.
+A name reservation is not a listing. Media Match is **not available in the
+Microsoft Store yet**: no package has been submitted or certified, and there is
+no public Store link. Until the owner verifies a live listing, describe this
+channel as **Microsoft Store — planned, name reserved**.
 
-## Verified PodWin publisher metadata
+MediaMatch is also **not Store-submission ready**. The repository has a
+separate unsigned MSIX build and local payload validation, but no Microsoft or
+Partner Center account is connected. Do not upload, publish, or associate a
+package until the owner confirms the exact Product identity values of the
+reserved Media Match product and approves the submission
+([#246](https://github.com/swigerb/MediaMatch/issues/246),
+[#247](https://github.com/swigerb/MediaMatch/issues/247),
+[#248](https://github.com/swigerb/MediaMatch/issues/248)).
 
-The authenticated `main` branch of `swigerb/PodWin` was inspected read-only.
-Its existing Store configuration verifies these publisher-level facts:
+## Distribution channels
 
-| Field | Verified PodWin value |
-| --- | --- |
-| Publisher display name | `MightyB` |
-| Manifest `Identity/Publisher` | `CN=6B570D4D-EF69-4FE4-A790-CF092F7A9166` |
-| Publisher ID portion of PFN | `d0y5j9g26c5nc` |
+| Channel | Role and availability | Signing | Updates |
+| --- | --- | --- | --- |
+| Microsoft Store MSIX (`MightyB`) | Official; planned, name reserved, not yet available | Microsoft signs the package after certification | Managed by the Microsoft Store |
+| GitHub Releases Velopack (`MediaMatch.Desktop`) | Direct-download alternative for x64 and native ARM64 | Unsigned | Manual: download and run the new `Setup.exe` |
 
-These values are publisher metadata, not MediaMatch product identity. PodWin's
-product name `PodWin`, package identity `MightyB.PodWin`, Store ID
-`9P48Q1CXZ8KH`, and package family name
-`MightyB.PodWin_d0y5j9g26c5nc` must never be copied into MediaMatch.
-The same MightyB publisher GUID is valid for a separately reserved MediaMatch
-product; the validation rejects PodWin's product name, not the shared publisher.
+Neither channel updates the other. Store guidance must never tell users to run
+`Setup.exe` to update, and an unsigned GitHub build must never be described as
+signed or Store-certified. Coexistence and switching between the two channels
+have not been tested yet ([#247](https://github.com/swigerb/MediaMatch/issues/247)).
 
-MediaMatch's manifest uses `MightyB` as the publisher display name. Its package
-identity is intentionally marked pending; the owner must compare any final
-`Identity/Publisher` value with MediaMatch's own Partner Center identity page,
-even if it is expected to match another product in the same seller account.
+The GitHub Velopack route remains separate. `scripts\release\pack-windows.ps1`
+publishes the unsigned per-user `MediaMatch.Desktop` installer for `win-x64`
+and native `win-arm64`. It uses the `<RID>-preview` channel for prerelease
+versions and the `<RID>` channel (`win-x64` or `win-arm64`) for label-less
+stable versions, and writes `SHA256SUMS.txt` (x64) or
+`SHA256SUMS.win-arm64.txt` (ARM64) next to the release files. Follow the
+[PowerShell examples for each architecture](../../README.md#windows-11-package-status).
+If the installer's entry is missing or the hashes don't match, stop and don't
+run the installer. A matching checksum is not a code signature. SmartScreen
+may warn you, and Smart App Control may block the unsigned installer.
 
-## Partner Center values still required
+The Store build excludes the Velopack dependency, startup hook, background
+check, update service and update view model. In **Settings > Maintenance**,
+verify that **Updates** says "Microsoft Store manages updates." and **Check for
+updates** is disabled. The app must not prompt you to download or restart.
 
-Reserve a new **MSIX or PWA** product name in Partner Center, preferably
-`Media Match`, then copy the following exact, case-sensitive values from that
-MediaMatch product's identity page:
+## Media Match identity
+
+The checked-in manifest is for local validation only. Obtain every production
+identity field directly from Media Match's own Partner Center identity page;
+do not copy or infer any value from another product.
+
+## Confirm the reserved product identity
+
+The Media Match app name is already reserved under `MightyB`; do not reserve
+another product. The owner must confirm the exact reserved display name in
+Partner Center and copy these case-sensitive values from Media Match's
+[Product identity](https://learn.microsoft.com/windows/apps/publish/view-app-identity-details)
+page. Supply only these non-secret values, never credentials or certificates:
 
 | Required value | Current state |
 | --- | --- |
-| Reserved display name | Pending |
-| Store product ID | Pending |
-| `Identity/Name` | Pending |
+| Exact reserved display name | Pending owner confirmation |
+| Store product ID | Pending owner confirmation |
+| `Identity/Name` | Pending owner confirmation |
 | `Identity/Publisher` | Pending owner confirmation |
-| `Properties/PublisherDisplayName` | `MightyB` verified from PodWin |
-| Package family name / publisher ID | Pending MediaMatch reservation |
-| Package version for first submission | Pending; must be non-zero and end in `.0` |
-| Store-supported architectures | Decide x64 only or x64 + ARM64 |
-| Privacy policy URL | Pending |
-| Listing category, screenshots, description, price, and age rating | Pending |
-| `runFullTrust` certification justification | Draft required |
+| `Properties/PublisherDisplayName` | Pending owner confirmation |
+| Package family name (PFN) | Pending owner confirmation |
 
 Do not derive an identity from the display name. The display name can be
 `Media Match` while Partner Center assigns a distinct package identity.
+
+## Submission plans and listing requirements
+
+These are separate from the Product identity values.
+
+| Item | Current state |
+| --- | --- |
+| Package version for first submission | Target `1.0.0.0`. The owner must confirm it is higher than any previous submission in Partner Center. |
+| Store architectures | x64 and native ARM64 are planned, subject to qualification and owner approval ([#246](https://github.com/swigerb/MediaMatch/issues/246), [#247](https://github.com/swigerb/MediaMatch/issues/247)) |
+| Privacy policy URL | Pending owner review and publication; see the [draft](store-privacy-policy.md) |
+| Listing category, screenshots, description, price, and age rating | Drafts and owner decisions in the [listing field map](store-listing.md) |
+| `runFullTrust` certification justification | Draft in the [listing field map](store-listing.md); owner confirmation required |
 
 ## Build contract
 
@@ -68,7 +94,7 @@ The Store property group in `src\MediaMatch.App\MediaMatch.App.csproj`:
 
 - builds a self-contained WinUI 3 MSIX for `win-x64` or `win-arm64`;
 - generates release packaging without signing;
-- creates a development package, not an upload automatically;
+- creates unsigned architecture packages;
 - excludes the Velopack package and startup hook;
 - blocks simultaneous Store and Velopack properties; and
 - leaves the package at `artifacts\store-local-validation` during unreserved
@@ -78,25 +104,56 @@ Microsoft re-signs Store MSIX packages after certification. A local
 development certificate is needed only for sideloading a copy for WACK;
 production signing material must not be committed.
 
-Run generic validation now, without treating the result as uploadable:
+Run the linked Settings tests in Store mode and check the local package.
+This does not produce an upload candidate:
 
 ```powershell
+dotnet test .\tests\MediaMatch.App.Tests -p:MediaMatchStore=true --filter "FullyQualifiedName~SettingsViewModelTests"
 .\scripts\release\pack-store.ps1 -LocalValidation -RuntimeIdentifier win-x64
 ```
 
-After the owner reserves MediaMatch and copies the identity exactly, update the
-manifest and run:
+After the owner supplies the exact Media Match identity, use a clean checkout
+of the reviewed commit and run the private qualification build:
 
 ```powershell
-.\scripts\release\pack-store.ps1 `
+.\scripts\release\pack-store-bundle.ps1 `
     -ExpectedPackageName '<Partner Center Identity/Name>' `
     -ExpectedPublisher '<Partner Center Identity/Publisher>' `
     -ExpectedVersion '<Major.Minor.Build.0>' `
-    -RuntimeIdentifier win-x64
+    -ExpectedDisplayName '<reserved Media Match display name>' `
+    -ExpectedPublisherDisplayName '<PublisherDisplayName>' `
+    -ExpectedPackageFamilyName '<Media Match package family name>' `
+    -StoreId '<Media Match Store ID>' `
+    -SourceSha '<full reviewed commit SHA>' `
+    -BuildRun '<unique local build-run identifier>' `
+    -PdbCmfPath '<installed Hostx64\x64\mspdbcmf.exe>' `
+    -ArtifactRoot '<new output directory>'
 ```
 
-Choose a fresh `-ArtifactRoot` for each build; existing output is never deleted.
-Reserved-identity checks run before restoring, building, or creating output.
+The workflow supplies the Actions run ID automatically; local builds must
+provide an explicit unique build-run identifier. The source manifest remains
+a placeholder. Each reserved build generates its
+own manifest from the supplied inputs, compiles both architectures, bundles
+them, and verifies the hashes of the embedded packages and bundle. The manual
+`store-qualification.yml` workflow builds from integrated `master`, runs installed WACK
+on native x64 and ARM64, and promotes only the verified original upload to a private
+handoff. See the [release gate](store-qualification.md#release-gate). A local build
+is not release evidence. No signing material, native reports or packages are uploaded
+as public Actions artifacts; the workflow does not publish or submit. Choose a fresh
+`-ArtifactRoot` for each build; existing output is never deleted.
+
+The package family name is checked against the supplied package name and
+publisher using the Windows package identity API. The Store ID remains
+owner-supplied and must be compared with Partner Center; the owner must also
+confirm the version is increasing. Symbol generation requires the installed
+Visual C++ `Hostx64\x64\mspdbcmf.exe`; pass its full path when the .NET
+build does not discover it automatically. Resolve the Store symbol requirements
+before treating an upload as submission-ready.
+The qualification builder currently requires one `.appxsym` from each
+architecture and includes both in the upload; missing symbols stop upload
+creation rather than being treated as a successful qualification.
+The installed Visual C++ tool produced both x64 and ARM64 symbol packages in
+placeholder local builds; these are not evidence of a reserved-identity build.
 
 `Test-StorePayload.ps1` rejects PodWin's product identity, signatures, updater content,
 architecture mismatches, unexpected capabilities, non-final version shapes,
@@ -105,14 +162,10 @@ package name and requires a `CN=<GUID>` publisher even when the expected
 arguments match the placeholder. The explicit placeholder is allowed only
 by `pack-store.ps1 -LocalValidation` (validator `-AllowUnreservedIdentity`).
 
-Current local preparation produced and statically validated unsigned x64 and
-ARM64 candidate packages. Neither package has been installed, launch-tested,
-or submitted to WACK. The prepared `1.0.0.0` package version is accepted for the
-local validation contract, but the first Store submission version, identity,
-and certification path have not been approved. The Windows packaging tool also
-reported that `mspdbcmf.exe` was unavailable, so this environment did not
-generate a symbols package; install the Windows SDK symbol packaging prerequisite
-for the final submission pipeline.
+Placeholder local-validation packages are never submission candidates. Neither
+identity confirmation nor WACK and native qualification is implied by a
+successful build. The Windows Desktop minimum is Windows 11 build 22000;
+runtime support still needs confirmation on the actual target machines.
 
 ## Manifest and certification scope
 
@@ -127,14 +180,15 @@ Before a real submission:
 1. Confirm that every app claim, privacy statement, and declared capability
    matches the final binary.
 2. Confirm the package's supported Windows floor on actual clean machines.
-3. Build both selected architectures in Release and create one Store bundle if
-   both architectures are supported.
-4. Run Windows App Certification Kit against a locally signed **copy** on a
-   clean, disposable Windows 11 environment.
+3. Build once from the integrated release SHA, including both architectures in one
+   unsigned upload **before** native tests; record the upload and package hashes.
+4. Install, launch and run Windows App Certification Kit on the two native Windows 11
+   disposable targets using test-signed copies of those exact package payloads.
 5. Test install, first launch, rename workflows, update UI, accessibility, and
    uninstall.
 6. Provide real Store screenshots and a privacy policy URL.
-7. Upload only an unsigned final artifact after owner review. The local WACK
+7. Submit only the promoted unsigned `.msixupload`, after comparing its SHA-256
+   with the successful gate and obtaining owner approval. Do not rebuild it. The local WACK
    signature and certificate are never submitted.
 8. Complete certification, age rating, agreements, and publication in Partner
    Center. These steps require the owner.

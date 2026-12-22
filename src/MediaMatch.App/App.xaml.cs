@@ -106,8 +106,9 @@ public partial class App : Microsoft.UI.Xaml.Application
             SettingsViewModel.UpdateTitleBarColors(rootElement.ActualTheme);
         }
 
-        // Fire-and-forget update check — don't block app launch
+#if !MEDIAMATCH_STORE
         _ = CheckForUpdatesAsync();
+#endif
     }
 
     private static void OnThemeSettingsChanged(ThemeSettings sender, object args) =>
@@ -165,6 +166,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         SettingsViewModel.ApplyFontScale(settings.FontScale);
     }
 
+#if !MEDIAMATCH_STORE
     private static async Task CheckForUpdatesAsync()
     {
         try
@@ -182,6 +184,7 @@ public partial class App : Microsoft.UI.Xaml.Application
             Log.Warning(ex, "Background update check failed");
         }
     }
+#endif
 
     private static IServiceProvider ConfigureServices()
     {
@@ -254,9 +257,10 @@ public partial class App : Microsoft.UI.Xaml.Application
                 sp.GetRequiredService<SettingsPersistenceCoordinator>()));
         services.AddSingleton(startupSettings);
 
-        // Update services
+#if !MEDIAMATCH_STORE
         services.AddSingleton<IUpdateCheckService, UpdateCheckService>();
         services.AddTransient<UpdateViewModel>();
+#endif
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {

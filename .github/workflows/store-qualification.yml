@@ -1,0 +1,101 @@
+name: Store package qualification
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Owner-confirmed increasing Store version Major.Minor.Build.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  STORE_VERSION: ${{ inputs.version }}
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require current integrated master
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = swigerb/MediaMatch
+          test "$GITHUB_REF" = refs/heads/master
+          test "$GITHUB_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq .object.sha)"
+
+  package:
+    name: Build integrated Store upload
+    needs: preflight
+    environment: store-wack-build
+    runs-on: [self-hosted, store-controller, "${{ format('store-{0}-{1}-package', github.run_id, github.run_attempt) }}"]
+    outputs:
+      upload: ${{ steps.build.outputs.upload }}
+      ledger: ${{ steps.build.outputs.ledger }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build once and pin upload and build evidence
+        id: build
+        shell: pwsh
+        run: .\scripts\release\Invoke-StoreWackStage.ps1 -Stage Build
+
+  x64:
+    name: Installed WACK x64
+    needs: package
+    environment: store-wack-native
+    runs-on: [self-hosted, store-win11-x64, "${{ format('store-{0}-{1}-x64', github.run_id, github.run_attempt) }}"]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install, launch and run WACK
+        shell: pwsh
+        env:
+          STORE_UPLOAD_SHA256: ${{ needs.package.outputs.upload }}
+          STORE_LEDGER_SHA256: ${{ needs.package.outputs.ledger }}
+        run: .\scripts\release\Invoke-StoreWackStage.ps1 -Stage x64
+
+  arm64:
+    name: Installed WACK arm64
+    # Each native target appends to the same run-specific manifest. Do not write it concurrently.
+    needs: [package, x64]
+    environment: store-wack-native
+    runs-on: [self-hosted, store-win11-arm64, "${{ format('store-{0}-{1}-arm64', github.run_id, github.run_attempt) }}"]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install, launch and run WACK
+        shell: pwsh
+        env:
+          STORE_UPLOAD_SHA256: ${{ needs.package.outputs.upload }}
+          STORE_LEDGER_SHA256: ${{ needs.package.outputs.ledger }}
+        run: .\scripts\release\Invoke-StoreWackStage.ps1 -Stage arm64
+
+  qualify:
+    name: Qualify Store upload ${{ needs.package.outputs.upload }}
+    needs: [package, x64, arm64]
+    environment: store-wack-build
+    runs-on: [self-hosted, store-controller, "${{ format('store-{0}-{1}-qualify', github.run_id, github.run_attempt) }}"]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify both native reports and promote the tested bytes
+        shell: pwsh
+        env:
+          STORE_UPLOAD_SHA256: ${{ needs.package.outputs.upload }}
+          STORE_LEDGER_SHA256: ${{ needs.package.outputs.ledger }}
+        run: .\scripts\release\Invoke-StoreWackStage.ps1 -Stage Promote

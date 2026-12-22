@@ -24,7 +24,9 @@ to the same release.
 Release notes are selected as `docs\releases\windows-<Version>.md`; the packaging route fails
 before restore when that file is absent. Store packaging keeps the numeric four-part
 `Package.appxmanifest` identity and verifies that its major/minor/patch prefix matches the shared
-MSBuild version.
+MSBuild version in placeholder local-validation mode. Reserved Store builds
+instead require the owner-confirmed Store version supplied to
+`scripts\release\pack-store-bundle.ps1`; see `docs\distribution\store-readiness.md`.
 
 `-Version` is optional, but when supplied it must exactly match the project property; a mismatch
 stops before restore or publish. `-ArtifactRoot` can isolate validation output outside the default
@@ -71,19 +73,25 @@ components, and do not claim missing upstream license text is available.
 
 ## Release workflow
 
-The Windows candidate workflow is manual-only and is intentionally draft-only. After the workflow
-file is present on `master`, dispatch an exact commit with:
+The Windows candidate workflow is manual-only and draft-only. First merge the intended changes
+onto `master` and complete the [Store installed-validation and WACK gate](../../docs/distribution/store-qualification.md#release-gate).
+Use the successful Store Actions run ID and the SHA-256 of **that run's promoted `.msixupload`**:
 
 ```powershell
 gh workflow run release-windows.yml --repo swigerb/MediaMatch --ref master `
-  -f source_sha=<sha> -f create_draft=true
+  -f source_sha=<full-integrated-master-sha> -f create_draft=true -f prerelease=false `
+  -f store_wack_run_id=<successful-store-actions-run-id> -f store_upload_sha256=<64-hex-upload-digest>
 ```
 
 Omit `source_sha` to use the exact SHA of the dispatched `master` ref. If it is supplied, it must be
 a full SHA that exactly matches the dispatched ref; the workflow never accepts an arbitrary ref.
 The checkout has credential persistence disabled. One trusted job runs dependency, build, serial
 test and packaging gates. Set `create_draft=false` for a local-only package and round-trip
-verification; this path performs no GitHub release operation.
+verification; this path performs no GitHub release operation and cannot qualify a Store upload.
+For **every** draft, including a prerelease, GitHub must report the matching workflow, SHA, build,
+both successful native WACK jobs and the exact digest-named promotion job in the same attempt.
+The workflow checks this before building and again immediately before creating a draft. A
+green package-only run, stale SHA, skipped native step or pasted local "PASS" is insufficient.
 
 Set `create_draft=true` to continue through the Releases API only after the local package is
 verified. Release discovery lists every release, including drafts, across all pages and fails
@@ -118,7 +126,8 @@ version with a prerelease label.
 1. Prepare the stable version and its `docs\releases\windows-<Version>.md` notes in the held
    release lane. The `1.0.0` identity and notes state the unsigned SmartScreen warning and that
    upgrading requires running the new Setup.exe because in-app updates are not implemented.
-2. Dispatch the Windows candidate workflow for the exact source SHA with `create_draft=true` and
+2. Obtain the successful WACK run ID and promoted Store upload digest for the integrated source.
+   Dispatch the Windows candidate workflow for the exact source SHA with `create_draft=true` and
    `prerelease=false`. The workflow creates a private draft containing both the unchanged
    `win-x64` channel and the separate `win-arm64` channel; it never publishes it.
 3. Confirm the local and downloaded-candidate verification results, the exact tag and source SHA,
@@ -126,7 +135,9 @@ version with a prerelease label.
 4. Obtain independent code review and the required native maintainer checks, including the
    preview-to-stable and ARM64-native paths. Resolve pending D-Q3 (no automatic NAS/WinGet),
    D-Q5 (stable `win-x64` channel), and D-Q7 (unsigned installer) decisions.
-5. The maintainer reviews the draft and publishes it by hand only after every chosen gate is met.
+5. Before publishing, verify that the draft target still matches the approved integrated source
+   and that the WACK run is still successful; rerun qualification for changed source or bytes.
+   The maintainer publishes the verified draft by hand only after all required gates pass.
    NAS and WinGet packaging remain separate explicit dispatches after that publication.
 
 After independent review, any native Windows 11 sign-off, and maintainer approval, publish the draft

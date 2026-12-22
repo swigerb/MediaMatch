@@ -7,4 +7,6 @@
 /.github/ux-reviewer-mcp.json @swigerb
 /.github/actionlint.yaml @swigerb
 /tests/ci/ @swigerb
+/scripts/release/ @swigerb
 /infra/ux-runner/ @swigerb
+/infra/store-wack/ @swigerb
