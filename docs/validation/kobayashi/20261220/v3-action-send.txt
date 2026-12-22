@@ -1,0 +1,8 @@
+50266e3a6ca34275abfbb5d38b655d5367c4e975 extracted x64 theme=1 ChangeEpisodes, isolated settings lock. Neither Apply nor Test Plan invoked.
+before 353 ms | File action: Move | Rename: 1 file(s) loaded | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False list=True empty=False busy=''
+held 987 ms | File action: Move | Rename: Preparing an episode preview for "Breaking Bad"... | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False list=True empty=False busy='Busy Processing'
+changed 2774 ms | File action: Copy | Rename: File action changed. Regenerate the preview before applying. | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False list=True empty=False busy=''
+released 2954 ms
+afterRelease 4306 ms | File action: Copy | Rename: File action changed. Regenerate the preview before applying. | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False list=True empty=False busy=''
+settled 7672 ms | File action: Copy | Rename: File action changed. Regenerate the preview before applying. | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False list=True empty=False busy=''
+Original intact, empty folder empty, no journal.

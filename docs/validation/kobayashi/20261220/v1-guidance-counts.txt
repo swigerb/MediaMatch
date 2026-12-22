@@ -1,0 +1,3 @@
+1 | Choose Match to preview 1 file. | through UIA incl invocation and tool start: 1595 ms | responsive=True
+500 | Choose Match to preview all 500 files. | through UIA incl invocation and tool start: 2596 ms | responsive=True
+501 | Choose Match to preview all 501 files. | through UIA incl invocation and tool start: 3227 ms | responsive=True

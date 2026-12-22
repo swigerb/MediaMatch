@@ -1,0 +1,5 @@
+1a7139bda294105c2e5ee0b425764b0e1f5cc072 x64 theme=1 starter=Plex Movies
+Rename metrics: 1 file(s) | 1 matched | 1/1 selected for Apply | 0 needs review; The.Matrix.1999.1080p.mkv → The Matrix (1999).mkv, Movie, 97% confidence
+Auto: Proposed destination: <test>\library\Movies\The Matrix (1999)\The Matrix (1999).mkv
+Test Plan: Test Plan complete — 1 valid row, 0 failed rows; no files changed.
+Source intact; no output root or journal. No Apply.

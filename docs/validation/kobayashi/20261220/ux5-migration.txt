@@ -1,0 +1,32 @@
+1a7139bda294105c2e5ee0b425764b0e1f5cc072 Dark x64. Legacy = Ctrl+1; Booked and Duplicate = Ctrl+Shift+1; Retired = Ctrl+NumPad8; user Plex Movies = Ctrl+Shift+7.
+migrated version=1 presets=8
+  Legacy='' source=
+  Booked='Ctrl+Shift+1' source=
+  Retired='Ctrl+Shift+8' source=retired-provider
+  Duplicate='' source=
+  Plex Movies='Ctrl+Shift+7' source=
+  Plex TV Shows='' source=auto
+  Jellyfin TV Shows='Ctrl+Shift+3' source=auto
+  Simple In-Place='Ctrl+Shift+4' source=auto
+ctrl+shift+1 Preset: Booked Preset "Booked" applied. Choose Match to create a reviewed plan.
+ctrl+shift+8 Preset: Retired The preset datasource 'retired-provider' is no longer available. Auto is used instead.
+Edit: Datasource: Automatic (Smart); The preset datasource 'retired-provider' is no longer available. Automatic will be saved instead.
+saved version=1 presets=8
+  Legacy='' source=auto
+  Booked='Ctrl+Shift+1' source=auto
+  Retired='Ctrl+Shift+8' source=auto
+  Duplicate='' source=auto
+  Plex Movies='Ctrl+Shift+7' source=auto
+  Plex TV Shows='' source=auto
+  Jellyfin TV Shows='Ctrl+Shift+3' source=auto
+  Simple In-Place='Ctrl+Shift+4' source=auto
+restarted version=1 presets=8
+  Legacy='' source=auto
+  Booked='Ctrl+Shift+1' source=auto
+  Retired='Ctrl+Shift+8' source=auto
+  Duplicate='' source=auto
+  Plex Movies='Ctrl+Shift+7' source=auto
+  Plex TV Shows='' source=auto
+  Jellyfin TV Shows='Ctrl+Shift+3' source=auto
+  Simple In-Place='Ctrl+Shift+4' source=auto
+User pattern unchanged, no media or journal.

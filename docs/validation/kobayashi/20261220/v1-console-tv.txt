@@ -1,0 +1,31 @@
+Windows x64, extracted 1d128272665105de71c80bf641da5742c7db9a48 | input 69B3861C0BAF98599D742071DCD74998C63E34A9B55536E0933ED57DB87865C3
+2026-12-20T20:12:37.3504030Z scan | 0 cumulative TVmaze GET ExecutionAttempt events (200) | OK: Exit code: 0.
+INFO: Detection only (no metadata lookup)
+DETECTED: [DETECTED] Breaking.Bad.S01E01.1080p.mkv -> Episode: Breaking Bad S01E01
+OK: Scanned 1 file(s).
+2026-12-20T20:12:41.3408445Z match | 3 cumulative TVmaze GET ExecutionAttempt events (200) | OK: Exit code: 0.
+INFO: Metadata lookup
+MATCHED: [MATCHED] Breaking.Bad.S01E01.1080p.mkv -> Breaking Bad S01E01 - Pilot (TVmaze #169)
+OK: Matched 1 file(s).
+2026-12-20T20:12:44.8347968Z save | 6 cumulative TVmaze GET ExecutionAttempt events (200) | OK: Exit code: 0.
+RENAME: <isolated>\source\Breaking.Bad.S01E01.1080p.mkv -> <isolated>\library\Breaking Bad\Season 01\Breaking Bad - S01E01 - Pilot.mkv
+OK: Reviewed plan saved: <isolated>\pilot.json
+2026-12-20T20:12:47.7850809Z dry | 6 cumulative TVmaze GET ExecutionAttempt events (200) | OK: Exit code: 0.
+RENAME: <isolated>\source\Breaking.Bad.S01E01.1080p.mkv -> <isolated>\library\Breaking Bad\Season 01\Breaking Bad - S01E01 - Pilot.mkv
+OK: Reviewed plan 8550d24b064f48069a44c33800c34a54 is valid; no files changed.
+2026-12-20T20:12:50.6933312Z batch | 6 cumulative TVmaze GET ExecutionAttempt events (200) | ERROR: Exit code: 2.
+ERROR: --batch requires --yes when applying a reviewed plan.
+2026-12-20T20:12:54.5926962Z decline | 6 cumulative TVmaze GET ExecutionAttempt events (200) | CANCELLED: Exit code: 130.
+RENAME: <isolated>\source\Breaking.Bad.S01E01.1080p.mkv -> <isolated>\library\Breaking Bad\Season 01\Breaking Bad - S01E01 - Pilot.mkv
+CANCELLED: Cancelled. The reviewed plan was not applied.
+2026-12-20T20:12:57.4623337Z apply | 6 cumulative TVmaze GET ExecutionAttempt events (200) | OK: Exit code: 0.
+RENAME: <isolated>\source\Breaking.Bad.S01E01.1080p.mkv -> <isolated>\library\Breaking Bad\Season 01\Breaking Bad - S01E01 - Pilot.mkv
+RENAME: <isolated>\source\Breaking.Bad.S01E01.1080p.mkv -> <isolated>\library\Breaking Bad\Season 01\Breaking Bad - S01E01 - Pilot.mkv
+OK: Applied 1 reviewed item(s).
+2026-12-20T20:13:00.3831131Z undo | 6 cumulative TVmaze GET ExecutionAttempt events (200) | OK: Exit code: 0.
+RENAME: <isolated>\library\Breaking Bad\Season 01\Breaking Bad - S01E01 - Pilot.mkv -> <isolated>\source\Breaking.Bad.S01E01.1080p.mkv
+OK: Reverted 1 operation(s).
+Move, TVmaze 169, Breaking Bad 2008 S01E01 Pilot | exact reviewed destination library\Breaking Bad\Season 01\Breaking Bad - S01E01 - Pilot.mkv | plan 62D71BA401C832C9AC9CB0959B439DF81B88D839B0E2D80A49DFBF826506956E
+Scan, Match, Save, Dry, unauthorized batch and cancelled interactive Apply left original intact; no library or journal.
+Session 8550d24b-064f-4806-9a44-c33800c34a54 one committed Move, state=1; exact bytes at reviewed path and original absent.
+One journal entry, same session, state=5; original name and hash restored, destination absent, plan unchanged.

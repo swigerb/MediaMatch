@@ -1,0 +1,10 @@
+2 default EditConflictFileNameButton Edit destination filename 149x48
+2 default ChooseConflictFolderButton Choose another destination folder 157x48
+2 default SkipConflictButton Skip this reviewed file and companions 68x48
+2 maximized EditConflictFileNameButton Edit destination filename 148x48
+2 maximized ChooseConflictFolderButton Choose another destination folder 158x48
+2 maximized SkipConflictButton Skip this reviewed file and companions 67x48
+2 minimum EditConflictFileNameButton Edit destination filename 149x48
+2 minimum ChooseConflictFolderButton Choose another destination folder 158x48
+2 minimum SkipConflictButton Skip this reviewed file and companions 68x48
+Keyboard Skip, both hashes unchanged, no journal

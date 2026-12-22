@@ -1,0 +1,9 @@
+4d0f37f875156aee91ec1d3f12a26e17287c8db4 theme=2 x64 isolated, no provider credentials
+default area=2382x1314; controls=8; outside=0; warning=1 false-empty=0 destination='Same folder as source video'
+maximized area=3364x1877; controls=8; outside=0; warning=1 false-empty=0 destination='Same folder as source video'
+minimum area=680x762; controls=8; outside=0; warning=1 false-empty=0 destination='Same folder as source video'
+cold focus=SettingsOpenSubtitlesApiKey; 420x48 relative top=351 offscreen=False, viewport=758x700
+settled focus=SettingsOpenSubtitlesApiKey; 420x48 relative top=351 offscreen=False, viewport=758x700
+tab focus=SettingsOpenSubtitlesKeyLink; 128x48 relative top=412 offscreen=False, viewport=758x700
+reverse focus=SettingsOpenSubtitlesApiKey; 420x48 relative top=351 offscreen=False, viewport=758x700
+No downloaded files or journal; source hash intact.

@@ -1,0 +1,8 @@
+1d128272665105de71c80bf641da5742c7db9a48; add source then empty folder; hold only the isolated settings.lock during Send and F5. No Apply or Test Plan.
+before 13215 ms | Rename: 1 file(s) loaded | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False listPresent=True emptyButton=False
+held 1007 ms | Rename: Preparing an episode preview for "Breaking Bad"... | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False listPresent=True emptyButton=False
+afterF5 2077 ms | Rename: No files loaded. Add files to begin. | Rename metrics: 0 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False listPresent=False emptyButton=True
+lock released: 2080 ms
+afterRelease 3447 ms | Rename: Episode preview: 1/1 valid for "Breaking Bad". Review before applying. | Rename metrics: 0 file(s) | 1 matched | 1/1 selected for Apply | 0 needs review | Apply=True TestPlan=True listPresent=False emptyButton=True
+settled 6789 ms | Rename: Episode preview: 1/1 valid for "Breaking Bad". Review before applying. | Rename metrics: 0 file(s) | 1 matched | 1/1 selected for Apply | 0 needs review | Apply=True TestPlan=True listPresent=False emptyButton=True
+One source intact; empty folder empty; no journal.

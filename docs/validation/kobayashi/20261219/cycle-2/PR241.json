@@ -1,0 +1,25 @@
+{
+  "target": "#241",
+  "sha": "023b6fc54d316959f0a42a71952b4420923337f4",
+  "tree": "4b9422db80f1b1f2c17427c400404aa75c37c4b5",
+  "productVersion": "1.0.0+023b6fc54d316959f0a42a71952b4420923337f4",
+  "architecture": "x64",
+  "sourceDate": "2026-12-19",
+  "decision": "BLOCKED",
+  "engineeringBlockers": [],
+  "missingEvidence": [
+    "HC",
+    "installed run",
+    "owner signoff",
+    "Uno visual",
+    "keyboard/focus/speech"
+  ],
+  "limitations": "Expression Sandbox inline error is clear. Minor: the sandbox panel sits over the nav at the left edge.",
+  "retests": [
+    "HC",
+    "keyboard and Narrator in the expression editor",
+    "Uno visual"
+  ],
+  "integration": "non-rejected",
+  "mergeApproval": "not approved"
+}

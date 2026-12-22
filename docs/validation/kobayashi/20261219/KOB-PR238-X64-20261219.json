@@ -1,0 +1,29 @@
+{
+  "id": "KOB-PR238-X64-20261219",
+  "target": "PR #238 (artifacts/fix238)",
+  "architecture": "x64",
+  "sha": "a1f1303e51e1dad3e3eafb679e96b5623f380198",
+  "tree": "6c039b869c9f874c7a4facc70ddf98fb3fe9028e",
+  "productVersion": "1.0.0+a1f1303e51e1dad3e3eafb679e96b5623f380198 (verified from artifacts/pair/pr238/MediaMatch.App.exe)",
+  "date": "2026-12-19",
+  "evidence": [
+    "artifacts/pair/compare-pr238 (History empty state)"
+  ],
+  "designVerdict": "NOT_SIGNED_OFF",
+  "ownerSignoff": "BLOCKED / not verified",
+  "verdict": "NOT_SIGNED_OFF",
+  "blockers": [
+    "R5-overlap-toggleswitch-header (inherited; not introduced by #238)"
+  ],
+  "passedObservations": [
+    "The empty History state has a clear icon, title and guidance; disabled commands are legible."
+  ],
+  "limitations": [
+    "HistoryRevertResultInfoBar (HistoryPage.xaml:112-121) is the candidate fix for V's failed-revert blocker but was not exercised: no success, error or lock-failure capture.",
+    "Dark only."
+  ],
+  "requiredRetest": [
+    "Revert success, partial and lock-failure states (PNG + UIA), confirming the stale success is cleared, Severity=Error is set, no internal path is shown, and the screen reader announces the message.",
+    "Owner-hosted signoff."
+  ]
+}

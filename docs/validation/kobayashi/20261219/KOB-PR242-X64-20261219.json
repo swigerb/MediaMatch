@@ -1,0 +1,26 @@
+{
+  "id": "KOB-PR242-X64-20261219",
+  "target": "PR #242 (artifacts/fix242)",
+  "architecture": "x64",
+  "sha": "a1a4c49f132a693fe54a91788f65280729f3c1eb",
+  "tree": "57dd2910de56c47bc021d36fdd11937824af447e",
+  "productVersion": "1.0.0+a1a4c49f132a693fe54a91788f65280729f3c1eb (verified from artifacts/pair/pr242/MediaMatch.App.exe)",
+  "date": "2026-12-19",
+  "evidence": [
+    "artifacts/pair/compare-pr242"
+  ],
+  "designVerdict": "NOT_SIGNED_OFF",
+  "ownerSignoff": "BLOCKED / not verified",
+  "verdict": "NOT_SIGNED_OFF",
+  "blockers": [
+    "R5-overlap-toggleswitch-header (inherited; not introduced by #242)"
+  ],
+  "limitations": [
+    "The batch conflict-policy AppBarButton and RadioMenuFlyoutItems were not exercised (HasDestinationConflicts=false).",
+    "Dark only."
+  ],
+  "requiredRetest": [
+    "A synthetic destination-conflict fixture: conflict-policy menu open, each choice checked, and the resulting row states (PNG + UIA).",
+    "Owner-hosted signoff."
+  ]
+}

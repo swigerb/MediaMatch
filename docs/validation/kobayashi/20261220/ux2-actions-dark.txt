@@ -1,0 +1,17 @@
+e21a9c540ebf5b06fe5bcbf00971feacc5abbfdb Theme=2 Ctrl+M from source
+default 0 EditConflictFileNameButton Edit filename for this destination 236x47 fits=True
+default 1 ChooseConflictFolderButton Choose folder for this destination 236x47 fits=True
+default 2 AutoNumberConflictButton Auto-number this conflicted unit 236x47 fits=True
+default 3 ReplaceConflictButton Replace reviewed existing file after confirmation 236x48 fits=True
+default 4 SkipConflictButton Skip this reviewed file and companions 236x48 fits=True
+maximized 0 EditConflictFileNameButton Edit filename for this destination 236x48 fits=True
+maximized 1 ChooseConflictFolderButton Choose folder for this destination 235x48 fits=True
+maximized 2 AutoNumberConflictButton Auto-number this conflicted unit 236x48 fits=True
+maximized 3 ReplaceConflictButton Replace reviewed existing file after confirmation 236x48 fits=True
+maximized 4 SkipConflictButton Skip this reviewed file and companions 235x48 fits=True
+minimum 0 EditConflictFileNameButton Edit filename for this destination 223x48 fits=True
+minimum 1 ChooseConflictFolderButton Choose folder for this destination 223x48 fits=True
+minimum 2 AutoNumberConflictButton Auto-number this conflicted unit 221x48 fits=True
+minimum 3 ReplaceConflictButton Replace reviewed existing file after confirmation 223x48 fits=True
+minimum 4 SkipConflictButton Skip this reviewed file and companions 223x48 fits=True
+Apply disabled including minimum overflow. Ctrl+Enter did not act. Skip via Enter: Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review; two unchanged hashes, no journal.

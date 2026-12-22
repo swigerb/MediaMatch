@@ -1,0 +1,27 @@
+e21a9c540ebf5b06fe5bcbf00971feacc5abbfdb Dark app font only
+nav Button/ Appearance settings 161,323 686x680
+before font=Medium (14px), preview 421x117, caption=Medium — 14px base size (default), 421x32, offscreen=False
+changed font=Extra Large (18px), preview 440x117, caption=Extra Large — 18px base size, 0x0, offscreen=True
+visible font=Extra Large (18px), preview 440x117, caption=Extra Large — 18px base size, 440x33, offscreen=False
+saved fontScale=3
+opened MenuItem/PresetMenuPlexTVShows Plex TV Shows 8,351 408x44
+selected MenuItem/ Edit Presets… 8,556 408x43
+initial Edit/PresetName Preset name 164,242 657x48
+Tab1 Edit/PresetInputFolder Input folder path 164,431 541x49
+Tab2 Button/BrowsePresetInputFolder Browse input folder 717,432 104x48
+Tab3 Edit/PresetIncludeFilter Include filter pattern 164,534 657x49
+Tab4 Edit/PresetExcludeDirectories Excluded directory names 164,637 657x49
+Tab5 Edit/PresetRenamePattern Rename expression pattern 164,740 453x48
+Tab6 Button/EditPresetExpression Edit rename expression 629,740 192x48
+Tab7 Button/PresetOptionsExpander Advanced options 164,799 657x72
+Tab8 Button/PresetDatasource Datasource: Automatic (Smart) 190,824 605x48
+Tab9 ComboBox/PresetLanguage Language 184,812 617x60
+Tab10 ComboBox/PresetEpisodeOrder Episode order 184,812 617x60
+Tab11 ComboBox/PresetMatchMode Match mode 184,812 617x60
+Tab12 ComboBox/PresetRenameAction Rename action 184,812 617x60
+Tab13 ComboBox/PresetKeyboardShortcut Keyboard shortcut 164,812 306x60
+Tab14 Edit/PresetOutputFolder Output folder path 164,840 541x49
+Tab15 Button/BrowsePresetOutputFolder Browse output folder 717,830 104x48
+return Edit/PresetOutputFolder Output folder path 164,828 541x49
+esc ListItem/ Plex TV Shows 172,326 665x127
+journal=False

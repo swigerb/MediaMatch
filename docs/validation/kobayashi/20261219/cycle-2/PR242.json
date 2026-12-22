@@ -1,0 +1,26 @@
+{
+  "target": "#242",
+  "sha": "db07abb01d85c4bc5cf42e2a6da77f9348edaaec",
+  "tree": "58f6c36aba5adf10958b63c9bb88b9c74b8a5112",
+  "productVersion": "1.0.0+db07abb01d85c4bc5cf42e2a6da77f9348edaaec",
+  "architecture": "x64",
+  "sourceDate": "2026-12-19",
+  "decision": "NOT_SIGNED_OFF",
+  "engineeringBlockers": [
+    "conflict card buttons clipped at minimum; Skip cut off (policy5-r242/conflict-minimum, Dark)"
+  ],
+  "missingEvidence": [
+    "HC",
+    "installed run",
+    "owner signoff",
+    "Uno visual",
+    "keyboard/focus/speech"
+  ],
+  "limitations": "policy5-r242 captured 00:06-00:07, before artifacts/pair/r242 was overwritten with follow-up bb66816d at 00:09:59. That timing is the only link to db07abb0; the follow-up is outside this decision. Default collision card and skipped state are fine. The row error shows a full destination path (synthetic data; minor).",
+  "retests": [
+    "follow-up head: conflict card at 520x640 Light and Dark, every label in full, Skip reachable",
+    "HC"
+  ],
+  "integration": "rejected until fixed",
+  "mergeApproval": "not approved"
+}

@@ -1,0 +1,4 @@
+Busy t=1927 ms focus=CommandConsoleInput 105 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review
+Done t=7473 ms focus=CommandConsoleInput 105 file(s) | 105 matched | 105/105 selected for Apply | 0 needs review
+Episode preview: 105/105 valid for "Breaking Bad". Review before applying.
+7df2b36ceb8514183d2fe95d1900b5a31ea4e461 original hashes unchanged, no journal, focus preserved through technical preview

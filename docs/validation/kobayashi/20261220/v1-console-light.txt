@@ -1,0 +1,10 @@
+1 open-default CommandConsoleInput 2547x66 visible=True
+1 origin-default PairedSourceSelectionCheckBox 48x48 visible=True
+1 from-CommandConsoleInput-default MainNavigationConsole 48x48 visible=True
+1 from-CommandConsoleCopyButton-default MainNavigationConsole 48x48 visible=True
+1 from-CommandConsoleClearButton-default MainNavigationConsole 48x48 visible=True
+1 open-minimum CommandConsoleInput 447x66 visible=True
+1 origin-minimum PairedSourceSelectionCheckBox 48x48 visible=True
+1 from-CommandConsoleInput-minimum MainNavigationConsole 48x48 visible=True
+1 from-CommandConsoleCopyButton-minimum MainNavigationConsole 48x48 visible=True
+1 from-CommandConsoleClearButton-minimum MainNavigationConsole 48x48 visible=True

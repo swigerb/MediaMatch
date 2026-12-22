@@ -1,0 +1,10 @@
+2 default end 100% S04E11 EpisodeResultsScrollViewer 2378x934
+2 default home 0% S00E01 EpisodeResultsScrollViewer 2378x934
+2 default before 50% S03E01 EpisodeResultsScrollViewer 2378x934
+2 default resumed 50% S03E01 EpisodeResultsScrollViewer 2378x934
+2 default page 89.6041771940031% S04E06 EpisodeResultsScrollViewer 2378x934
+2 minimum end 100% S05E12 EpisodeResultsScrollViewer 670x281
+2 minimum home 0% S00E01 EpisodeResultsScrollViewer 670x281
+2 minimum before 50% S03E08 EpisodeResultsScrollViewer 670x281
+2 minimum resumed 50% S03E08 EpisodeResultsScrollViewer 670x281
+2 minimum page 58.739837398374% S03E13 EpisodeResultsScrollViewer 670x281

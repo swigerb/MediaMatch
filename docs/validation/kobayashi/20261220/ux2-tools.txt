@@ -1,0 +1,15 @@
+e21a9c540ebf5b06fe5bcbf00971feacc5abbfdb
+ctrl5 Button/FilterLoadButton Load files into Filter 113x48
+Breaking.Bad.S01E01.mp4, TV Series, source 668x66 off=False
+Breaking.Bad.S01E02.mp4, TV Series, source 668x67 off=False
+filter-edit Edit/TextBox Search Filter files 382x49
+guarded Edit/TextBox Search Filter files 382x49
+filter Edit/TextBox Search Filter files 382x49
+from-filter ListItem/ Breaking.Bad.S01E02.mp4, not matched 704x123
+inclusion CheckBox/PairedInclusionCheckBox Select source file Breaking.Bad.S01E02.mp4 47x48
+ctrl6 Edit/ListPatternBox Pattern expression 440x89
+flyout MenuItem/ Load individual files 147x41
+list Edit/ListPatternBox Pattern expression 440x89
+from-list ListItem/ FromList.S01E03.mp4, not matched 704x124
+inclusion CheckBox/PairedInclusionCheckBox Select source file FromList.S01E03.mp4 47x48
+Three paths and hashes intact, no journal.

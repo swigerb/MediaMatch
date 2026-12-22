@@ -1,0 +1,8 @@
+4d0f37f875156aee91ec1d3f12a26e17287c8db4 x64 Dark, no provider credentials. Settings load held via isolated lock, Away.
+before focus='OpenSubtitleApiKeySettingsButton' class=Button, 241x48, offscreen=False
+hold focus='MainNavigationConsole' class=Button, 48x48, offscreen=False
+deliberate focus='SettingsThemeSelector' class=ComboBox, 342x59, offscreen=False
+navigated focus='SubtitleSearchQuery' class=TextBox, 674x89, offscreen=False
+release focus='SubtitleSearchQuery' class=TextBox, 674x89, offscreen=False
+settled focus='SubtitleSearchQuery' class=TextBox, 674x89, offscreen=False
+No key entered, external action or journal.

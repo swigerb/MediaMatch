@@ -1,0 +1,15 @@
+e21a9c540ebf5b06fe5bcbf00971feacc5abbfdb
+default 144 DPI HomeContent=True Navigation=1 DimensionReady=True
+maximized 144 DPI HomeContent=True Navigation=1 DimensionReady=True
+minimum 144 DPI HomeContent=True Navigation=0 DimensionReady=True
+F1 Pane/ShortcutScrollViewer Keyboard shortcut list 674x697
+guarded Pane/ShortcutScrollViewer Keyboard shortcut list 674x697
+Esc Button/AddFilesButton Add files 157x50
+opened Edit/CommandConsoleInput Media Match command input 447x66
+suppressed Edit/CommandConsoleInput Media Match command input 447x66
+home CommandConsoleSplitter output 722x102 input 447x66
+end CommandConsoleSplitter output 722x116 input 447x66
+up CommandConsoleSplitter output 722x116 input 447x66
+down CommandConsoleSplitter output 722x102 input 447x66
+closed Button/AddFilesButton Add files 157x50
+draft-preserved Button/AddFilesButton Add files 157x50

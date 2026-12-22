@@ -1,0 +1,33 @@
+{
+  "id": "KOB-PR233-X64-20261219",
+  "target": "PR #233 (artifacts/fix233)",
+  "architecture": "x64",
+  "sha": "bee634cf31e7873ae7c8534a9e30e4b4c2d493c2",
+  "tree": "1b53da1e1ca447f7d6f407cd17dc84163008d6e2",
+  "productVersion": "1.0.0+bee634cf31e7873ae7c8534a9e30e4b4c2d493c2 (verified from artifacts/pair/pr233/MediaMatch.App.exe)",
+  "date": "2026-12-19",
+  "evidence": [
+    "artifacts/pair/compare-pr233",
+    "artifacts/pair/compare-control"
+  ],
+  "designVerdict": "NOT_SIGNED_OFF",
+  "ownerSignoff": "BLOCKED / not verified",
+  "verdict": "NOT_SIGNED_OFF",
+  "blockers": [
+    "R5-overlap-toggleswitch-header (inherited from control; not introduced by #233)"
+  ],
+  "passedObservations": [
+    "Minimum: the nav collapses, toolbar commands overflow to '...', the status bar fits, and the focus rectangle is visible."
+  ],
+  "limitations": [
+    "Dark only.",
+    "Notification states and About were not captured.",
+    "The Uno Linux/Web/macOS shell changes have no Uno evidence (bridge unhealthy)."
+  ],
+  "requiredRetest": [
+    "Settings after the LocalImdb fix in Light, Dark and HighContrast.",
+    "Notification state captures.",
+    "Uno macOS/Skia shell visual-tree check before any cross-platform claim.",
+    "Owner-hosted signoff."
+  ]
+}

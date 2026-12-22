@@ -1,0 +1,13 @@
+Reverted 31 files; 2 not undone.
+HistorySessionList 686x107 offscreen=False
+HistorySearchBox 553x49 offscreen=False
+HistoryRevertResultInfoBar 686x76 offscreen=False
+HistoryRevertResultDetails 686x83 offscreen=False
+HistoryStatusText 650x27 offscreen=False
+ListItem: 684x86 > ListItem: 684x108 > CheckBox:HistoryEntryRevertCheckBox 48x48 > Button:RevealHistoryEntryButton 67x51 > Button:CloseButton 57x57 > Pane:HistoryRevertResultDetails 686x83
+end: Batch-renamed-5.mkv (9) Batch-renamed-4.mkv (56)
+end: Batch-renamed-2.mkv (34) Batch-renamed-1.mkv (27)
+pagedown: Batch-renamed-2.mkv (34) Batch-renamed-1.mkv (27)
+end: Batch-renamed-2.mkv (34) Batch-renamed-1.mkv (27)
+home: Batch-renamed-33.mkv (28) Batch-renamed-32.mkv (34)
+verified 31 exact restored items; both pre-existing originals, both collisions and unrelated session preserved.

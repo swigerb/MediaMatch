@@ -1,0 +1,11 @@
+e21a9c540ebf5b06fe5bcbf00971feacc5abbfdb firstRunSettingExists=False
+1 No UIA window is available yet.
+1 SplashOverlay still occludes the Home UI.
+1 Splash dismissal was observed; the Home landmark and Home page content are enabled and visible.
+run 1 welcome=True
+after Close: AddFilesButton, settings written=True
+2 No UIA window is available yet.
+2 SplashOverlay still occludes the Home UI.
+2 Splash dismissal was observed; the Home landmark and Home page content are enabled and visible.
+run 2 welcome=False
+Dismissal survived normal exit and restart; file matching command bar visible.

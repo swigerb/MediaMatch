@@ -1,0 +1,27 @@
+{
+  "target": "#238",
+  "sha": "7e508492b84cebc08630a62f9ccd74fcad9c896d",
+  "tree": "8ab09e87fc32f5cbc172eae84fb11fd64b9aff96",
+  "productVersion": "1.0.0+7e508492b84cebc08630a62f9ccd74fcad9c896d",
+  "architecture": "x64",
+  "sourceDate": "2026-12-19",
+  "decision": "NOT_SIGNED_OFF",
+  "engineeringBlockers": [
+    "History minimum-size clipping (HistoryPage.xaml layout owned by #238)"
+  ],
+  "missingEvidence": [
+    "HC",
+    "installed run",
+    "owner signoff",
+    "Uno visual",
+    "whether the InfoBar announces itself"
+  ],
+  "limitations": "Message and state fix confirmed: success, then lock error with no stale success and no internal path. partial238 (default size, r238 verified 7e508492): 'Revert incomplete' Error banner lists results per file ('Not undone — Destination is missing', 'Reverted'), plus '1 of 1 checked'. Minor: partial success fits Warning better than Error. The Details row shows the user's own folder path, which is acceptable. partial238 does not change the minimum-size blocker.",
+  "retests": [
+    "520x640 Light and Dark: search box, session list and Details for checked, success, failed and partial states",
+    "Narrator announcement of InfoBar changes",
+    "HC"
+  ],
+  "integration": "rejected until minimum layout fixed",
+  "mergeApproval": "not approved"
+}

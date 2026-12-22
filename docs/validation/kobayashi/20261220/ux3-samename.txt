@@ -1,0 +1,29 @@
+5712abcca9f4cb4efd49479ce88f4d36143cb841 Same basename, two folders
+first row count=2, chooser buttons=0, dialog=True, focus=
+PairedReviewRow The.Office.S01E01.1080p.mp4, not matched · Source folder: <fixture>\source\Branch-A
+PairedReviewRow The.Office.S01E01.1080p.mp4, not matched · Source folder: <fixture>\source\Branch-B
+dialog text: Matches for: <fixture>\source\Branch-A\The.Office.S01E01.1080p.mp4
+second row count=2, chooser buttons=0, dialog=True, focus=
+PairedReviewRow The.Office.S01E01.1080p.mp4, not matched · Source folder: <fixture>\source\Branch-A
+PairedReviewRow The.Office.S01E01.1080p.mp4, not matched · Source folder: <fixture>\source\Branch-B
+dialog text: Matches for: <fixture>\source\Branch-B\The.Office.S01E01.1080p.mp4
+cancelled row count=2, chooser buttons=2, dialog=False, focus=MatchPreviewButton
+PairedReviewRow The.Office.S01E01.1080p.mp4, No proposed name yet, 5 possible matches · Source folder: <fixture>\source\Branch-A
+PairedReviewRow The.Office.S01E01.1080p.mp4, No proposed name yet, 5 possible matches · Source folder: <fixture>\source\Branch-B
+ChooseMatchButton Choose match for The.Office.S01E01.1080p.mp4 · Source folder: <fixture>\source\Branch-A
+ChooseMatchButton Choose match for The.Office.S01E01.1080p.mp4 · Source folder: <fixture>\source\Branch-B
+reopened0 row count=2, chooser buttons=2, dialog=True, focus=
+PairedReviewRow The.Office.S01E01.1080p.mp4, No proposed name yet, 5 possible matches · Source folder: <fixture>\source\Branch-A
+PairedReviewRow The.Office.S01E01.1080p.mp4, No proposed name yet, 5 possible matches · Source folder: <fixture>\source\Branch-B
+ChooseMatchButton Choose match for The.Office.S01E01.1080p.mp4 · Source folder: <fixture>\source\Branch-A
+ChooseMatchButton Choose match for The.Office.S01E01.1080p.mp4 · Source folder: <fixture>\source\Branch-B
+dialog text: Matches for: <fixture>\source\Branch-A\The.Office.S01E01.1080p.mp4
+returned=ChooseMatchButton
+reopened1 row count=2, chooser buttons=2, dialog=True, focus=
+PairedReviewRow The.Office.S01E01.1080p.mp4, No proposed name yet, 5 possible matches · Source folder: <fixture>\source\Branch-A
+PairedReviewRow The.Office.S01E01.1080p.mp4, No proposed name yet, 5 possible matches · Source folder: <fixture>\source\Branch-B
+ChooseMatchButton Choose match for The.Office.S01E01.1080p.mp4 · Source folder: <fixture>\source\Branch-A
+ChooseMatchButton Choose match for The.Office.S01E01.1080p.mp4 · Source folder: <fixture>\source\Branch-B
+dialog text: Matches for: <fixture>\source\Branch-B\The.Office.S01E01.1080p.mp4
+returned=ChooseMatchButton
+Both files preserved. No journal.

@@ -1,0 +1,25 @@
+{
+  "target": "#234",
+  "sha": "8213349df368fd09ec96b28bc3b3012f513222c3",
+  "tree": "24968d8f327a58830c39dd039f6dd26c7fe71841",
+  "productVersion": "1.0.0+8213349df368fd09ec96b28bc3b3012f513222c3",
+  "architecture": "x64",
+  "sourceDate": "2026-12-19",
+  "decision": "BLOCKED",
+  "engineeringBlockers": [],
+  "missingEvidence": [
+    "post-Send focus and speech (code focuses the staged row; not inferable)",
+    "HC",
+    "installed run",
+    "owner signoff",
+    "Uno visual"
+  ],
+  "limitations": "Episodes footer fixed at 520x640: 0/1/2 selected shown in full.",
+  "retests": [
+    "real keyboard key9 sequence plus Narrator announcement after Send",
+    "HC",
+    "Uno visual"
+  ],
+  "integration": "non-rejected",
+  "mergeApproval": "not approved"
+}

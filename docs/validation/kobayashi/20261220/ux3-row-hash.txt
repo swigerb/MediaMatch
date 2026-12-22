@@ -1,0 +1,6 @@
+5712abcca9f4cb4efd49479ce88f4d36143cb841 Individual Replace review only, never Apply.
+before 396ms busy='' File action: Move. Moves each reviewed source to the destination and retains undo recovery. Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 1 needs review Apply=False conflict=True Rename:
+pending 613ms busy='Busy Processing' File action: Move. Moves each reviewed source to the destination and retains undo recovery. Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 1 needs review Apply=False conflict=True Rename:
+changed 1459ms busy='Busy Processing' File action: Copy. Creates an independent copy and preserves the original. Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review Apply=False conflict=False Rename:
+settled 6666ms busy='' File action: Copy. Creates an independent copy and preserves the original. Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review Apply=False conflict=False Rename:
+Both source and 7 GiB sparse destination verified by SHA-256, no journal.

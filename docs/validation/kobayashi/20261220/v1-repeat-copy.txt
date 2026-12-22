@@ -1,0 +1,12 @@
+1d128272665105de71c80bf641da5742c7db9a48 Movie=40AFF2E9D2D8922E47AFD4648E6967497158785FBD1DA870E7110266BF944880 Episode=CD6816B77F68D70001FC3EAA4D42BDD67CB5973B3151CC5292ECC02A3DAAC6AB
+Batch 0: Wikidata #Q83495
+Test Plan complete — 1 valid row, 0 failed rows; no files changed.
+Copy session ce4958fa-ea80-40f6-9e48-70a4844f344b action=1 state=1 output=library\Movies\The Matrix (1999)\The Matrix (1999).mkv
+Batch 1: TVmaze #169
+Test Plan complete — 1 valid row, 0 failed rows; no files changed.
+Copy session 8a04b16a-c427-46e5-8b26-3d652dd2f887 action=1 state=1 output=library\Series\Breaking Bad\Season 01\Breaking Bad - S01E01 - Pilot.mkv
+Already organized. Nothing to apply.
+2 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review
+Repeat Apply and Test disabled; stable four files and journal (hash + mtime), two sessions.
+Undo #1: remaining outputs=1, active=1, journal states=1,5
+Undo #2: remaining outputs=0, active=0, journal states=5,5

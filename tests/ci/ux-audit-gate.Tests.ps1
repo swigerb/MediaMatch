@@ -893,6 +893,18 @@ exit /b 0
 }
 
 Describe 'ux-audit hosted report workflow' {
+    It 'schedules the required pull request job for validation-only evidence updates' {
+        $workflow = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../.github/workflows/ux-audit.yml') -Raw
+        $paths = [regex]::Match($workflow, '(?m)^  pull_request:\s+paths:\r?\n((?:      - .+\r?\n)+)').Groups[1].Value
+        $filters = ($paths -split '\r?\n') -replace "^      - '(.+)'$", '$1'
+
+        foreach ($file in 'docs/validation/MAINTAINER-DECISIONS.md', 'docs/validation/scout/SCOUT-ACTION-REQUIRED.md',
+            'docs/validation/kobayashi/20261219/README.md') {
+            @($filters | Where-Object { $file -clike $_ }) | Should -Not -BeNullOrEmpty -Because "$file needs a PR audit run"
+        }
+        $workflow | Should -Match '(?m)^  overall-gate:\s+name: Overall Gate Evaluation\r?$'
+    }
+
     It 'posts the verifier result code from the overall gate job' {
         $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
         $workflow = Get-Content -LiteralPath (Join-Path $repoRoot '.github/workflows/ux-audit.yml') -Raw

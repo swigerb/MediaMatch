@@ -1,0 +1,37 @@
+e21a9c540ebf5b06fe5bcbf00971feacc5abbfdb Same basename, two folders
+first row count=2, chooser buttons=0, dialog=True, focus=
+Group PairedReviewRow The.Office.S01E01.1080p.mp4, not matched
+Group PairedReviewRow The.Office.S01E01.1080p.mp4, not matched
+Window MatchRecoveryDialog Review match
+Group MatchRecoveryDialog Review match
+dialog text: Matches for: The.Office.S01E01.1080p.mp4
+second row count=2, chooser buttons=0, dialog=True, focus=
+Group PairedReviewRow The.Office.S01E01.1080p.mp4, not matched
+Group PairedReviewRow The.Office.S01E01.1080p.mp4, not matched
+Window MatchRecoveryDialog Review match
+Group MatchRecoveryDialog Review match
+dialog text: Matches for: The.Office.S01E01.1080p.mp4
+cancelled row count=2, chooser buttons=2, dialog=False, focus=MatchPreviewButton
+Group PairedReviewRow The.Office.S01E01.1080p.mp4, No proposed name yet, 5 possible matches
+Group PairedReviewRow The.Office.S01E01.1080p.mp4, No proposed name yet, 5 possible matches
+Button ChooseMatchButton Choose match for The.Office.S01E01.1080p.mp4
+Button ChooseMatchButton Choose match for The.Office.S01E01.1080p.mp4
+reopened0 row count=2, chooser buttons=2, dialog=True, focus=
+Group PairedReviewRow The.Office.S01E01.1080p.mp4, No proposed name yet, 5 possible matches
+Group PairedReviewRow The.Office.S01E01.1080p.mp4, No proposed name yet, 5 possible matches
+Button ChooseMatchButton Choose match for The.Office.S01E01.1080p.mp4
+Button ChooseMatchButton Choose match for The.Office.S01E01.1080p.mp4
+Window MatchRecoveryDialog Review match
+Group MatchRecoveryDialog Review match
+dialog text: Matches for: The.Office.S01E01.1080p.mp4
+returned=ChooseMatchButton
+reopened1 row count=2, chooser buttons=2, dialog=True, focus=
+Group PairedReviewRow The.Office.S01E01.1080p.mp4, No proposed name yet, 5 possible matches
+Group PairedReviewRow The.Office.S01E01.1080p.mp4, No proposed name yet, 5 possible matches
+Button ChooseMatchButton Choose match for The.Office.S01E01.1080p.mp4
+Button ChooseMatchButton Choose match for The.Office.S01E01.1080p.mp4
+Window MatchRecoveryDialog Review match
+Group MatchRecoveryDialog Review match
+dialog text: Matches for: The.Office.S01E01.1080p.mp4
+returned=ChooseMatchButton
+Both files preserved. No journal.

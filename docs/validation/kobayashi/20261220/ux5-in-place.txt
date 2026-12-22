@@ -1,0 +1,5 @@
+1a7139bda294105c2e5ee0b425764b0e1f5cc072 x64 theme=1 starter=Simple In-Place
+Rename metrics: 1 file(s) | 1 matched | 1/1 selected for Apply | 0 needs review; Breaking.Bad.S01E01.1080p.mkv → Breaking Bad - S01E01 - Pilot.mkv, TV Series, 95% confidence
+Auto: Proposed destination: <test>\source\Breaking Bad - S01E01 - Pilot.mkv
+Test Plan: Test Plan complete — 1 valid row, 0 failed rows; no files changed.
+Source intact; no output root or journal. No Apply.

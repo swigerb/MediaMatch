@@ -1,0 +1,7 @@
+50266e3a6ca34275abfbb5d38b655d5367c4e975 extracted x64, ClearPreset, pending Match
+before 354 ms File action: Copy | Rename: 1 file(s) loaded | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | busy='', Apply=False, TestPlan=False
+held 1341 ms File action: Copy | Rename: Matching files against metadata providers... | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | busy='Busy Processing', Apply=False, TestPlan=False
+changed 3179 ms File action: Copy | Rename: Matching files against metadata providers... | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | busy='', Apply=False, TestPlan=False
+lock released 3180 ms
+settled 6739 ms File action: Copy | Rename: Matching files against metadata providers... | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | busy='', Apply=False, TestPlan=False
+Source hash intact. No journal.

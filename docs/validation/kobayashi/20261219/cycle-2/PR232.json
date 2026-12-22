@@ -1,0 +1,25 @@
+{
+  "target": "#232",
+  "sha": "c60e4cee56db8fc269446983598d1e4e6ce26b64",
+  "tree": "18ae4d65a774e36abed4d201a4ac01b92af4c790",
+  "productVersion": "1.0.0+c60e4cee56db8fc269446983598d1e4e6ce26b64",
+  "architecture": "x64",
+  "sourceDate": "2026-12-19",
+  "decision": "BLOCKED",
+  "engineeringBlockers": [],
+  "missingEvidence": [
+    "HC",
+    "installed run",
+    "owner signoff",
+    "Uno visual",
+    "keyboard/focus/speech"
+  ],
+  "limitations": "Toggle overlap fixed (48 settings-uia.csv measurements, 18-19 px gap). The MediaInfo Inspector warning state is clear. The inspector dialog shows a full file path (synthetic data; minor). Filter and List detail screens not viewed.",
+  "retests": [
+    "HC",
+    "keyboard and Narrator on inspector, filter and list",
+    "Uno visual"
+  ],
+  "integration": "non-rejected",
+  "mergeApproval": "not approved"
+}

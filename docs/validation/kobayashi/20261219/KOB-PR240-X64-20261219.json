@@ -1,0 +1,27 @@
+{
+  "id": "KOB-PR240-X64-20261219",
+  "target": "PR #240 (artifacts/fix240)",
+  "architecture": "x64",
+  "sha": "179e77483a8802537c1c7c6bb9060351270dc761",
+  "tree": "10c7cfffe96d6e723d73d8fcfe0a6c110415f581",
+  "productVersion": "1.0.0+179e77483a8802537c1c7c6bb9060351270dc761 (verified from artifacts/pair/pr240/MediaMatch.App.exe)",
+  "date": "2026-12-19",
+  "evidence": [
+    "artifacts/pair/compare-pr240 (Presets flyout with shortcuts and tooltip)"
+  ],
+  "designVerdict": "NOT_SIGNED_OFF",
+  "ownerSignoff": "BLOCKED / not verified",
+  "verdict": "NOT_SIGNED_OFF",
+  "blockers": [
+    "R5-overlap-toggleswitch-header (inherited; not introduced by #240)"
+  ],
+  "limitations": [
+    "PresetEditor and PresetManager dialogs (WinUI and Uno) were not captured.",
+    "Toolbar style mixing (minor).",
+    "Dark only."
+  ],
+  "requiredRetest": [
+    "PresetEditor and PresetManager dialogs at default and minimum in Light, Dark and HighContrast, plus Uno macOS/Skia.",
+    "Owner-hosted signoff."
+  ]
+}

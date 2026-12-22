@@ -1,0 +1,7 @@
+1a7139bda294105c2e5ee0b425764b0e1f5cc072 Light, synthetic presets only, default desktop
+Initial: 4 summaries.
+duplicate: A preset named 'Plex Movies' already exists. Save=False
+collision: The shortcut Ctrl+Shift+1 is already assigned to another preset., 720x24, Save=False
+added stored=5, custom=QA Test Ctrl+Shift+9
+edited stored=5, custom=QA Updated Ctrl+Shift+9
+reloaded stored=5, custom=QA Updated Ctrl+Shift+9

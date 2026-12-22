@@ -1,0 +1,8 @@
+51ecb337e70c39b3655cd01604e1aeba095dcd7e extracted. Same-path F5 during Match, request fresh Match while the first is still delayed. No Apply.
+before 368 ms | Rename: Datasource: TVmaze. Choose Match to create an apply-ready preview. | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False busy=
+held 1029 ms | Rename: Matching files against metadata providers... | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False busy=Busy Processing
+afterF5 2025 ms | Rename: 1 file(s) loaded | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False busy=
+newer 3160 ms | Rename: Matching files against metadata providers... | Rename metrics: 1 file(s) | 0 matched | 0/0 selected for Apply | 0 needs review | Apply=False TestPlan=False busy=Busy Processing
+released 3163 ms
+newResult 5704 ms | Rename: Preview ready: 1/1 valid. | Rename metrics: 1 file(s) | 1 matched | 1/1 selected for Apply | 0 needs review | Apply=True TestPlan=True busy=
+Source intact; no journal.

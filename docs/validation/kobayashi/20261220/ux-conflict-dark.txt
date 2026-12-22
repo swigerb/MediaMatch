@@ -1,0 +1,18 @@
+7df2b36ceb8514183d2fe95d1900b5a31ea4e461 theme=2 Ctrl+M from PairedInclusionCheckBox; default natural focus; resized from Edit
+default 0 EditConflictFileNameButton Edit filename for this destination 236x47 fits=True
+default 1 ChooseConflictFolderButton Choose folder for this destination 236x47 fits=True
+default 2 AutoNumberConflictButton Auto-number this conflicted unit 236x47 fits=True
+default 3 ReplaceConflictButton Replace reviewed existing file after confirmation 236x48 fits=True
+default 4 SkipConflictButton Skip this reviewed file and companions 236x48 fits=True
+maximized 0 EditConflictFileNameButton Edit filename for this destination 236x47 fits=True
+maximized 1 ChooseConflictFolderButton Choose folder for this destination 235x47 fits=True
+maximized 2 AutoNumberConflictButton Auto-number this conflicted unit 236x47 fits=True
+maximized 3 ReplaceConflictButton Replace reviewed existing file after confirmation 236x48 fits=True
+maximized 4 SkipConflictButton Skip this reviewed file and companions 235x48 fits=True
+minimum 0 EditConflictFileNameButton Edit filename for this destination 223x48 fits=True
+minimum 1 ChooseConflictFolderButton Choose folder for this destination 223x48 fits=True
+minimum 2 AutoNumberConflictButton Auto-number this conflicted unit 221x48 fits=True
+minimum 3 ReplaceConflictButton Replace reviewed existing file after confirmation 223x48 fits=True
+minimum 4 SkipConflictButton Skip this reviewed file and companions 223x48 fits=True
+Ctrl+Enter on unresolved: no confirmation, metrics unchanged, focus=SkipConflictButton
+Apply disabled at default and maximized; after Ctrl+Enter and Skip at minimum, both hashes intact, no journal.

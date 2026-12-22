@@ -86,8 +86,24 @@ Create a second environment named `ux-designer-review-token` with:
 - Deployment branches restricted to the repository default branch (`master` now).
 - No additional required-reviewer approval. The `ux-designer-review` approval already authorized
   the exact revision before the self-hosted job can run.
-- The repository-scoped `COPILOT_REVIEWER_TOKEN` environment secret. It should be a fine-grained PAT
-  limited to **Copilot Requests**. This environment is used only by the clean hosted sign-off job.
+- The `COPILOT_REVIEWER_TOKEN` environment secret, used only by the clean hosted sign-off job.
+
+To create or rotate the reviewer secret:
+
+1. Open the [fine-grained token form](https://github.com/settings/personal-access-tokens/new).
+   Choose your personal account as **Resource owner**, set an expiration, and choose
+   **Only select repositories** > **swigerb/MediaMatch**.
+2. In **Permissions** on that form, select **Account** if there are two tabs. If you see
+   **No account permissions added yet**, you're already there. The number is a count.
+   Click **+ Add permissions** on the right and select **Copilot Requests** only.
+   Don't add **Copilot agent settings** or extra repository permissions. This is an
+   [account permission](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli#authenticating-with-environment-variables),
+   not a setting on your profile's Account page.
+3. Generate the token. In a separate tab, open [MediaMatch environments](https://github.com/swigerb/MediaMatch/settings/environments)
+   > **ux-designer-review-token** > **Environment secrets**. Choose **Add environment secret**
+   or edit the existing secret. Set **Name** to `COPILOT_REVIEWER_TOKEN`, paste the token only
+   in **Value**, and save. Never put it in chat, source, a screenshot or a command line.
+   Seeing the name in the list confirms storage, not that the reviewer can authenticate.
 
 The token cannot be replaced by `GITHUB_TOKEN`; repository checkout steps persist no credentials.
 Do not place a PAT in the VM, runner configuration, or the `ux-designer-review` environment.
@@ -102,10 +118,14 @@ Configure a repository ruleset for the protected default branch:
 - Require approval for workflows from all outside collaborators, including forks, before they can
   run.
 
-`CODEOWNERS` is advisory without the ruleset. The public repository currently does not have these
-settings, and this change intentionally does not create or modify repository settings. The pull
-request cannot self-satisfy the gate: `ux-designer-review.yml` must exist on the default branch
-before an authorized run can produce trusted evidence.
+`CODEOWNERS` is advisory without the ruleset. The pull request cannot satisfy its own gate:
+`ux-designer-review.yml` must exist on the default branch before an authorized run can produce
+trusted evidence.
+
+Changes under `docs/validation/` also start the PR audit, even if the PR contains only release
+evidence. This gives the protected review a PR run to re-evaluate. Neither a `NOT_APPLICABLE`
+static result nor the manual `ux-audit / overall-gate` status replaces the required GitHub
+Actions check.
 
 ## Day-to-day maintainer flow
 
@@ -204,7 +224,7 @@ After this PR is on the default branch, use an active UX PR such as #96:
 - [ ] Inspect the active PR diff and record the exact live head SHA.
 - [ ] Run the Hyper-V command and approve the protected environment deployment.
 - [ ] Verify all six captures are present and `review.scope` is `full`.
-- [ ] Verify `ux-audit / overall-gate` is green for that SHA.
+- [ ] Verify the `Overall Gate Evaluation` job in the pull request's `UX audit` run is green for that SHA.
 - [ ] Push a follow-up commit to the test PR.
 - [ ] Verify the former approval produces `STALE_EVIDENCE`.
 - [ ] Re-run the review for the new head and obtain a new `SIGNED_OFF` artifact.

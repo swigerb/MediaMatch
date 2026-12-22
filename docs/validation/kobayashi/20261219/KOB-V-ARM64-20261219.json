@@ -1,0 +1,26 @@
+{
+  "id": "KOB-V-ARM64-20261219",
+  "target": "Candidate V",
+  "architecture": "ARM64",
+  "sha": "e16a32e1d5d52328f640acc8d24efd7580640afd",
+  "tree": "ab5603c06c5402067f7c2ff94f9d122e6406b81e",
+  "productVersion": "1.0.0+e16a32e1d5d52328f640acc8d24efd7580640afd (declared target; not verified)",
+  "installerSha256": "3EEAB6333476A8414F83A515C59F91413B7E7EE6CFDB0585486A9070D1A345AB (the manual pass is not linked to this installer)",
+  "date": "2026-12-19",
+  "evidence": [
+    "git show 5e57b7ad6e9d5f57362811bb39fe750a8092d191:docs/validation/arm64-maintainer-20261219.md (maintainer manual PASS only)"
+  ],
+  "designVerdict": "BLOCKED",
+  "ownerSignoff": "BLOCKED / not verified",
+  "verdict": "BLOCKED",
+  "blockers": [],
+  "limitations": [
+    "There are no ARM64 PNG or UIA captures.",
+    "The manual pass does not name the installer hash or list individual checks; installer linkage is not inferred.",
+    "The doc says the pass does not replace Scout's 18 blocked checks or independent review.",
+    "V x64 findings (History failed-revert blocker) apply to shared source but were not observed on ARM64."
+  ],
+  "requiredRetest": [
+    "None requested. Per instruction, no repeat ARM64 run or reset. This decision remains BLOCKED until owner-hosted signoff and linked ARM64 UX evidence exist."
+  ]
+}

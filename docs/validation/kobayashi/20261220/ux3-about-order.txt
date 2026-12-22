@@ -1,0 +1,23 @@
+5712abcca9f4cb4efd49479ce88f4d36143cb841 Dark About minimum. No link activation or clipboard.
+shift+tab Hyperlink/AboutGitHubLink Open GitHub repository in browser 207x48 offscreen=False
+tab Button/CopyVersionEnvironmentButton Copy Version & Environment for a bug report 305x48 offscreen=False
+tab Button/ Data sources and attribution 686x127 offscreen=False
+space Button/ Data sources and attribution 686x157 offscreen=False
+tab Hyperlink/TvMazeSourceLink TVmaze source API 147x48 offscreen=False
+tab Hyperlink/TvMazeLicenseLink TVmaze license, CC BY-SA 4.0 309x48 offscreen=False
+tab Hyperlink/WikidataSourceLink Wikidata source 119x48 offscreen=False
+tab Hyperlink/WikidataLicenseLink Wikidata license, CC0 1.0 263x48 offscreen=False
+tab Hyperlink/AniListSourceLink AniList API 135x48 offscreen=False
+tab Hyperlink/JikanSourceLink Jikan API 120x48 offscreen=False
+tab Hyperlink/MyAnimeListSourceLink MyAnimeList website 156x48 offscreen=False
+tab Hyperlink/TmdbSourceLink TMDB website 94x47 offscreen=False
+tab Hyperlink/OmdbSourceLink OMDb API 135x47 offscreen=False
+tab Hyperlink/TheTvdbSourceLink TheTVDB website 123x47 offscreen=False
+tab Hyperlink/NfoSourceLink MediaMatch project for NFO metadata 224x47 offscreen=False
+tab Hyperlink/XmlSourceLink MediaMatch project for XML metadata 224x47 offscreen=False
+tab Hyperlink/AniDbSourceLink AniDB website 94x47 offscreen=False
+back13 Button Data sources and attribution offscreen=False
+space Button/ Data sources and attribution 686x128 offscreen=False
+shift+tab Button/CopyVersionEnvironmentButton Copy Version & Environment for a bug report 305x47 offscreen=False
+shift+tab Hyperlink/AboutGitHubLink Open GitHub repository in browser 207x48 offscreen=False
+shift+tab Button/PART_PaneToggleButton Toggle Navigation 60x42 offscreen=False

@@ -1,0 +1,19 @@
+1a7139bda294105c2e5ee0b425764b0e1f5cc072 Dark x64 Copy; isolated synthetic destination, no other files
+before source=A55104E199EDDF7831FE514E03D83A806AB41F9483435370550FC21294839EA8 target=904380DE35267B595E046F0B9D8BE57C2DFB7BA75296E0BFDF39C4938A9D67C9 journal=False
+conflict No valid matches. Resolve or skip the review rows. ; inclusion=off Apply=False, TestPlan=False, Proposed destination: <test>\source\Breaking Bad - S01E01 - Pilot.mp4
+Comparison: 16 B · Resolution unavailable / 44.91 KB · 1920 × 1080
+reviewed Replacement reviewed. Apply will require a final confirmation and preserve the existing file for undo. ; inclusion=off Apply=False, TestPlan=False, Proposed destination: <test>\source\Breaking Bad - S01E01 - Pilot.mp4
+included Replacement reviewed. Apply will require a final confirmation and preserve the existing file for undo. ; inclusion=on Apply=True, TestPlan=True, Proposed destination: <test>\source\Breaking Bad - S01E01 - Pilot.mp4
+tested Test Plan complete — 1 valid row, 0 failed rows; no files changed. ; inclusion=on Apply=True, TestPlan=True, Proposed destination: <test>\source\Breaking Bad - S01E01 - Pilot.mp4
+tested source=A55104E199EDDF7831FE514E03D83A806AB41F9483435370550FC21294839EA8 target=904380DE35267B595E046F0B9D8BE57C2DFB7BA75296E0BFDF39C4938A9D67C9 journal=False
+cancel primary=Replace reviewed files default=CloseButton/Cancel
+cancelled Replace cancelled. No files were changed and the reviewed plan remains available. ; inclusion=on Apply=True, TestPlan=True, Proposed destination: <test>\source\Breaking Bad - S01E01 - Pilot.mp4
+cancelled source=A55104E199EDDF7831FE514E03D83A806AB41F9483435370550FC21294839EA8 target=904380DE35267B595E046F0B9D8BE57C2DFB7BA75296E0BFDF39C4938A9D67C9 journal=False
+confirm primary=Replace reviewed files default=CloseButton/Cancel
+applied Batch complete — 1 file(s) applied. ; inclusion=off Apply=False, TestPlan=False, Current path: <test>\source\Breaking Bad - S01E01 - Pilot.mp4
+applied source=A55104E199EDDF7831FE514E03D83A806AB41F9483435370550FC21294839EA8 target=A55104E199EDDF7831FE514E03D83A806AB41F9483435370550FC21294839EA8 journal=True
+One journal row; displaced copy and journal hash match original destination.
+revert primary=Revert Batch default=CloseButton/Cancel
+restored Reverted 1 file. ; inclusion=off Apply=False, TestPlan=False, Proposed destination: <test>\source\Breaking Bad - S01E01 - Pilot.mp4
+restored source=A55104E199EDDF7831FE514E03D83A806AB41F9483435370550FC21294839EA8 target=904380DE35267B595E046F0B9D8BE57C2DFB7BA75296E0BFDF39C4938A9D67C9 journal=True
+Revert: displaced copy removed; focus=MatchPreviewButton
