@@ -48,6 +48,8 @@ Describe 'Cross-platform archive verification' {
 
         function Invoke-ArchiveVerification {
             param(
+                [switch]$Native,
+                [string[]]$RuntimeVersions = @('11.0.2'),
                 [switch]$LowercaseLicenseEntry,
                 [switch]$DuplicateLicenseEntry,
                 [switch]$LowercaseThirdPartyLicenseEntry,
@@ -71,6 +73,9 @@ Describe 'Cross-platform archive verification' {
             [IO.File]::WriteAllText(
                 (Join-Path $stage 'MediaMatch.CLI.exe'),
                 'synthetic executable')
+            [IO.File]::WriteAllText(
+                (Join-Path $stage 'MediaMatch.CLI.runtimeconfig.json'),
+                '{"runtimeOptions":{"framework":{"name":"Microsoft.NETCore.App","version":"11.0.0"}}}')
             if ($LowercaseLicenseEntry) {
                 Rename-Item `
                     -LiteralPath (Join-Path $stage 'LICENSE.txt') `
@@ -113,14 +118,29 @@ Describe 'Cross-platform archive verification' {
 
             $fakeBin = Join-Path $script:TestRoot 'fake-bin'
             New-Item -ItemType Directory -Force -Path $fakeBin | Out-Null
-            @(
+            $fakeDotnetLines = @(
                 '@echo off'
+                'if "%~1"=="--list-runtimes" ('
+            )
+            foreach ($runtimeVersion in $RuntimeVersions) {
+                $fakeDotnetLines +=
+                    "  echo Microsoft.NETCore.App $runtimeVersion [fake-runtime-path]"
+            }
+            $fakeDotnetLines += @(
+                '  exit /b 0'
+                ')'
                 'echo 11.0.101'
-            ) | Set-Content -LiteralPath (Join-Path $fakeBin 'dotnet.cmd')
+                'exit /b 0'
+            )
+            $fakeDotnetLines | Set-Content -LiteralPath (Join-Path $fakeBin 'dotnet.cmd')
 
             $source = $script:ArchiveVerificationScript `
                 -replace '\$\{\{\s*matrix\.rid\s*\}\}', 'test' `
                 -replace "'\$\{\{\s*matrix\.native\s*\}\}' -eq 'true'", "'false' -eq 'true'"
+            $nativeValue = if ($Native) { '$true' } else { '$false' }
+            $source = $source -replace
+                '(\$requestedRuntimeVersion = \[version\]\$cliFrameworks\[0\]\.version)',
+                "`$1`n`$native = $nativeValue"
             if ($LowercaseExtractedThirdPartyLicenseDirectory) {
                 $pattern =
                     '(?m)^(\s*)Expand-Archive -LiteralPath \$archive -DestinationPath \$extracted -Force$'
@@ -202,6 +222,25 @@ Describe 'Cross-platform archive verification' {
         $summary = Get-Content -LiteralPath (Join-Path $script:TestRoot 'summary.md') -Raw
         $summary | Should -Match '\|\s*Workflow event\s*\|\s*`pull_request`\s*\|'
         $summary | Should -Match '\|\s*PR head SHA\s*\|\s*`bbbb'
+        $summary | Should -Match '\|\s*CLI runtime\s*\|\s*`not executed ' +
+            '\(requested 11\.0\.0\)`; requested `11\.0\.0`'
+        $summary | Should -Not -Match 'Microsoft\.NETCore\.App 11\.0\.2'
+        $summary | Should -Match 'MediaMatch\.CLI\.runtimeconfig\.json'
+        Test-Path -LiteralPath (Join-Path $script:TestRoot 'stage/System.Private.CoreLib.dll') |
+            Should -BeFalse
+    }
+
+    It 'records the highest compatible runtime for a native RID' {
+        $result = Invoke-ArchiveVerification `
+            -Native `
+            -RuntimeVersions @('11.0.1', '11.0.2', '12.0.0')
+
+        $result.Succeeded | Should -BeTrue -Because $result.Output
+        $summary = Get-Content -LiteralPath (Join-Path $script:TestRoot 'summary.md') -Raw
+        $summary | Should -Match 'Microsoft\.NETCore\.App 11\.0\.2'
+        $summary | Should -Not -Match 'Microsoft\.NETCore\.App 11\.0\.1'
+        $summary | Should -Not -Match 'Microsoft\.NETCore\.App 12\.0\.0'
+        $summary | Should -Match 'requested `11\.0\.0`'
     }
 
     It 'rejects a lowercased LICENSE.txt archive entry' {
@@ -252,6 +291,10 @@ Describe 'Cross-platform archive verification' {
             Should -Match 'checkedOutTreeExitCode -ne 0'
         $script:ArchiveVerificationScript |
             Should -Match 'sdkVersionExitCode -ne 0'
+        $script:ArchiveVerificationScript |
+            Should -Match 'runtimesExitCode -ne 0'
+        $script:ArchiveVerificationScript |
+            Should -Not -Match 'System\.Private\.CoreLib'
         $script:ArchiveVerificationScript |
             Should -Match "Description:"
         $script:ArchiveVerificationScript |

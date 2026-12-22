@@ -1178,8 +1178,8 @@ public sealed class ProductionEntrypointTests
         document.RootElement.GetProperty("exitCode").GetInt32()
             .Should().Be(CliExitCodes.UsageOrConfiguration);
         document.RootElement.GetProperty("errors")[0].GetString()
-            .Should().Contain("opensubtitles_api_key")
-            .And.Contain("config set");
+            .Should().Be(
+                "No subtitle provider is configured. Set opensubtitles_api_key with the 'config set' command.");
     }
 
     [Fact]

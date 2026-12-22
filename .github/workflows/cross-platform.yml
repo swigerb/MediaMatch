@@ -574,8 +574,60 @@ jobs:
 
           $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
           $osDescription = [Runtime.InteropServices.RuntimeInformation]::OSDescription
-          $runtime = [Runtime.InteropServices.RuntimeInformation]::FrameworkDescription
+          $powershellRuntime = [Runtime.InteropServices.RuntimeInformation]::FrameworkDescription
           $architecture = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture
+          $runtimeConfigName = 'MediaMatch.CLI.runtimeconfig.json'
+          if (@($archiveEntries | Where-Object { $_ -ceq $runtimeConfigName }).Count -ne 1) {
+            throw "Archive must contain exactly one runtime config named $runtimeConfigName"
+          }
+          $runtimeConfigPath = Join-Path $extracted $runtimeConfigName
+          $runtimeConfig = Get-Content -LiteralPath $runtimeConfigPath -Raw | ConvertFrom-Json
+          $frameworks = @($runtimeConfig.runtimeOptions.framework)
+          if ($runtimeConfig.runtimeOptions.frameworks) {
+            $frameworks += @($runtimeConfig.runtimeOptions.frameworks)
+          }
+          $cliFrameworks = @(
+            $frameworks | Where-Object {
+              $_.name -eq 'Microsoft.NETCore.App' -and
+              -not [string]::IsNullOrWhiteSpace($_.version)
+            }
+          )
+          if ($cliFrameworks.Count -ne 1) {
+            throw "CLI runtime config must declare exactly one Microsoft.NETCore.App framework."
+          }
+          $requestedRuntimeVersion = [version]$cliFrameworks[0].version
+          $cliRuntimeEvidence = "not executed (requested $requestedRuntimeVersion)"
+          if ($native) {
+            $runtimesOutput = & dotnet --list-runtimes
+            $runtimesExitCode = $LASTEXITCODE
+            if ($runtimesExitCode -ne 0) {
+              throw "dotnet --list-runtimes failed with exit code $runtimesExitCode."
+            }
+            $installedRuntimeVersions = @(
+              $runtimesOutput | ForEach-Object {
+                if ($_ -match '^Microsoft\.NETCore\.App (?<version>\d+\.\d+\.\d+) \[') {
+                  [version]$Matches.version
+                }
+              }
+            )
+            $resolvedRuntimeVersion = @(
+              $installedRuntimeVersions |
+                Where-Object {
+                  $_.Major -eq $requestedRuntimeVersion.Major -and
+                  $_.Minor -eq $requestedRuntimeVersion.Minor -and
+                  $_ -ge $requestedRuntimeVersion
+                } |
+                Sort-Object -Descending |
+                Select-Object -First 1
+            )
+            if ($resolvedRuntimeVersion.Count -ne 1) {
+              throw "No installed Microsoft.NETCore.App runtime can satisfy requested " +
+                "$requestedRuntimeVersion."
+            }
+            $cliRuntimeEvidence =
+              "Microsoft.NETCore.App $($resolvedRuntimeVersion[0])"
+          }
+          $requestedCliRuntime = $requestedRuntimeVersion.ToString()
           $workflowEvent = $env:GITHUB_EVENT_NAME
           $prHeadSha = if ([string]::IsNullOrWhiteSpace($env:PR_HEAD_SHA)) {
             'not applicable'
@@ -589,7 +641,9 @@ jobs:
           | Field | Value |
           |---|---|
           | RID | ``${{ matrix.rid }}`` |
-          | OS/runtime | $osDescription; $runtime ($architecture); .NET SDK $sdkVersion |
+          | OS | $osDescription ($architecture) |
+          | CLI runtime | ``$cliRuntimeEvidence``; requested ``$requestedCliRuntime`` from ``$runtimeConfigName`` |
+          | PowerShell runtime | ``$powershellRuntime``; .NET SDK $sdkVersion |
           | Checked-out SHA | ``$checkedOutSha`` |
           | Checked-out tree | ``$checkedOutTree`` |
           | Workflow event | ``$workflowEvent`` |

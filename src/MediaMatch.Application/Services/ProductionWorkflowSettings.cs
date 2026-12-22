@@ -40,8 +40,8 @@ public sealed class ProductionWorkflowSettings
             excludeRegexPatterns ?? []);
 
     /// <summary>
-    /// Selects the pattern for one file. A supplied override, including an empty string,
-    /// takes precedence over per-media persisted settings.
+    /// Selects the pattern for one file. A nonblank override takes precedence over
+    /// per-media persisted settings; blank preset patterns use those defaults.
     /// </summary>
     public string SelectRenamePattern(
         AppSettings settings,
@@ -54,8 +54,8 @@ public sealed class ProductionWorkflowSettings
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
         var overrideValue = explicitOverride is not null
-            ? explicitOverride
-            : preset?.RenamePattern;
+            ? string.IsNullOrWhiteSpace(explicitOverride) ? null : explicitOverride
+            : string.IsNullOrWhiteSpace(preset?.RenamePattern) ? null : preset!.RenamePattern;
         var overrides = overrideValue is null
             ? null
             : new RenamePatternOverrides(

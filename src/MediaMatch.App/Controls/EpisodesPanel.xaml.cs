@@ -1,8 +1,11 @@
+using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace MediaMatch.App.Controls;
 
@@ -40,6 +43,11 @@ public sealed partial class EpisodesPanel : UserControl
 
     public void NotifyLoadedFilesChanged() =>
         ViewModel.NotifyLoadedFilesChanged();
+
+    public static ImageSource? CreateImageSource(string? thumbnailUrl) =>
+        ThumbnailUriPolicy.TryCreateHttpUri(thumbnailUrl, out var thumbnailUri)
+            ? new BitmapImage(thumbnailUri!)
+            : null;
 
     private async void LoadEpisodes_Click(object sender, RoutedEventArgs e)
     {

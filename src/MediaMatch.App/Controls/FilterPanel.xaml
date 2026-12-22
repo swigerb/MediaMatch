@@ -10,7 +10,7 @@
     AutomationProperties.Name="Filter files"
     AutomationProperties.AutomationId="FilterPanel">
 
-    <Grid Padding="12,8" RowSpacing="10">
+    <Grid x:Name="FilterLayout" Padding="12,8" RowSpacing="10">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup>
                 <VisualState x:Name="Wide">
@@ -31,13 +31,12 @@
                         <Setter Target="DetailsPane.(Grid.Row)" Value="1" />
                         <Setter Target="DetailRow.Height" Value="3*" />
                         <Setter Target="DetailRow.MinHeight" Value="220" />
-                        <Setter Target="TabGroups.Orientation" Value="Vertical" />
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
+            <RowDefinition x:Name="ToolbarRow" Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -106,41 +105,41 @@
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <ToggleButton
                             x:Name="FilterMovieChip"
-                            Content="Movies"
+                            Content="{x:Bind ViewModel.MoviesLabel, Mode=OneWay}"
                             IsChecked="{x:Bind ViewModel.IncludeMovies, Mode=TwoWay}"
-                            AutomationProperties.Name="Filter movies"
+                            AutomationProperties.Name="{x:Bind ViewModel.MoviesLabel, Mode=OneWay}"
                             AutomationProperties.AutomationId="FilterMovieChip" />
                         <ToggleButton
                             x:Name="FilterTvSeriesChip"
-                            Content="TV Series"
+                            Content="{x:Bind ViewModel.TvSeriesLabel, Mode=OneWay}"
                             IsChecked="{x:Bind ViewModel.IncludeTvSeries, Mode=TwoWay}"
-                            AutomationProperties.Name="Filter TV series"
+                            AutomationProperties.Name="{x:Bind ViewModel.TvSeriesLabel, Mode=OneWay}"
                             AutomationProperties.AutomationId="FilterTvSeriesChip" />
                         <ToggleButton
                             x:Name="FilterAnimeChip"
-                            Content="Anime"
+                            Content="{x:Bind ViewModel.AnimeLabel, Mode=OneWay}"
                             IsChecked="{x:Bind ViewModel.IncludeAnime, Mode=TwoWay}"
-                            AutomationProperties.Name="Filter anime"
+                            AutomationProperties.Name="{x:Bind ViewModel.AnimeLabel, Mode=OneWay}"
                             AutomationProperties.AutomationId="FilterAnimeChip" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <ToggleButton
                             x:Name="FilterMusicChip"
-                            Content="Music"
+                            Content="{x:Bind ViewModel.MusicLabel, Mode=OneWay}"
                             IsChecked="{x:Bind ViewModel.IncludeMusic, Mode=TwoWay}"
-                            AutomationProperties.Name="Filter music"
+                            AutomationProperties.Name="{x:Bind ViewModel.MusicLabel, Mode=OneWay}"
                             AutomationProperties.AutomationId="FilterMusicChip" />
                         <ToggleButton
                             x:Name="FilterSubtitleChip"
-                            Content="Subtitles"
+                            Content="{x:Bind ViewModel.SubtitlesLabel, Mode=OneWay}"
                             IsChecked="{x:Bind ViewModel.IncludeSubtitles, Mode=TwoWay}"
-                            AutomationProperties.Name="Filter subtitles"
+                            AutomationProperties.Name="{x:Bind ViewModel.SubtitlesLabel, Mode=OneWay}"
                             AutomationProperties.AutomationId="FilterSubtitleChip" />
                         <ToggleButton
                             x:Name="FilterUnknownChip"
-                            Content="Unknown"
+                            Content="{x:Bind ViewModel.UnknownLabel, Mode=OneWay}"
                             IsChecked="{x:Bind ViewModel.IncludeUnknown, Mode=TwoWay}"
-                            AutomationProperties.Name="Filter unidentified files"
+                            AutomationProperties.Name="{x:Bind ViewModel.UnknownLabel, Mode=OneWay}"
                             AutomationProperties.AutomationId="FilterUnknownChip" />
                     </StackPanel>
                     </StackPanel>
@@ -181,9 +180,9 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Row="1" ColumnSpacing="12" RowSpacing="8">
+        <Grid x:Name="ResultsLayout" Grid.Row="1" ColumnSpacing="12" RowSpacing="8">
             <Grid.RowDefinitions>
-                <RowDefinition Height="2*" />
+                <RowDefinition x:Name="FileRow" Height="2*" MinHeight="168" />
                 <RowDefinition x:Name="DetailRow" Height="0" />
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
@@ -273,58 +272,32 @@
                         VerticalScrollBarVisibility="Disabled"
                         VerticalScrollMode="Disabled"
                         ZoomMode="Disabled">
-                        <StackPanel
-                            x:Name="TabGroups"
-                            Orientation="Horizontal"
-                            Spacing="0"
-                            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-                            Padding="4,0">
-                            <StackPanel Orientation="Horizontal">
-                            <RadioButton
-                                x:Name="FilterArchivesTab"
-                                Content="Archives"
-                                GroupName="FilterTab"
-                                IsChecked="True"
-                                Checked="{x:Bind SetTab0}"
-                                Style="{ThemeResource DefaultRadioButtonStyle}"
+                        <SelectorBar
+                            SelectionChanged="DetailTab_SelectionChanged"
+                            AutomationProperties.Name="File details">
+                            <SelectorBarItem
+                                Text="Archives"
+                                IsSelected="True"
                                 AutomationProperties.Name="Archives tab"
                                 AutomationProperties.AutomationId="FilterArchivesTab" />
-                            <RadioButton
-                                x:Name="FilterTypesTab"
-                                Content="Types"
-                                GroupName="FilterTab"
-                                Checked="{x:Bind SetTab1}"
-                                Style="{ThemeResource DefaultRadioButtonStyle}"
+                            <SelectorBarItem
+                                Text="Types"
                                 AutomationProperties.Name="Types tab"
                                 AutomationProperties.AutomationId="FilterTypesTab" />
-                            <RadioButton
-                                x:Name="FilterPartsTab"
-                                Content="Parts"
-                                GroupName="FilterTab"
-                                Checked="{x:Bind SetTab2}"
-                                Style="{ThemeResource DefaultRadioButtonStyle}"
+                            <SelectorBarItem
+                                Text="Parts"
                                 AutomationProperties.Name="Parts tab"
                                 AutomationProperties.AutomationId="FilterPartsTab" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                            <RadioButton
-                                x:Name="FilterAttributesTab"
-                                Content="Attributes"
-                                GroupName="FilterTab"
-                                Checked="{x:Bind SetTab3}"
-                                Style="{ThemeResource DefaultRadioButtonStyle}"
+                            <SelectorBarItem
+                                Text="Attributes"
                                 AutomationProperties.Name="Attributes tab"
                                 AutomationProperties.AutomationId="FilterAttributesTab" />
-                            <RadioButton
-                                x:Name="FilterMediaInfoTab"
-                                Content="MediaInfo"
-                                GroupName="FilterTab"
-                                Checked="{x:Bind SetTab4}"
-                                Style="{ThemeResource DefaultRadioButtonStyle}"
-                                AutomationProperties.Name="Media information tab"
+                            <SelectorBarItem
+                                Text="Parsed Filename"
+                                ToolTipService.ToolTip="Details inferred from the filename. Use Inspect MediaInfo for stream data."
+                                AutomationProperties.Name="Parsed Filename tab"
                                 AutomationProperties.AutomationId="FilterMediaInfoTab" />
-                            </StackPanel>
-                        </StackPanel>
+                        </SelectorBar>
                     </ScrollViewer>
 
                     <ListView
@@ -333,7 +306,7 @@
                         SelectionMode="None"
                         Visibility="{x:Bind IsMediaInfoTab, Mode=OneTime}"
                         Padding="8,4"
-                        AutomationProperties.Name="Media information entries"
+                        AutomationProperties.Name="Parsed filename details"
                         AutomationProperties.AutomationId="FilterMediaInfoEntries">
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="vm:MediaInfoEntry">

@@ -14,6 +14,39 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class PairedReviewTests
 {
     [Fact]
+    public void ReviewLayout_ResizingAndReconcilingPairs_UsesOneLiveLayoutWithoutReplacingRows()
+    {
+        var vm = new HomeViewModel();
+        var source = Source(Path.GetFullPath("Breaking.Bad.S01E01.mkv"));
+        vm.OriginalFiles.Add(source);
+        var original = vm.PairedReviewRows.Single();
+        var changes = new List<string?>();
+        original.ReviewLayout.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
+
+        vm.ReviewLayout.UpdateWidth(1000);
+        original.ReviewLayout.IsWide.Should().BeTrue();
+        changes.Clear();
+        vm.ReviewLayout.UpdateWidth(520);
+        changes.Should().BeEquivalentTo(new[] { "IsWide", "CardSpan", "ProposalColumn", "ProposalRow" });
+        changes.Clear();
+        vm.ReviewLayout.UpdateWidth(759);
+        changes.Should().BeEmpty("resizing within the same mode must not relayout every item");
+
+        var name = new string('x', 160) + ".S01E01.en.srt";
+        vm.MatchedFiles.Add(Review(source.FilePath, "Breaking Bad - S01E01 - Pilot.mkv", Guid.Empty));
+        vm.MatchedFiles.Add(Review(Path.GetFullPath("companion.srt"), name, Guid.Empty));
+        vm.PairedReviewRows[0].Should().BeSameAs(original);
+        vm.PairedReviewRows[1].DisplayDestinationFileName.Should().Be(name);
+        vm.PairedReviewRows.Should().OnlyContain(pair =>
+            pair.ReviewLayout == vm.ReviewLayout && pair.ReviewLayout.ProposalRow == 1);
+        original.IsIncluded = true;
+        vm.ReviewLayout.UpdateWidth(760);
+        vm.PairedReviewRows.Should().OnlyContain(pair =>
+            pair.ReviewLayout.CardSpan == 1 && pair.ReviewLayout.ProposalColumn == 2 && pair.ReviewLayout.ProposalRow == 0);
+        original.IsIncluded.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task MatchCommand_DiscoveredSubtitleIsRebuilt_RestoresItsReviewCheckboxNotTheVideoOrSource()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_pair_focus_").FullName;
@@ -30,11 +63,16 @@ public sealed class PairedReviewTests
             vm.AddFiles([video]);
             await vm.MatchCommand.ExecuteAsync(null);
 
-            var videoRow = vm.PairedReviewRows.Single(pair => pair.Key == video);
-            var original = vm.PairedReviewRows.Single(pair => pair.Key == subtitle);
+            var videoRow = vm.PairedReviewRows.Single(pair => pair.CurrentPath == video);
+            var original = vm.PairedReviewRows.Single(pair => pair.CurrentPath == subtitle);
+            var originalId = original.Review!.RowId;
             original.Source.Should().BeNull();
             original.IsReviewMatched.Should().BeTrue();
-            var origin = new ReviewShortcutOrigin(original, "PairedMatchSelectionCheckBox");
+            original.IsIncluded.Should().BeTrue();
+            original.IsIncluded = false;
+            vm.SelectedReviewedFileCount.Should().Be(0);
+            vm.OriginalFiles.Single().IsSelected.Should().BeTrue();
+            var origin = new ReviewShortcutOrigin(original, "PairedInclusionCheckBox");
             origin.TryFollowRemoval(vm.PairedReviewRows, videoRow).Should().BeFalse();
 
             var displaced = false;
@@ -46,12 +84,20 @@ public sealed class PairedReviewTests
             await vm.MatchCommand.ExecuteAsync(null);
 
             displaced.Should().BeTrue("WinUI transfers focus to the surviving video item on removal");
-            var replacement = vm.PairedReviewRows.Single(pair => pair.Key == subtitle);
+            original.CurrentPath.Should().BeEmpty();
+            var replacement = vm.PairedReviewRows.Single(pair => pair.CurrentPath == subtitle);
             replacement.Should().NotBeSameAs(original);
+            replacement.Source.Should().BeNull();
+            replacement.Review!.RowId.Should().NotBe(originalId);
             replacement.IsReviewMatched.Should().BeTrue();
+            replacement.IsIncluded.Should().BeTrue();
+            vm.SelectedReviewedFileCount.Should().Be(2);
+            vm.HasCompletedBatch.Should().BeFalse();
+            (await File.ReadAllTextAsync(video)).Should().Be(Path.GetFileName(video));
+            (await File.ReadAllTextAsync(subtitle)).Should().Be(Path.GetFileName(subtitle));
             origin.ResolveRow(vm.PairedReviewRows).Should().BeSameAs(replacement);
-            new[] { "PairedSourceSelectionCheckBox", "PairedMatchSelectionCheckBox", "ChooseMatchButton" }
-                .Where(origin.MatchesControl).Should().Equal("PairedMatchSelectionCheckBox");
+            new[] { "RemovePairedFileButton", "PairedInclusionCheckBox", "ChooseMatchButton" }
+                .Where(origin.MatchesControl).Should().Equal("PairedInclusionCheckBox");
             origin.TryFollowRemoval(vm.PairedReviewRows, replacement).Should().BeFalse(
                 "a subsequent move off the still-present video is deliberate");
         }
@@ -68,13 +114,29 @@ public sealed class PairedReviewTests
         var secondPath = Path.GetFullPath(Path.Combine("Second", "movie.srt"));
         var first = new PairedReviewItemViewModel(null, Review(firstPath, "Movie.srt", Guid.Empty));
         var second = new PairedReviewItemViewModel(null, Review(secondPath, "Movie.srt", Guid.Empty));
-        var replacement = new PairedReviewItemViewModel(null, Review(first.Key, "New name.srt", Guid.Empty));
-        var origin = new ReviewShortcutOrigin(first, "PairedMatchSelectionCheckBox");
+        var replacement = new PairedReviewItemViewModel(null, Review(firstPath, "New name.srt", Guid.Empty));
+        var source = new PairedReviewItemViewModel(Source(firstPath), null);
+        var origin = new ReviewShortcutOrigin(first, "PairedInclusionCheckBox");
 
         first.Update(null, null);
 
-        origin.ResolveRow([second]).Should().BeNull();
-        origin.ResolveRow([second, replacement]).Should().BeSameAs(replacement);
+        origin.ResolveRow([second, source]).Should().BeNull();
+        origin.ResolveRow([second, source, replacement]).Should().BeSameAs(replacement);
+        var duplicate = new PairedReviewItemViewModel(null, Review(firstPath, "Duplicate.srt", Guid.Empty));
+        origin.ResolveRow([duplicate, replacement]).Should().BeNull("an ambiguous regenerated row is not a safe origin");
+    }
+
+    [Fact]
+    public void ReviewShortcutOrigin_SourceRows_KeepTheirIdentityEvenWhenAPathIsReused()
+    {
+        var path = Path.GetFullPath("movie.mkv");
+        var original = new PairedReviewItemViewModel(Source(path), null);
+        var duplicate = new PairedReviewItemViewModel(Source(path), null);
+        var origin = new ReviewShortcutOrigin(original, "PairedInclusionCheckBox");
+
+        original.Update(original.Source, Review(path, "reviewed.mkv", Guid.Empty));
+        origin.ResolveRow([duplicate, original]).Should().BeSameAs(original);
+        origin.ResolveRow([duplicate]).Should().BeNull();
     }
 
     [Fact]
@@ -102,7 +164,11 @@ public sealed class PairedReviewTests
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(plan);
             var vm = CreateViewModel(root, preview.Object);
+            vm.PrimaryAction.Should().Be(RenamePrimaryAction.AddFiles);
             vm.AddFiles([clean, uncertain]);
+            vm.PrimaryAction.Should().Be(RenamePrimaryAction.Match);
+            vm.OriginalFiles.Should().OnlyContain(row => row.IsSelected);
+            vm.AreAllRowsIncluded.Should().BeTrue();
 
             await vm.MatchCommand.ExecuteAsync(null);
 
@@ -111,6 +177,8 @@ public sealed class PairedReviewTests
             vm.SelectedReviewedFileCount.Should().Be(1);
             vm.AreAllReviewedFilesSelected.Should().BeNull();
             vm.FileCountDisplay.Should().Contain("1/2 selected for Apply");
+            vm.PrimaryAction.Should().Be(RenamePrimaryAction.Apply);
+            vm.ApplyButtonLabel.Should().Be("Apply (1)");
 
             vm.SetReviewedFilesSelected(false);
             vm.SelectedReviewedFileCount.Should().Be(0);
@@ -163,6 +231,159 @@ public sealed class PairedReviewTests
         vm.MatchedFiles[1].IsSelected = false;
         vm.MatchedFiles.Should().OnlyContain(row => !row.IsSelected);
         vm.SelectedReviewedFileCount.Should().Be(0);
+    }
+
+    [Fact]
+    public void UnifiedInclusionControl_UsesSourceBeforeReviewAndApplyAfterReview()
+    {
+        var source = Source(@"C:\Incoming\movie.mkv");
+        source.IsSelected = true;
+        var pair = new PairedReviewItemViewModel(source, null);
+
+        pair.IsIncluded.Should().BeTrue();
+        pair.IsIncluded = false;
+        source.IsSelected.Should().BeFalse();
+        pair.CanChangeInclusion.Should().BeTrue();
+
+        var review = Review(source.FilePath, "Movie.mkv", Guid.Empty);
+        pair.Update(source, review);
+
+        pair.Key.Should().Be(source.RowKey).And.Be(review.RowKey);
+        pair.IsIncluded.Should().BeFalse();
+        pair.IsIncluded = true;
+        review.IsSelected.Should().BeTrue();
+        source.IsSelected.Should().BeFalse(
+            "review inclusion is the only visible selection once a preview exists");
+        pair.CanChangeInclusion.Should().BeTrue();
+        pair.InclusionAutomationName.Should().Be(review.MatchSelectionAutomationName);
+
+        review.ReviewState = MatchReviewState.Conflict;
+        review.IsMatched = false;
+        pair.CanChangeInclusion.Should().BeFalse();
+    }
+
+    [Fact]
+    public void RemoveFile_CommandRemovesOneKeyWithoutChangingOtherInclusions()
+    {
+        var first = Source(@"C:\Incoming\first.mkv");
+        var second = Source(@"C:\Incoming\second.mkv");
+        first.IsSelected = true;
+        second.IsSelected = true;
+        var vm = new HomeViewModel();
+        vm.OriginalFiles.Add(first);
+        vm.OriginalFiles.Add(second);
+
+        vm.RemoveSelectedCommand.Execute(first.RowKey);
+
+        vm.OriginalFiles.Should().ContainSingle()
+            .Which.Should().BeSameAs(second);
+        second.IsSelected.Should().BeTrue();
+    }
+
+    [Fact]
+    public void RemoveFile_CommandWithoutStableRowKey_DoesNotRemoveCheckedRows()
+    {
+        var first = Source(@"C:\Incoming\first.mkv");
+        var second = Source(@"C:\Incoming\second.mkv");
+        first.IsSelected = true;
+        second.IsSelected = true;
+        var vm = new HomeViewModel();
+        vm.OriginalFiles.Add(first);
+        vm.OriginalFiles.Add(second);
+
+        vm.RemoveSelectedCommand.Execute(null);
+
+        vm.OriginalFiles.Should().Equal(first, second);
+    }
+
+    [Fact]
+    public void RemoveFile_CompletedMovedRow_UsesStableOriginalKey()
+    {
+        var originalPath = @"C:\Incoming\movie.mkv";
+        var movedPath = @"D:\Library\Movie (2026).mkv";
+        var source = Source(originalPath);
+        source.MarkCompleted(movedPath, RenameAction.Move, moveSource: true);
+        var vm = new HomeViewModel();
+        vm.OriginalFiles.Add(source);
+        var review = Review(originalPath, "Movie (2026).mkv", Guid.Empty);
+        review.MarkCompleted(movedPath, RenameAction.Move, moveSource: false);
+        vm.MatchedFiles.Add(review);
+
+        var pair = vm.PairedReviewRows.Should().ContainSingle().Subject;
+        pair.Key.Should().Be(source.RowKey)
+            .And.Be(review.RowKey);
+
+        vm.RemoveSelectedCommand.Execute(pair.Key);
+
+        vm.OriginalFiles.Should().BeEmpty();
+        vm.MatchedFiles.Should().BeEmpty();
+        vm.PairedReviewRows.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ReAdd_CompletedMoveAtOriginalPath_KeepsDistinctRowsAndRemovalTargetsOnlyReaddedFile()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_pair_readd_").FullName;
+        try
+        {
+            var originalPath = await CreateFileAsync(root, "movie.mkv");
+            var movedPath = Path.Combine(root, "library", "Movie (2026).mkv");
+            Directory.CreateDirectory(Path.GetDirectoryName(movedPath)!);
+            File.Move(originalPath, movedPath);
+            var source = Source(movedPath);
+            source.FilePath = originalPath;
+            source.MarkCompleted(movedPath, RenameAction.Move, moveSource: true);
+            var review = Review(originalPath, "Movie (2026).mkv", Guid.Empty);
+            review.MarkCompleted(movedPath, RenameAction.Move, moveSource: false);
+            var vm = new HomeViewModel();
+            vm.OriginalFiles.Add(source);
+            vm.MatchedFiles.Add(review);
+
+            await File.WriteAllTextAsync(originalPath, "genuinely new file");
+            vm.AddFiles([originalPath]);
+
+            vm.OriginalFiles.Should().HaveCount(2);
+            vm.PairedReviewRows.Should().HaveCount(2);
+            vm.PairedReviewRows.Select(pair => pair.Key)
+                .Should().OnlyHaveUniqueItems();
+            var completedPair = vm.PairedReviewRows.Single(pair =>
+                pair.Source!.FilePath == movedPath);
+            var readdedPair = vm.PairedReviewRows.Single(pair =>
+                pair.Source!.FilePath == originalPath);
+            readdedPair.Should().NotBeSameAs(completedPair);
+            completedPair.CurrentPath.Should().Be(movedPath);
+            readdedPair.CurrentPath.Should().Be(originalPath);
+
+            readdedPair.Source!.IsSelected = false;
+            completedPair.Source!.IsSelected = true;
+            vm.RemoveSelectedCommand.Execute(readdedPair.Key);
+
+            vm.OriginalFiles.Should().ContainSingle()
+                .Which.Should().BeSameAs(source);
+            source.IsSelected.Should().BeTrue();
+            source.CurrentPath.Should().Be(movedPath);
+            vm.MatchedFiles.Should().ContainSingle()
+                .Which.Should().BeSameAs(review);
+            vm.PairedReviewRows.Should().ContainSingle()
+                .Which.Should().BeSameAs(completedPair);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void PairedReview_ProviderDisplay_NormalizesCasingWithoutChangingIdentity()
+    {
+        var review = Review(@"C:\Incoming\movie.mkv", "Movie.mkv", Guid.Empty);
+        review.ProviderSource = "tvmaze";
+        review.ProviderId = "42";
+        review.MatchIdentity = "Series";
+
+        review.DisplayProviderSource.Should().Be("TVmaze");
+        review.ProviderSource.Should().Be("tvmaze");
+        review.MatchIdentityDisplay.Should().Be("Series · TVmaze #42");
     }
 
     [Fact]

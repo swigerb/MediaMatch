@@ -13,10 +13,7 @@ internal static class LiveRegionAnnouncer
         FrameworkElement,
         LiveRegionAnnouncementPolicy> Policies = new();
 
-    public static void Raise(
-        FrameworkElement region,
-        string? text,
-        Func<AutomationPeer?>? resolveCurrentPeer = null)
+    public static void Raise(FrameworkElement region, string? text)
     {
         ArgumentNullException.ThrowIfNull(region);
         if (region is InfoBar)
@@ -35,11 +32,9 @@ internal static class LiveRegionAnnouncer
         {
             if (IsLoadedAndVisible(region))
             {
-                // A deferred presentation may have been invalidated while queued.
-                var peer = resolveCurrentPeer is null
-                    ? FrameworkElementAutomationPeer.FromElement(region)
-                    : resolveCurrentPeer();
-                peer?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+                FrameworkElementAutomationPeer.FromElement(region)
+                    ?.RaiseAutomationEvent(
+                        AutomationEvents.LiveRegionChanged);
             }
         });
     }

@@ -130,7 +130,8 @@ Describe 'WinGet package notice verification' {
         function Invoke-SmokeStep {
             param(
                 [AllowNull()]
-                [object]$VersionOutput
+                [object]$VersionOutput,
+                [string]$TagSha = ('b' * 40 -join '')
             )
 
             $fakeCliPath = Join-Path $script:TestRoot 'fake-cli.cmd'
@@ -161,9 +162,11 @@ Describe 'WinGet package notice verification' {
 
             $previousRunnerTemp = $env:RUNNER_TEMP
             $previousReleaseVersion = $env:RELEASE_VERSION
+            $previousReleaseTagSha = $env:RELEASE_TAG_SHA
             try {
                 $env:RUNNER_TEMP = $script:SmokeRunnerTemp
                 $env:RELEASE_VERSION = '1.0.0'
+                $env:RELEASE_TAG_SHA = $TagSha
 
                 # Only the executable path is replaced; all other smoke-block
                 # lines are extracted directly from the workflow.
@@ -184,6 +187,12 @@ Describe 'WinGet package notice verification' {
                 }
                 else {
                     $env:RELEASE_VERSION = $previousReleaseVersion
+                }
+                if ($null -eq $previousReleaseTagSha) {
+                    Remove-Item Env:RELEASE_TAG_SHA -ErrorAction SilentlyContinue
+                }
+                else {
+                    $env:RELEASE_TAG_SHA = $previousReleaseTagSha
                 }
             }
         }
@@ -271,6 +280,9 @@ Describe 'WinGet package notice verification' {
         [IO.File]::WriteAllText(
             (Join-Path $script:TestRoot 'THIRD_PARTY_NOTICES.md'),
             'same-name third-party notice')
+        [IO.File]::WriteAllText(
+            (Join-Path $script:PublishDirectory 'MediaMatch.CLI.pdb'),
+            'debug symbols')
         Copy-Item `
             -LiteralPath (Join-Path $script:TestRoot 'LICENSE') `
             -Destination (Join-Path $script:PublishDirectory 'LICENSE.txt')
@@ -303,6 +315,14 @@ Describe 'WinGet package notice verification' {
         $zipPath = Get-CreatedZipPath
         $verified = Invoke-WorkflowStep -Name 'Verify ZIP notices' -ZipPath $zipPath
         $verified.Succeeded | Should -BeTrue -Because $verified.Output
+        $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)
+        try {
+            @($archive.Entries | Where-Object Name -Like '*.pdb').Count |
+                Should -Be 0
+        }
+        finally {
+            $archive.Dispose()
+        }
     }
 
     It 'fails when the published LICENSE.txt is missing' {
@@ -371,15 +391,33 @@ Describe 'WinGet package notice verification' {
 
     It 'accepts the smoke CLI version with a SourceRevisionId suffix' {
         $result = Invoke-SmokeStep `
-            -VersionOutput ('1.0.0+' + ('a' * 40 -join ''))
+            -VersionOutput ('1.0.0+' + ('b' * 40 -join ''))
 
         $result.Succeeded | Should -BeTrue -Because $result.Output
     }
 
-    It 'accepts the smoke CLI version without build metadata' {
+    It 'rejects the smoke CLI version without the release tag commit' {
         $result = Invoke-SmokeStep -VersionOutput '1.0.0'
 
-        $result.Succeeded | Should -BeTrue -Because $result.Output
+        $result.Succeeded | Should -BeFalse
+        $result.Output | Should -Match "does not match '1\.0\.0\+"
+    }
+
+    It 'rejects the smoke CLI version with a different commit' {
+        $result = Invoke-SmokeStep `
+            -VersionOutput ('1.0.0+' + ('a' * 40 -join ''))
+
+        $result.Succeeded | Should -BeFalse
+        $result.Output | Should -Match "does not match '1\.0\.0\+"
+    }
+
+    It 'rejects an invalid resolved release tag commit' {
+        $result = Invoke-SmokeStep `
+            -VersionOutput '1.0.0+short' `
+            -TagSha 'short'
+
+        $result.Succeeded | Should -BeFalse
+        $result.Output | Should -Match 'not a full lowercase commit ID'
     }
 
     It 'rejects the smoke CLI version with the wrong core version' {
@@ -387,14 +425,14 @@ Describe 'WinGet package notice verification' {
             -VersionOutput ('1.0.1+' + ('a' * 40 -join ''))
 
         $result.Succeeded | Should -BeFalse
-        $result.Output | Should -Match "does not match '1\.0\.0'"
+        $result.Output | Should -Match "does not match '1\.0\.0\+"
     }
 
     It 'rejects the smoke CLI version when output is missing' {
         $result = Invoke-SmokeStep -VersionOutput $null
 
         $result.Succeeded | Should -BeFalse
-        $result.Output | Should -Match "version '' does not match '1\.0\.0'"
+        $result.Output | Should -Match "version '' does not match '1\.0\.0\+"
     }
 
     It 'rejects the smoke CLI version with a non-hex suffix' {
@@ -402,41 +440,51 @@ Describe 'WinGet package notice verification' {
             -VersionOutput ('1.0.0+' + ('g' * 40 -join ''))
 
         $result.Succeeded | Should -BeFalse
-        $result.Output | Should -Match "does not match '1\.0\.0'"
+        $result.Output | Should -Match "does not match '1\.0\.0\+"
     }
 
     It 'rejects the smoke CLI version with a prerelease suffix' {
         $result = Invoke-SmokeStep -VersionOutput '1.0.0-preview.1'
 
         $result.Succeeded | Should -BeFalse
-        $result.Output | Should -Match "does not match '1\.0\.0'"
+        $result.Output | Should -Match "does not match '1\.0\.0\+"
     }
 
     It 'rejects the smoke CLI version with a fourth component' {
         $result = Invoke-SmokeStep -VersionOutput '1.0.0.0'
 
         $result.Succeeded | Should -BeFalse
-        $result.Output | Should -Match "does not match '1\.0\.0'"
+        $result.Output | Should -Match "does not match '1\.0\.0\+"
     }
 
     It 'rejects the smoke CLI version when dots are used as metacharacters' {
         $result = Invoke-SmokeStep -VersionOutput '1x0x0'
 
         $result.Succeeded | Should -BeFalse
-        $result.Output | Should -Match "does not match '1\.0\.0'"
+        $result.Output | Should -Match "does not match '1\.0\.0\+"
     }
 
     It 'rejects multi-line smoke CLI version output' {
         $result = Invoke-SmokeStep -VersionOutput "1.0.0`nunexpected"
 
         $result.Succeeded | Should -BeFalse
-        $result.Output | Should -Match "does not match '1\.0\.0'"
+        $result.Output | Should -Match "does not match '1\.0\.0\+"
     }
 
     It 'rejects the smoke CLI version with a short suffix' {
         $result = Invoke-SmokeStep -VersionOutput '1.0.0+aaaaaaaa'
 
         $result.Succeeded | Should -BeFalse
-        $result.Output | Should -Match "does not match '1\.0\.0'"
+        $result.Output | Should -Match "does not match '1\.0\.0\+"
+    }
+
+    It 'does not hard-code the public NuGet endpoint' {
+        $workflow = Get-Content -LiteralPath $script:WorkflowPath -Raw
+
+        $workflow | Should -Not -Match 'api\.nuget\.org'
+        $workflow |
+            Should -Match 'git rev-parse "refs/tags/\$env:RELEASE_TAG\^\{commit\}"'
+        $workflow |
+            Should -Match 'RELEASE_TAG_SHA: \$\{\{ steps\.tag\.outputs\.SHA \}\}'
     }
 }

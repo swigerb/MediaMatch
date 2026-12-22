@@ -74,7 +74,7 @@ internal sealed class SubtitleCommand
         {
             var message = _providers.Count == 0
                 ? "No subtitle providers are registered."
-                : "No subtitle provider is configured. Set opensubtitles_api_key with 'mediamatch config set'.";
+                : "No subtitle provider is configured. Set opensubtitles_api_key with the 'config set' command.";
             return WriteError(isJson, message);
         }
 
@@ -111,6 +111,8 @@ internal sealed class SubtitleCommand
         var providerErrors = failureScope?.Failures
             .Select(failure => failure.Message)
             .ToArray() ?? [];
+        var hasConfigurationFailure = failureScope?.Failures.Any(
+            failure => failure.IsConfigurationOrAvailabilityFailure) == true;
         foreach (var providerError in providerErrors)
         {
             if (!errors.Contains(providerError, StringComparer.Ordinal))
@@ -129,7 +131,7 @@ internal sealed class SubtitleCommand
             CliJsonOutput.Write(
                 "subtitle",
                 status,
-                providerErrors.Length > 0
+                hasConfigurationFailure
                     ? CliExitCodes.UsageOrConfiguration
                     : errors.Count == 0
                         ? CliExitCodes.Success
@@ -139,11 +141,11 @@ internal sealed class SubtitleCommand
         }
         else
         {
-            if (allResults.Count == 0 && !settings.Quiet)
+            if (allResults.Count == 0 && errors.Count == 0 && !settings.Quiet)
             {
                 AnsiConsole.MarkupLine("[yellow]No subtitles found.[/]");
             }
-            else
+            else if (allResults.Count > 0)
             {
                 RenderTable(allResults);
                 if (!settings.Quiet)
@@ -154,7 +156,7 @@ internal sealed class SubtitleCommand
                 Console.Error.WriteLine($"Error: {error}");
         }
 
-        return providerErrors.Length > 0
+        return hasConfigurationFailure
             ? CliExitCodes.UsageOrConfiguration
             : errors.Count == 0
                 ? CliExitCodes.Success

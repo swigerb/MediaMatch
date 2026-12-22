@@ -20,6 +20,16 @@ public sealed class HomeWorkflowStateTests
     }
 
     [Theory]
+    [InlineData(0, false, RenamePrimaryAction.AddFiles)]
+    [InlineData(2, false, RenamePrimaryAction.Match)]
+    [InlineData(2, true, RenamePrimaryAction.Apply)]
+    public void GetPrimaryAction_UsesTheOneAvailableNextStep(
+        int fileCount,
+        bool canApply,
+        RenamePrimaryAction expected) =>
+        HomeWorkflowState.GetPrimaryAction(fileCount, canApply).Should().Be(expected);
+
+    [Theory]
     [InlineData(false, false, true, 1, true, false)]
     [InlineData(true, true, true, 1, true, false)]
     [InlineData(true, false, false, 1, true, false)]
@@ -178,7 +188,7 @@ public sealed class HomeWorkflowStateTests
     public void UnavailableActionMessage_IsFriendlyAndOmitsIssueReferences()
     {
         HomeWorkflowState.UnavailableActionMessage.Should()
-            .Be("The selected file action isn't available. Use Move, Copy, or Symlink.");
+            .Be("The selected file action isn't available. Use Move, Copy, Hardlink, or Symlink.");
         HomeWorkflowState.UnavailableActionMessage.Should().NotMatchRegex(@"\(#\d+\)");
     }
 

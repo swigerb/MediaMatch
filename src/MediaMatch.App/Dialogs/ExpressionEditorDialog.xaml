@@ -9,10 +9,12 @@
     Title="Expression Sandbox"
     CloseButtonText="Close"
     FullSizeDesired="True"
+    MaxWidth="780"
+    PrimaryButtonStyle="{ThemeResource AccentButtonStyle}"
     mc:Ignorable="d">
 
     <ContentDialog.Resources>
-        <!-- ThemeResource setters resolve against each element's ActualTheme (incl. High Contrast). -->
+        <x:Double x:Key="ContentDialogMaxWidth">780</x:Double>
         <Style x:Key="ValidIconStyle" TargetType="FontIcon">
             <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
         </Style>
@@ -33,205 +35,325 @@
         VerticalScrollBarVisibility="Auto"
         VerticalScrollMode="Auto"
         AutomationProperties.Name="Expression editor content">
-    <StackPanel MinWidth="0" MaxWidth="760" Margin="0,0,16,0" Spacing="12">
+        <StackPanel MinWidth="0" MaxWidth="780" Margin="0,0,16,0" Spacing="12">
+            <TextBlock
+                x:Name="ExpressionEditorHelpText"
+                Style="{StaticResource BodyTextBlockStyle}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap"
+                AutomationProperties.AutomationId="ExpressionEditorHelpText"
+                AutomationProperties.LiveSetting="Polite" />
+            <TextBlock
+                x:Name="ExpressionEditorSaveDestination"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="{x:Bind ViewModel.SaveDestinationHint, Mode=OneWay}"
+                TextWrapping="Wrap"
+                AutomationProperties.AutomationId="ExpressionSaveDestination" />
 
-        <TextBlock
-            x:Name="ExpressionEditorHelpText"
-            Style="{StaticResource BodyTextBlockStyle}"
-            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-            Text="Test and preview naming expressions with sample data. Changes here aren't saved. To change the format used for renaming, edit a preset (Presets &gt; Edit Presets) or the rename patterns in Settings."
-            TextWrapping="Wrap"
-            AutomationProperties.AutomationId="ExpressionEditorHelpText"
-            AutomationProperties.LiveSetting="Polite" />
-        <TextBlock
-            x:Name="ExpressionEditorSaveDestination"
-            Style="{StaticResource CaptionTextBlockStyle}"
-            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-            Text="{x:Bind ViewModel.SaveDestinationHint, Mode=OneWay}"
-            TextWrapping="Wrap"
-            AutomationProperties.AutomationId="ExpressionSaveDestination" />
+            <StackPanel
+                Spacing="4"
+                Visibility="{x:Bind BoolToVisibility(ViewModel.HasInvokingFile), Mode=OneWay}">
+                <TextBlock
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="Live Preview Target" />
+                <SelectorBar
+                    x:Name="PreviewTargetSelector"
+                    AutomationProperties.Name="Live Preview Target"
+                    AutomationProperties.AutomationId="ExpressionPreviewTargetSelector">
+                    <SelectorBarItem
+                        x:Name="SyntheticPreviewTarget"
+                        Text="Synthetic samples"
+                        Tag="Synthetic samples"
+                        AutomationProperties.Name="Synthetic samples"
+                        AutomationProperties.AutomationId="ExpressionPreviewTargetSynthetic" />
+                    <SelectorBarItem
+                        x:Name="LoadedFilePreviewTarget"
+                        Text="Loaded file"
+                        Tag="Loaded file"
+                        IsEnabled="{x:Bind ViewModel.HasInvokingFile, Mode=OneWay}"
+                        AutomationProperties.Name="Loaded file"
+                        AutomationProperties.AutomationId="ExpressionPreviewTargetLoadedFile"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.InvokingFileDisplayName, Mode=OneWay}" />
+                </SelectorBar>
+                <TextBlock
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="{x:Bind ViewModel.InvokingFileDisplayName, Mode=OneWay}"
+                    TextWrapping="Wrap"
+                    Visibility="{x:Bind BoolToVisibility(ViewModel.HasInvokingFile), Mode=OneWay}"
+                    AutomationProperties.Name="Loaded preview file"
+                    AutomationProperties.AutomationId="ExpressionInvokingFile" />
+            </StackPanel>
 
-        <!-- Live preview banner -->
-        <Border
-            Padding="16,12"
-            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-            BorderThickness="1"
-            CornerRadius="6">
+            <Border
+                Padding="16,12"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="6">
+                <Grid RowSpacing="4">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="Proposed name" />
+                    <TextBlock
+                        Grid.Row="1"
+                        FontFamily="Cascadia Code, Consolas, Courier New"
+                        FontSize="14"
+                        IsTextSelectionEnabled="True"
+                        Text="{x:Bind ViewModel.Preview, Mode=OneWay}"
+                        TextWrapping="Wrap"
+                        AutomationProperties.AutomationId="ExpressionPreview" />
+                    <Grid Grid.Row="2" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ProgressRing
+                            Width="14"
+                            Height="14"
+                            IsActive="{x:Bind ViewModel.IsPreviewLoading, Mode=OneWay}"
+                            Visibility="{x:Bind BoolToVisibility(ViewModel.IsPreviewLoading), Mode=OneWay}"
+                            AutomationProperties.Name="Loading preview"
+                            AutomationProperties.AutomationId="ExpressionPreviewLoading" />
+                        <TextBlock
+                            x:Name="ExpressionPreviewTargetStatus"
+                            Grid.Column="1"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind ViewModel.PreviewTargetStatus, Mode=OneWay}"
+                            TextWrapping="Wrap"
+                            AutomationProperties.LiveSetting="Polite"
+                            AutomationProperties.AutomationId="ExpressionPreviewTargetStatus" />
+                    </Grid>
+                </Grid>
+            </Border>
+
             <StackPanel Spacing="4">
                 <TextBlock
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="Preview" />
-                <TextBlock
+                    Text="Expression" />
+                <TextBox
+                    x:Name="ExpressionTextBox"
+                    MinHeight="64"
+                    AcceptsReturn="True"
                     FontFamily="Cascadia Code, Consolas, Courier New"
-                    FontSize="14"
-                    IsTextSelectionEnabled="True"
-                    Text="{x:Bind ViewModel.Preview, Mode=OneWay}"
-                        TextWrapping="Wrap"
-                        AutomationProperties.AutomationId="ExpressionPreview" />
-            </StackPanel>
-        </Border>
-
-        <!-- Expression input -->
-        <StackPanel Spacing="4">
-            <TextBlock
-                Style="{StaticResource CaptionTextBlockStyle}"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="Expression" />
-            <TextBox
-                x:Name="ExpressionTextBox"
-                MinHeight="64"
-                AcceptsReturn="True"
-                FontFamily="Cascadia Code, Consolas, Courier New"
-                Text="{x:Bind ViewModel.Expression, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                TextWrapping="Wrap"
-                SelectionChanged="ExpressionTextBox_SelectionChanged"
-                AutomationProperties.Name="Expression input"
-                AutomationProperties.AutomationId="ExpressionInput" />
-            <Grid ColumnSpacing="8" Margin="0,2,0,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <FontIcon
-                    Grid.Column="0"
-                    FontSize="14"
-                    Glyph="{x:Bind ValidationGlyph(ViewModel.IsValid), Mode=OneWay}"
-                    Style="{x:Bind ValidationIconStyle(ViewModel.IsValid), Mode=OneWay}" />
-                <TextBlock
-                    x:Name="ExpressionValidationMessage"
-                    Grid.Column="1"
-                    Style="{x:Bind ValidationMessageStyle(ViewModel.IsValid), Mode=OneWay}"
-                    Text="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}"
+                    Text="{x:Bind ViewModel.Expression, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     TextWrapping="Wrap"
-                    AutomationProperties.Name="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}"
-                    AutomationProperties.AutomationId="ExpressionValidationMessage"
-                    AutomationProperties.LiveSetting="Polite" />
-            </Grid>
-            <TextBlock
-                Margin="0,2,0,0"
-                Style="{StaticResource CaptionTextBlockStyle}"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="Tokens: {n} name, {s00} season, {s00e00} episode, {t} title, {extension} file extension. Select a token below to insert it." />
-        </StackPanel>
+                    SelectionChanged="ExpressionTextBox_SelectionChanged"
+                    AutomationProperties.Name="Expression input"
+                    AutomationProperties.AutomationId="ExpressionInput" />
+                <Grid ColumnSpacing="8" Margin="0,2,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon
+                        Grid.Column="0"
+                        FontSize="14"
+                        Glyph="{x:Bind ValidationGlyph(ViewModel.IsValid), Mode=OneWay}"
+                        Style="{x:Bind ValidationIconStyle(ViewModel.IsValid), Mode=OneWay}" />
+                    <TextBlock
+                        x:Name="ExpressionValidationMessage"
+                        Grid.Column="1"
+                        Style="{x:Bind ValidationMessageStyle(ViewModel.IsValid), Mode=OneWay}"
+                        Text="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}"
+                        TextWrapping="Wrap"
+                        AutomationProperties.Name="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}"
+                        AutomationProperties.AutomationId="ExpressionValidationMessage"
+                        AutomationProperties.LiveSetting="Polite" />
+                </Grid>
+                <TextBlock
+                    Margin="0,2,0,0"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="Tokens: {n} name, {s00} season, {s00e00} episode, {t} title, {extension} file extension. Select a token below to insert it."
+                    TextWrapping="Wrap" />
+            </StackPanel>
 
-        <!-- Category selector -->
-        <RadioButtons Header="Category" MaxColumns="2"
-                      AutomationProperties.Name="Category"
-                      AutomationProperties.AutomationId="ExpressionCategorySelector">
-            <RadioButton x:Name="CategoryTvRadio" Content="TV Episodes" GroupName="ExprCategory" Tag="TV Episodes" IsChecked="True" Checked="CategoryRadio_Checked" AutomationProperties.Name="TV Episodes" AutomationProperties.AutomationId="CategoryTvRadio" />
-            <RadioButton x:Name="CategoryMoviesRadio" Content="Movies" GroupName="ExprCategory" Tag="Movies" Checked="CategoryRadio_Checked" AutomationProperties.Name="Movies" AutomationProperties.AutomationId="CategoryMoviesRadio" />
-            <RadioButton x:Name="CategoryAnimeRadio" Content="Anime" GroupName="ExprCategory" Tag="Anime" Checked="CategoryRadio_Checked" AutomationProperties.Name="Anime" AutomationProperties.AutomationId="CategoryAnimeRadio" />
-        </RadioButtons>
+            <StackPanel Spacing="4">
+                <TextBlock
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="Category" />
+                <SelectorBar
+                    x:Name="CategorySelector"
+                    SelectionChanged="CategorySelector_SelectionChanged"
+                    AutomationProperties.Name="Category"
+                    AutomationProperties.AutomationId="ExpressionCategorySelector">
+                    <SelectorBarItem x:Name="CategoryTv" Text="TV Episodes" Tag="TV Episodes" IsSelected="True"
+                                     AutomationProperties.Name="TV Episodes"
+                                     AutomationProperties.AutomationId="ExpressionCategoryTv" />
+                    <SelectorBarItem x:Name="CategoryMovies" Text="Movies" Tag="Movies"
+                                     AutomationProperties.Name="Movies"
+                                     AutomationProperties.AutomationId="ExpressionCategoryMovies" />
+                    <SelectorBarItem x:Name="CategoryAnime" Text="Anime" Tag="Anime"
+                                     AutomationProperties.Name="Anime"
+                                     AutomationProperties.AutomationId="ExpressionCategoryAnime" />
+                </SelectorBar>
+            </StackPanel>
 
-        <!-- Examples list -->
-        <StackPanel Spacing="4">
-            <TextBlock
-                Style="{StaticResource CaptionTextBlockStyle}"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="Examples" />
-            <Border
-                Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="4">
-                <ListView
-                    x:Name="ExamplesListView"
-                    SelectionMode="Single"
-                    ItemsSource="{x:Bind ViewModel.ExampleExpressions, Mode=OneWay}"
-                    SelectionChanged="ExamplesListView_SelectionChanged"
-                    AutomationProperties.Name="Format examples">
-                    <ListView.ItemContainerStyle>
-                        <Style TargetType="ListViewItem">
-                            <Setter Property="Padding" Value="0" />
-                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                        </Style>
-                    </ListView.ItemContainerStyle>
-                    <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="vm:ExpressionExample">
-                            <Grid Padding="10,6" ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock
-                                    Grid.Column="0"
-                                    FontFamily="Cascadia Code, Consolas, Courier New"
-                                    Text="{x:Bind Expression, Mode=OneTime}"
-                                    TextTrimming="CharacterEllipsis"
-                                    ToolTipService.ToolTip="{x:Bind Expression, Mode=OneTime}" />
-                                <TextBlock
-                                    Grid.Column="1"
-                                    Opacity="0.5"
-                                    Text="→" />
-                                <TextBlock
-                                    Grid.Column="2"
-                                    Opacity="0.75"
-                                    Text="{x:Bind Preview, Mode=OneTime}"
-                                    TextTrimming="CharacterEllipsis"
-                                    ToolTipService.ToolTip="{x:Bind Preview, Mode=OneTime}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
-            </Border>
-        </StackPanel>
-
-        <!-- Tokens -->
-        <StackPanel Spacing="6">
-            <RadioButtons Header="Filter tokens" MaxColumns="2"
-                          AutomationProperties.Name="Filter tokens"
-                          AutomationProperties.AutomationId="TokenFilterSelector">
-                <RadioButton Content="All" GroupName="TokenFilter" Tag="All" IsChecked="True" Checked="TokenFilterRadio_Checked" AutomationProperties.Name="All" AutomationProperties.AutomationId="TokenFilterAll" />
-                <RadioButton Content="Common" GroupName="TokenFilter" Tag="Common" Checked="TokenFilterRadio_Checked" AutomationProperties.Name="Common" AutomationProperties.AutomationId="TokenFilterCommon" />
-                <RadioButton Content="Series" GroupName="TokenFilter" Tag="Series" Checked="TokenFilterRadio_Checked" AutomationProperties.Name="Series" AutomationProperties.AutomationId="TokenFilterSeries" />
-                <RadioButton Content="Movie" GroupName="TokenFilter" Tag="Movie" Checked="TokenFilterRadio_Checked" AutomationProperties.Name="Movie" AutomationProperties.AutomationId="TokenFilterMovie" />
-                <RadioButton Content="Technical" GroupName="TokenFilter" Tag="Technical" Checked="TokenFilterRadio_Checked" AutomationProperties.Name="Technical" AutomationProperties.AutomationId="TokenFilterTechnical" />
-            </RadioButtons>
-            <Border
-                Padding="8"
-                Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="4">
-                <ItemsRepeater ItemsSource="{x:Bind ViewModel.FilteredTokens, Mode=OneWay}">
-                    <ItemsRepeater.Layout>
-                        <UniformGridLayout
-                            MinColumnSpacing="4"
-                            MinRowSpacing="4"
-                            MinItemWidth="170"
-                            ItemsStretch="Fill" />
-                    </ItemsRepeater.Layout>
-                    <ItemsRepeater.ItemTemplate>
-                        <DataTemplate x:DataType="vm:TokenInfo">
-                            <Button
-                                HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Left"
-                                Padding="8,6"
-                                Click="TokenButton_Click"
-                                Tag="{x:Bind Name, Mode=OneTime}"
-                                AutomationProperties.Name="{x:Bind Name, Mode=OneTime}"
-                                ToolTipService.ToolTip="{x:Bind Description, Mode=OneTime}">
-                                <StackPanel Spacing="2">
+            <StackPanel Spacing="4">
+                <TextBlock
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="Examples" />
+                <Border
+                    Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="4">
+                    <ListView
+                        x:Name="ExamplesListView"
+                        SelectionMode="None"
+                        ItemsSource="{x:Bind ViewModel.ExampleExpressions, Mode=OneWay}"
+                        AutomationProperties.Name="Format examples"
+                        AutomationProperties.AutomationId="ExpressionExamplesList">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="IsTabStop" Value="False" />
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ExpressionExample">
+                                <Grid Padding="10,8" RowSpacing="4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
                                     <TextBlock
                                         FontFamily="Cascadia Code, Consolas, Courier New"
-                                        FontSize="12"
-                                        Text="{x:Bind Name, Mode=OneTime}" />
-                                    <TextBlock
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Style="{StaticResource CaptionTextBlockStyle}"
-                                        Text="{x:Bind Description, Mode=OneTime}"
-                                        TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                            </Button>
-                        </DataTemplate>
-                    </ItemsRepeater.ItemTemplate>
-                </ItemsRepeater>
-            </Border>
-        </StackPanel>
+                                        IsTextSelectionEnabled="True"
+                                        Text="{x:Bind Expression, Mode=OneTime}"
+                                        TextWrapping="Wrap"
+                                        AutomationProperties.Name="{x:Bind Expression, Mode=OneTime}" />
+                                    <Grid Grid.Row="1" ColumnSpacing="6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="→"
+                                            AutomationProperties.AccessibilityView="Raw" />
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            IsTextSelectionEnabled="True"
+                                            Text="{x:Bind Preview, Mode=OneTime}"
+                                            TextWrapping="Wrap"
+                                            AutomationProperties.Name="{x:Bind Preview, Mode=OneTime}" />
+                                    </Grid>
+                                    <Button
+                                        Grid.Column="1"
+                                        Grid.RowSpan="2"
+                                        Content="Use pattern"
+                                        Click="UsePatternButton_Click"
+                                        Tag="{x:Bind Expression, Mode=OneTime}"
+                                        AutomationProperties.Name="{x:Bind UseAutomationName, Mode=OneTime}"
+                                        AutomationProperties.AutomationId="{x:Bind UseAutomationId, Mode=OneTime}"
+                                        AutomationProperties.HelpText="{x:Bind Expression, Mode=OneTime}"
+                                        VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Border>
+            </StackPanel>
 
-    </StackPanel>
+            <StackPanel Spacing="6">
+                <TextBlock
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="Filter tokens" />
+                <SelectorBar
+                    x:Name="TokenFilterSelector"
+                    SelectionChanged="TokenFilterSelector_SelectionChanged"
+                    AutomationProperties.Name="Filter tokens"
+                    AutomationProperties.AutomationId="TokenFilterSelector">
+                    <SelectorBarItem Text="All" Tag="All" IsSelected="True" AutomationProperties.Name="All"
+                                     AutomationProperties.AutomationId="ExpressionTokenFilterAll" />
+                    <SelectorBarItem Text="Common" Tag="Common" AutomationProperties.Name="Common"
+                                     AutomationProperties.AutomationId="ExpressionTokenFilterCommon" />
+                    <SelectorBarItem Text="Series" Tag="Series" AutomationProperties.Name="Series"
+                                     AutomationProperties.AutomationId="ExpressionTokenFilterSeries" />
+                    <SelectorBarItem Text="Movie" Tag="Movie" AutomationProperties.Name="Movie"
+                                     AutomationProperties.AutomationId="ExpressionTokenFilterMovie" />
+                    <SelectorBarItem Text="Technical" Tag="Technical" AutomationProperties.Name="Technical"
+                                     AutomationProperties.AutomationId="ExpressionTokenFilterTechnical" />
+                </SelectorBar>
+                <TextBox
+                    x:Name="TokenSearchBox"
+                    PlaceholderText="Search tokens..."
+                    Text="{x:Bind ViewModel.TokenSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    AutomationProperties.Name="Search tokens"
+                    AutomationProperties.AutomationId="ExpressionTokenSearch" />
+                <Border
+                    Padding="8"
+                    Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="4">
+                    <StackPanel>
+                        <TextBlock
+                            Margin="4,8"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="No tokens match this filter. Clear or change the search."
+                            TextWrapping="Wrap"
+                            Visibility="{x:Bind BoolToVisibility(ViewModel.HasNoFilteredTokens), Mode=OneWay}" />
+                        <ItemsRepeater ItemsSource="{x:Bind ViewModel.FilteredTokens, Mode=OneWay}">
+                            <ItemsRepeater.Layout>
+                                <UniformGridLayout
+                                    MinColumnSpacing="4"
+                                    MinRowSpacing="4"
+                                    MinItemWidth="170"
+                                    ItemsStretch="Fill" />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TokenInfo">
+                                    <Button
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Left"
+                                        Padding="8,6"
+                                        Click="TokenButton_Click"
+                                        Tag="{x:Bind Name, Mode=OneTime}"
+                                        AutomationProperties.Name="{x:Bind Name, Mode=OneTime}"
+                                        AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
+                                        AutomationProperties.HelpText="{x:Bind Description, Mode=OneTime}"
+                                        ToolTipService.ToolTip="{x:Bind Description, Mode=OneTime}">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock
+                                                FontFamily="Cascadia Code, Consolas, Courier New"
+                                                FontSize="12"
+                                                Text="{x:Bind Name, Mode=OneTime}"
+                                                TextWrapping="Wrap" />
+                                            <TextBlock
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Style="{StaticResource CaptionTextBlockStyle}"
+                                                Text="{x:Bind Description, Mode=OneTime}"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </StackPanel>
     </ScrollViewer>
 </ContentDialog>

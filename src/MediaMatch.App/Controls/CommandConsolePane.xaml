@@ -107,6 +107,19 @@
                     </AppBarButton.Icon>
                 </AppBarButton>
                 <AppBarButton
+                    x:Name="ConsoleExpandButton"
+                    Label="Expand"
+                    Click="ConsoleExpandButton_Click"
+                    MinWidth="44"
+                    MinHeight="44"
+                    ToolTipService.ToolTip="Expand command console"
+                    AutomationProperties.Name="Expand command console"
+                    AutomationProperties.AutomationId="CommandConsoleExpandButton">
+                    <AppBarButton.Icon>
+                        <FontIcon x:Name="ConsoleExpandGlyph" Glyph="&#xE740;" />
+                    </AppBarButton.Icon>
+                </AppBarButton>
+                <AppBarButton
                     x:Name="ConsoleToggleButton"
                     x:Uid="ConsolePane.Toggle"
                     Label="{x:Bind ViewModel.ToggleVisibilityAccessibilityName, Mode=OneWay}"
@@ -183,7 +196,7 @@
                                 </VisualStateManager.VisualStateGroups>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="24" />
-                                        <ColumnDefinition Width="64" />
+                                        <ColumnDefinition Width="Auto" MinWidth="64" />
                                         <ColumnDefinition Width="Auto" MinWidth="88" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>

@@ -46,6 +46,54 @@ public sealed class ConsoleViewModelTests
         viewModel.History.Should().Equal("scan two", "scan three", "scan four");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExecuteAsync_TypingDuringExecution_PreservesNextDraft(bool fail)
+    {
+        var executor = new SlowExecutor();
+        var viewModel = new ConsoleViewModel(executor) { InputText = "scan first" };
+
+        var execution = viewModel.ExecuteCommand.ExecuteAsync(null);
+        var inputAtSubmission = viewModel.InputText;
+        viewModel.InputText = "next draft ";
+        var canSubmitDuringExecution = viewModel.ExecuteCommand.CanExecute(null);
+        if (fail)
+            executor.Release.SetException(new InvalidOperationException("Scan failed"));
+        else
+            executor.Release.SetResult();
+        await execution.WaitAsync(TimeSpan.FromSeconds(2));
+
+        inputAtSubmission.Should().BeEmpty();
+        canSubmitDuringExecution.Should().BeFalse();
+        viewModel.InputText.Should().Be("next draft ");
+        viewModel.ExecuteCommand.CanExecute(null).Should().BeTrue();
+        viewModel.History.Should().Equal("scan first");
+        viewModel.StatusText.Should().Be(fail ? "Failed (exit 1)" : "Completed (exit 0)");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CompletesWhileBrowsingHistory_DownRestoresNextDraft()
+    {
+        var dispatcher = new GatedFinalFlushDispatcher();
+        var viewModel = new ConsoleViewModel(
+            new StaticExecutor(new ConsoleEntry(ConsoleEntryKind.Info, "Finished")),
+            dispatcher: dispatcher) { InputText = "scan first" };
+
+        var execution = viewModel.ExecuteAsync();
+        await dispatcher.FinalFlushBlocked.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        viewModel.InputText = "draft input";
+        var recalled = viewModel.NavigateHistoryPrevious();
+        dispatcher.ReleaseFinalFlush.SetResult();
+        await execution.WaitAsync(TimeSpan.FromSeconds(2));
+
+        recalled.Should().BeTrue();
+        viewModel.InputText.Should().Be("scan first");
+        viewModel.NavigateHistoryNext().Should().BeTrue();
+        viewModel.InputText.Should().Be("draft input");
+        viewModel.NavigateHistoryNext().Should().BeFalse();
+    }
+
     [Fact]
     public async Task ExecuteAsync_TenThousandEntries_RetainsNewestInOrder()
     {
@@ -465,6 +513,103 @@ public sealed class ConsoleViewModelTests
         ConsolePaneLayoutPolicy.EntryLayoutState(paneWidth).Should().Be(expectedState);
 
     [Fact]
+    public void ConsolePaneLayoutPolicy_MinimumWindow_ReservesWorkspaceAndConsole()
+    {
+        var available = ConsolePaneLayoutPolicy.AvailableConsoleHeight(
+            viewportHeight: 640,
+            titleHeight: 48,
+            footerHeight: 40,
+            splitterHeight: 8);
+
+        available.Should().Be(244);
+        ConsolePaneLayoutPolicy.ClampConsoleHeight(0, available)
+            .Should().Be(220);
+        (ConsolePaneLayoutPolicy.MinimumWorkspaceHeight + 8 + available)
+            .Should().BeLessThanOrEqualTo(640 - 48 - 40);
+    }
+
+    [Fact]
+    public void ConsolePaneHeightState_RepeatedEndAndWindowResize_PreservesManualRestoreHeight()
+    {
+        var state = new ConsolePaneHeightState(240);
+
+        state.Resize(320, 520);
+        state.ApplySplitterTarget(
+            ConsolePaneSplitterTarget.Maximum, state.Height, 0, 520);
+        state.ApplySplitterTarget(
+            ConsolePaneSplitterTarget.Maximum, state.Height, 0, 520);
+        state.Reflow(520);
+
+        state.Height.Should().Be(520);
+        state.IsExpanded.Should().BeTrue();
+        state.RestoreHeight.Should().Be(320);
+
+        state.ToggleExpanded(520);
+
+        state.Height.Should().Be(320);
+        state.IsExpanded.Should().BeFalse();
+        state.RestoreHeight.Should().Be(320);
+    }
+
+    [Fact]
+    public void ConsolePaneHeightState_RepeatedToggleAndCompactReflow_RestoresPreferredHeight()
+    {
+        var state = new ConsolePaneHeightState(240);
+        state.Resize(320, 520);
+
+        state.ToggleExpanded(520);
+        state.Reflow(244);
+        state.ToggleExpanded(244);
+        state.Reflow(520);
+
+        state.Height.Should().Be(320);
+        state.PreferredHeight.Should().Be(320);
+        state.IsExpanded.Should().BeFalse();
+
+        state.ToggleExpanded(520);
+        state.Resize(260, 520);
+
+        state.Height.Should().Be(260);
+        state.PreferredHeight.Should().Be(260);
+        state.IsExpanded.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(520, 444)]
+    [InlineData(728, 652)]
+    [InlineData(1280, 908)]
+    public void ContentDialogLayoutPolicy_DiagnosticsWidthClearsViewportChrome(
+        double viewportWidth,
+        double expectedContentWidth)
+    {
+        var contentWidth =
+            ContentDialogLayoutPolicy.DiagnosticsContentWidth(viewportWidth);
+
+        contentWidth.Should().Be(expectedContentWidth);
+        foreach (var horizontalBorder in new[] { 2, 4 })
+        {
+            var outerWidth = contentWidth
+                + ContentDialogLayoutPolicy.DiagnosticsHorizontalPadding
+                + horizontalBorder;
+            outerWidth.Should().BeLessThanOrEqualTo(
+                ContentDialogLayoutPolicy.DiagnosticsMaximumOuterWidth);
+            if (viewportWidth < 1000)
+                outerWidth.Should().BeLessThanOrEqualTo(
+                    viewportWidth
+                    - ContentDialogLayoutPolicy.DiagnosticsViewportClearance);
+        }
+    }
+
+    [Theory]
+    [InlineData("Apply move to 2 file(s) from reviewed plan rename.json?", "Confirm rename plan")]
+    [InlineData("Remove the local IMDb index? This disables offline IMDb matching.", "Confirm local IMDb index removal")]
+    [InlineData("Run an external command?", "Confirm command action")]
+    public void ConsoleInteractionPresentation_ConfirmationTitle_UsesSafeTaskSpecificCopy(
+        string prompt,
+        string expected) =>
+        ConsoleInteractionPresentation.ConfirmationTitle(prompt).Should().Be(expected);
+
+    [Fact]
     public async Task ExecuteAsync_Failure_KeepsRawExceptionOutOfObservableStateAndLogsIt()
     {
         var logger = new RecordingLogger<ConsoleViewModel>();
@@ -574,6 +719,8 @@ public sealed class ConsoleViewModelTests
 
         executor.Stopped.Task.IsCompletedSuccessfully.Should().BeTrue();
         viewModel.IsBusy.Should().BeFalse();
+        viewModel.InputText.Should().Be("match second");
+        viewModel.History.Should().Equal("match first");
         viewModel.StatusText.Should().Be("Cancelled (exit 130)");
         viewModel.Entries.Should().Contain(entry =>
             entry.Kind == ConsoleEntryKind.Cancelled &&
@@ -769,6 +916,31 @@ public sealed class ConsoleViewModelTests
                 .Single(element =>
                     element.Name.LocalName == "Grid" &&
                     (string?)element.Attribute("ColumnSpacing") == "8");
+            var columns = contentRoot.Elements()
+                .Single(element => element.Name.LocalName == "Grid.ColumnDefinitions")
+                .Elements().ToArray();
+            foreach (var name in new[] { "EntryTimestamp", "EntrySeverity" })
+            {
+                var label = contentRoot.Elements()
+                    .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == name);
+                var column = (int)label.Attribute("Grid.Column")!;
+                ((string?)columns[column].Attribute("Width")).Should().Be("Auto",
+                    $"{path} must fit the complete {name} in the platform font");
+            }
+
+            var cancelled = contentRoot.Descendants()
+                .Where(element => (string?)element.Attribute("Visibility") == "{Binding IsCancelled}");
+            cancelled.Should().Contain(element =>
+                element.Name.LocalName == "FontIcon" &&
+                (string?)element.Attribute("Glyph") == "{Binding SeverityIcon}", path);
+            cancelled.Should().Contain(element =>
+                element.Name.LocalName == "TextBlock" &&
+                (string?)element.Parent!.Attribute(xamlNamespace + "Name") == "EntryMessage" &&
+                (string?)element.Attribute("Text") == "{Binding Text}" &&
+                (string?)element.Attribute("IsTextSelectionEnabled") == "True" &&
+                (string?)element.Attribute("TextWrapping") == "Wrap",
+                $"{path} must show cancellation even when narrow mode hides the severity label");
+
             var visualStateGroups = entryRoot.Descendants()
                 .Single(element =>
                     element.Name.LocalName == "VisualStateManager.VisualStateGroups");

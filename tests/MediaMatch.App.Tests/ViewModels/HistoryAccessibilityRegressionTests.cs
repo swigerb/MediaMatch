@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using FluentAssertions;
 using MediaMatch.App.Services;
@@ -6,6 +5,7 @@ using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
+using Microsoft.UI.Xaml.Controls;
 using Moq;
 
 namespace MediaMatch.App.Tests.ViewModels;
@@ -13,163 +13,243 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class HistoryAccessibilityRegressionTests
 {
     [Fact]
-    public void FirstSummary_HiddenUnboundOrMissingPeer_RetainsOnePendingAnnouncement()
+    public async Task FilteredReverts_RepeatedResultsAndCancel_AnnounceOnlyNewResultsNotRefreshedCounts()
     {
-        const string summary = "Reverted 1 operation.";
-        var pending = new HistoryResultAnnouncement();
-        var queued = new List<Func<object?>>();
-        var peer = new object();
-        pending.Update(summary);
-
-        bool Layout(bool ready, string text, object? availablePeer) =>
-            pending.TryQueue(ready, text, () => availablePeer, (message, resolve) =>
-            {
-                message.Should().Be(summary);
-                queued.Add(resolve);
-            });
-
-        Layout(false, summary, peer).Should().BeFalse();
-        Layout(true, string.Empty, peer).Should().BeFalse();
-        Layout(true, summary, null).Should().BeFalse();
-        queued.Should().BeEmpty();
-        Layout(true, summary, peer).Should().BeTrue();
-        Layout(true, summary, peer).Should().BeFalse();
-        queued.Should().ContainSingle().Which.Invoke().Should().BeSameAs(peer);
-    }
-
-    [Fact]
-    public async Task FilteredReverts_IdenticalSummariesRejectStaleDeliveryAndKeepFailuresInTheFooter()
-    {
-        const string summary = "Reverted 1 operation.";
-        var journal = Enumerable.Range(1, 5).Select(index => new UndoEntry(
+        var journal = Enumerable.Range(1, 3).Select(index => new UndoEntry(
             $@"C:\original\match-{index}.mkv", $@"C:\renamed\match-{index}.mkv",
             DateTimeOffset.UnixEpoch.AddMinutes(-index), MediaType.Movie,
             EntryId: Guid.NewGuid(), SessionId: Guid.NewGuid())).ToList();
         var undo = new Mock<IUndoService>();
         undo.Setup(service => service.GetJournalAsync()).ReturnsAsync(() => journal.ToArray());
-        undo.Setup(service => service.UndoSessionAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Guid sessionId, CancellationToken _) =>
+        undo.Setup(service => service.UndoSessionAsync(It.IsAny<Guid>(),
+                It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid sessionId, IReadOnlyCollection<Guid> ids, CancellationToken _) =>
             {
                 if (journal.Count == 1)
                     throw new TimeoutException(@"C:\private\undo.json.lock");
-                var entry = journal.Single(item => item.SessionId == sessionId);
+                var entry = journal.Single(item => item.SessionId == sessionId && item.EntryId == ids.Single());
                 journal.Remove(entry);
                 return new UndoSessionResult([new(entry.EntryId, entry.OriginalPath, entry.NewPath, true, "Restored.")]);
             });
-        var vm = new HistoryViewModel(undo.Object, confirmRevertSession: _ => Task.FromResult(true));
+        var confirm = true;
+        var vm = new HistoryViewModel(undo.Object,
+            confirmRevertSession: (_, _) => Task.FromResult(confirm),
+            confirmRevertCheckedFiles: (_, _) => Task.FromResult(confirm),
+            revealEntry: _ => Task.FromResult(true));
         await vm.LoadHistoryCommand.ExecuteAsync(null);
         vm.SearchText = "match";
 
-        var pending = new HistoryResultAnnouncement();
-        var header = new LiveRegionAnnouncementPolicy();
         var footer = new LiveRegionAnnouncementPolicy();
-        var peer = new object();
-        var queued = new Queue<Func<object?>>();
         var statuses = new List<string>();
-        using var resultObserver = new LiveRegionAnnouncementObserver(
-            vm, nameof(vm.LastUndoSummary), () => vm.LastUndoSummary, text =>
-            {
-                pending.Update(text);
-                pending.TryQueue(text.Length > 0, text, () => peer, (message, resolve) =>
-                {
-                    if (header.TryGetAnnouncement(text.Length > 0, message, out _))
-                        queued.Enqueue(resolve);
-                });
-            });
-        using var statusObserver = new LiveRegionAnnouncementObserver(
+        using var observer = new LiveRegionAnnouncementObserver(
             vm, nameof(vm.StatusMessage), () => vm.StatusAnnouncement, text =>
             {
-                if (footer.TryGetAnnouncement(text, out var message))
-                    statuses.Add(message);
+                if (footer.TryGetAnnouncement(text, out var announcement))
+                    statuses.Add(announcement);
             });
-        resultObserver.Attach();
-        statusObserver.Attach();
-
-        for (var index = 0; index < 2; index++)
+        observer.Attach();
+        var presentations = new List<(InfoBarSeverity Severity, string Title, string Summary)>();
+        vm.PropertyChanged += (_, args) =>
         {
-            await vm.RevertSelectedCommand.ExecuteAsync(null);
-            vm.LastUndoSummary.Should().Be(summary);
-            queued.Should().ContainSingle();
-            queued.Dequeue().Invoke().Should().BeSameAs(peer);
-            statuses.Should().BeEmpty();
+            if (args.PropertyName == nameof(vm.IsRevertResultOpen) && vm.IsRevertResultOpen)
+                presentations.Add((vm.RevertResultSeverity, vm.RevertResultTitle, vm.LastUndoSummary));
+        };
+        var completions = 0;
+        vm.RevertCompleted += (_, _) => completions++;
+
+        await vm.RevertSelectedCommand.ExecuteAsync(null);
+        var success = vm.RevertResultMessage;
+        vm.SelectedSessionEntries.Single().IsChecked = true;
+        confirm = false;
+        await vm.RevertCheckedFilesCommand.ExecuteAsync(null);
+        presentations.Should().ContainSingle();
+        completions.Should().Be(1);
+        vm.IsRevertResultOpen.Should().BeTrue();
+        vm.RevertResultMessage.Should().Be(success);
+        vm.ShowRevertDetails.Should().BeFalse("the single file is already in the InfoBar");
+        vm.CheckedEntryCount.Should().Be(1);
+        journal.Should().HaveCount(2);
+
+        confirm = true;
+        await vm.RevertCheckedFilesCommand.ExecuteAsync(null);
+        await vm.RevertSelectedCommand.ExecuteAsync(null);
+        presentations.Should().Equal(
+            (InfoBarSeverity.Success, "Revert complete", "Reverted 1 file."),
+            (InfoBarSeverity.Success, "Revert complete", "Reverted 1 file."),
+            (InfoBarSeverity.Error, "Revert failed", "Revert failed."));
+        completions.Should().Be(3);
+        vm.ShowRevertDetails.Should().BeFalse("a busy journal produced no file outcomes");
+        statuses.Should().BeEmpty();
+        vm.StatusMessage.Should().Be("1 session, 1 total operation");
+        vm.SearchText.Should().Be("match");
+        await vm.RevealEntryCommand.ExecuteAsync(vm.SelectedSessionEntries.Single());
+        statuses.Should().Equal("Revealed match-3.mkv in File Explorer.");
+    }
+
+    [Fact]
+    public void LargeRevert_PerFileDetails_AreBoundedAndKeyboardScrollableAfterTheAnnouncement()
+    {
+        var page = XDocument.Parse(ReadPage("HistoryPage.xaml"));
+        var result = page.Descendants().Single(element => Id(element) == "HistoryRevertResultInfoBar");
+        var details = result.ElementsAfterSelf().Should()
+            .ContainSingle(element => Id(element) == "HistoryRevertResultDetails",
+                "per-file results need their own viewport outside the live InfoBar").Which;
+        details.Name.LocalName.Should().Be("ScrollViewer");
+        ((int?)details.Attribute("MaxHeight")).Should().BeInRange(48, 160);
+        var cap = page.Descendants().Single(element =>
+            (string?)element.Attribute("Target") == "HistoryRevertResultDetails.MaxHeight");
+        var compact = cap.Ancestors().Single(element => element.Name.LocalName == "VisualState");
+        compact.Descendants().Attributes("MinWindowHeight").Single().Value.Should().Be("0");
+        ((int?)compact.ElementsAfterSelf().Descendants().Attributes("MinWindowHeight").Single()).Should().BeGreaterThan(640);
+        ((int?)cap.Attribute("Value")).Should().BeInRange(48, 64,
+            "the stacked Sessions and Details lists also need space at 520 × 640");
+        ((string?)details.Attribute("IsTabStop")).Should().Be("True");
+        ((string?)details.Attribute("UseSystemFocusVisuals")).Should().Be("True");
+        ((string?)details.Attribute("AutomationProperties.Name")).Should().NotBeNullOrWhiteSpace();
+        ((string?)details.Attribute("VerticalScrollBarVisibility")).Should().Be("Auto");
+        ((string?)details.Attribute("VerticalScrollMode")).Should().Be("Enabled");
+        ((string?)details.Attribute("HorizontalScrollBarVisibility")).Should().Be("Disabled");
+        ((string?)details.Attribute("Visibility")).Should().Contain("ViewModel.ShowRevertDetails, Mode=OneWay");
+        details.DescendantsAndSelf().Attributes("AutomationProperties.LiveSetting").Should().BeEmpty();
+        var items = details.Elements().Single();
+        items.Name.LocalName.Should().Be("ItemsRepeater");
+        ((string?)items.Attribute("ItemsSource")).Should().Be("{x:Bind ViewModel.LastUndoResults, Mode=OneTime}");
+        var text = items.Descendants().Single(element => element.Name.LocalName == "TextBlock");
+        ((string?)text.Attribute("Text")).Should().Be("{x:Bind}");
+        ((string?)text.Attribute("TextWrapping")).Should().Be("Wrap");
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task LargeRevert_BothScopes_AnnounceOnlyTheSummaryAndKeepTheLastFile(bool checkedOnly, bool lastFails)
+    {
+        var session = Guid.NewGuid();
+        var files = Enumerable.Range(1, 64).Select(index => new UndoEntry(
+            Path.Combine("original", $"file-{index}.mkv"), Path.Combine("renamed", $"file-{index}.mkv"),
+            DateTimeOffset.UnixEpoch, MediaType.Movie, EntryId: Guid.NewGuid(), SessionId: session)).ToArray();
+        var requested = checkedOnly ? files[1..] : files;
+        var failed = lastFails ? files[^1] : null;
+        var outcomes = requested.Select(file => new UndoEntryResult(
+            file.EntryId, file.OriginalPath, file.NewPath, file != failed,
+            file == failed ? @"Access denied: C:\private\file-64.mkv" : "Restored.")).ToArray();
+        var undo = new Mock<IUndoService>();
+        undo.SetupSequence(service => service.GetJournalAsync()).ReturnsAsync(files)
+            .ReturnsAsync(files.Where(file => file == failed || (checkedOnly && file == files[0])).ToArray());
+        undo.Setup(service => service.UndoSessionAsync(session,
+                It.Is<IReadOnlyCollection<Guid>>(ids => ids.SequenceEqual(requested.Select(file => file.EntryId))),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UndoSessionResult(outcomes));
+        var vm = new HistoryViewModel(undo.Object, confirmRevertSession: (_, _) => Task.FromResult(true),
+            confirmRevertCheckedFiles: (_, _) => Task.FromResult(true));
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+        if (checkedOnly)
+        {
+            foreach (var entry in vm.SelectedSessionEntries.Skip(1))
+                entry.IsChecked = true;
+        }
+        var presentations = new List<(InfoBarSeverity Severity, string Message)>();
+        var detailVisibility = new List<bool>();
+        vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(vm.IsRevertResultOpen) && vm.IsRevertResultOpen)
+                presentations.Add((vm.RevertResultSeverity, vm.RevertResultMessage));
+            if (args.PropertyName == nameof(vm.ShowRevertDetails))
+                detailVisibility.Add(vm.ShowRevertDetails);
+        };
+
+        var command = checkedOnly ? vm.RevertCheckedFilesCommand : vm.RevertSelectedCommand;
+        await command.ExecuteAsync(null);
+
+        vm.LastUndoResults.Should().HaveCount(requested.Length);
+        if (lastFails)
+        {
+            presentations.Should().Equal((InfoBarSeverity.Error, $"Reverted {requested.Length - 1} files; 1 not undone."));
+            vm.LastUndoResults[^1].Should().StartWith("file-64.mkv: Not undone").And.Contain("permissions")
+                .And.NotContain("private");
+        }
+        else
+        {
+            presentations.Should().Equal((InfoBarSeverity.Success, $"Reverted {requested.Length} files."));
+            vm.LastUndoResults[^1].Should().StartWith("file-64.mkv: Reverted");
         }
 
-        await vm.RevertSelectedCommand.ExecuteAsync(null);
-        vm.SelectedSession = vm.FilteredSessions.Last();
-        await vm.RevertSelectedCommand.ExecuteAsync(null);
-        vm.LastUndoSummary.Should().Be(summary);
-        queued.Should().HaveCount(2);
-        queued.Dequeue().Invoke().Should().BeNull("the previous selection was invalidated before dispatch");
-        queued.Dequeue().Invoke().Should().BeSameAs(peer);
-        statuses.Should().NotContain(summary);
-        statuses.Clear();
-
-        await vm.RevertSelectedCommand.ExecuteAsync(null);
-        queued.Should().BeEmpty();
-        statuses.Should().Equal("Revert error: History is busy. Wait a moment, then try again.");
+        vm.IsRevertResultOpen = false;
+        detailVisibility.Should().Equal([true, false], "dismissing the result must also remove its details stop");
     }
 
     [Fact]
-    public void PopulatedHistory_OptionalResultsFollowSessionsInNativeTabOrder()
+    public void PopulatedHistory_BothScopesAndDetailsPrecedeOptionalResultInNativeTabOrder()
     {
-        var page = XDocument.Parse(ReadAppFile("Pages/HistoryPage.xaml"));
-        var stops = page.Descendants()
-            .Where(element => element.Name.LocalName is "AppBarButton" or "TextBox" or "ListView" or "ToggleButton")
+        var page = XDocument.Parse(ReadPage("HistoryPage.xaml"));
+        var stops = page.Descendants().Where(element =>
+                element.Name.LocalName is "AppBarButton" or "TextBox" or "ListView" or "CheckBox" or "Button" or "ScrollViewer" ||
+                element.Name.LocalName == "InfoBar" && (string?)element.Attribute("IsClosable") == "True")
             .ToList();
-
-        // The conditional header and its expanded list must not change the four Tabs to Sessions.
-        stops.Select(element => (string?)element.Attribute("AutomationProperties.AutomationId")).Should().Equal(
-            "UndoSelectedSessionButton", "ExportHistoryButton", "ClearHistoryButton",
+        stops.Select(Id).Should().Equal(
+            "RevertSessionButton", "RevertCheckedFilesButton", "ExportHistoryButton", "ClearHistoryButton",
             "HistorySearchBox", "HistorySessionList", "HistorySessionEntriesList",
-            "HistoryRevertResultToggle", "HistoryRevertResultsList");
+            "HistoryEntryRevertCheckBox", "RevealHistoryEntryButton", "HistoryRevertResultInfoBar",
+            "HistoryRevertResultDetails");
         stops.Should().OnlyContain(element =>
             element.Attribute("TabIndex") == null && (string?)element.Attribute("IsTabStop") != "False");
-        var sessions = stops[4];
+        var toolbar = stops.Single(element => Id(element) == "ExportHistoryButton").Parent!;
+        toolbar.Name.LocalName.Should().Be("CommandBar");
+        stops.Take(2).Should().OnlyContain(button => button.Parent == toolbar);
+        var scoped = stops.Single(element => Id(element) == "RevertCheckedFilesButton");
+        ((string?)scoped.Attribute("AutomationProperties.Name")).Should().Contain("ViewModel.RevertCheckedFilesLabel")
+            .And.Be((string?)scoped.Attribute("Label"));
+        var sessions = stops.Single(element => Id(element) == "HistorySessionList");
+        ((string?)sessions.Attribute("SelectedItem")).Should().Contain("ViewModel.SelectedSession, Mode=TwoWay");
         ((string?)sessions.Attribute("IsTabStop")).Should().Be("True");
         ((string?)sessions.Attribute("TabFocusNavigation")).Should().Be("Once");
-        ((string?)sessions.Attribute("SelectedItem")).Should().Contain("ViewModel.SelectedSession");
-        var toggle = stops.Single(element => element.Name.LocalName == "ToggleButton");
-        ((string?)toggle.Attribute("IsTabStop")).Should().Be("True");
-        ((string?)toggle.Parent!.Attribute("Visibility")).Should().Contain("ViewModel.HasUndoResults");
-        var entries = stops.Last();
-        ((string?)entries.Attribute("Visibility")).Should().Contain("HistoryRevertResultToggle.IsChecked");
-        ((string?)entries.Attribute("ItemsSource")).Should().Contain("ViewModel.LastUndoResults");
-        ((string?)entries.Attribute("IsTabStop")).Should().Be("True");
+        var check = stops.Single(element => Id(element) == "HistoryEntryRevertCheckBox");
+        var details = check.Ancestors().Single(element => Id(element) == "HistorySessionEntriesList");
+        ((string?)details.Attribute("TabFocusNavigation")).Should().Be("Local");
+        ((string?)check.Attribute("IsChecked")).Should().Contain("IsChecked, Mode=TwoWay");
+        ((string?)check.Attribute("IsEnabled")).Should().Contain("IsRevertible");
+        ((string?)check.Attribute("AutomationProperties.Name")).Should().Contain("SelectionAutomationName");
+        ((string?)check.Attribute("UseSystemFocusVisuals")).Should().Be("True");
     }
 
     [Fact]
-    public void HistorySummary_FirstPresentationWaitsForLayoutAndResolvesItsOwnPeer()
+    public void RevertResult_UsesOneSeverityAwareNativeInfoBarWithoutASecondLiveRegion()
     {
-        var page = XDocument.Parse(ReadAppFile("Pages/HistoryPage.xaml"));
-        var x = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
-        var summary = page.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "LastUndoSummaryText");
-        ((string?)summary.Attribute("AutomationProperties.LiveSetting")).Should().Be("Polite");
-        ((string?)summary.Attribute("Text")).Should().Contain("ViewModel.LastUndoSummary");
-
-        var code = ReadAppFile("Pages/HistoryPage.xaml.cs");
-        code.Should().Contain("LastUndoSummaryText.Loaded +=")
-            .And.Contain("LastUndoSummaryText.Loaded -=")
-            .And.Contain("LastUndoSummaryText.LayoutUpdated +=")
-            .And.Contain("LastUndoSummaryText.LayoutUpdated -=")
-            .And.Contain("FrameworkElementAutomationPeer.CreatePeerForElement(LastUndoSummaryText)")
-            .And.Match("*Unloaded +=*OnRevertSummaryChanged(string.Empty);*")
-            .And.Contain("ViewModel.LastUndoSummary == text && LastUndoSummaryText.Text == text")
-            .And.Contain("ViewModel.StatusAnnouncement")
-            .And.NotContain("Task.Delay(");
-        Regex.Matches(code, @"LiveRegionAnnouncer\.Raise\(\s*LastUndoSummaryText,").Should().ContainSingle();
-        Regex.Matches(code, @"LiveRegionAnnouncer\.Raise\(\s*HistoryStatusText,").Should().ContainSingle();
-        ReadAppFile("Services/LiveRegionAnnouncer.cs").Should().Match(
-            "*region.DispatcherQueue.TryEnqueue*IsLoadedAndVisible(region)*resolveCurrentPeer is null*" +
-            "FrameworkElementAutomationPeer.FromElement(region)*: resolveCurrentPeer();*peer?.RaiseAutomationEvent(*",
-            "a stale peer must be rejected at dispatch, not replaced with a peer from the next selection");
+        var page = XDocument.Parse(ReadPage("HistoryPage.xaml"));
+        var result = page.Descendants().Single(element => Id(element) == "HistoryRevertResultInfoBar");
+        result.Name.LocalName.Should().Be("InfoBar");
+        ((string?)result.Attribute("AutomationProperties.Name")).Should().Be((string?)result.Attribute("Title"));
+        ((string?)result.Attribute("AutomationProperties.HelpText")).Should().Be((string?)result.Attribute("Message"));
+        ((string?)result.Attribute("Title")).Should().Contain("ViewModel.RevertResultTitle");
+        ((string?)result.Attribute("Message")).Should().Contain("ViewModel.RevertResultMessage");
+        ((string?)result.Attribute("AutomationProperties.LiveSetting")).Should()
+            .Contain("ResultLiveSetting(ViewModel.RevertResultSeverity), Mode=OneWay");
+        page.Descendants().Should().NotContain(element => element.Name.LocalName == "Expander" ||
+            element.Name.LocalName == "ToggleButton");
+        var details = result.ElementsAfterSelf().Single(element => Id(element) == "HistoryRevertResultDetails");
+        page.Descendants().Except([result]).Attributes().Where(attribute =>
+                attribute.Value.Contains("ViewModel.RevertResult") || attribute.Value.Contains("ViewModel.LastUndo"))
+            .Should().ContainSingle().Which.Should().BeSameAs(details.Elements().Single().Attribute("ItemsSource"));
+        var footer = page.Descendants().Single(element => Id(element) == "HistoryStatusText");
+        ((string?)footer.Attribute("Text")).Should().Contain("ViewModel.StatusMessage");
+        var code = ReadPage("HistoryPage.xaml.cs");
+        code.Should().Match("*InfoBarSeverity.Error or InfoBarSeverity.Warning*AutomationLiveSetting.Assertive*" +
+                "AutomationLiveSetting.Polite*")
+            .And.Contain("() => ViewModel.StatusAnnouncement")
+            .And.Contain("ViewModel.HasNoSearchResults && !ViewModel.IsReverting")
+            .And.NotContain("LiveRegionAnnouncer.Raise(HistoryRevertResultInfoBar");
     }
 
-    private static string ReadAppFile(string path)
+    private static string? Id(XElement element) => (string?)element.Attribute("AutomationProperties.AutomationId");
+
+    private static string ReadPage(string file)
     {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "MediaMatch.slnx")))
-                return File.ReadAllText(Path.Combine(directory.FullName, "src", "MediaMatch.App", path));
+            if (File.Exists(Path.Combine(dir.FullName, "MediaMatch.slnx")))
+                return File.ReadAllText(Path.Combine(dir.FullName, "src", "MediaMatch.App", "Pages", file));
         }
 
         throw new DirectoryNotFoundException("Could not locate the MediaMatch repository root.");

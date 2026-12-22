@@ -9,9 +9,11 @@ using Microsoft.UI;
 using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Navigation;
 using Serilog;
 using Windows.System;
 using Windows.UI.Core;
@@ -22,16 +24,24 @@ public sealed partial class MainWindow : Window
 {
     private const double MinimumWidthInEffectivePixels = 520;
     private const double MinimumHeightInEffectivePixels = 640;
-    private const double MinimumConsoleHeight = 220;
-    private const double MaximumConsoleHeight = 520;
+    private const double MinimumConsoleHeight =
+        ConsolePaneLayoutPolicy.MinimumConsoleHeight;
     private const double DefaultConsoleHeight = 240;
 
     private readonly DispatcherTimer _splashTimer;
+    private readonly ConsolePaneHeightState _consoleHeightState =
+        new(DefaultConsoleHeight);
     private FrameworkElement? _windowContent;
     private DependencyObject? _consoleReturnFocus;
     private XamlRoot? _observedXamlRoot;
     private bool _isProgrammaticSelection;
-    private double _consoleHeight = DefaultConsoleHeight;
+    private string _currentHomeMode = "rename";
+    private string _shellStatusPanelName = string.Empty;
+    private string _shellStatusMessage = string.Empty;
+    private string _shellStatusMetrics = string.Empty;
+    private string _shellCompactStatusMetrics = string.Empty;
+    private bool _shellStatusHasLoadedItems;
+    private bool _shellStatusIsError;
 
     public MainWindow()
     {
@@ -42,6 +52,7 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon("Assets/AppIcon.ico");
         ApplyMinimumWindowSize();
+        StatusBarGrid.SizeChanged += (_, _) => ApplyShellStatusPresentation();
         if (Content is FrameworkElement windowContent)
         {
             _windowContent = windowContent;
@@ -59,8 +70,25 @@ public sealed partial class MainWindow : Window
                 contentElement,
                 VirtualKey.F1,
                 VirtualKeyModifiers.None);
+            VirtualKey[] modeKeys =
+            [
+                VirtualKey.Number1,
+                VirtualKey.Number2,
+                VirtualKey.Number3,
+                VirtualKey.Number4,
+                VirtualKey.Number5,
+                VirtualKey.Number6
+            ];
+            foreach (var key in modeKeys)
+            {
+                AddShellAccelerator(
+                    contentElement,
+                    key,
+                    VirtualKeyModifiers.Control);
+            }
         }
         ConsolePane.ToggleRequested += (_, _) => ToggleConsoleVisibility();
+        ConsolePane.ExpandRequested += (_, _) => ToggleConsoleHeight();
         NavView.Loaded += (_, _) =>
         {
             if (NavView.SettingsItem is DependencyObject settingsItem)
@@ -76,7 +104,6 @@ public sealed partial class MainWindow : Window
 
         var versionString = AppVersionFormatter.GetDisplayVersion(
             System.Reflection.Assembly.GetExecutingAssembly());
-        VersionText.Text = versionString;
         SplashVersionText.Text = versionString;
 
         // Wire navigation service to the frame
@@ -127,7 +154,10 @@ public sealed partial class MainWindow : Window
     {
         ApplyMinimumWindowSize();
         if (ConsolePane.Visibility == Visibility.Visible)
-            SetConsoleHeight(_consoleHeight);
+        {
+            _consoleHeightState.Reflow(AvailableConsoleHeight);
+            ApplyConsoleHeight();
+        }
     }
 
     private void MainWindow_Closed(object sender, WindowEventArgs args)
@@ -157,7 +187,8 @@ public sealed partial class MainWindow : Window
 
     private void TitleBar_BackRequested(TitleBar sender, object args)
     {
-        NavFrame.GoBack();
+        if (NavFrame.CanGoBack)
+            NavFrame.GoBack();
     }
 
     private void CommandConsoleButton_Click(object sender, RoutedEventArgs e) =>
@@ -245,6 +276,7 @@ public sealed partial class MainWindow : Window
             sender.Modifiers == VirtualKeyModifiers.Control)
         {
             NavigateToSettings();
+            FocusShortcutDestination();
             args.Handled = true;
             return;
         }
@@ -262,7 +294,48 @@ public sealed partial class MainWindow : Window
             {
                 Log.Warning(ex, "Unable to show the keyboard shortcuts dialog");
             }
+            return;
         }
+
+        if (sender.Modifiers == VirtualKeyModifiers.Control &&
+            (int)sender.Key >= (int)VirtualKey.Number1 &&
+            (int)sender.Key <= (int)VirtualKey.Number6)
+        {
+            NavigateToHome(HomeModeKey((int)sender.Key - (int)VirtualKey.Number1));
+            FocusShortcutDestination();
+            args.Handled = true;
+        }
+    }
+
+    private void FocusShortcutDestination()
+    {
+        // Switching modes collapses the old panel in the cached Home page. Without an
+        // explicit destination WinUI can move focus outside the frame to the console.
+        if (NavFrame.Content is not Page page)
+            return;
+
+        var selection = NavView.SelectedItem;
+        if (page.IsLoaded)
+            QueueFocus();
+        else
+            page.Loaded += DestinationLoaded;
+
+        void DestinationLoaded(object sender, RoutedEventArgs args)
+        {
+            page.Loaded -= DestinationLoaded;
+            QueueFocus();
+        }
+
+        void QueueFocus() => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!page.IsLoaded || !ReferenceEquals(NavFrame.Content, page) ||
+                !ReferenceEquals(NavView.SelectedItem, selection) || IsCommandConsoleOpen || HasOpenModalDialog())
+                return;
+
+            if (FocusManager.FindFirstFocusableElement(page) is not Control target ||
+                !target.Focus(FocusState.Keyboard))
+                Log.Warning("No keyboard target for workspace shortcut to {Page}", page.GetType().Name);
+        });
     }
 
     private bool IsTextEntryFocused()
@@ -290,7 +363,8 @@ public sealed partial class MainWindow : Window
                 _consoleReturnFocus =
                     FocusManager.GetFocusedElement(xamlRoot) as DependencyObject;
             ConsoleContentRow.MinHeight = MinimumConsoleHeight;
-            SetConsoleHeight(_consoleHeight);
+            _consoleHeightState.Reflow(AvailableConsoleHeight);
+            ApplyConsoleHeight();
             ConsoleSplitter.Visibility = Visibility.Visible;
             ConsolePane.Visibility = Visibility.Visible;
             ConsolePane.ViewModel.IsExpanded = true;
@@ -298,8 +372,6 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (ConsoleContentRow.ActualHeight > 0)
-            _consoleHeight = ConsoleContentRow.ActualHeight;
         ConsolePane.Visibility = Visibility.Collapsed;
         ConsoleSplitter.Visibility = Visibility.Collapsed;
         ConsoleContentRow.MinHeight = 0;
@@ -310,10 +382,12 @@ public sealed partial class MainWindow : Window
     }
 
     // A fixed-height console can make the grid's desired size exceed the window on restore.
-    private double AvailableConsoleHeight => Math.Clamp(
-        ConsoleLayoutGrid.XamlRoot.Size.Height - TitleRow.Height.Value - FooterRow.Height.Value
-            - WorkspaceRow.MinHeight - ConsoleSplitter.Height,
-        MinimumConsoleHeight, MaximumConsoleHeight);
+    private double AvailableConsoleHeight =>
+        ConsolePaneLayoutPolicy.AvailableConsoleHeight(
+            ConsoleLayoutGrid.XamlRoot.Size.Height,
+            TitleRow.Height.Value,
+            FooterRow.Height.Value,
+            ConsoleSplitter.Height);
 
     private void ConsoleSplitter_ResizeRequested(
         object sender,
@@ -323,21 +397,36 @@ public sealed partial class MainWindow : Window
             return;
 
         var maximum = AvailableConsoleHeight;
-        var requested = e.Target switch
+        var target = e.Target switch
         {
-            GridSplitterResizeTarget.Minimum => MinimumConsoleHeight,
-            GridSplitterResizeTarget.Maximum => maximum,
-            _ => ConsoleContentRow.ActualHeight + e.HeightDelta
+            GridSplitterResizeTarget.Minimum => ConsolePaneSplitterTarget.Minimum,
+            GridSplitterResizeTarget.Maximum => ConsolePaneSplitterTarget.Maximum,
+            _ => ConsolePaneSplitterTarget.Relative
         };
-        SetConsoleHeight(Math.Clamp(requested, MinimumConsoleHeight, maximum));
+        _consoleHeightState.ApplySplitterTarget(
+            target,
+            ConsoleContentRow.ActualHeight,
+            e.HeightDelta,
+            maximum);
+
+        ApplyConsoleHeight();
     }
 
-    private void SetConsoleHeight(double height)
+    private void ToggleConsoleHeight()
     {
-        _consoleHeight = height;
+        if (ConsolePane.Visibility != Visibility.Visible)
+            return;
+
+        _consoleHeightState.ToggleExpanded(AvailableConsoleHeight);
+        ApplyConsoleHeight();
+    }
+
+    private void ApplyConsoleHeight()
+    {
         var available = AvailableConsoleHeight;
         ConsoleContentRow.MaxHeight = available;
-        ConsoleContentRow.Height = new GridLength(Math.Min(height, available));
+        ConsoleContentRow.Height = new GridLength(_consoleHeightState.Height);
+        ConsolePane.SetHeightExpansionState(_consoleHeightState.IsExpanded);
     }
 
     private void ConfigureConsole()
@@ -372,7 +461,22 @@ public sealed partial class MainWindow : Window
                 switch (item.Tag)
                 {
                     case "home":
-                        NavigateToPage(typeof(HomePage));
+                        NavigateToHome("rename");
+                        break;
+                    case "episodes":
+                        NavigateToHome("episodes");
+                        break;
+                    case "subtitles":
+                        NavigateToHome("subtitles");
+                        break;
+                    case "checksums":
+                        NavigateToHome("checksums");
+                        break;
+                    case "filter":
+                        NavigateToHome("filter");
+                        break;
+                    case "list":
+                        NavigateToHome("list");
                         break;
                     case "history":
                         NavigateToPage(typeof(HistoryPage));
@@ -395,21 +499,31 @@ public sealed partial class MainWindow : Window
     /// <summary>
     /// Programmatically navigates to the Home page.
     /// </summary>
-    public void NavigateToHome()
+    public void NavigateToHome(string? section = null, bool firstRun = false)
     {
-        SetSelectedItem(HomeNavigationItem);
-        NavFrame.Navigate(typeof(HomePage));
+        var mode = NormalizeHomeMode(section);
+        SetSelectedItem(HomeItemForMode(mode));
+        if (!firstRun &&
+            NavFrame.CurrentSourcePageType == typeof(HomePage) &&
+            string.Equals(_currentHomeMode, mode, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        NavFrame.Navigate(
+            typeof(HomePage),
+            firstRun ? "first-run" : mode);
     }
 
     /// <summary>
     /// Programmatically navigates to the Settings page.
     /// </summary>
-    public void NavigateToSettings(bool firstRun = false)
+    public void NavigateToSettings()
     {
         if (NavView.SettingsItem is { } settingsItem)
             SetSelectedItem(settingsItem);
 
-        NavFrame.Navigate(typeof(SettingsPage), firstRun ? "first-run" : null);
+        NavFrame.Navigate(typeof(SettingsPage));
     }
 
     // NavigationView re-selects the current page while undoing a suppressed console selection;
@@ -433,23 +547,164 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void SelectNavigationItem(string pageKey)
+    private void SelectNavigationItem(string pageKey, string? section = null)
     {
         object? item = pageKey switch
         {
-            "home" => HomeNavigationItem,
+            "home" => HomeItemForMode(NormalizeHomeMode(section)),
             "settings" => NavView.SettingsItem,
-            _ => NavView.MenuItems
-                .OfType<NavigationViewItem>()
-                .FirstOrDefault(candidate =>
-                    string.Equals(
-                        candidate.Tag?.ToString(),
-                        pageKey,
-                        StringComparison.OrdinalIgnoreCase))
+            "history" => HistoryNavigationItem,
+            "about" => AboutNavigationItem,
+            _ => null
         };
 
         if (item is not null)
             SetSelectedItem(item);
+    }
+
+    private void NavFrame_Navigated(object sender, NavigationEventArgs e)
+    {
+        if (e.SourcePageType == typeof(HomePage))
+        {
+            _currentHomeMode =
+                e.Parameter is string section
+                    ? NormalizeHomeMode(section)
+                    : "rename";
+            SetSelectedItem(HomeItemForMode(_currentHomeMode));
+        }
+        else
+        {
+            ClearShellStatus();
+            if (e.SourcePageType == typeof(HistoryPage))
+                SetSelectedItem(HistoryNavigationItem);
+            else if (e.SourcePageType == typeof(AboutPage))
+                SetSelectedItem(AboutNavigationItem);
+            else if (e.SourcePageType == typeof(SettingsPage) &&
+                     NavView.SettingsItem is { } settingsItem)
+                SetSelectedItem(settingsItem);
+        }
+
+        if (e.NavigationMode == Microsoft.UI.Xaml.Navigation.NavigationMode.Back &&
+            NavView.SelectedItem is Control selected)
+        {
+            DispatcherQueue.TryEnqueue(() => RestoreFocusAfterBack(selected));
+        }
+    }
+
+    private void RestoreFocusAfterBack(Control selected)
+    {
+        if (NavView.DisplayMode != NavigationViewDisplayMode.Minimal &&
+            selected.Focus(FocusState.Programmatic))
+        {
+            return;
+        }
+
+        if (FocusManager.FindFirstFocusableElement(NavFrame) is Control pageTarget &&
+            pageTarget.Focus(FocusState.Programmatic))
+        {
+            return;
+        }
+
+        NavView.Focus(FocusState.Programmatic);
+    }
+
+    private static string NormalizeHomeMode(string? section) =>
+        section switch
+        {
+            "episodes" => "episodes",
+            "subtitles" => "subtitles",
+            "checksums" => "checksums",
+            "filter" => "filter",
+            "list" => "list",
+            _ => "rename"
+        };
+
+    private static string HomeModeKey(int index) =>
+        index switch
+        {
+            1 => "episodes",
+            2 => "subtitles",
+            3 => "checksums",
+            4 => "filter",
+            5 => "list",
+            _ => "rename"
+        };
+
+    private NavigationViewItem HomeItemForMode(string mode) =>
+        mode switch
+        {
+            "episodes" => EpisodesNavigationItem,
+            "subtitles" => SubtitlesNavigationItem,
+            "checksums" => ChecksumsNavigationItem,
+            "filter" => FilterNavigationItem,
+            "list" => ListNavigationItem,
+            _ => HomeNavigationItem
+        };
+
+    internal void UpdateShellStatus(
+        string panelName,
+        string message,
+        string metrics,
+        string compactMetrics,
+        bool hasLoadedItems,
+        bool isError,
+        bool isBusy)
+    {
+        _shellStatusPanelName = panelName;
+        _shellStatusMessage = message;
+        _shellStatusMetrics = metrics;
+        _shellCompactStatusMetrics = compactMetrics;
+        _shellStatusHasLoadedItems = hasLoadedItems;
+        _shellStatusIsError = isError;
+        StatusBarGrid.Visibility = Visibility.Visible;
+        StatusBusyRing.IsActive = isBusy;
+        ToolTipService.SetToolTip(StatusMessageText, message);
+        ToolTipService.SetToolTip(StatusMetricsText, metrics);
+        AutomationProperties.SetName(
+            StatusBarGrid,
+            $"{panelName} status: {message}. {metrics}");
+        AutomationProperties.SetHelpText(
+            StatusBarGrid,
+            $"{panelName} metrics: {metrics}");
+        AutomationProperties.SetName(StatusMessageText, $"{panelName}: {message}");
+        AutomationProperties.SetName(StatusMetricsText, $"{panelName} metrics: {metrics}");
+        ApplyShellStatusPresentation();
+    }
+
+    internal void AnnounceShellStatus(string announcement) =>
+        LiveRegionAnnouncer.Raise(StatusMessageText, announcement);
+
+    private void ClearShellStatus()
+    {
+        _shellStatusPanelName = string.Empty;
+        _shellStatusMessage = string.Empty;
+        _shellStatusMetrics = string.Empty;
+        _shellCompactStatusMetrics = string.Empty;
+        _shellStatusHasLoadedItems = false;
+        _shellStatusIsError = false;
+        StatusMessageText.Text = string.Empty;
+        StatusMetricsText.Text = string.Empty;
+        StatusBusyRing.IsActive = false;
+        AutomationProperties.SetName(StatusBarGrid, "Application status");
+        AutomationProperties.SetName(StatusMessageText, "Application status");
+        AutomationProperties.SetName(StatusMetricsText, "Application status metrics");
+        AutomationProperties.SetHelpText(StatusBarGrid, string.Empty);
+    }
+
+    private void ApplyShellStatusPresentation()
+    {
+        if (string.IsNullOrEmpty(_shellStatusPanelName))
+            return;
+
+        var presentation = HomeShellStatusLayoutPolicy.GetPresentation(
+            StatusBarGrid.ActualWidth,
+            _shellStatusMessage,
+            _shellStatusMetrics,
+            _shellCompactStatusMetrics,
+            _shellStatusHasLoadedItems,
+            _shellStatusIsError);
+        StatusMessageText.Text = presentation.Message;
+        StatusMetricsText.Text = presentation.Metrics;
     }
 
     private async void LogViewer_Click(object sender, RoutedEventArgs e)

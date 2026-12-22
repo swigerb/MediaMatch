@@ -1,6 +1,10 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using FluentAssertions;
+using MediaMatch.App.Services;
+using MediaMatch.App.ViewModels;
 
 namespace MediaMatch.App.Tests.ViewModels;
 
@@ -63,14 +67,76 @@ public sealed class WinUiSafetyRegressionTests
         var trigger = minimum.Descendants(presentationNamespace + "AdaptiveTrigger").Single();
         ((string?)trigger.Attribute("MinWindowWidth")).Should().Be("520");
 
-        var selectorScroll = document.Descendants()
-            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "SelectorBarScrollViewer");
-        ((string?)selectorScroll.Attribute("HorizontalScrollBarVisibility")).Should().Be("Auto");
-        ((string?)selectorScroll.Attribute("HorizontalScrollMode")).Should().Be("Enabled");
+        document.Descendants().Should().NotContain(element =>
+            element.Name.LocalName == "SelectorBar" ||
+            element.Name.LocalName == "SelectorBarItem");
+        minimum.Descendants().Should().Contain(element =>
+            element.Name.LocalName == "Setter" &&
+            (string?)element.Attribute("Target") == "PresetsPanel.HorizontalAlignment" &&
+            (string?)element.Attribute("Value") == "Left");
+    }
 
-        var selector = document.Descendants()
-            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "ModeSelectorBar");
-        ((string?)selector.Attribute("AutomationProperties.Name")).Should().Be("Modes");
+    [Fact]
+    public void HomePage_StandardPair_AccountsForNestedPaddingAndSeparatorAt150Percent()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var x = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        XElement Named(string name) => document.Descendants().Single(element =>
+            (string?)element.Attribute(x + "Name") == name);
+
+        var row = Named("PairedReviewRow");
+        var source = Named("PairedSourceCard");
+        var proposal = Named("PairedReviewCard");
+        var container = Named("PairedReviewList").Descendants().Single(element =>
+            (string?)element.Attribute("TargetType") == "ListViewItem");
+        var settings = container.Elements().ToDictionary(
+            setter => (string)setter.Attribute("Property")!, setter => (string)setter.Attribute("Value")!);
+        settings["Padding"].Should().Be("0");
+        settings["Margin"].Should().Be("0");
+        settings["MinHeight"].Should().Be("0");
+        settings["HorizontalContentAlignment"].Should().Be("Stretch");
+        ((string?)row.Attribute("BorderThickness")).Should().Be("0,0,0,1");
+        ((string?)row.Attribute("BorderBrush")).Should().Be("{ThemeResource ControlStrongStrokeColorDefaultBrush}");
+        ((string?)row.Attribute("Background")).Should().Be("{ThemeResource CardBackgroundFillColorDefaultBrush}");
+        var inclusion = source.Descendants().Single(element => element.Name.LocalName == "CheckBox");
+        ((int?)inclusion.Attribute("MinWidth")).Should().Be(32);
+        ((int?)inclusion.Attribute("MinHeight")).Should().Be(32);
+        ((int?)inclusion.Attribute("Grid.RowSpan")).Should().Be(2);
+        proposal.Descendants().Where(element => element.Name.LocalName == "Button")
+            .Select(element => ((int?)element.Attribute("Width"), (int?)element.Attribute("Height")))
+            .Should().HaveCount(3).And.OnlyContain(size => size.Item1 == 32 && size.Item2 == 32);
+
+        // MinHeight alone missed the measured 88 px pitch: both cards added vertical padding.
+        const double standardContent = 20 + 16; // Body + caption, taller than one 32 DIP input.
+        var chrome = Vertical(row, "Padding") + Vertical(row, "BorderThickness");
+        var sourceHeight = standardContent + Vertical(source, "Padding");
+        var proposalHeight = standardContent + Vertical(proposal, "Padding");
+        var wide = Math.Max((double)row.Attribute("MinHeight")!, chrome + Math.Max(sourceHeight, proposalHeight));
+        var stacked = chrome + sourceHeight + proposalHeight;
+        wide.Should().BeLessThanOrEqualTo(HomePageLayoutMetrics.CompactReviewRowHeight);
+        (8 * Math.Ceiling(wide * 1.5)).Should().BeLessThanOrEqualTo(703);
+        var warning = Math.Max(wide, chrome + proposalHeight + 16);
+        (7 * Math.Ceiling(wide * 1.5) + Math.Ceiling(warning * 1.5)).Should().BeLessThanOrEqualTo(703,
+            "a single-line warning should fit alongside seven clean pairs without clipping");
+        (3 * Math.Ceiling(stacked * 1.5)).Should().BeLessThanOrEqualTo(
+            HomePageLayoutMetrics.ListViewportMinimum(0, isStacked: true) * 1.5);
+        // At 520×640 DIP the real list was 413 physical pixels high. S01E03 used
+        // one more filename line than S01E01; keep that line, not a two-line cap.
+        const int extraTitleLinePixels = 206 - 177;
+        (3 * Math.Ceiling(stacked * 1.5) + extraTitleLinePixels).Should().BeLessThanOrEqualTo(413,
+            "the clean S01E01, S01E03 and S01E04 pairs should fit including the wrapped title");
+        row.DescendantsAndSelf().Where(element => element.Name.LocalName == "Grid")
+            .Should().OnlyContain(grid => grid.Attribute("Height") == null && grid.Attribute("MaxHeight") == null,
+                "long names, scaled text, warnings and conflict actions must still grow the pair");
+
+        static double Vertical(XElement element, string attribute) =>
+            element.Attribute(attribute)!.Value.Split(',').Select(System.Xml.XmlConvert.ToDouble).ToArray() switch
+            {
+                [var all] => 2 * all,
+                [_, var vertical] => 2 * vertical,
+                [_, var top, _, var bottom] => top + bottom,
+                _ => throw new InvalidOperationException($"Unexpected {attribute} on {element.Name}")
+            };
     }
 
     [Fact]
@@ -243,11 +309,89 @@ public sealed class WinUiSafetyRegressionTests
         var home = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
 
         home.Should().Contain("AutomationProperties.SetHelpText(item, hint)");
-        home.Should().Contain("ToolTipService.SetToolTip(item, hint)");
-        home.Should().Contain("KeyboardAcceleratorTextOverride = preset.KeyboardShortcut");
+        home.Should().Contain(
+            "item.Resources[\"MenuFlyoutItemTextTrimming\"] =")
+            .And.Contain("TextTrimming.CharacterEllipsis");
+        home.Should().Contain("ToolTipService.SetToolTip(item, $\"{preset.Name}\\n{hint}\")");
+        home.Should().Contain("KeyboardAcceleratorTextOverride = canonicalShortcut");
+        home.Should().Contain("AddPresetAccelerator");
         home.Should().Contain("Folder: {inputFolder}");
         home.Should().Contain("Provider: {provider}");
         home.Should().Contain("Shortcut: {shortcut}");
+    }
+
+    [Fact]
+    public void PresetFlyout_IsTriggerAnchoredAndRegistersOwnedAccelerators()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var document = XDocument.Parse(xaml);
+        var flyout = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(XNamespace.Get(
+                    "http://schemas.microsoft.com/winfx/2006/xaml") + "Name") ==
+                "PresetsFlyout");
+
+        ((string?)flyout.Attribute("Placement"))
+            .Should().Be("BottomEdgeAlignedRight");
+        ((string?)flyout.Attribute("Closed"))
+            .Should().Be("PresetsFlyout_Closed");
+        ((string?)flyout.Descendants()
+                .Single(element => element.Name.LocalName == "Style")
+                .Elements()
+                .First(element =>
+                    (string?)element.Attribute("Property") == "MaxWidth")
+                .Attribute("Value"))
+            .Should().Be("520");
+
+        var code = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        code.Should().Contain("PresetsFlyout.ShowAt(PresetsDropDown)")
+            .And.Contain("FocusManager.GetFocusedElement(XamlRoot) is null")
+            .And.Contain("PresetsDropDown.Focus(FocusState.Programmatic)")
+            .And.Contain("PresetShortcutPolicy.TryParseNumber")
+            .And.Contain("VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift")
+            .And.Contain("KeyboardShortcutPolicy.CanRunRenameCommand")
+            .And.Contain("ReferenceEquals(ViewModel.SelectedPreset, preset)")
+            .And.Contain("ViewModel.StatusMessage =");
+        code.Should().NotContain("PresetsFlyout.XamlRoot =");
+    }
+
+    [Fact]
+    public void PresetEditor_ExposesDatasourceChevronAndCriticalValidation()
+    {
+        var xaml = Read("src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml");
+
+        xaml.Should().Contain("AutomationProperties.AutomationId=\"PresetDatasource\"");
+        xaml.Should().Contain("Glyph=\"&#xE70D;\"");
+        xaml.Should().Contain(
+            "AutomationProperties.AutomationId=\"PresetShortcutValidation\"");
+        xaml.Should().Contain("{ThemeResource SystemFillColorCriticalBrush}");
+        xaml.Should().Contain("PresetDatasourceFlyout");
+        xaml.Should().Contain("InverseBoolToVisibility(ViewModel.HasRenamePatternValidationError)")
+            .And.Contain("DatasourceAutomationName(ViewModel.SelectedDatasourceText)")
+            .And.Contain("DatasourceHelpText(ViewModel.SelectedDatasourceText)");
+
+        var code = Read("src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml.cs");
+        code.Should().Contain("AnnounceShortcutValidationChange")
+            .And.Contain("PresetShortcutValidationMessage,")
+            .And.Contain("ViewModel.KeyboardShortcutValidationMessage");
+    }
+
+    [Fact]
+    public void UnoShortcutHelp_IsNotAdvertisedAndStoredWindowsValueIsReadOnly()
+    {
+        foreach (var head in new[] { "Linux", "macOS", "Web" })
+        {
+            var help = Read(
+                $"src/MediaMatch.App.{head}/Dialogs/KeyboardShortcutsDialog.xaml");
+            help.Should().NotContain("Ctrl + Shift + 1–9");
+
+            var editor = Read(
+                $"src/MediaMatch.App.{head}/Dialogs/PresetEditorDialog.xaml");
+            editor.Should().Contain("Keyboard Shortcut (Windows only)")
+                .And.Contain("IsEnabled=\"False\"")
+                .And.Contain(
+                    "SelectedIndex=\"{Binding ViewModel.SelectedShortcutIndex, Mode=TwoWay, ElementName=ThisDialog}\"");
+        }
     }
 
     [Fact]
@@ -304,19 +448,146 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void EpisodesPanel_UsesOnlyTheHomeStatusBarLiveRegionForStatusMessages()
+    public void EpisodesPanel_CompactFooter_GivesTheSummaryItsOwnFullWidthRow()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var summary = document.Descendants().Single(element =>
+            (string?)element.Attribute("Text") == "{x:Bind ViewModel.EpisodeSelectionSummary, Mode=OneWay}");
+        var compact = document.Descendants().Single(element =>
+            (string?)element.Attribute(x + "Name") == "Compact");
+        var setters = compact.Descendants()
+            .Where(element => element.Name.LocalName == "Setter")
+            .ToDictionary(element => element.Attribute("Target")!.Value,
+                element => element.Attribute("Value")!.Value);
+
+        ((string?)summary.Attribute("TextWrapping")).Should().Be("Wrap");
+        ((int?)summary.Attribute("Grid.ColumnSpan") ?? 1).Should().Be(1, "wide mode shares the row with actions");
+        var name = summary.Attribute(x + "Name")!.Value;
+        setters.Should().Contain($"{name}.(Grid.ColumnSpan)", "3")
+            .And.Contain("CopyEpisodes.(Grid.Row)", "1")
+            .And.Contain("SendEpisodes.(Grid.Row)", "1");
+    }
+
+    [Fact]
+    public void EpisodesHandoff_AfterPreview_FocusesTheStagedRowOnlyInRename()
+    {
+        var page = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        var start = page.IndexOf("private async void EpisodesPanel_RenameHandoffRequested", StringComparison.Ordinal);
+        var end = page.IndexOf("\n    private ", start + 1, StringComparison.Ordinal);
+        var handler = page[start..end];
+
+        handler.Should().Contain("await _renameHandoff.SendEpisodesAsync(")
+            .And.Contain("QueueRenameHandoffFocus(")
+            .And.Contain("ReferenceEquals(pair.Review, firstMatch)")
+            .And.Contain("pair.IsReviewMatched")
+            .And.Contain("RenameApplyButton")
+            .And.Match("*EpisodesPanel.ViewModel, e, () => request = CaptureRenameHandoffFocus());*" +
+                "if (firstMatch is null)*_focusReturn.TryRelease(request);*QueueRenameHandoffFocus(*request,*",
+                "only a current episode preview should receive focus");
+        page.Should().Match("*if (!ViewModel.CanSendEpisodes)*return null;*ViewModel.PreviewEpisodesHandoffAsync(handoff);*" +
+            "showRename();*captureFocus?.Invoke();*return await preview;*",
+            "busy sends must not navigate, and focus intent must be captured before awaiting the preview");
+        page.Should().Match("*OnNavigatingFrom(*if (!e.Cancel)*_focusReturn.Cancel();*")
+            .And.Match("*private PageFocusReturn.Request? CaptureRenameHandoffFocus()*_focusReturn.Capture();*");
+
+        var targetStart = page.IndexOf("private void QueueRenameHandoffFocus(", StringComparison.Ordinal);
+        var targetEnd = page.IndexOf("\n    private ", targetStart + 1, StringComparison.Ordinal);
+        page[targetStart..targetEnd].Should().Contain("DispatcherQueue.TryEnqueue")
+            .And.Match("*!_focusReturn.TryRelease(request)*!ReferenceEquals(Frame?.Content, this)*" +
+                "!ReferenceEquals(root.Content, request.Root)*!request.Policy.ShouldFocusHandoff(*" +
+                "request.InitialFocus,*FocusManager.GetFocusedElement(root),*App.MainWindow.IsCommandConsoleOpen,*" +
+                "App.MainWindow.HasOpenModalDialog()*return;*PairedReviewList.ScrollIntoView(row)*")
+            .And.Contain("!IsRenameModeActive")
+            .And.Contain("!IsLoaded")
+            .And.Contain("ViewModel.IsProcessing")
+            .And.Contain("ViewModel.PairedReviewRows.FirstOrDefault(")
+            .And.Contain("PairedReviewList.ScrollIntoView(row)")
+            .And.Contain("PairedReviewList.ContainerFromItem(row)")
+            .And.Contain("ReferenceEquals(item.Content, row)")
+            .And.Contain("item.Focus(FocusState.Programmatic)");
+    }
+
+    [Fact]
+    public void Issue223Panels_ExposeDropSelectionCapabilityAndClippingContracts()
+    {
+        var subtitles = XDocument.Parse(
+            Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml"));
+        var episodes = XDocument.Parse(
+            Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml"));
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+
+        ((string?)subtitles.Root!.Attribute("AllowDrop")).Should().Be("True");
+        subtitles.Descendants().Should().Contain(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") ==
+            "UseSubtitleSourceFolderButton");
+        subtitles.Descendants().Should().Contain(element =>
+            (string?)element.Attribute("Text") ==
+            "{x:Bind ViewModel.DestinationDisplayText, Mode=OneWay}");
+
+        var language = episodes.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") ==
+            "EpisodeLanguageSelector");
+        ((string?)language.Attribute("IsEnabled")).Should().Contain(
+            "IsLanguageSelectionEnabled");
+        ((string?)language.Attribute("ToolTipService.ToolTip")).Should().Contain(
+            "LanguageSelectionTooltip");
+        episodes.Descendants().Should().Contain(element =>
+            (string?)element.Attribute(xamlNamespace + "Name") == "SendEpisodes");
+        episodes.Descendants().Where(element => element.Name.LocalName == "CheckBox")
+            .Should().Contain(element =>
+                (string?)element.Attribute("IsChecked") ==
+                "{Binding IsSelected, Mode=TwoWay}");
+        episodes.Descendants().Where(element => element.Name.LocalName == "Image")
+            .Should().HaveCountGreaterThanOrEqualTo(2);
+        episodes.Descendants().Where(element => element.Name.LocalName == "Image")
+            .Select(element => (string?)element.Attribute("Source"))
+            .Should().OnlyContain(source =>
+                source != null &&
+                source.Contains("local:EpisodesPanel.CreateImageSource", StringComparison.Ordinal))
+            .And.NotContain(source =>
+                source == "{x:Bind ViewModel.SelectedSeriesThumbnailUrl, Mode=OneWay}" ||
+                source == "{Binding ThumbnailUrl}");
+        var candidates = episodes.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") ==
+            "SeriesCandidatesList");
+        candidates.Ancestors()
+            .First(element => element.Name.LocalName == "ScrollViewer")
+            .Attribute("Padding")!
+            .Value.Should().Be("8,8,8,24");
+        var scroller = episodes.Descendants().Single(element =>
+            (string?)element.Attribute(xamlNamespace + "Name") ==
+            "EpisodeResultsScrollViewer");
+        scroller.Descendants().Should().Contain(element =>
+            element.Name.LocalName == "StackPanel" &&
+            (string?)element.Attribute("Padding") == "0,0,0,24");
+
+        var sourcePath = XName.Get(
+            "ToolTipService.ToolTip",
+            string.Empty);
+        subtitles.Descendants().Should().Contain(element =>
+            element.Name.LocalName == "TextBlock" &&
+            (string?)element.Attribute("Text") ==
+                "{x:Bind SourceLabel, Mode=OneWay}" &&
+            (string?)element.Attribute("TextWrapping") == "Wrap" &&
+            (string?)element.Attribute("IsTextSelectionEnabled") == "True" &&
+            element.Attribute(sourcePath) != null);
+    }
+
+    [Fact]
+    public void EpisodesPanel_UsesOnlyTheHomeInfoBarLiveRegionForStatusMessages()
     {
         var panel = XDocument.Parse(
             Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml"));
-        var home = XDocument.Parse(
-            Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var shell = XDocument.Parse(
+            Read("src/MediaMatch.App/MainWindow.xaml"));
 
         panel.Descendants()
             .Attributes()
             .Should()
             .NotContain(attribute =>
                 attribute.Value.Contains("StatusMessage", StringComparison.Ordinal));
-        var liveRegion = home
+        var liveRegion = shell
             .Descendants()
             .Single(element =>
                 (string?)element.Attributes()
@@ -326,20 +597,20 @@ public sealed class WinUiSafetyRegressionTests
         liveSetting.Should().NotBeNull();
         liveSetting!.Value.Should().Be(
             "Polite",
-            "HomePage pairs its live setting with one explicit LiveRegionAnnouncer raise");
+            "Episodes delegates status to the shared shell footer");
     }
 
     [Fact]
-    public void HomePage_ConflictRow_OffersOnlyNoOverwriteRecoveryActions()
+    public void HomePage_ConflictRow_OffersExplicitRecoveryActions()
     {
         var document = XDocument.Parse(
             Read("src/MediaMatch.App/Pages/HomePage.xaml"));
         var conflictRow = GetConflictActions(document);
         var conflictButtons = conflictRow.Elements()
-            .Where(element => element.Name.LocalName != "Grid.ColumnDefinitions")
+            .Where(element => element.Name.LocalName is not ("Grid.ColumnDefinitions" or "Grid.RowDefinitions"))
             .ToList();
 
-        conflictButtons.Should().HaveCount(3).And.OnlyContain(element => element.Name.LocalName == "Button");
+        conflictButtons.Should().HaveCount(5).And.OnlyContain(element => element.Name.LocalName == "Button");
         conflictButtons.Select(element => (
                 (string?)element.Attribute("AutomationProperties.AutomationId"),
                 (string?)element.Attribute("Content"),
@@ -348,15 +619,58 @@ public sealed class WinUiSafetyRegressionTests
             .Should().Equal(
                 ("EditConflictFileNameButton", "Edit filename", "EditDestinationFileName_Click", null),
                 ("ChooseConflictFolderButton", "Choose folder", "ChooseDestinationFolder_Click", null),
+                ("AutoNumberConflictButton", "Auto-number", "AutoNumberReviewedUnit_Click", null),
+                ("ReplaceConflictButton", "Replace", "ReplaceReviewedUnit_Click", null),
                 ("SkipConflictButton", "Skip", "SkipReviewedUnit_Click", null));
         conflictButtons.Select(button => (string?)button.Attribute("AutomationProperties.Name"))
-            .Should().Equal("Edit destination filename", "Choose another destination folder",
+            .Should().Equal("Edit filename for this destination", "Choose folder for this destination",
+                "Auto-number this conflicted unit", "Replace reviewed existing file after confirmation",
                 "Skip this reviewed file and companions");
+        conflictButtons.Should().OnlyContain(element =>
+            (int?)element.Attribute("MinHeight") >= 32 &&
+            element.Attribute("Width") == null &&
+            element.Attribute("Grid.ColumnSpan") == null);
         conflictRow.DescendantsAndSelf()
             .Attributes()
             .Should()
             .NotContain(attribute =>
                 attribute.Value.Contains("Overwrite", StringComparison.OrdinalIgnoreCase));
+        conflictRow.Parent!.Descendants()
+            .Where(element =>
+                element.Name.LocalName == "TextBlock" &&
+                ((string?)element.Attribute("Text"))?.Contains(
+                    "Summary",
+                    StringComparison.Ordinal) == true)
+            .Should()
+            .HaveCount(2).And.OnlyContain(element =>
+                element.Attribute("AutomationProperties.Name") == null,
+                "static UIA names must not hide the bound comparison summary");
+    }
+
+    [Fact]
+    public void HomePage_ConflictPolicyAndCancellation_AreExplicitAndAccessible()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var document = XDocument.Parse(xaml);
+
+        document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "ApplyBatchConflictPolicyMenuItem")
+            .Attribute("Command")!
+            .Value.Should().Be("{x:Bind ViewModel.ApplyBatchConflictPolicyCommand}");
+        document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "CancelBatchButton")
+            .Attribute("Command")!
+            .Value.Should().Be("{x:Bind ViewModel.CancelBatchCommand}");
+
+        var source = Read("src/MediaMatch.App/ViewModels/HomeViewModel.cs");
+        source.Should().Contain("Severity = InfoBarSeverity.Error");
+        source.Should().Contain("AutomationProperties.GetDescribedBy(textBox).Add(validation)");
+        source.Should().Contain("DefaultButton = ContentDialogButton.Primary");
+        source.Should().NotContain("Application.Current.Resources[");
     }
 
     [Fact]
@@ -371,23 +685,32 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)pair.Attribute("AutomationProperties.AutomationId")).Should().Be("PairedReviewRow",
             "the actions must not compete with the selection checkbox in the matched half");
         ((string?)actions.Attribute("Tag")).Should().Be("review", "keyboard selection uses the nearest review tag");
+        ((string?)actions.Attribute("Visibility")).Should().Be(
+            "{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+        ((int?)actions.Attribute("MaxWidth") ?? int.MaxValue).Should().BeGreaterThanOrEqualTo(400);
         ((int?)actions.Attribute("Grid.Column") ?? 0).Should().Be(0);
-        ((int?)actions.Attribute("Grid.ColumnSpan")).Should().Be(
+        ((int?)actions.Attribute("Grid.ColumnSpan")).Should().Be(3).And.Be(
             pair.Element(ns + "Grid.ColumnDefinitions")!.Elements().Count());
-        ((int?)actions.Attribute("Grid.Row")).Should().Be(1);
-        var actionRow = pair.Element(ns + "Grid.RowDefinitions")!.Elements().ElementAt(1);
-        ((string?)actionRow.Attribute("Height")).Should().Be("Auto", "wrapped labels must grow the row");
+        ((int?)actions.Attribute("Grid.Row")).Should().Be(2, "actions must also clear the stacked destination");
+        pair.Element(ns + "Grid.RowDefinitions")!.Elements()
+            .Select(row => (string?)row.Attribute("Height")).Should().Equal("Auto", "Auto", "Auto");
 
         actions.Element(ns + "Grid.ColumnDefinitions")!.Elements()
             .Select(column => (string?)column.Attribute("Width"))
-            .Should().Equal(["2*", "2*", "*"], "each action needs a bounded share, including Skip");
+            .Should().Equal(["*", "*", "*"], "each action needs a bounded share, including Skip");
+        actions.Element(ns + "Grid.RowDefinitions")!.Elements()
+            .Select(row => (string?)row.Attribute("Height")).Should().Equal("Auto", "Auto");
         var buttons = actions.Elements(ns + "Button").ToList();
-        buttons.Select(button => (int?)button.Attribute("Grid.Column") ?? 0)
-            .Should().Equal([0, 1, 2], "visual order must match the Edit, Choose, Skip tab order");
+        buttons.Select(button => (
+                (int?)button.Attribute("Grid.Row") ?? 0,
+                (int?)button.Attribute("Grid.Column") ?? 0))
+            .Should().Equal((0, 0), (0, 1), (0, 2), (1, 0), (1, 1));
         buttons.Should().OnlyContain(button =>
             button.Attribute("TabIndex") == null && button.Attribute("IsTabStop") == null &&
-            button.Attribute("IsEnabled") == null && button.Attribute("Visibility") == null,
-            "the conflict group must expose all three standard, enabled tab stops together");
+            button.Attribute("Visibility") == null,
+            "all five actions must appear in keyboard order when the conflict group is visible");
+        buttons.Select(button => (string?)button.Attribute("IsEnabled")).Should().Equal(
+            null, null, "{x:Bind CanAutoNumberConflict, Mode=OneWay}", "{x:Bind CanReplaceConflict, Mode=OneWay}", null);
     }
 
     [Fact]
@@ -397,7 +720,7 @@ public sealed class WinUiSafetyRegressionTests
         var ns = document.Root!.Name.Namespace;
         var x = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
         var actions = GetConflictActions(document);
-        actions.Elements(ns + "Button").Should().HaveCount(3).And.OnlyContain(button =>
+        actions.Elements(ns + "Button").Should().HaveCount(5).And.OnlyContain(button =>
             (string?)button.Attribute("Style") == "{StaticResource ConflictActionButtonStyle}" &&
             !string.IsNullOrWhiteSpace((string?)button.Attribute("ToolTipService.ToolTip")));
 
@@ -418,8 +741,7 @@ public sealed class WinUiSafetyRegressionTests
 
     private static XElement GetConflictActions(XDocument document) =>
         document.Descendants().Single(element =>
-            (string?)element.Attribute("Visibility") ==
-                "{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "AutoNumberConflictButton").Parent!;
 
     [Fact]
     public void HomePage_DatasourceIsRadioSelectorAndReviewActionsHaveStableIds()
@@ -468,11 +790,11 @@ public sealed class WinUiSafetyRegressionTests
                 "DatasourceAniListMenuItem",
                 "DatasourceJikanMenuItem"
             ]);
-        actionRadios.Should().HaveCount(3).And.OnlyContain(radio =>
+        actionRadios.Should().HaveCount(4).And.OnlyContain(radio =>
             (string?)radio.Attribute("Command") ==
             "{x:Bind ViewModel.SelectRenameActionCommand}");
         actionRadios.Select(radio => (string?)radio.Attribute("Text"))
-            .Should().Equal(["Move", "Copy", "Symlink"]);
+            .Should().Equal(["Move", "Copy", "Hardlink", "Symlink"]);
         actionRadios.Select(radio => (string?)radio.Attribute("IsChecked"))
             .Should().OnlyContain(binding =>
                 binding != null &&
@@ -488,6 +810,8 @@ public sealed class WinUiSafetyRegressionTests
             "MatchByProviderIdButton",
             "EditConflictFileNameButton",
             "ChooseConflictFolderButton",
+            "AutoNumberConflictButton",
+            "ReplaceConflictButton",
             "SkipConflictButton"
         ]);
 
@@ -551,7 +875,7 @@ public sealed class WinUiSafetyRegressionTests
             .ToList();
 
         actionIds.Should().Equal([
-            "UndoBatchButton",
+            "RevertBatchButton",
             "OpenCompletedFolderButton",
             "ClearCompletedButton"
         ]);
@@ -822,6 +1146,38 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void SettingsLifetime_ProductionWiringFlushesNavigationAndAppClose()
+    {
+        var app = Read("src/MediaMatch.App/App.xaml.cs");
+        var page = Read("src/MediaMatch.App/Pages/SettingsPage.xaml.cs");
+        var registration =
+            Read("src/MediaMatch.App/Services/WorkflowServiceRegistration.cs");
+        var coordinator =
+            Read("src/MediaMatch.App/Services/CoordinatedSettingsRepository.cs");
+
+        app.Should()
+            .Contain("MainWindow.AppWindow.Closing += OnMainWindowClosing")
+            .And.Contain("args.Cancel = true")
+            .And.Contain("GetRequiredService<SettingsPersistenceCoordinator>()")
+            .And.Contain(".FlushAsync()")
+            .And.Contain("_settingsCloseFlushGate.AllowClose()")
+            .And.Contain("MainWindow.Close()");
+        page.Should()
+            .Contain("override async void OnNavigatedFrom")
+            .And.Contain("await ViewModel.WaitForPendingSettingsSavesAsync()");
+        registration.Should().Contain(
+            "TryAddSingleton<SettingsPersistenceCoordinator>()");
+        coordinator.Should().Contain(
+            "await _coordinator.FlushAsync().ConfigureAwait(false)");
+
+        var smoke = Read("scripts/release/smoke-windows.ps1");
+        smoke.Should()
+            .Contain("\"SettingsTmdbApiKey\"")
+            .And.Contain("\"SettingsSaveTmdbApiKey\"")
+            .And.NotContain("\"SettingsSaveButton\"");
+    }
+
+    [Fact]
     public void HomePage_RoutesBothDropTargetsThroughTheDiscoveryBatch()
     {
         var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
@@ -967,13 +1323,17 @@ public sealed class WinUiSafetyRegressionTests
         var subtitles = Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml");
         var checksums = Read("src/MediaMatch.App/Controls/SfvPanel.xaml");
 
-        history.Should().Contain("Click=\"UndoSelectedSession_Click\"")
+        history.Should().Contain("Click=\"RevertSession_Click\"")
             .And.Contain("IsEnabled=\"{x:Bind ViewModel.CanRevertSelected, Mode=OneWay}\"")
+            .And.Contain("Click=\"RevertCheckedFiles_Click\"")
+            .And.Contain("Label=\"Revert Session\"")
             .And.Contain("Command=\"{x:Bind ViewModel.ClearHistoryCommand}\"");
-        history.Should().Contain("AutomationProperties.AutomationId=\"UndoSelectedSessionButton\"")
+        history.Should().Contain("AutomationProperties.AutomationId=\"RevertSessionButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"RevertCheckedFilesButton\"")
             .And.Contain("AutomationProperties.AutomationId=\"ClearHistoryButton\"")
             .And.Contain("AutomationProperties.AutomationId=\"HistorySearchBox\"")
-            .And.Contain("AutomationProperties.AutomationId=\"RevealHistoryEntryButton\"");
+            .And.Contain("AutomationProperties.AutomationId=\"RevealHistoryEntryButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"HistoryEntryRevertCheckBox\"");
 
         subtitles.Should().Contain("Command=\"{x:Bind ViewModel.FindCommand}\"")
             .And.Contain("Command=\"{x:Bind ViewModel.ChooseDestinationCommand}\"")
@@ -992,6 +1352,54 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void History_NarrowFailureLayout_UsesOneColumnAndSharesTheSearchRow()
+    {
+        var page = XDocument.Parse(Read("src/MediaMatch.App/Pages/HistoryPage.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XElement Named(string name) => page.Descendants()
+            .Single(element => (string?)element.Attribute(x + "Name") == name);
+        var narrow = Named("NarrowHistoryLayout").Descendants()
+            .Where(element => element.Name.LocalName == "Setter")
+            .ToDictionary(element => (string)element.Attribute("Target")!,
+                element => (string)element.Attribute("Value")!);
+
+        // At 520 x 640 with the failure InfoBar open, a separate search row
+        // left only 40 DIPs for the two-line session item.
+        narrow["HistorySearchBox.(Grid.Row)"].Should().Be("0");
+        narrow["HistorySearchBox.(Grid.Column)"].Should().Be("1");
+        narrow["SessionDetailPanel.(Grid.Row)"].Should().Be("1");
+        narrow["SessionDetailPanel.(Grid.Column)"].Should().Be("0");
+        narrow["HistoryMasterDetail.ColumnSpacing"].Should().Be("0");
+        narrow["DetailColumn.Width"].Should().Be("0");
+        Named("DetailColumn").Parent!.Parent!.Should().BeSameAs(Named("HistoryMasterDetail"));
+        var header = Named("HistorySearchBox").Parent!;
+        header.Elements().Should().Contain(element => (string?)element.Attribute("Text") == "Sessions");
+        header.Element(header.GetDefaultNamespace() + "Grid.ColumnDefinitions")!.Elements()
+            .Select(column => (string?)column.Attribute("Width")).Should().Equal("Auto", "*");
+        int.Parse(narrow["HistoryLayoutRoot.RowSpacing"]).Should().BeLessThanOrEqualTo(8);
+    }
+
+    [Fact]
+    public void History_DetailActions_LeaveRoomForEllipsizedNamesAndFullPaths()
+    {
+        var page = XDocument.Parse(Read("src/MediaMatch.App/Pages/HistoryPage.xaml"));
+        var check = page.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "HistoryEntryRevertCheckBox");
+        ((int?)check.Attribute("MinWidth")).Should().Be(32,
+            "the default 120 DIP checkbox crowds out the names and Reveal button");
+        var entry = check.Parent!;
+        ((string?)entry.Attribute("ToolTipService.ToolTip")).Should().Be("{x:Bind FullPathTooltip, Mode=OneTime}");
+        ((string?)entry.Attribute("AutomationProperties.Name")).Should().Contain("EntryAutomationName(OriginalPath, NewPath)");
+        foreach (var field in new[] { "OriginalFileName", "NewFileName", "DirectoryLabel" })
+        {
+            var text = entry.Descendants().Single(element =>
+                (string?)element.Attribute("Text") == $"{{x:Bind {field}, Mode=OneTime}}");
+            ((string?)text.Attribute("TextWrapping")).Should().Be("NoWrap", field);
+            ((string?)text.Attribute("TextTrimming")).Should().Be("CharacterEllipsis", field);
+        }
+    }
+
+    [Fact]
     public void HistoryConfirmations_StateJournalAndSessionBoundaries()
     {
         var viewModel = Read("src/MediaMatch.App/ViewModels/HistoryViewModel.cs");
@@ -1000,6 +1408,7 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("It will not undo, move, copy, delete, or otherwise change any files.");
         viewModel.Should().Contain(
             "Files from other history sessions will not be changed.");
+        viewModel.Should().Contain("Unchecked entries in this session will not be changed.");
         viewModel.Should().Contain("SecondaryButtonText = \"Clear\"")
             .And.Contain("DefaultButton = ContentDialogButton.Close")
             .And.NotContain("PrimaryButtonText = \"Clear\"");
@@ -1026,8 +1435,17 @@ public sealed class WinUiSafetyRegressionTests
         subtitle.Should().Contain("Target=\"LanguageSelector.(Grid.Row)\" Value=\"1\"");
         subtitle.Should().Contain("Target=\"FindSubtitlesButton.(Grid.Row)\" Value=\"1\"");
         subtitle.Should().NotContain("<StackPanel Grid.Row=\"0\" Orientation=\"Horizontal\"");
+        var destination = subtitleDocument.Descendants(presentationNamespace + "TextBox")
+            .Single(element => (string?)element.Attribute("AutomationProperties.AutomationId") == "SubtitleDestinationPath");
+        ((string?)destination.Attribute("TextWrapping")).Should().Be("Wrap",
+            "the source-folder default must remain readable beside the two folder actions");
+        destination.Attribute("Height").Should().BeNull("the destination needs a second line at minimum width");
         history.Should().NotContain("MaxWidth=\"400\"");
-        history.Should().Contain("<Grid Grid.Row=\"0\" ColumnSpacing=\"8\">");
+        XDocument.Parse(history).Descendants()
+            .Should().Contain(element =>
+                element.Name.LocalName == "Grid" &&
+                (string?)element.Attribute("Grid.Row") == "0" &&
+                (string?)element.Attribute("ColumnSpacing") == "8");
         history.Should().Contain("MinWidth=\"0\"");
     }
 
@@ -1045,9 +1463,12 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain(
             "SettingsNotification.IsClosable = ViewModel.HasLoadedSettings");
         viewModel.Should().Contain(
-            "[RelayCommand(CanExecute = nameof(CanSaveSettings))]");
-        viewModel.Should().Contain("if (!CanSaveSettings)");
+            "[RelayCommand(CanExecute = nameof(CanSaveTmdbApiKey))]");
+        viewModel.Should().Contain("if (!HasLoadedSettings || IsSavingProvider)");
         viewModel.Should().Contain("Values shown are not your saved settings");
+        viewModel.Should().NotContain("SaveSettingsAsync");
+        xaml.Should().NotContain("SettingsDirtyBar")
+            .And.NotContain("SettingsSaveButton");
     }
 
     [Fact]
@@ -1061,6 +1482,80 @@ public sealed class WinUiSafetyRegressionTests
         xaml.Should().NotContain("{SeriesName}");
         xaml.Should().NotContain("{Season:D2}");
         xaml.Should().NotContain("Use {Name}, {Year}");
+    }
+
+    [Fact]
+    public void SettingsPage_ProviderDeepLinksDoNotWaitForScrollingToRealizeTheirTargets()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/SettingsPage.xaml"));
+        XNamespace toolkit = "using:CommunityToolkit.WinUI.Controls";
+        var providers = document.Descendants(toolkit + "SettingsExpander").Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "SettingsProvidersGroup");
+        var targets = providers.Descendants().Where(element =>
+            element.Name.LocalName is "PasswordBox" or "LocalImdbIndexControl").ToList();
+
+        targets.Should().NotBeEmpty();
+        foreach (var target in targets)
+        {
+            target.Ancestors(toolkit + "SettingsExpander.Items").Should().BeEmpty(
+                "a virtualized provider field cannot take initial focus and steals it when scrolled into view later");
+        }
+
+        Read("src/MediaMatch.App/Pages/SettingsPage.xaml.cs").Should()
+            .Match("*_providerFocus.Capture();*await load;*!_providerFocus.TryRelease(request)*" +
+                "!request.Policy.ShouldFocusHandoff(*SettingsScrollViewer.ChangeView(*control.Focus(*",
+                "a delayed settings read must not scroll or take focus after the user moved on");
+    }
+
+    [Fact]
+    public void SettingsPage_UsesCardsInstantApplyAndInlineProviderWrites()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/SettingsPage.xaml");
+        var document = XDocument.Parse(xaml);
+
+        ((string?)document.Root!.Attribute(XNamespace.Xmlns + "toolkit"))
+            .Should().Be("using:CommunityToolkit.WinUI.Controls");
+        xaml.Should().Contain("<toolkit:SettingsExpander")
+            .And.Contain("<toolkit:SettingsCard");
+        XNamespace toolkit = "using:CommunityToolkit.WinUI.Controls";
+        document.Descendants(toolkit + "SettingsExpander.Items")
+            .Elements().Should().NotBeEmpty()
+            .And.OnlyContain(item => item.Name == toolkit + "SettingsCard",
+                "SettingsExpander applies a SettingsCard style directly to each realized item");
+        xaml.Should().NotContain("SettingsDirtyBar")
+            .And.NotContain("SettingsSaveButton")
+            .And.NotContain("SaveSettingsCommand");
+        document.Descendants()
+            .Where(element => element.Name.LocalName == "PasswordBox")
+            .Should().HaveCount(5)
+            .And.OnlyContain(box =>
+                (string?)box.Attribute("PasswordRevealMode") == "Peek");
+        document.Descendants()
+            .Where(element =>
+                ((string?)element.Attribute(
+                    "AutomationProperties.AutomationId"))?
+                    .StartsWith(
+                        "SettingsSave",
+                        StringComparison.Ordinal) == true)
+            .Should().HaveCount(4);
+
+        xaml.IndexOf(
+                "SettingsNamingStyleCard",
+                StringComparison.Ordinal)
+            .Should().BeLessThan(xaml.IndexOf(
+                "SettingsMovieRenamePattern",
+                StringComparison.Ordinal));
+        xaml.IndexOf(
+                "SettingsOutputFoldersGroup",
+                StringComparison.Ordinal)
+            .Should().BeLessThan(xaml.IndexOf(
+                "SettingsRenamePreview",
+                StringComparison.Ordinal));
+        xaml.Should().NotContain("CredentialRecoveryArchivePath")
+            .And.NotContain(".dat");
+        Read("src/MediaMatch.App/Controls/LocalImdbIndexControl.xaml.cs")
+            .Should().Contain("DefaultButton = ContentDialogButton.Primary")
+            .And.NotContain("ex.Message");
     }
 
     [Theory]
@@ -1084,7 +1579,6 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Theory]
-    [InlineData("MediaMatch.App")]
     [InlineData("MediaMatch.App.Linux")]
     [InlineData("MediaMatch.App.macOS")]
     [InlineData("MediaMatch.App.Web")]
@@ -1135,6 +1629,50 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void AboutPage_GroupsAccessibleAttributionsInScrollableNativeExpander()
+    {
+        var document = XDocument.Parse(
+            Read("src/MediaMatch.App/Pages/AboutPage.xaml"));
+        var scrollViewer = document.Descendants()
+            .Single(element => element.Name.LocalName == "ScrollViewer");
+        var layout = scrollViewer.Elements()
+            .Single(element => element.Name.LocalName == "StackPanel");
+        var expander = document.Descendants()
+            .Single(element => element.Name.LocalName == "SettingsExpander");
+        var link = document.Descendants()
+            .Single(element => element.Name.LocalName == "HyperlinkButton" &&
+                (string?)element.Attribute("NavigateUri") == "{Binding Uri}");
+
+        ((string?)scrollViewer.Attribute("VerticalScrollBarVisibility")).Should().Be("Auto");
+        ((string?)layout.Attribute("Margin")).Should().Be("24,16,24,32");
+        ((string?)layout.Attribute("MaxWidth")).Should().Be("720");
+        ((string?)expander.Attribute("Header")).Should().Be("Data sources & attribution");
+        ((string?)expander.Attribute("ItemsSource")).Should()
+            .Be("{Binding Attributions.Sources}");
+        ((string?)expander.Attribute("AutomationProperties.AutomationId")).Should()
+            .Be("AboutDataSourcesExpander");
+        ((string?)link.Attribute("AutomationProperties.AutomationId")).Should()
+            .Be("{Binding AutomationId}");
+        ((string?)link.Attribute("AutomationProperties.Name")).Should()
+            .Be("{Binding AutomationName}");
+        ((string?)link.Attribute("ToolTipService.ToolTip")).Should()
+            .Be("{Binding Text}");
+
+        var stops = new[] { "CopyVersionEnvironmentButton", "AboutGitHubLink", "AboutDataSourcesExpander" };
+        layout.Descendants()
+            .Where(element => stops.Contains((string?)element.Attribute("AutomationProperties.AutomationId")))
+            .OrderBy(element => (int?)element.Attribute("TabIndex") ?? int.MaxValue)
+            .Select(element => (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .Should().Equal(stops, "keyboard traversal should follow the visible About actions");
+
+        document.Descendants()
+            .Where(element =>
+                (string?)element.Attribute("Foreground") is string foreground &&
+                foreground.StartsWith('#'))
+            .Should().BeEmpty();
+    }
+
+    [Fact]
     public void HomePage_UsesThemeStatesAndNamesEveryStaticMenuItem()
     {
         var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
@@ -1153,8 +1691,9 @@ public sealed class WinUiSafetyRegressionTests
         foreach (var menuItem in menuItems)
         {
             var automationName = (string?)menuItem.Attribute("AutomationProperties.Name");
-            automationName.Should().NotBeNullOrWhiteSpace()
-                .And.Be((string?)menuItem.Attribute("Text"));
+            automationName.Should().NotBeNullOrWhiteSpace();
+            if (!automationName!.Contains("{x:Bind", StringComparison.Ordinal))
+                automationName.Should().Be((string?)menuItem.Attribute("Text"));
         }
         radioMenuItems.Should().OnlyContain(item =>
             !string.IsNullOrWhiteSpace(
@@ -1195,22 +1734,15 @@ public sealed class WinUiSafetyRegressionTests
             .Single().Attribute("MinWindowWidth")).Should().Be("900",
             "899 DIP is compact and 900 DIP is the wide transition");
 
-        var shortState = document.Descendants()
-            .Single(element =>
-                (string?)element.Attribute(xamlNamespace + "Name") == "ShortPageHeight");
-        shortState.Descendants(presentationNamespace + "Setter")
-            .Should().Contain(element =>
-                (string?)element.Attribute("Target") == "WorkflowGuidanceBar.Visibility" &&
-                (string?)element.Attribute("Value") == "Collapsed");
-        shortState.Descendants(presentationNamespace + "Setter")
-            .Should().Contain(element =>
-                (string?)element.Attribute("Target") == "CompactWorkflowGuidanceBorder.Visibility" &&
-                (string?)element.Attribute("Value") == "Visible");
         narrow.ToString().Should().NotContain(".MinHeight");
+        AssertLayout("PairedReviewHeader", "PairedSourceHeading", "PairedProposalHeading", "PairedHeaderArrow");
+        AssertLayout("PairedReviewRow", "PairedSourceCard", "PairedReviewCard", "PairedArrow");
 
         var reviewList = document.Descendants()
             .Single(element =>
                 (string?)element.Attribute("AutomationProperties.AutomationId") == "PairedReviewList");
+        ((string?)reviewList.Attribute("ScrollViewer.HorizontalScrollMode")).Should().Be("Disabled");
+        ((string?)reviewList.Attribute("ScrollViewer.HorizontalScrollBarVisibility")).Should().Be("Disabled");
         var pageScroller = reviewList.Ancestors(presentationNamespace + "ScrollViewer").Should().ContainSingle(
             "only the page scroll host may wrap the review list").Which;
         ((string?)pageScroller.Attribute(xamlNamespace + "Name")).Should().Be("HomePageScrollViewer");
@@ -1219,6 +1751,9 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)contentGrid.Attribute("Height")).Should().Be("0",
             "an explicit finite content height keeps list virtualization bounded inside the page scroll host");
         var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        codeBehind.Should().Contain("PairedReviewLayout ReviewLayout => ViewModel.ReviewLayout;")
+            .And.Match("*HomeContentGrid.LayoutUpdated += HomeContentGrid_LayoutUpdated;*" +
+                "void HomeContentGrid_LayoutUpdated(*XamlRoot is { } root*ReviewLayout.UpdateWidth(root.Size.Width);*");
         codeBehind.Should().Contain("HomeContentGrid.Height = target");
         codeBehind.Should().Contain("minimumListArea = SubtitlesPanel.MinHeight");
         codeBehind.Should().Contain("activeFlexibleRow?.Margin.Top ?? 0")
@@ -1231,6 +1766,30 @@ public sealed class WinUiSafetyRegressionTests
             .Where(element => (string?)element.Attribute("MinHeight") is not null)
             .Should().HaveCountGreaterThanOrEqualTo(2)
             .And.OnlyContain(element => (string?)element.Attribute("MinHeight") == "32");
+
+        void AssertLayout(string gridName, string sourceName, string proposalName, string arrowName)
+        {
+            XElement Named(string name) => document.Descendants().Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == name);
+            var grid = Named(gridName);
+            grid.Descendants(presentationNamespace + "AdaptiveTrigger").Should().BeEmpty();
+            grid.Element(presentationNamespace + "Grid.ColumnDefinitions")!.Elements()
+                .Select(column => (string?)column.Attribute("Width")).Should().Equal("*", "Auto", "*");
+            grid.Element(presentationNamespace + "Grid.RowDefinitions")!.Elements().Take(2)
+                .Select(row => (string?)row.Attribute("Height")).Should().Equal("Auto", "Auto");
+            var source = Named(sourceName);
+            var proposal = Named(proposalName);
+            var arrow = Named(arrowName);
+            new[] { source, proposal, arrow }.Should().OnlyContain(element => element.Parent == grid);
+            ((string?)source.Attribute("Grid.ColumnSpan")).Should().Be("{x:Bind ReviewLayout.CardSpan, Mode=OneWay}");
+            ((string?)proposal.Attribute("Grid.ColumnSpan")).Should().Be("{x:Bind ReviewLayout.CardSpan, Mode=OneWay}");
+            ((string?)proposal.Attribute("Grid.Column")).Should().Be("{x:Bind ReviewLayout.ProposalColumn, Mode=OneWay}");
+            ((string?)proposal.Attribute("Grid.Row")).Should().Be("{x:Bind ReviewLayout.ProposalRow, Mode=OneWay}");
+            ((string?)proposal.Attribute("Margin")).Should().Be("{x:Bind local:HomePage.ProposalIndent(ReviewLayout.IsWide), Mode=OneWay}");
+            ((string?)arrow.Attribute("Grid.Column")).Should().Be("1");
+            ((string?)arrow.Attribute("Visibility")).Should().Be(
+                "{x:Bind ReviewLayout.IsWide, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+        }
     }
 
     [Fact]
@@ -1258,16 +1817,20 @@ public sealed class WinUiSafetyRegressionTests
             (string?)element.Attribute("Text") ==
                 "Add media files or a folder, or drop them here");
 
-        var matchedNames = document.Descendants()
+        var header = document.Descendants().Single(element =>
+            (string?)element.Attribute(xamlNamespace + "Name") == "PairedReviewHeader");
+        header.Descendants().Where(element => element.Name.LocalName == "TextBlock")
+            .Select(element => (string?)element.Attribute("Text")).Should().Equal("Source Files", "Matched Names");
+        var matchedNames = header.Descendants()
             .Single(element =>
                 element.Name.LocalName == "TextBlock" &&
                 (string?)element.Attribute("Text") == "Matched Names");
         ((string?)matchedNames.Attribute("TextWrapping")).Should().Be("NoWrap");
-        var selectAllMatched = document.Descendants()
+        var selectAll = document.Descendants()
             .Single(element =>
                 (string?)element.Attribute("AutomationProperties.AutomationId") ==
-                "SelectAllReviewedFilesCheckBox");
-        ((string?)selectAllMatched.Attribute("Content")).Should().Be("Select all");
+                "SelectAllIncludedFilesCheckBox");
+        ((string?)selectAll.Attribute("Content")).Should().Be("Select all");
     }
 
     [Fact]
@@ -1282,14 +1845,12 @@ public sealed class WinUiSafetyRegressionTests
         foreach (var panelName in new[]
         {
             "FileMatchingCommandBar",
-            "WorkflowGuidanceArea",
             "RenamePanel",
             "EpisodesPanel",
             "SubtitlesPanel",
             "SfvPanel",
             "FilterPanel",
-            "ListPanel",
-            "StatusBarGrid"
+            "ListPanel"
         })
         {
             var panel = document.Descendants()
@@ -1310,14 +1871,12 @@ public sealed class WinUiSafetyRegressionTests
         foreach (var target in new[]
         {
             "FileMatchingCommandBar.Margin",
-            "WorkflowGuidanceArea.Margin",
             "RenamePanel.Margin",
             "EpisodesPanel.Margin",
             "SubtitlesPanel.Margin",
             "SfvPanel.Margin",
             "FilterPanel.Margin",
             "ListPanel.Margin",
-            "StatusBarGrid.Margin",
             "RenameBatchProgressArea.Margin",
             "RenameModeSummary.Margin"
         })
@@ -1344,49 +1903,67 @@ public sealed class WinUiSafetyRegressionTests
     public void HomePage_ActivePanelOwnsShellChromeStatusAndKeyboard()
     {
         var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var shell = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
         var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
 
-        var modeIds = document.Descendants()
-            .Where(element => element.Name.LocalName == "SelectorBarItem")
+        var modeIds = shell.Descendants()
+            .Where(element => element.Name.LocalName == "NavigationViewItem" &&
+                element.Attribute("Tag") is not null)
             .Select(element => (string?)element.Attribute("AutomationProperties.AutomationId"))
             .ToList();
-        modeIds.Should().HaveCount(6).And.OnlyHaveUniqueItems().And.NotContainNulls();
+        modeIds.Should().ContainInOrder(
+            "MainNavigationHome",
+            "MainNavigationEpisodes",
+            "MainNavigationSubtitles",
+            "MainNavigationChecksums",
+            "MainNavigationFilter",
+            "MainNavigationList",
+            "MainNavigationHistory",
+            "MainNavigationAbout");
+        modeIds.Should().OnlyHaveUniqueItems().And.NotContainNulls();
 
         var commandBar = document.Descendants()
             .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
                 "FileMatchingCommandBar");
-        var primaryActions = commandBar
-            .Elements()
-            .Where(element => element.Name.LocalName == "AppBarButton")
-            .Take(2)
+        var primaryActions = commandBar.Descendants()
+            .Where(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") is
+                    "AddFilesButton" or "AddFolderButton" or "MatchPreviewButton" or
+                    "RenameApplyButton" or "TestPlanButton" or
+                    "RenameActionSelector")
             .ToList();
-        primaryActions.Select(action => (string?)action.Attribute("Label"))
-            .Should().Equal("Match", "Apply");
-        primaryActions.Should().OnlyContain(action =>
-            (string?)action.Attribute("IsCompact") == "False");
+        primaryActions.Select(action =>
+                (string?)action.Attribute("AutomationProperties.AutomationId"))
+            .Should().Equal(
+                "AddFilesButton",
+                "AddFolderButton",
+                "MatchPreviewButton",
+                "RenameApplyButton",
+                "TestPlanButton",
+                "RenameActionSelector");
         ((string?)commandBar.Attribute("IsDynamicOverflowEnabled")).Should().Be("True");
 
-        var statusMessage = document.Descendants()
+        var statusMessage = shell.Descendants()
             .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
                 "StatusMessageText");
-        statusMessage.Attribute("Text")?.Value.Should().NotStartWith("{x:Bind ViewModel");
+        statusMessage.Attribute("AutomationProperties.LiveSetting")?.Value.Should().Be("Polite");
         codeBehind.Should().Contain("ActivePanelStatusProvider()")
-            .And.Contain("StatusMessageText.Text = provider.ShellStatusMessage")
-            .And.Contain("StatusMetricsText.Text = provider.ShellStatusMetrics")
-            .And.Contain("StatusBusyRing.IsActive = provider.ShellIsBusy");
+            .And.Contain("App.MainWindow.UpdateShellStatus(")
+            .And.Contain("App.MainWindow.AnnounceShellStatus(announcement)");
 
         foreach (var shellName in new[]
                  {
                      "PresetsPanel",
                      "FileMatchingCommandBar",
                      "RenameBatchProgressArea",
-                     "WorkflowGuidanceArea",
                      "RenameModeSummary"
                  })
         {
             codeBehind.Should().Contain($"{shellName}.Visibility = renameVisibility");
         }
+        codeBehind.Should().Contain("IsRenameModeActive ? string.Empty : provider.ShellStatusMessage")
+            .And.NotContain("WorkflowGuidanceArea");
 
         codeBehind.Should().Contain("if (!IsRenameModeActive)")
             .And.Contain("PageKeyboardAccelerator_Invoked")
@@ -1401,31 +1978,180 @@ public sealed class WinUiSafetyRegressionTests
     {
         var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
-        var compact = document.Descendants()
-            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
-                "CompactWorkflowGuidanceBorder");
-
-        ((string?)compact.Attribute("Background"))
-            .Should().Be("{ThemeResource LayerFillColorDefaultBrush}");
-        compact.Descendants()
-            .Where(element => element.Name.LocalName == "TextBlock")
-            .Should().OnlyContain(element =>
-                (string?)element.Attribute("Foreground") != null &&
-                ((string?)element.Attribute("Foreground"))!.StartsWith(
-                    "{ThemeResource", StringComparison.Ordinal));
-        ((string?)compact.Descendants()
-            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
-                "CompactWorkflowGuidanceTitle")
-            .Attribute("Text")).Should().Contain("CompactWorkflowTitle");
-        compact.Attribute("AutomationProperties.AutomationId")!.Value
-            .Should().Be("CompactWorkflowGuidance");
-
         var notification = document.Descendants()
             .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
                 "NotificationBar");
+        notification.Attribute("Title").Should().BeNull("an unconditional binding can overwrite a newer operation");
+        notification.Attribute("Message").Should().BeNull();
+        var code = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        code.Should().Contain("NotificationBar.Title = ViewModel.WorkflowStepTitle;")
+            .And.Contain("NotificationBar.Message = ViewModel.WorkflowGuidance;")
+            .And.Contain("_notificationState.IsWelcomeActive || _notificationService.HasActiveNotification");
+        ((string?)notification.Attribute("AutomationProperties.AutomationId"))
+            .Should().Be("WorkflowGuidanceBar");
         ((string?)notification.Attribute("IsClosable")).Should().Be("True",
             "the native Fluent close glyph must reserve space for the InfoBar message");
         document.ToString().Should().NotContain("Text=\"Close\"");
+    }
+
+    [Fact]
+    public void HomePage_Issue219_UsesOneCtaOneInclusionAndResponsivePairedCards()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var code = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        var document = XDocument.Parse(xaml);
+        var app = XDocument.Parse(Read("src/MediaMatch.App/App.xaml"));
+        var accentDictionary = XDocument.Parse(
+            Read("src/MediaMatch.App/Styles/AccentSplitButton.xaml"));
+        var winUiTheme = LoadWinUiThemeXaml();
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var commandBar = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
+                "FileMatchingCommandBar");
+
+        commandBar.Descendants()
+            .Where(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") is
+                    "AddFilesButton" or "MatchPreviewButton" or "RenameApplyButton")
+            .Should().HaveCount(3);
+        code.Should().Contain("Application.Current.Resources.TryGetValue(")
+            .And.Contain("\"AccentButtonStyle\"")
+            .And.Contain("ViewModel.PrimaryAction == RenamePrimaryAction.AddFiles")
+            .And.Contain("ViewModel.PrimaryAction == RenamePrimaryAction.Match")
+            .And.Contain("ViewModel.PrimaryAction == RenamePrimaryAction.Apply");
+        app.ToString().Replace('\\', '/').Should().NotContain("Styles/AccentSplitButton.xaml",
+            "the Match state dictionary cannot also be parented by the application");
+
+        var accentSplitStyle = app.Descendants()
+            .SingleOrDefault(element =>
+                element.Name.LocalName == "Style" &&
+                (string?)element.Attribute(xamlNamespace + "Key") ==
+                    "AccentSplitButtonStyle");
+        accentSplitStyle.Should().NotBeNull(
+            "Match must resolve an app-owned SplitButton accent style at runtime");
+        ((string?)accentSplitStyle!.Attribute("TargetType")).Should().Be("SplitButton");
+        ((string?)accentSplitStyle.Attribute("BasedOn")).Should()
+            .Be("{StaticResource SplitButtonStyle}");
+        accentDictionary.ToString().Should().NotContain("Color=\"",
+            "accent states must resolve semantic theme brushes rather than hard-coded colors");
+        winUiTheme.Descendants()
+            .Should().Contain(element =>
+                element.Name.LocalName == "Style" &&
+                (string?)element.Attribute(xamlNamespace + "Key") == "SplitButtonStyle",
+                "the SplitButton style inherited by the app resource must resolve in WinUI");
+        code.Should().Contain("ms-appx:///Styles/AccentSplitButton.xaml")
+            .And.Contain("MatchPreviewButton.Resources.MergedDictionaries.Add")
+            .And.Contain("MatchPreviewButton.Resources.MergedDictionaries.Remove")
+            .And.NotContain("MergedDictionaries.Clear()");
+
+        var requiredStateResources = new[]
+        {
+            "SplitButtonBackground",
+            "SplitButtonBackgroundPointerOver",
+            "SplitButtonBackgroundPressed",
+            "SplitButtonBackgroundDisabled",
+            "SplitButtonForeground",
+            "SplitButtonForegroundPointerOver",
+            "SplitButtonForegroundPressed",
+            "SplitButtonForegroundDisabled",
+            "SplitButtonForegroundSecondary",
+            "SplitButtonForegroundSecondaryPressed",
+            "SplitButtonBorderBrush",
+            "SplitButtonBorderBrushPointerOver",
+            "SplitButtonBorderBrushPressed",
+            "SplitButtonBorderBrushDisabled",
+            "SplitButtonBorderBrushDivider"
+        };
+        var accentResources = accentDictionary.Root!.Elements()
+            .Single(element => element.Name.LocalName == "ResourceDictionary.ThemeDictionaries");
+        foreach (var themeName in new[] { "Light", "Dark", "HighContrast" })
+        {
+            var theme = accentResources.Descendants()
+                .Single(element =>
+                    element.Name.LocalName == "ResourceDictionary" &&
+                    (string?)element.Attribute(xamlNamespace + "Key") == themeName);
+            theme.Elements().Select(element =>
+                    (string?)element.Attribute(xamlNamespace + "Key"))
+                .Should().BeEquivalentTo(requiredStateResources);
+            foreach (var resource in theme.Elements())
+            {
+                var target = (string?)resource.Attribute("ResourceKey");
+                target.Should().NotBeNullOrWhiteSpace();
+                WinUiResourceResolvesInTheme(winUiTheme, themeName, target!)
+                    .Should().BeTrue(
+                        $"the {themeName} accent alias {resource.Attribute(xamlNamespace + "Key")?.Value} " +
+                        $"must resolve to {target}");
+            }
+        }
+        var baseSplitStyle = winUiTheme.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "Style" &&
+                (string?)element.Attribute(xamlNamespace + "Key") == "SplitButtonStyle");
+        baseSplitStyle.Descendants()
+            .Should().Contain(element =>
+                element.Name.LocalName == "Setter" &&
+                (string?)element.Attribute("Property") == "UseSystemFocusVisuals" &&
+                (string?)element.Attribute("Value") == "True",
+                "the accent style must retain the native keyboard focus visual");
+
+        var pair = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
+                "PairedReviewRow");
+        pair.Descendants()
+            .Where(element => element.Name.LocalName == "CheckBox")
+            .Should().ContainSingle()
+            .Which.Attribute("AutomationProperties.AutomationId")!.Value
+            .Should().Be("PairedInclusionCheckBox");
+        var layout = new PairedReviewLayout();
+        foreach (var width in new[] { 760d, 780d / 1.5, 900d, 759.99, 0d, 760d })
+        {
+            layout.UpdateWidth(width);
+            (layout.IsWide, layout.CardSpan, layout.ProposalColumn, layout.ProposalRow).Should().Be(
+                width >= 760 ? (true, 1, 2, 0) : (false, 3, 0, 1), $"window width {width} DIP");
+        }
+        pair.Descendants()
+            .Should().Contain(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "RemovePairedFileButton");
+        var commandIds = commandBar.Descendants()
+            .Where(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") is
+                    "AddFilesButton" or "AddFolderButton" or "MatchPreviewButton" or
+                    "RenameApplyButton" or "TestPlanButton" or "RenameActionSelector")
+            .Select(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .ToArray();
+        commandIds.Take(4).Should().Equal([
+            "AddFilesButton",
+            "AddFolderButton",
+            "MatchPreviewButton",
+            "RenameApplyButton"
+        ], "all stage CTAs precede Test Plan, Action and dynamic overflow");
+
+        var matchModeStates = document.Descendants()
+            .Where(element =>
+                element.Name.LocalName == "VisualState" &&
+                (string?)element.Attribute(xamlNamespace + "Name") is
+                    "EpisodeMatchMode" or "MovieMatchMode" or "MusicMatchMode" or "SmartMatchMode")
+            .ToDictionary(
+                element => (string)element.Attribute(xamlNamespace + "Name")!,
+                element => element.Descendants()
+                    .Where(setter => setter.Name.LocalName == "Setter")
+                    .ToDictionary(
+                        setter => (string)setter.Attribute("Target")!,
+                        setter => (string?)setter.Attribute("Value")));
+        matchModeStates["EpisodeMatchMode"]["MatchModeIcon.Foreground"]
+            .Should().Be("{ThemeResource TextOnAccentFillColorPrimaryBrush}");
+        matchModeStates["EpisodeMatchMode"]["MatchModeText.Foreground"]
+            .Should().Be("{ThemeResource TextOnAccentFillColorPrimaryBrush}");
+        matchModeStates["SmartMatchMode"]["MatchModeIcon.Foreground"]
+            .Should().Be("{ThemeResource TextOnAccentFillColorPrimaryBrush}");
+        matchModeStates["SmartMatchMode"]["MatchModeText.Foreground"]
+            .Should().Be("{ThemeResource TextOnAccentFillColorPrimaryBrush}");
+        matchModeStates["MovieMatchMode"]["MatchModeBannerBackground.Background"]
+            .Should().Be("{ThemeResource SystemFillColorCautionBackgroundBrush}");
+        matchModeStates["MusicMatchMode"]["MatchModeBannerBackground.Background"]
+            .Should().Be("{ThemeResource SystemFillColorCriticalBackgroundBrush}");
     }
 
     [Fact]
@@ -1433,6 +2159,7 @@ public sealed class WinUiSafetyRegressionTests
     {
         var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
         var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        var mainCode = Read("src/MediaMatch.App/MainWindow.xaml.cs");
         var document = XDocument.Parse(xaml);
         var accelerators = document.Descendants()
             .Where(element => element.Name.LocalName == "KeyboardAccelerator")
@@ -1440,7 +2167,7 @@ public sealed class WinUiSafetyRegressionTests
                 element.Ancestors().Any(ancestor => ancestor.Name.LocalName == "Page.KeyboardAccelerators"))
             .ToList();
 
-        accelerators.Should().HaveCount(14);
+        accelerators.Should().HaveCount(8);
         accelerators.Should().OnlyContain(element =>
             (string?)element.Attribute("Invoked") == "PageKeyboardAccelerator_Invoked");
         accelerators.Select(element =>
@@ -1454,21 +2181,36 @@ public sealed class WinUiSafetyRegressionTests
                 ("Control", "O"),
                 ("Control", "M"),
                 ("Control,Shift", "T"),
-                ("Control", "P"),
-                ("Control", "Number1"),
-                ("Control", "Number2"),
-                ("Control", "Number3"),
-                ("Control", "Number4"),
-                ("Control", "Number5"),
-                ("Control", "Number6")
+                ("Control", "P")
             ]);
         codeBehind.Should().Contain("PageKeyboardAccelerator_Invoked");
         codeBehind.Should().Contain("IsTextEntryFocused");
         codeBehind.Should().Contain("FocusManager.GetFocusedElement");
         codeBehind.Should().NotContain("override void OnKeyboardAcceleratorInvoked");
-        codeBehind.Should().Contain("\"Nothing to undo.\"");
-        xaml.Should().Contain("AutomationProperties.AutomationId=\"UndoBatchButton\"");
+        codeBehind.Should().Contain("\"Nothing to revert.\"");
+        xaml.Should().Contain("AutomationProperties.AutomationId=\"RevertBatchButton\"");
         xaml.Should().Contain("Command=\"{x:Bind ViewModel.UndoLastCommand}\"");
+        mainCode.Should().Contain("VirtualKey.Number1")
+            .And.Contain("VirtualKey.Number6")
+            .And.Contain("NavigateToHome(HomeModeKey(");
+    }
+
+    [Fact]
+    public void WorkspaceShortcuts_FocusTheNewPageNotTheShellOrAPreviousMode()
+    {
+        var main = Read("src/MediaMatch.App/MainWindow.xaml.cs");
+        var shortcuts = main[main.IndexOf("private async void ShellAccelerator_Invoked", StringComparison.Ordinal)
+            ..main.IndexOf("private bool IsTextEntryFocused()", StringComparison.Ordinal)];
+
+        shortcuts.Should().Match("*NavigateToSettings();*FocusShortcutDestination();*args.Handled = true;*")
+            .And.Match("*NavigateToHome(HomeModeKey(*FocusShortcutDestination();*args.Handled = true;*")
+            .And.Match("*if (page.IsLoaded)*QueueFocus();*else*page.Loaded += DestinationLoaded;*page.Loaded -= DestinationLoaded;*QueueFocus();*",
+                "a new page can load later than the next dispatcher turn")
+            .And.Contain("!ReferenceEquals(NavFrame.Content, page)")
+            .And.Contain("!ReferenceEquals(NavView.SelectedItem, selection)", "Home is cached across mode changes")
+            .And.Contain("IsCommandConsoleOpen || HasOpenModalDialog()")
+            .And.Contain("FocusManager.FindFirstFocusableElement(page)")
+            .And.Contain("target.Focus(FocusState.Keyboard)");
     }
 
     [Fact]
@@ -1491,8 +2233,9 @@ public sealed class WinUiSafetyRegressionTests
         home.Should().Contain("ViewModel.MatchCommand.ExecuteAsync(null)")
             .And.Contain("ViewModel.RenameCommand.ExecuteAsync(null)")
             .And.Contain("ViewModel.TestPlanCommand.ExecuteAsync(null)")
-            .And.Contain("PresetsDropDown.Flyout.ShowAt(PresetsDropDown)")
-            .And.Contain("SelectModeByShortcut");
+            .And.Contain("PresetsFlyout.ShowAt(PresetsDropDown)")
+            .And.NotContain("SelectModeByShortcut");
+        main.Should().Contain("HomeModeKey");
         home.Should().NotContain("ShowKeyboardShortcutsAsync");
 
         foreach (var label in new[]
@@ -1753,7 +2496,7 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)scroller.Attribute("UseSystemFocusVisuals")).Should().Be("True");
         ((string?)scroller.Attribute("AutomationProperties.Name")).Should()
             .Be("Episode results");
-        ((int?)scroller.Attribute("Padding")).Should().Be(8);
+        ((string?)scroller.Attribute("Padding")).Should().Be("8,8,8,24");
         scroller.Attribute("Margin").Should().BeNull(
             "the result scroller must remain inside the rounded results border");
         border.Attribute("CornerRadius").Should().NotBeNull();
@@ -1960,7 +2703,9 @@ public sealed class WinUiSafetyRegressionTests
             .Single(element =>
                 (string?)element.Attribute("AutomationProperties.AutomationId")
                     == "SettingsHeading");
-        ((string?)heading.Parent!.Attribute("MaxWidth")).Should().Be("800");
+        ((string?)heading.Parent!.Attribute("MaxWidth")).Should().Be("1000");
+        ((string?)heading.Parent.Attribute("HorizontalAlignment")).Should()
+            .Be("Stretch");
 
         var history = XDocument.Parse(Read(
             "src/MediaMatch.App/Pages/HistoryPage.xaml"));
@@ -1974,7 +2719,7 @@ public sealed class WinUiSafetyRegressionTests
             .Elements()
             .ToList();
         historyColumns.Select(column => (string?)column.Attribute("Width"))
-            .Should().Equal(["Auto", "Auto", "Auto"]);
+            .Should().Equal(["*", "Auto", "Auto"]);
 
         var filter = XDocument.Parse(Read(
             "src/MediaMatch.App/Controls/FilterPanel.xaml"));
@@ -1994,12 +2739,117 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void HomePage_KeyboardSelectAllKeepsSourceAndReviewScopesSeparate()
+    public void Filter_StackedPanes_ReserveCompleteFileRowsBelowTheMeasuredToolbar()
+    {
+        var filter = XDocument.Parse(Read("src/MediaMatch.App/Controls/FilterPanel.xaml"));
+        var x = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var rows = filter.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "DetailRow")
+            .Parent!.Elements().ToArray();
+        var filePaneHeight = (double?)rows[0].Attribute("MinHeight") ?? 0;
+
+        // At 144 DPI we measured 66 px per file, but only 33 px for the entire compact list.
+        HomePageLayoutMetrics.ListViewportHeight(filePaneHeight, 24, 4, 2).Should().BeGreaterThanOrEqualTo(2 * 44);
+        HomePageLayoutMetrics.ListViewportHeight(filePaneHeight, 48, 4, 2).Should().BeGreaterThanOrEqualTo(96,
+            "a larger text setting must still leave room for a complete filename and folder");
+        Read("src/MediaMatch.App/Controls/FilterPanel.xaml.cs").Should()
+            .Match("*MinimumContentHeight*ToolbarRow.ActualHeight*FileRow.MinHeight*DetailRow.MinHeight*");
+        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should()
+            .Contain("minimumListArea = FilterPanel.MinimumContentHeight;");
+    }
+
+    [Fact]
+    public void HomePage_MatchSplitAndPairedRowsExposeSingleResponsiveInputSurfaces()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var code = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        var document = XDocument.Parse(xaml);
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+
+        var commandBar = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") ==
+                "FileMatchingCommandBar");
+        ((string?)commandBar.Attribute("HorizontalAlignment")).Should().Be("Left");
+        ((string?)commandBar.Attribute("HorizontalContentAlignment")).Should().Be("Left");
+
+        var match = commandBar.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "MatchPreviewButton");
+        match.Name.LocalName.Should().Be("SplitButton");
+        ((string?)match.Attribute("IsEnabled")).Should().Be("{x:Bind ViewModel.CanEditInput, Mode=OneWay}",
+            "the flyout must stay discoverable before files are added so Auto-match on drop can be opted into");
+        match.Descendants()
+            .Where(element => element.Name.LocalName == "ToggleMenuFlyoutItem")
+            .Select(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .Should().Equal(
+                "AutoMatchOnDropMenuItem",
+                "AutoMatchOnDatasourceSwitchMenuItem");
+        match.Descendants()
+            .Where(element => element.Name.LocalName == "ToggleMenuFlyoutItem")
+            .Should().OnlyContain(element =>
+                (string?)element.Attribute("IsChecked") != null &&
+                ((string)element.Attribute("IsChecked")!).EndsWith(", Mode=TwoWay}"));
+
+        var shortState = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "ShortPageHeight");
+        shortState.Descendants().Should().NotContain(element =>
+            element.Name.LocalName == "Setter" &&
+            (string?)element.Attribute("Target") == "MatchModeBannerBackground.Visibility");
+
+        var row = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "PairedReviewRow");
+        foreach (var binding in new[] { "CurrentFileName", "DisplayDestinationFileName", "PreviewWarning" })
+        {
+            var text = row.Descendants().Single(element =>
+                element.Name.LocalName == "TextBlock" &&
+                (string?)element.Attribute("Text") == $"{{x:Bind {binding}, Mode=OneWay}}");
+            ((string?)text.Attribute("TextWrapping")).Should().Be("Wrap", binding);
+            ((string?)text.Attribute("TextTrimming")).Should().Be("None", binding);
+            text.Attribute("MaxLines").Should().BeNull($"the last season, extension or warning must survive wrapping: {binding}");
+            text.Attribute("MaxHeight").Should().BeNull();
+        }
+        var caption = row.Descendants().Single(element =>
+            (string?)element.Attribute(xamlNamespace + "Name") == "DestinationSecondaryText");
+        ((string?)caption.Attribute("TextWrapping")).Should().Be("NoWrap",
+            "CaptionTextBlockStyle otherwise wraps the folder to three lines (72 px at 144 DPI)");
+        ((int?)caption.Attribute("MaxLines")).Should().Be(1);
+        ((string?)caption.Attribute("TextTrimming")).Should().Be("CharacterEllipsis");
+        foreach (var attribute in new[] { "Text", "ToolTipService.ToolTip", "AutomationProperties.Name" })
+            ((string?)caption.Attribute(attribute)).Should().Be("{x:Bind DestinationSecondaryDisplay, Mode=OneWay}");
+        var destinationName = row.Descendants().Single(element =>
+            (string?)element.Attribute(xamlNamespace + "Name") == "DestinationFileNameText");
+        ((string?)destinationName.Attribute("ToolTipService.ToolTip")).Should().Be("{x:Bind PreviewDestination, Mode=OneWay}");
+        ((string?)destinationName.Attribute("AutomationProperties.Name")).Should().Be("{x:Bind DestinationAutomationName, Mode=OneWay}");
+        row.Descendants().Single(element => (string?)element.Attribute("Text") == "{x:Bind PreviewWarning, Mode=OneWay}")
+            .Attribute("Visibility")!.Value.Should().Be("{x:Bind HasPreviewWarning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+        row.Descendants().Single(element => (string?)element.Attribute("Text") == "{x:Bind ReviewStatusLabel, Mode=OneWay}")
+            .Attribute("Visibility")!.Value.Should().Be("{x:Bind ShowReviewStatusLabel, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+        row.Parent!.Name.LocalName.Should().Be("DataTemplate", "keyboard invocation looks at ContentTemplateRoot.ContextFlyout");
+        var flyout = row.Element(row.Name.Namespace + "Grid.ContextFlyout");
+        flyout.Should().NotBeNull();
+        var menuItems = row.Descendants().Where(element => element.Name.LocalName == "MenuFlyoutItem").ToArray();
+        menuItems.Should().OnlyContain(item => item.Ancestors().Contains(flyout!));
+        menuItems.Select(element => (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .Should().Equal("EditRenameFileFormat", "InspectRenameFileMediaInfo", "RemovePairedFileMenuItem");
+        document.Descendants().Should().NotContain(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") ==
+            "HomeStatusBar");
+        code.Should().Contain("TryRemoveFocusedPair()")
+            .And.Contain("RemoveContextPair_Click")
+            .And.NotContain("RemoveSelectedCommand.Execute(null)");
+    }
+
+    [Fact]
+    public void HomePage_KeyboardSelectAllUsesTheCurrentWorkflowStage()
     {
         var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
         var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
 
-        codeBehind.Should().Contain("if (IsWithinReviewRegion())");
+        codeBehind.Should().Contain("if (ViewModel.HasReviewRows || IsWithinReviewRegion())");
         codeBehind.Should().Contain("ViewModel.SelectAllReviewedCommand.Execute(null)");
         codeBehind.Should().Contain("ViewModel.SelectAllCommand.Execute(null)");
         xaml.Should().Contain("Tag=\"source\"");
@@ -2029,18 +2879,15 @@ public sealed class WinUiSafetyRegressionTests
 
         ((string?)pairedList.Attribute("SelectionMode")).Should().Be("None");
         ((string?)pairedList.Attribute("KeyDown")).Should().Be("PairedReviewList_KeyDown");
-        selectionCheckBoxes.Select(checkBox => (string?)checkBox.Attribute("IsChecked"))
-            .Should().BeEquivalentTo([
-                "{x:Bind IsSourceSelected, Mode=TwoWay}",
-                "{x:Bind IsReviewSelected, Mode=TwoWay}"
-            ]);
+        selectionCheckBoxes.Should().ContainSingle();
+        ((string?)selectionCheckBoxes[0].Attribute("IsChecked"))
+            .Should().Be("{x:Bind IsIncluded, Mode=TwoWay}");
         itemStyle.Descendants()
             .Should().Contain(element =>
                 (string?)element.Attribute("Property") == "UseSystemFocusVisuals" &&
                 (string?)element.Attribute("Value") == "True");
         codeBehind.Should().Contain("args.Key != VirtualKey.Space");
-        codeBehind.Should().Contain("pair.IsSourceSelected = !pair.IsSourceSelected");
-        codeBehind.Should().Contain("pair.IsReviewSelected = !pair.IsReviewSelected");
+        codeBehind.Should().Contain("pair.IsIncluded = !pair.IsIncluded");
         codeBehind.Should().Contain(
             "element is CheckBox or TextBox or PasswordBox or RichEditBox or AutoSuggestBox");
     }
@@ -2071,7 +2918,8 @@ public sealed class WinUiSafetyRegressionTests
         console.Should().Contain("await ShowDialogAsync(dialog)", Exactly.Twice(),
             "both confirmation and candidate selection must use the platform dialog helper");
         console.Should().Contain("return await _dialogService.ShowAsync(dialog);");
-        console.Should().Contain("Title = \"Media Match command\"");
+        console.Should().Contain("ConsoleInteractionPresentation.ConfirmationTitle(prompt)");
+        console.Should().Contain("CreateDialog(\"Select a match\", null, \"Cancel\", content)");
 
         var callSites = new[]
         {
@@ -2118,11 +2966,18 @@ public sealed class WinUiSafetyRegressionTests
         splitterCode.Should().Contain("case VirtualKey.Down:");
         splitterCode.Should().Contain("case VirtualKey.Home:");
         splitterCode.Should().Contain("case VirtualKey.End:");
-        code.Should().Contain("MinimumConsoleHeight = 220");
-        code.Should().Contain("MaximumConsoleHeight = 520");
-        code.Should().Contain("Math.Clamp(requested, MinimumConsoleHeight, maximum)");
-        code.Should().Contain("ConsoleLayoutGrid.XamlRoot.Size.Height");
-        code.Should().Contain("new GridLength(Math.Min(height, available))");
+        code.Should().Contain("ConsolePaneLayoutPolicy.MinimumConsoleHeight");
+        code.Should().Contain("ConsolePaneLayoutPolicy.AvailableConsoleHeight");
+        code.Should().Contain("ConsolePaneHeightState");
+        var resizeHandler = code[
+            code.IndexOf("private void ConsoleSplitter_ResizeRequested", StringComparison.Ordinal)..
+            code.IndexOf("private void ToggleConsoleHeight", StringComparison.Ordinal)];
+        resizeHandler.Should().Contain("ApplySplitterTarget");
+        resizeHandler.Should().NotContain("_consoleHeightState.Resize");
+        resizeHandler.Should().NotContain("_consoleHeightState.Expand");
+        code.Should().Contain("ToggleConsoleHeight()");
+        code.Should().Contain("SetHeightExpansionState");
+        paneXaml.Should().Contain("CommandConsoleExpandButton");
         paneXaml.Should().NotContain("MaxHeight=\"260\"");
     }
 
@@ -2152,6 +3007,23 @@ public sealed class WinUiSafetyRegressionTests
         dialog.Attribute("SecondaryButtonText").Should().BeNull();
         dialog.Attribute("DefaultButton").Should().BeNull();
         ((string?)dialog.Attribute("CloseButtonText")).Should().Be("Close");
+        ((double?)dialog.Attribute("MaxWidth")).Should().Be(780);
+        dialog.Descendants()
+            .Should().Contain(element =>
+                (string?)element.Attribute(xamlNamespace + "Key") ==
+                    "ContentDialogMaxWidth" &&
+                element.Value == "780",
+                "the WinUI template otherwise caps the dialog at its 548 DIP resource");
+        ((string?)dialog.Attribute("PrimaryButtonStyle"))
+            .Should().Be("{ThemeResource AccentButtonStyle}");
+        var previewTarget = dialog.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                    "ExpressionPreviewTargetSelector");
+        previewTarget.Attribute("SelectionChanged").Should().BeNull();
+        previewTarget.Descendants()
+            .Should().OnlyContain(element =>
+                element.Attribute("IsSelected") == null);
 
         var help = dialog.Descendants()
             .Single(element =>
@@ -2168,6 +3040,20 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("CloseButtonText = \"Cancel\"");
         codeBehind.Should().Contain("ExpressionEditorSaveDestination.Visibility = Visibility.Collapsed");
         codeBehind.Should().Contain("public string Expression => ViewModel.Expression");
+        codeBehind.Should().Contain("public string? InvokingFilePath => ViewModel.InvokingFilePath");
+        codeBehind.Should().Contain("string? invokingFilePath = null");
+        codeBehind.Should().Contain("DefaultButton = ContentDialogButton.Primary");
+        codeBehind.Should().Contain(
+            "PrimaryButtonClick += ExpressionEditorDialog_PrimaryButtonClick");
+        codeBehind.Should().Match(
+            "*ExpressionEditorDialog_PrimaryButtonClick*ViewModel.TryValidateForCommit()*args.Cancel = true*");
+        var attachPreviewHandler = codeBehind.IndexOf(
+            "PreviewTargetSelector.SelectionChanged +=",
+            StringComparison.Ordinal);
+        attachPreviewHandler.Should().BeGreaterThan(
+            codeBehind.IndexOf("InitializeComponent();", StringComparison.Ordinal));
+        attachPreviewHandler.Should().BeGreaterThan(
+            codeBehind.IndexOf("LoadedFilePreviewTarget.IsSelected = true", StringComparison.Ordinal));
 
         var presetEditor = Read(
             "src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml.cs");
@@ -2176,12 +3062,13 @@ public sealed class WinUiSafetyRegressionTests
         presetEditor.Should().Contain("ViewModel.RenamePattern = expression");
 
         var homeViewModel = Read("src/MediaMatch.App/ViewModels/HomeViewModel.cs");
-        var start = homeViewModel.IndexOf("private async Task EditFormatAsync()", StringComparison.Ordinal);
+        var start = homeViewModel.IndexOf("private Task EditFormatAsync()", StringComparison.Ordinal);
         start.Should().BeGreaterThan(0);
         var end = homeViewModel.IndexOf("[RelayCommand]", start, StringComparison.Ordinal);
         var editFormat = homeViewModel[start..end];
         editFormat.Should().Contain("ContentDialogResult.Primary");
         editFormat.Should().Contain("SaveToSettings(settings.RenamePatterns)");
+        editFormat.Should().Contain("InvalidateApprovedPlan()");
         editFormat.Should().Contain("Saved expression to Settings > Patterns >");
 
         var home = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
@@ -2191,6 +3078,79 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)button.Attribute("Label")).Should().Be("Expression sandbox");
         ((string?)button.Attribute("AutomationProperties.Name"))
             .Should().Be("Open expression sandbox");
+    }
+
+    [Fact]
+    public void ExpressionEditor_ExamplesRequireExplicitUseAndHomeSharesFileAndSamplePreview()
+    {
+        var document = XDocument.Parse(
+            Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml"));
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var examples = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "ExamplesListView");
+
+        ((string?)examples.Attribute("SelectionMode")).Should().Be("None");
+        examples.Attribute("SelectionChanged").Should().BeNull();
+        var usePattern = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("Click") == "UsePatternButton_Click");
+        ((string?)usePattern.Attribute("Content")).Should().Be("Use pattern");
+        ((string?)usePattern.Attribute("AutomationProperties.Name")).Should().Be(
+            "{x:Bind UseAutomationName, Mode=OneTime}");
+        ((string?)usePattern.Attribute("Tag")).Should().Be(
+            "{x:Bind Expression, Mode=OneTime}");
+        var copyableText = examples.Descendants()
+            .Where(element =>
+                element.Name.LocalName == "TextBlock" &&
+                ((string?)element.Attribute("Text") == "{x:Bind Expression, Mode=OneTime}" ||
+                 (string?)element.Attribute("Text") == "{x:Bind Preview, Mode=OneTime}"));
+        copyableText.Should().HaveCount(2).And.OnlyContain(element =>
+                (string?)element.Attribute("TextWrapping") == "Wrap" &&
+                (string?)element.Attribute("IsTextSelectionEnabled") == "True");
+        ((string?)usePattern.Attribute("AutomationProperties.AutomationId"))
+            .Should().Be("{x:Bind UseAutomationId, Mode=OneTime}");
+        examples.Descendants()
+            .Where(element =>
+                element.Name.LocalName == "TextBlock" &&
+                (((string?)element.Attribute("Text")) == "→" ||
+                 ((string?)element.Attribute("Text")) == "{x:Bind Preview, Mode=OneTime}"))
+            .Should().HaveCount(2).And.OnlyContain(element =>
+                (string?)element.Attribute("Foreground") ==
+                    "{ThemeResource TextFillColorSecondaryBrush}" &&
+                element.Attribute("Opacity") == null);
+        document.Descendants()
+            .Where(element => (string?)element.Attribute("Click") == "TokenButton_Click")
+            .Should().OnlyContain(element =>
+                (string?)element.Attribute("AutomationProperties.HelpText") ==
+                "{x:Bind Description, Mode=OneTime}");
+
+        var codeBehind = Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml.cs");
+        codeBehind.Should().Contain("UsePatternButton_Click");
+        codeBehind.Should().NotContain("ExamplesListView_SelectionChanged");
+
+        var home = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var menu = home.Descendants().Single(element =>
+            (string?)element.Attribute(xamlNamespace + "Name") == "PairedReviewRow")
+            .Elements().Single(element => element.Name.LocalName == "Grid.ContextFlyout");
+        var edit = menu.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "EditRenameFileFormat");
+        ((string?)edit.Attribute("Tag")).Should().Be("{x:Bind}");
+        ((string?)edit.Attribute("Click")).Should().Be("EditRenameFileFormat_Click");
+        var page = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        page.Should().Match(
+            "*EditRenameFileFormat_Click*Tag: PairedReviewItemViewModel row*PairedReviewRows.Contains(row)*" +
+            "ContainerFromItem(row)*item.Focus(FocusState.Keyboard)*await ViewModel.EditFormatCoreAsync(row.CurrentPath)*");
+
+        var homeViewModel = Read("src/MediaMatch.App/ViewModels/HomeViewModel.cs");
+        homeViewModel.Should().Contain("private Task EditFormatAsync() =>");
+        homeViewModel.Should().Contain(
+            "EditFormatCoreAsync(invokingFilePath: null)");
+        homeViewModel.Should().Contain(
+            "internal async Task EditFormatCoreAsync(string? invokingFilePath)");
+        homeViewModel.Should().Contain(
+            "new ExpressionEditorDialog(expressionEngine, SelectedPreset?.RenamePattern, invokingFilePath: invokingFilePath)");
+        homeViewModel.Should().NotContain("EditFormatForRowAsync");
     }
 
     [Fact]
@@ -2278,6 +3238,110 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("args.Item is LogEntryViewModel");
         codeBehind.Should().Contain("args.Item is TraceEntryViewModel");
         codeBehind.Split("AutomationProperties.SetName(args.ItemContainer, entry.AutomationName)").Should().HaveCount(3);
+    }
+
+    [Fact]
+    public void LogViewer_TraceTagsCanUseTheFullRowAtMinimumWidth()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/LogViewerDialog.xaml"));
+        var tags = document.Descendants().Single(element =>
+            ((string?)element.Attribute("Text"))?.StartsWith("{x:Bind Tags,", StringComparison.Ordinal) == true);
+        var grid = tags.Parent!;
+        var columns = grid.Element(grid.Name.Namespace + "Grid.ColumnDefinitions")!.Elements().Count();
+        var row = (int?)tags.Attribute("Grid.Row") ?? 0;
+
+        ((int?)tags.Attribute("Grid.Column") ?? 0).Should().Be(0);
+        ((int?)tags.Attribute("Grid.ColumnSpan") ?? 1).Should().Be(columns,
+            "a single star column clips provider.id=tvmaze at the minimum window width");
+        grid.Elements().Where(element => element != tags && element.Name.LocalName == "TextBlock")
+            .Should().NotContain(element => ((int?)element.Attribute("Grid.Row") ?? 0) == row);
+        ((string?)tags.Attribute("TextWrapping")).Should().Be("WrapWholeWords");
+    }
+
+    [Fact]
+    public void LogViewer_UsesOneResponsiveToolbarAndSuccessfulExportOnlyOpenAction()
+    {
+        var xaml = Read("src/MediaMatch.App/Dialogs/LogViewerDialog.xaml");
+        var code = Read("src/MediaMatch.App/Dialogs/LogViewerDialog.xaml.cs");
+        var document = XDocument.Parse(xaml);
+
+        document.Descendants()
+            .Where(element => element.Name.LocalName == "CommandBar")
+            .Should().ContainSingle();
+        xaml.Should().Contain("IsDynamicOverflowEnabled=\"True\"")
+            .And.Contain("DiagnosticsOpenExportedFileButton")
+            .And.Contain("TextWrapping=\"WrapWholeWords\"")
+            .And.Contain("ContentDialogMaxWidth");
+        xaml.Should().NotContain("FullSizeDesired=\"True\"");
+        code.Should().Contain("ViewModel.CanOpenExportedFile")
+            .And.Contain("StorageFile.GetFileFromPathAsync(path)")
+            .And.Contain("Launcher.LaunchFileAsync(file)")
+            .And.Contain("ContentDialogLayoutPolicy.DiagnosticsContentWidth")
+            .And.Contain("XamlRoot_Changed");
+
+        var widthResource = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(XName.Get("Key",
+                    "http://schemas.microsoft.com/winfx/2006/xaml")) ==
+                "ContentDialogMaxWidth");
+        widthResource.Name.LocalName.Should().Be("Double");
+        widthResource.Value.Should().Be("960");
+        document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(XName.Get("Name",
+                    "http://schemas.microsoft.com/winfx/2006/xaml")) == "ContentRoot")
+            .Attribute("MaxWidth")!.Value.Should().Be("908");
+
+        var footerStatus = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(XName.Get("Name",
+                    "http://schemas.microsoft.com/winfx/2006/xaml")) == "ExportStatusText");
+        ((string?)footerStatus.Attribute("Grid.Column")).Should().Be("1");
+        var footerGrid = footerStatus.Parent!;
+        footerGrid.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(XName.Get("Name",
+                    "http://schemas.microsoft.com/winfx/2006/xaml")) ==
+                "OpenExportedFileButton")
+            .Attribute("Grid.Column")!.Value.Should().Be("2");
+        footerGrid.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "ColumnDefinition" &&
+                (string?)element.Attribute("Width") == "*")
+            .Should().NotBeNull();
+    }
+
+    [Fact]
+    public void KeyboardShortcuts_PresetKeycapFitsBothEndpointsAndKeepsTheSpokenRange()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/KeyboardShortcutsDialog.xaml"));
+        var description = document.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "ShortcutPresetRange");
+        var keycap = description.ElementsBeforeSelf().Single(element =>
+            element.Name.LocalName == "Border" &&
+            (string?)element.Attribute("Grid.Row") == (string?)description.Attribute("Grid.Row"));
+        var label = keycap.Elements().Single();
+
+        ((string?)label.Attribute("Text")).Should().Be("Ctrl + Shift + 1–9",
+            "the expanded phrase clips the final digit in the fixed key column");
+        ((string?)label.Attribute("AutomationProperties.Name")).Should().Be("Ctrl + Shift + 1 through 9");
+    }
+
+    [Fact]
+    public void KeyboardShortcuts_RemovesScrollerFocusOutlineAndBoundsToViewport()
+    {
+        var xaml = Read("src/MediaMatch.App/Dialogs/KeyboardShortcutsDialog.xaml");
+        var code = Read("src/MediaMatch.App/Dialogs/KeyboardShortcutsDialog.xaml.cs");
+
+        xaml.Should().Contain("IsTabStop=\"True\"")
+            .And.Contain("BorderThickness=\"0\"")
+            .And.Contain("UseSystemFocusVisuals=\"True\"");
+        code.Should().Contain("ShortcutScrollViewer.MaxHeight")
+            .And.Contain("ContentDialogLayoutPolicy.ShortcutsContentMaxHeight")
+            .And.Contain("XamlRoot.Changed +=")
+            .And.Contain("XamlRoot.Changed -=")
+            .And.Contain("VirtualKey.Home")
+            .And.Contain("VirtualKey.End");
     }
 
     [Fact]
@@ -2372,13 +3436,13 @@ public sealed class WinUiSafetyRegressionTests
     {
         var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
         xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind SourceAutomationName, Mode=OneWay}\"");
-        xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind SourceSelectionAutomationName, Mode=OneWay}\"");
-        xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind MatchSelectionAutomationName, Mode=OneWay}\"");
+        xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind InclusionAutomationName, Mode=OneWay}\"");
         xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind ReviewAutomationName, Mode=OneWay}\"");
         xaml.Should().NotContain("{x:Bind SelectionAutomationName");
 
         var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
-        codeBehind.Should().Contain("HomePageLayoutMetrics.ListViewportMinimum(MeasureFirstReviewRowHeight())");
+        codeBehind.Should().Match("*HomePageLayoutMetrics.ListViewportMinimum(*MeasureFirstReviewRowHeight(),*" +
+            "isStacked: ViewModel.HasFiles && !ReviewLayout.IsWide)*");
         codeBehind.Should().Contain("HomePageLayoutMetrics.PaneMinimumHeight(");
         codeBehind.Should().Contain("PairedReviewList.ContainerFromIndex(0)");
     }
@@ -2404,13 +3468,26 @@ public sealed class WinUiSafetyRegressionTests
             .Should().ContainSingle();
         document.Descendants().Should()
             .Contain(element => element.Name.LocalName == "ItemsRepeater");
-        ((int?)filterSelector.Attribute("MaxColumns")).Should().BeLessThanOrEqualTo(2);
+        filterSelector.Name.LocalName.Should().Be("SelectorBar");
         filterSelector.Descendants()
-            .Where(element => element.Name.LocalName == "RadioButton")
+            .Where(element => element.Name.LocalName == "SelectorBarItem")
             .Should().HaveCount(5)
             .And.OnlyContain(element =>
                 !string.IsNullOrWhiteSpace(
                     (string?)element.Attribute("AutomationProperties.Name")));
+        xaml.Should().Contain("PlaceholderText=\"Search tokens...\"");
+        xaml.Should().Contain("AutomationProperties.AutomationId=\"ExpressionPreviewTargetSelector\"");
+        document.Descendants()
+            .Where(element =>
+                element.Attribute("AutomationProperties.AutomationId")?.Value is
+                    "ExpressionPreview" or "ExpressionPreviewTargetStatus")
+            .Should().HaveCount(2).And.OnlyContain(element =>
+                (string?)element.Attribute("TextWrapping") == "Wrap");
+        document.Descendants()
+            .Where(element =>
+                element.Name.LocalName == "TextBlock" &&
+                element.Attribute("TextTrimming") is not null)
+            .Should().BeEmpty();
     }
 
     [Fact]
@@ -2432,8 +3509,10 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)openButton.Attribute("AutomationProperties.AutomationId")).Should()
             .Be("OpenFileButton");
         ((string?)openButton.Attribute("AutomationProperties.Name")).Should().Be("Open file");
-        ((string?)openButton.Attribute("Style")).Should()
-            .Be("{ThemeResource AccentButtonStyle}");
+        ((string?)document.Root!.Attribute("DefaultButton")).Should().Be("Close");
+        document.Descendants().Should().NotContain(element =>
+            (string?)element.Attribute("Style") == "{ThemeResource AccentButtonStyle}",
+            "Close is already the dialog's accent action");
         document.Descendants()
             .Should().Contain(element =>
                 element.Name.LocalName == "TextBlock" &&
@@ -2459,15 +3538,17 @@ public sealed class WinUiSafetyRegressionTests
         AssertMediaInfoContextMenu(
             "src/MediaMatch.App/Pages/HomePage.xaml",
             "InspectRenameFileMediaInfo",
-            "Key");
+            "CurrentPath");
         AssertMediaInfoContextMenu(
             "src/MediaMatch.App/Controls/FilterPanel.xaml",
             "InspectFilterFileMediaInfo",
             "FilePath");
-        AssertMediaInfoContextMenu(
-            "src/MediaMatch.App/Controls/SfvPanel.xaml",
-            "InspectSfvFileMediaInfo",
-            "FilePath");
+        var checksumMenu = XDocument.Parse(Read("src/MediaMatch.App/Controls/SfvPanel.xaml"))
+            .Descendants().Single(element => element.Name.LocalName == "Grid.ContextFlyout");
+        var actions = checksumMenu.Descendants().Where(element => element.Name.LocalName == "MenuFlyoutItem").ToArray();
+        actions.Select(element => (string?)element.Attribute("Click"))
+            .Should().Equal("CopyHash_Click", "RevealFile_Click", "RemoveFile_Click");
+        actions.Should().OnlyContain(element => (string?)element.Attribute("Tag") == "{x:Bind}");
         AssertMediaInfoContextMenu(
             "src/MediaMatch.App/Controls/ListPanel.xaml",
             "InspectListFileMediaInfo",
@@ -2535,6 +3616,112 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("ViewModel.SetOriginalFilesSelected(false);");
         codeBehind.Should().Contain(
             "file.IsSelected = selectedPaths.Contains(file.FilePath);");
+        codeBehind.Should().Contain("_renameHandoff.SendFiltered(FilterPanel.ViewModel)")
+            .And.Contain("ListPanel.RenameHandoffRequested += _renameHandoff.SendList;")
+            .And.Contain("() => App.MainWindow.NavigateToHome(\"rename\"), FocusSentFiles")
+            .And.Match("*ViewModel.TryReplaceInput(selectedPaths,*if (!accepted) return Unavailable;*showRename();*focusFiles?.Invoke(selectedPaths);*");
+        var start = codeBehind.IndexOf("private void FocusSentFiles(", StringComparison.Ordinal);
+        var end = codeBehind.IndexOf("\n    private ", start + 1, StringComparison.Ordinal);
+        codeBehind[start..end].Should().Match(
+            "*QueueRenameHandoffFocus(*CaptureRenameHandoffFocus(),*pair.Source*IsSelected: true*selectedPaths.Contains(*MatchPreviewButton*",
+            "Filter and List must land on a sent row, not the footer or the first unrelated file");
+    }
+
+    [Fact]
+    public void PresetEditor_ResizingKeepsTheLastFieldInsideTheScrollableBody()
+    {
+        var editor = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml"));
+        var body = AssertDialogBodyScrolls(editor, "PresetEditorScrollViewer");
+        ((string?)editor.Root!.Attribute("FullSizeDesired")).Should().NotBeEquivalentTo("True",
+            "the full-size dialog can measure its body behind the command row");
+        editor.Descendants().Count(element => element.Name.LocalName == "ScrollViewer")
+            .Should().Be(1);
+        ((string?)body.Parent!.Attribute("VerticalScrollMode")).Should().Be("Enabled");
+        ((string?)body.Parent.Attribute("BringIntoViewOnFocusChange")).Should().Be("True");
+        body.Parent.Attribute("Height").Should().BeNull("the viewport must follow its measured slot");
+        var ids = body.Descendants().Attributes("AutomationProperties.AutomationId")
+            .Select(attribute => attribute.Value).ToList();
+        ids.Should().ContainInOrder("PresetOptionsExpander", "PresetKeyboardShortcut",
+            "PresetOutputFolder", "BrowsePresetOutputFolder");
+        ((string?)body.Attribute("Margin")).Should().Be("0,0,16,16",
+            "clearance after Output Folder must be part of the scroll extent");
+        editor.Descendants().Attributes("IsTextScaleFactorEnabled")
+            .Should().NotContain(attribute => attribute.Value.Equals("False", StringComparison.OrdinalIgnoreCase));
+
+        var code = Read("src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml.cs");
+        code.Should().NotContain("PresetEditorScrollViewer.MaxHeight")
+            .And.NotContain("ChangeView(");
+    }
+
+    [Fact]
+    public void PresetEditor_ScaledTitleAndCommandsAreMeasuredBeforeTheForm()
+    {
+        var editor = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml"));
+        var dialog = editor.Root!;
+        ((string?)dialog.Attribute("PrimaryButtonText")).Should().Be("Save");
+        ((string?)dialog.Attribute("CloseButtonText")).Should().Be("Cancel");
+        ((string?)dialog.Attribute("IsPrimaryButtonEnabled")).Should()
+            .Be("{x:Bind ViewModel.CanSave, Mode=OneWay}");
+
+        // Check the actual SDK template selected by the derived dialog, not an estimated
+        // height for its title, padding and buttons at a particular text scale.
+        var style = PresetEditorStyle(dialog, "PresetEditorDialog", "DefaultContentDialogStyle");
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XElement Part(string name) => style.Descendants()
+            .Single(element => (string?)element.Attribute(x + "Name") == name);
+        static IEnumerable<string?> Rows(XElement grid) => grid
+            .Element(grid.Name.Namespace + "Grid.RowDefinitions")!.Elements()
+            .Select(row => (string?)row.Attribute("Height"));
+
+        Rows(Part("DialogSpace")).Should().Equal("*", "Auto");
+        ((string?)Part("CommandSpace").Attribute("Grid.Row")).Should().Be("1");
+        var outer = Part("ContentScrollViewer");
+        ((string?)outer.Attribute("VerticalScrollBarVisibility")).Should().Be("Disabled",
+            "the dialog must pass a finite height to the form, not scroll the title");
+        var content = Part("Content");
+        content.Parent.Should().BeSameAs(Part("Title").Parent);
+        content.Parent!.Parent.Should().BeSameAs(outer);
+        Rows(content.Parent!).Should().Equal("Auto", "*");
+        ((string?)content.Attribute("Grid.Row")).Should().Be("1");
+    }
+
+    [Fact]
+    public void PresetEditor_OffscreenComboBoxFacesStayInTheScrollPlane()
+    {
+        var editor = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml"));
+        var selectors = editor.Descendants().Where(element => element.Attribute("SelectedIndex") != null)
+            .ToList();
+        selectors.Select(element => (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .Should().BeEquivalentTo("PresetLanguage", "PresetEpisodeOrder", "PresetMatchMode",
+                "PresetRenameAction", "PresetKeyboardShortcut");
+        var comboBox = editor.Root!.GetNamespaceOfPrefix("local")! + "PresetEditorComboBox";
+        selectors.Should().OnlyContain(element => element.Name == comboBox,
+            "both the shortcut and the expanded options can be outside the viewport");
+
+        var style = PresetEditorStyle(editor.Root, "PresetEditorComboBox", "DefaultComboBoxStyle");
+        var face = style.Descendants().Where(element => element.Attribute("Translation") != null)
+            .Should().ContainSingle("review the depth workaround when the SDK template changes").Which;
+        face.Name.LocalName.Should().Be("Border");
+        ((string?)face.Attribute(XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml") + "Name"))
+            .Should().Be("Background");
+
+        var code = Read("src/MediaMatch.App/Dialogs/PresetEditorComboBox.cs");
+        code.Should().Contain("base.OnApplyTemplate()")
+            .And.Contain("GetTemplateChild(\"Background\")")
+            .And.Contain("background.Translation = background.Translation with { Z = 0 }");
+    }
+
+    private static XElement PresetEditorStyle(XElement dialog, string type, string key)
+    {
+        var ns = dialog.Name.Namespace;
+        var style = dialog.Elements(ns + "ContentDialog.Resources").Elements(ns + "Style")
+            .Where(element => (string?)element.Attribute("TargetType") == $"local:{type}")
+            .Should().ContainSingle($"{type} needs its native WinUI template").Which;
+        ((string?)style.Attribute("BasedOn")).Should().Be($"{{StaticResource {key}}}");
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        style.Attribute(x + "Key").Should().BeNull("the derived control needs an implicit style");
+        return LoadWinUiThemeXaml().Descendants(ns + "Style")
+            .Single(element => (string?)element.Attribute(x + "Key") == key);
     }
 
     [Fact]
@@ -2581,8 +3768,198 @@ public sealed class WinUiSafetyRegressionTests
         mainCode.Should().Contain("NavigateToSettings");
         mainCode.Should().Contain("_isProgrammaticSelection");
         appCode.Should().Contain("MainWindow.NavigateToSettings();");
-        appCode.Should().Contain("MainWindow.NavigateToSettings(firstRun: true);");
+        appCode.Should().Contain("MainWindow.NavigateToHome(firstRun: true);");
+        appCode.Should().NotContain("MainWindow.NavigateToSettings(firstRun: true);");
         appCode.Should().Contain("MainWindow.NavigateToHome();");
+    }
+
+    [Fact]
+    public void ShellNavigation_UnifiesHomeModesAndPreservesCachedBackState()
+    {
+        var xaml = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));
+        var code = Read("src/MediaMatch.App/MainWindow.xaml.cs");
+        var homeXaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+
+        var rename = xaml.Descendants()
+            .Single(element => (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "MainNavigationHome");
+        ((string?)rename.Attribute("Content")).Should().Be("Rename");
+        ((string?)rename.Attribute(xamlNamespace + "Name")).Should().Be("HomeNavigationItem");
+
+        var tools = xaml.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
+                "ToolsNavigationItem");
+        ((string?)tools.Attribute("SelectsOnInvoked")).Should().Be("False");
+        tools.Descendants()
+            .Where(element => element.Name.LocalName == "NavigationViewItem")
+            .Select(element => (string?)element.Attribute("Content"))
+            .Should().Equal("Checksums", "Filter", "List");
+
+        xaml.Descendants().Should().ContainSingle(element =>
+            element.Name.LocalName == "NavigationViewItemSeparator");
+        homeXaml.Should().NotContain("SelectorBar");
+        homeXaml.Should().Contain("NavigationCacheMode=\"Required\"");
+
+        var frame = xaml.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "NavFrame");
+        ((string?)frame.Attribute("AutomationProperties.AutomationId")).Should().Be("NavFrame");
+        ((int?)frame.Attribute("CacheSize")).Should().Be(4);
+        code.Should().Contain("NavFrame.GoBack()")
+            .And.Contain("NavFrame_Navigated")
+            .And.Contain("NavigationMode.Back")
+            .And.Contain("selected.Focus(FocusState.Programmatic)")
+            .And.Contain("FocusManager.FindFirstFocusableElement(NavFrame)")
+            .And.Contain("pageTarget.Focus(FocusState.Programmatic)")
+            .And.NotContain("NavFrame.Focus(FocusState.Programmatic)")
+            .And.Contain("!firstRun &&")
+            .And.Contain("string.Equals(_currentHomeMode, mode, StringComparison.Ordinal)");
+    }
+
+    [Fact]
+    public void FirstRunWelcome_UsesHomeInfoBarAndPersistsDismissal()
+    {
+        var app = Read("src/MediaMatch.App/App.xaml.cs");
+        var homeXaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var homeCode = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        var settingsXaml = Read("src/MediaMatch.App/Pages/SettingsPage.xaml");
+        var homeDocument = XDocument.Parse(homeXaml);
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var welcomeSettingsButton = homeDocument.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "WelcomeSettingsButton");
+        welcomeSettingsButton.Attribute("Style").Should().BeNull(
+            "the welcome Settings action must remain secondary");
+
+        app.Should().Contain("MainWindow.NavigateToHome(firstRun: true);")
+            .And.NotContain("NavigateToSettings(firstRun:");
+        homeCode.Should().Contain("SetAutomationId(NotificationBar, \"HomeNotificationBar\")");
+        homeXaml.Should().Contain("AutomationProperties.AutomationId=\"WorkflowGuidanceBar\"")
+            .And.Contain("CloseButtonClick=\"NotificationBar_CloseButtonClick\"")
+            .And.Contain("AutomationProperties.AutomationId=\"WelcomeOpenSettingsButton\"");
+        homeCode.Should().Contain("InfoBarSeverity.Informational")
+            .And.Contain("BYOK")
+            .And.Contain("BeginWelcomeDismissal()")
+            .And.Contain("PersistWelcomeDismissalAsync(dismissal.Value)")
+            .And.Contain("UpdateAsync(_ => { })")
+            .And.Contain("_notificationContentChangedHandler")
+            .And.Contain("ConsumeForOperationNotification()")
+            .And.Contain("AddFilesButton.Focus(FocusState.Programmatic)");
+
+        var normalizedHomeCode = homeCode
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n');
+        Regex.Matches(normalizedHomeCode,
+                @"\bClearNotificationForNavigation\s*\(\s*\)\s*;")
+            .Count.Should().Be(2,
+                "the navigation and mode-switch paths must clear the notification");
+
+        var navigatingFromStart = normalizedHomeCode.IndexOf(
+            "protected override void OnNavigatingFrom",
+            StringComparison.Ordinal);
+        var showWelcomeStart = normalizedHomeCode.IndexOf(
+            "private void ShowFirstRunWelcome",
+            StringComparison.Ordinal);
+        navigatingFromStart.Should().BeGreaterThanOrEqualTo(0);
+        showWelcomeStart.Should().BeGreaterThan(navigatingFromStart);
+        normalizedHomeCode.Substring(
+                navigatingFromStart,
+                showWelcomeStart - navigatingFromStart)
+            .Should().Contain("ClearNotificationForNavigation();");
+
+        var setActiveModeStart = normalizedHomeCode.IndexOf(
+            "private void SetActiveMode",
+            StringComparison.Ordinal);
+        var applyActiveModeStart = normalizedHomeCode.IndexOf(
+            "private void ApplyActiveMode",
+            StringComparison.Ordinal);
+        setActiveModeStart.Should().BeGreaterThanOrEqualTo(0);
+        applyActiveModeStart.Should().BeGreaterThan(setActiveModeStart);
+        normalizedHomeCode.Substring(
+                setActiveModeStart,
+                applyActiveModeStart - setActiveModeStart)
+            .Should().Contain("ClearNotificationForNavigation();");
+
+        settingsXaml.Should().NotContain("SettingsWelcomeBanner");
+    }
+
+    [Fact]
+    public void Branding_UsesTransparentMarkAndThemeAwareNativeText()
+    {
+        var splash = Read("src/MediaMatch.App/MainWindow.xaml");
+        var about = Read("src/MediaMatch.App/Pages/AboutPage.xaml");
+        splash.Should().Contain("Assets/MediaMatch_Mark.png")
+            .And.Contain("TextFillColorPrimaryBrush")
+            .And.Contain("AutomationProperties.AccessibilityView=\"Raw\"")
+            .And.NotContain("AccentTextFillColorPrimaryBrush")
+            .And.NotContain("MinWidth=\"540\"");
+        about.Should().Contain("Assets/MediaMatch_Mark.png")
+            .And.Contain("TextFillColorPrimaryBrush")
+            .And.Contain("AutomationProperties.AccessibilityView=\"Raw\"")
+            .And.NotContain("AccentTextFillColorPrimaryBrush");
+
+        var markPath = Path.Combine(
+            FindRepositoryRoot(),
+            "src",
+            "MediaMatch.App",
+            "Assets",
+            "MediaMatch_Mark.png");
+        var header = File.ReadAllBytes(markPath).Take(26).ToArray();
+        header.Should().StartWith([0x89, 0x50, 0x4e, 0x47]);
+        new byte[] { 4, 6 }.Should().Contain(header[25],
+            "the extracted mark must include an alpha channel");
+        var (_, _, pixels) = ReadRgbaPng(markPath);
+        var darkFringePixels = 0;
+        for (var offset = 0; offset < pixels.Length; offset += 4)
+        {
+            var alpha = pixels[offset + 3];
+            if (alpha <= 64 || alpha >= 250)
+                continue;
+
+            if (Math.Max(
+                    Math.Max(pixels[offset], pixels[offset + 1]),
+                    pixels[offset + 2]) < 80)
+            {
+                darkFringePixels++;
+            }
+        }
+        darkFringePixels.Should().Be(0,
+            "partially transparent edge pixels must retain the neighboring brand color");
+    }
+
+    [Fact]
+    public void ShellStatus_HasOneOwnerAndNoPermanentVersion()
+    {
+        var shell = Read("src/MediaMatch.App/MainWindow.xaml");
+        var home = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+
+        Regex.Matches(shell, "AutomationProperties.AutomationId=\"HomeStatusBar\"")
+            .Should().ContainSingle();
+        home.Should().NotContain("HomeStatusBar")
+            .And.NotContain("StatusMessageText");
+        shell.Should().NotContain("x:Name=\"VersionText\"")
+            .And.NotContain("MaxWidth=\"280\"")
+            .And.Contain("ToolTipService.ToolTip=\"Logs &amp; Diagnostics\"")
+            .And.Contain("ToolTipService.Placement=\"Left\"")
+            .And.Contain("Glyph=\"&#xE9D9;\"");
+    }
+
+    [Fact]
+    public void BrowserPickerSmoke_UsesRenameRouteWithoutWeakeningWorkflow()
+    {
+        var smoke = Read("scripts/smoke/browser-picker-preview.py");
+
+        smoke.Should().Contain(
+                "control(page, \"MainNavigationHome\", \"Rename page\")")
+            .And.Contain(
+                "to_have_attribute(\"aria-label\", \"Rename page\")")
+            .And.Contain("activate(rename)")
+            .And.Contain("chooser_info.value.set_files(sample_path)")
+            .And.Contain("activate(preview)")
+            .And.Contain("No match found from any provider")
+            .And.Contain("Browser preview failed:")
+            .And.Contain("os.unlink(sample_path)")
+            .And.NotContain("Home page");
     }
 
     [Theory]
@@ -2602,7 +3979,7 @@ public sealed class WinUiSafetyRegressionTests
         var history = items.Single(element => (string?)element.Attribute("Tag") == "history");
 
         ((string?)home.Attribute(xamlNamespace + "Name")).Should().Be("HomeNavigationItem");
-        ((string?)home.Attribute("AutomationProperties.Name")).Should().Be("Home page");
+        ((string?)home.Attribute("AutomationProperties.Name")).Should().Be("Rename page");
         ((string?)home.Attribute("AutomationProperties.AutomationId")).Should()
             .Be("MainNavigationHome");
         ((string?)history.Attribute("AutomationProperties.Name")).Should().Be("History page");
@@ -2617,9 +3994,15 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("SetSelectedItem(HomeNavigationItem);");
         codeBehind.Should().Contain("SetSelectedItem(NavView.SettingsItem);");
         codeBehind.Should().Contain("if (_isProgrammaticSelection)");
-        normalizedCodeBehind.Should().Contain(
-            "SetSelectedItem(HomeNavigationItem);\n        ContentFrame.Navigate(typeof(HomePage));");
+        normalizedCodeBehind.Should().Contain("SetSelectedItem(HomeNavigationItem);")
+            .And.Contain("ContentFrame.Navigate(typeof(HomePage));")
+            .And.Contain("home.ShowFirstRunWelcome();");
         codeBehind.Should().Contain("NavView.SelectedItem = item;");
+
+        var appCode = Read($"src/{appName}/App.xaml.cs");
+        appCode.Should().Contain("MainWindow.NavigateToHome(firstRun: true);");
+        var homeXaml = Read($"src/{appName}/Pages/HomePage.xaml");
+        homeXaml.Should().Contain("AutomationProperties.AutomationId=\"HomeWelcomeInfoBar\"");
     }
 
     [Fact]
@@ -2668,7 +4051,7 @@ public sealed class WinUiSafetyRegressionTests
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
 
-        liveRegions.Should().HaveCount(31);
+        liveRegions.Should().HaveCount(30);
         liveRegions.Select(region =>
                 (string?)region.Attribute(xamlNamespace + "Name"))
             .Should().OnlyContain(name => name != null,
@@ -2728,7 +4111,7 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void HomeStatusAnnouncements_AreTransitionGatedWithoutSuppressingVisualUpdates()
+    public void HomeStatusAnnouncements_UseTheSingleInfoBarNativeNotification()
     {
         var code = Regex.Replace(
             Read("src/MediaMatch.App/Pages/HomePage.xaml.cs"),
@@ -2736,60 +4119,56 @@ public sealed class WinUiSafetyRegressionTests
             string.Empty);
 
         code.Should()
-            .Contain("StatusMessageText.Text=provider.ShellStatusMessage;")
+            .Contain("App.MainWindow.UpdateShellStatus(")
             .And.Contain(
                 "if(_statusAnnouncementPolicy.TryGetAnnouncement(provider,provider.ShellIsBusy,provider.ShellIsLoading,provider.ShellStatusMessage,outvarannouncement))")
-            .And.Contain("LiveRegionAnnouncer.Raise(StatusMessageText,announcement);")
+            .And.Contain("App.MainWindow.AnnounceShellStatus(announcement);")
             .And.NotContain(
-                "LiveRegionAnnouncer.Raise(StatusMessageText,provider.ShellStatusMessage);");
+                "App.MainWindow.AnnounceShellStatus(provider.ShellStatusMessage);");
     }
 
     [Fact]
     public void HomeStatusAnnouncements_HaveOneExplicitLiveRegionOwner()
     {
-        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var document = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
         var statusMessage = document.Descendants()
             .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
                 "StatusMessageText");
+        var status = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml")).Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
+                "NotificationBar");
 
         ((string?)statusMessage.Attribute("AutomationProperties.LiveSetting")).Should().Be(
             "Polite",
             "the explicit raise pairs with a polite live region");
         Regex.Matches(
                 Read("src/MediaMatch.App/Pages/HomePage.xaml.cs"),
-                @"LiveRegionAnnouncer\.Raise\(\s*StatusMessageText,")
+                @"App\.MainWindow\.AnnounceShellStatus\(\s*announcement\)")
             .Should()
             .ContainSingle();
+        ((string?)status.Attribute("AutomationProperties.LiveSetting")).Should().Be(
+            "Assertive",
+            "the single InfoBar owns operation and workflow announcements");
+        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should()
+            .NotContain("LiveRegionAnnouncer.Raise(\n                NotificationBar,");
     }
 
     [Fact]
-    public void SubtitlePanel_StatusTextUsesPoliteLiveRegionWithoutDoubleAnnouncement()
+    public void SubtitlePanel_UsesOneHomeStatusLineAndCriticalFailureInfoBar()
     {
-        var document = XDocument.Parse(
-            Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml"));
-        var xamlNamespace = XNamespace.Get(
-            "http://schemas.microsoft.com/winfx/2006/xaml");
-        var status = document.Descendants()
-            .Single(element =>
+        var xaml = Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml");
+        var document = XDocument.Parse(xaml);
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var failure = document.Descendants().Single(element =>
                 (string?)element.Attribute(xamlNamespace + "Name") ==
-                "SubtitleStatusMessage");
-        var summary = document.Descendants()
-            .Single(element =>
-                (string?)element.Attribute(xamlNamespace + "Name") ==
-                "SubtitleDownloadSummaryInfoBar");
-        var codeBehind = Regex.Replace(
-            Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml.cs"),
-            @"\s+",
-            string.Empty);
+                "SubtitleFailureInfoBar");
 
-        ((string?)status.Attribute("AutomationProperties.LiveSetting")).Should()
-            .Be("Polite");
-        ((string?)summary.Attribute("AutomationProperties.LiveSetting")).Should()
-            .Be("Polite");
-        codeBehind.Should().Contain(
-            "if(!ViewModel.HasDownloadSummary)LiveRegionAnnouncer.Raise(SubtitleStatusMessage,text);",
-            "the summary InfoBar exclusively announces completed download summaries");
+        xaml.Should().NotContain("SubtitleStatusMessage",
+                "the Home status bar is the only visible workflow status line");
+        ((string?)failure.Attribute("Severity")).Should().Be("Error");
+        xaml.Should().NotContain("SubtitleDownloadSummaryInfoBar",
+            "a duplicate panel-local completion notification must not appear below the Home status line");
         Regex.Matches(
                 Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml.cs"),
                 @"LiveRegionAnnouncer\.Raise\(\s*SubtitleDownloadSummaryInfoBar,")
@@ -2828,7 +4207,7 @@ public sealed class WinUiSafetyRegressionTests
         var files = SourceXamlFiles(sourceDirectory).ToList();
         var expectedHeadCounts = new Dictionary<string, (int Xaml, int Items)>
         {
-            ["MediaMatch.App"] = (20, 9),
+            ["MediaMatch.App"] = (21, 10),
             ["MediaMatch.App.Linux"] = (19, 5),
             ["MediaMatch.App.macOS"] = (19, 5),
             ["MediaMatch.App.Web"] = (18, 5)
@@ -3232,8 +4611,156 @@ public sealed class WinUiSafetyRegressionTests
         return $"Text={text}";
     }
 
+    private static (int Width, int Height, byte[] Pixels) ReadRgbaPng(string path)
+    {
+        using var stream = File.OpenRead(path);
+        var signature = new byte[8];
+        stream.ReadExactly(signature);
+        signature.AsSpan()
+            .SequenceEqual(new byte[] { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a })
+            .Should().BeTrue();
+
+        var width = 0;
+        var height = 0;
+        using var compressed = new MemoryStream();
+        Span<byte> lengthBytes = stackalloc byte[4];
+        Span<byte> chunkType = stackalloc byte[4];
+        while (true)
+        {
+            stream.ReadExactly(lengthBytes);
+            stream.ReadExactly(chunkType);
+            var length = checked((int)BinaryPrimitives.ReadUInt32BigEndian(lengthBytes));
+            var data = new byte[length];
+            stream.ReadExactly(data);
+            stream.Position += 4;
+
+            if (chunkType.SequenceEqual("IHDR"u8))
+            {
+                width = checked((int)BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(0, 4)));
+                height = checked((int)BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(4, 4)));
+                data[8].Should().Be(8);
+                data[9].Should().Be(6);
+                data[12].Should().Be(0);
+            }
+            else if (chunkType.SequenceEqual("IDAT"u8))
+            {
+                compressed.Write(data);
+            }
+            else if (chunkType.SequenceEqual("IEND"u8))
+            {
+                break;
+            }
+        }
+
+        var stride = checked(width * 4);
+        var filtered = new byte[checked((stride + 1) * height)];
+        compressed.Position = 0;
+        using (var zlib = new ZLibStream(compressed, CompressionMode.Decompress))
+            zlib.ReadExactly(filtered);
+
+        var pixels = new byte[checked(stride * height)];
+        for (var row = 0; row < height; row++)
+        {
+            var filter = filtered[row * (stride + 1)];
+            var source = row * (stride + 1) + 1;
+            var target = row * stride;
+            for (var column = 0; column < stride; column++)
+            {
+                var left = column >= 4 ? pixels[target + column - 4] : (byte)0;
+                var above = row > 0 ? pixels[target + column - stride] : (byte)0;
+                var upperLeft = row > 0 && column >= 4
+                    ? pixels[target + column - stride - 4]
+                    : (byte)0;
+                var predictor = filter switch
+                {
+                    0 => 0,
+                    1 => left,
+                    2 => above,
+                    3 => (left + above) / 2,
+                    4 => Paeth(left, above, upperLeft),
+                    _ => throw new InvalidDataException($"Unsupported PNG filter {filter}.")
+                };
+                pixels[target + column] = (byte)(filtered[source + column] + predictor);
+            }
+        }
+
+        return (width, height, pixels);
+    }
+
+    private static byte Paeth(byte left, byte above, byte upperLeft)
+    {
+        var estimate = left + above - upperLeft;
+        var leftDistance = Math.Abs(estimate - left);
+        var aboveDistance = Math.Abs(estimate - above);
+        var upperLeftDistance = Math.Abs(estimate - upperLeft);
+        if (leftDistance <= aboveDistance && leftDistance <= upperLeftDistance)
+            return left;
+        return aboveDistance <= upperLeftDistance ? above : upperLeft;
+    }
+
     private static string Read(string relativePath) =>
         File.ReadAllText(Path.Combine(FindRepositoryRoot(), relativePath));
+
+    private static XDocument LoadWinUiThemeXaml()
+    {
+        var project = XDocument.Parse(
+            Read("src/MediaMatch.App/MediaMatch.App.csproj"));
+        var version = project.Descendants("PackageReference")
+            .Single(element =>
+                (string?)element.Attribute("Include") == "Microsoft.WindowsAppSDK")
+            .Attribute("Version")!
+            .Value;
+        var packageRoot = Environment.GetEnvironmentVariable("NUGET_PACKAGES")
+            ?? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".nuget",
+                "packages");
+        var packageDirectory = Path.Combine(
+            packageRoot,
+            "microsoft.windowsappsdk.winui",
+            version);
+        var themePath = Directory.EnumerateFiles(
+                packageDirectory,
+                "generic.xaml",
+                SearchOption.AllDirectories)
+            .Single(path =>
+                path.Replace('\\', '/')
+                    .Contains(
+                        "/lib/net6.0-windows10.0.17763.0/",
+                        StringComparison.Ordinal));
+        return XDocument.Load(themePath);
+    }
+
+    private static bool WinUiResourceResolvesInTheme(
+        XDocument winUiTheme,
+        string themeName,
+        string resourceKey)
+    {
+        var xamlNamespace = XNamespace.Get(
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+        var themeNames = new HashSet<string>(
+            ["Light", "Dark", "HighContrast"],
+            StringComparer.Ordinal);
+
+        return winUiTheme.Descendants()
+            .Where(element =>
+                (string?)element.Attribute(xamlNamespace + "Key") == resourceKey)
+            .Any(element =>
+            {
+                var declaredTheme = element.Ancestors()
+                    .Where(ancestor => ancestor.Name.LocalName == "ResourceDictionary")
+                    .Select(ancestor =>
+                        (string?)ancestor.Attribute(xamlNamespace + "Key"))
+                    .FirstOrDefault(value =>
+                        value is not null &&
+                        themeNames.Contains(value));
+                return declaredTheme is null ||
+                    string.Equals(
+                        declaredTheme,
+                        themeName,
+                        StringComparison.Ordinal);
+            });
+    }
 
     private static string FindRepositoryRoot()
     {

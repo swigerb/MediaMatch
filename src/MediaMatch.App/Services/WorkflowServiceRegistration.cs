@@ -10,6 +10,7 @@ using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Commands;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 namespace MediaMatch.App.Services;
@@ -18,6 +19,7 @@ internal static class WorkflowServiceRegistration
 {
     internal static IServiceCollection AddDesktopWorkflows(this IServiceCollection services)
     {
+        services.TryAddSingleton<SettingsPersistenceCoordinator>();
         services.AddMediaMatchApplication();
         services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
         services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
@@ -52,7 +54,9 @@ internal static class WorkflowServiceRegistration
             sp.GetRequiredService<MediaFileDiscovery>(),
             sp.GetRequiredService<ProductionWorkflowSettings>(),
             providerRegistry: sp.GetRequiredService<IMediaProviderRegistry>(),
-            navigationService: sp.GetService<INavigationService>()
+            navigationService: sp.GetService<INavigationService>(),
+            checksumService: sp.GetRequiredService<IChecksumService>(),
+            mediaInfoService: sp.GetRequiredService<IMediaInfoService>()
 #if !MEDIAMATH_TESTS
             , dialogService: sp.GetRequiredService<IDialogService>()
 #endif
@@ -66,8 +70,8 @@ internal static class WorkflowServiceRegistration
 #if !MEDIAMATH_TESTS
         services.AddTransient<HistoryViewModel>(sp => new HistoryViewModel(
             sp.GetRequiredService<IUndoService>(),
-            dialogService: sp.GetRequiredService<IDialogService>(),
-            logger: sp.GetRequiredService<ILogger<HistoryViewModel>>()));
+            logger: sp.GetRequiredService<ILogger<HistoryViewModel>>(),
+            dialogService: sp.GetRequiredService<IDialogService>()));
 #else
         services.AddTransient<HistoryViewModel>();
 #endif
@@ -82,7 +86,8 @@ internal static class WorkflowServiceRegistration
             sp.GetRequiredService<ISubtitleDownloadService>(),
             sp.GetRequiredService<IFolderPickerService>(),
             sp.GetService<INavigationService>(),
-            sp.GetRequiredService<ILogger<SubtitlePanelViewModel>>()));
+            sp.GetRequiredService<ILogger<SubtitlePanelViewModel>>(),
+            sp.GetService<IProviderFailureDiagnostics>()));
         services.AddTransient<SfvPanelViewModel>(sp => new SfvPanelViewModel(
             sp.GetRequiredService<IChecksumService>(),
             sp.GetRequiredService<ILogger<SfvPanelViewModel>>()));

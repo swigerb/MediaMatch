@@ -7,7 +7,12 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:local="using:MediaMatch.App.Controls"
     xmlns:vm="using:MediaMatch.App.ViewModels"
-    mc:Ignorable="d">
+    mc:Ignorable="d"
+    AllowDrop="True"
+    DragOver="SubtitlePanel_DragOver"
+    Drop="SubtitlePanel_Drop"
+    AutomationProperties.Name="Subtitle tools"
+    AutomationProperties.AutomationId="SubtitleDropArea">
 
     <Grid RowSpacing="8">
         <VisualStateManager.VisualStateGroups>
@@ -36,7 +41,6 @@
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -113,15 +117,28 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBox
                 Header="Save to"
-                Text="{x:Bind ViewModel.DestinationFolder, Mode=OneWay}"
+                Text="{x:Bind ViewModel.DestinationDisplayText, Mode=OneWay}"
                 IsReadOnly="True"
+                TextWrapping="Wrap"
+                MaxHeight="88"
+                ToolTipService.ToolTip="{x:Bind ViewModel.DestinationDisplayText, Mode=OneWay}"
                 AutomationProperties.Name="Subtitle save destination"
+                AutomationProperties.HelpText="Defaults to the source video's folder. Choose a custom folder to override it."
                 AutomationProperties.AutomationId="SubtitleDestinationPath" />
             <Button
                 Grid.Column="1"
+                Margin="0,28,0,0"
+                Content="Use source folder"
+                Command="{x:Bind ViewModel.UseSourceFolderCommand}"
+                IsEnabled="{x:Bind ViewModel.HasSourceVideo, Mode=OneWay}"
+                AutomationProperties.Name="Use the source video folder"
+                AutomationProperties.AutomationId="UseSubtitleSourceFolderButton" />
+            <Button
+                Grid.Column="2"
                 Margin="0,28,0,0"
                 Content="Choose folder…"
                 Command="{x:Bind ViewModel.ChooseDestinationCommand}"
@@ -129,23 +146,39 @@
                 AutomationProperties.AutomationId="ChooseSubtitleFolderButton" />
         </Grid>
 
-        <!-- Configuration info -->
-        <InfoBar
-            Grid.Row="2"
-            IsOpen="{x:Bind ViewModel.NeedsLogin, Mode=OneWay}"
-            IsClosable="False"
-            Severity="Warning"
-            Title="OpenSubtitles API Key Required"
-            Message="Add an OpenSubtitles API key before searching loaded files or manual queries."
-            Margin="12,0">
-            <InfoBar.ActionButton>
-                <Button
-                    Content="Open API key settings"
-                    Command="{x:Bind ViewModel.OpenSettingsCommand}"
-                    AutomationProperties.Name="Open API key settings"
-                    AutomationProperties.AutomationId="OpenSubtitleApiKeySettingsButton" />
-            </InfoBar.ActionButton>
-        </InfoBar>
+        <!-- One configuration or request notice for the active search. -->
+        <StackPanel Grid.Row="2" Spacing="4" Margin="12,0">
+            <InfoBar
+                IsOpen="{x:Bind ViewModel.NeedsLogin, Mode=OneWay}"
+                IsClosable="False"
+                Severity="Warning"
+                Title="OpenSubtitles API Key Required"
+                Message="Add an OpenSubtitles API key before searching loaded files or manual queries.">
+                <InfoBar.ActionButton>
+                    <Button
+                        Content="Open API key settings"
+                        Command="{x:Bind ViewModel.OpenSettingsCommand}"
+                        AutomationProperties.Name="Open API key settings"
+                        AutomationProperties.AutomationId="OpenSubtitleApiKeySettingsButton" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+            <InfoBar
+                x:Name="SubtitleFailureInfoBar"
+                IsOpen="{x:Bind ViewModel.HasSearchFailure, Mode=OneWay}"
+                IsClosable="False"
+                Severity="Error"
+                Title="Subtitle operation failed"
+                Message="{x:Bind ViewModel.SearchFailureMessage, Mode=OneWay}">
+                <InfoBar.ActionButton>
+                    <Button
+                        Content="Open API key settings"
+                        Visibility="{x:Bind ViewModel.SearchFailureRequiresConfiguration, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.OpenSettingsCommand}"
+                        AutomationProperties.Name="Open API key settings"
+                        AutomationProperties.AutomationId="FixSubtitleApiKeyButton" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+        </StackPanel>
 
         <!-- Results list -->
         <Border Grid.Row="3"
@@ -193,6 +226,13 @@
                                 AutomationProperties.Name="{x:Bind SelectionAutomationName, Mode=OneWay}" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                 <TextBlock Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock
+                                    Text="{x:Bind SourceLabel, Mode=OneWay}"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                    TextWrapping="Wrap"
+                                    IsTextSelectionEnabled="True"
+                                    ToolTipService.ToolTip="{x:Bind SourceLabel, Mode=OneWay}" />
                                 <TextBlock
                                     Text="{x:Bind OutputPath, Mode=OneWay}"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -250,23 +290,5 @@
                 AutomationProperties.LiveSetting="Polite" />
         </Grid>
 
-        <!-- Status bar -->
-        <StackPanel Grid.Row="5" Spacing="4">
-            <TextBlock
-                x:Name="SubtitleStatusMessage"
-                Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
-                Style="{ThemeResource CaptionTextBlockStyle}"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Visibility="{x:Bind local:SubtitlePanel.ShowStatusMessage(ViewModel.HasDownloadSummary), Mode=OneWay}"
-                AutomationProperties.LiveSetting="Polite" />
-            <InfoBar
-                x:Name="SubtitleDownloadSummaryInfoBar"
-                IsOpen="{x:Bind ViewModel.HasDownloadSummary, Mode=OneWay}"
-                IsClosable="True"
-                Severity="{x:Bind local:SubtitlePanel.GetSummarySeverity(ViewModel.DownloadSummary), Mode=OneWay}"
-                Title="Subtitle download"
-                Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
-                AutomationProperties.LiveSetting="Polite" />
-        </StackPanel>
     </Grid>
 </UserControl>

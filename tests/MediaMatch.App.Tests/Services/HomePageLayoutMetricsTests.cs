@@ -35,6 +35,17 @@ public sealed class HomePageLayoutMetricsTests
     }
 
     [Fact]
+    public void ContentHeight_UnboundedNavigationMeasurement_DefersUntilNextLayout()
+    {
+        HomePageLayoutMetrics.ContentHeight(double.PositiveInfinity, 24, 0, MinimumWindowRows, 6, 110, 4, 0)
+            .Should().Be(double.NaN);
+        HomePageLayoutMetrics.ContentHeight(320, 24, 0, [double.PositiveInfinity, 0], 1, 110, 4, 0)
+            .Should().Be(double.NaN);
+        HomePageLayoutMetrics.ContentHeight(320, 24, 0, [40, 0], 1, 110, 4, 0)
+            .Should().Be(320);
+    }
+
+    [Fact]
     public void ContentHeight_TallViewport_FillsViewportSoListsTakeRemainingSpace()
     {
         var height = HomePageLayoutMetrics.ContentHeight(
@@ -114,14 +125,14 @@ public sealed class HomePageLayoutMetricsTests
     }
 
     [Theory]
-    [InlineData(520, 320, false)]
-    [InlineData(520, 552, false)]
-    [InlineData(520, 640, false)]
+    [InlineData(520, 320, true)]
+    [InlineData(520, 552, true)]
+    [InlineData(520, 640, true)]
     [InlineData(520, 680, true)]
     [InlineData(780, 320, true)]
     [InlineData(double.NaN, 320, false)]
     [InlineData(520, double.NaN, false)]
-    public void EmptyStateControls_CompactViewport_AreHiddenWithoutLeavingFocusableStops(
+    public void EmptyStateControls_ValidViewport_RemainAvailableAtMinimumSize(
         double width, double height, bool expected)
     {
         HomePageLayoutMetrics.ShowEmptyStateControls(width, height).Should().Be(expected);
@@ -178,6 +189,28 @@ public sealed class HomePageLayoutMetricsTests
     [InlineData(900, 240)]
     public void ListViewportMinimum_ClampsMeasuredRowBetweenFloorAndCeiling(double row, double expected) =>
         HomePageLayoutMetrics.ListViewportMinimum(row).Should().Be(expected);
+
+    [Theory]
+    [InlineData(0, 276)]
+    [InlineData(92, 276)]
+    [InlineData(315.5, 316)]
+    [InlineData(1200, 384)]
+    public void ListViewportMinimum_StackedPairs_ReserveThreeRowsAndAllowATallerConflict(double measured, double expected)
+    {
+        var minimum = HomePageLayoutMetrics.ListViewportMinimum(measured, isStacked: true);
+        minimum.Should().Be(expected);
+        // The current Rename panel is the last of seven rows. Title and footer use 48 + 40 DIP.
+        var rows = MinimumWindowRows[..7];
+        const double page = 640 - 48 - 40;
+        var pane = HomePageLayoutMetrics.PaneMinimumHeight(52, PaneSpacing, PaneBorder, minimum);
+        var content = HomePageLayoutMetrics.ContentHeight(page, 24, 0, rows, 6, pane, 4, 0);
+        var allocated = HomePageLayoutMetrics.FlexibleRowHeight(content, 24, 0, rows, 6) - 4;
+        var viewport = HomePageLayoutMetrics.ListViewportHeight(allocated, 52, PaneSpacing, PaneBorder);
+        viewport.Should().BeGreaterThanOrEqualTo(minimum);
+        var clippedByPage = Math.Max(0, content - page - 12 - PaneBorder / 2);
+        HomePageLayoutMetrics.CompleteRowsInViewport(viewport - clippedByPage, HomePageLayoutMetrics.StackedReviewRowHeight)
+            .Should().BeGreaterThanOrEqualTo(3);
+    }
 
     private static double ListViewportFor(
         double viewport, double spacing, bool stacked, double measuredRow, out double contentHeight)

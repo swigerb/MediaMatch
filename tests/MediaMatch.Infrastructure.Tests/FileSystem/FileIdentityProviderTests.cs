@@ -312,7 +312,15 @@ public sealed class FileIdentityProviderTests
     }
 
     [WindowsFact]
-    public async Task UndoService_JunctionAliasRefusesAndPreservesFile()
+    public async Task UndoService_SelectedJunctionAliasRefusesAndPreservesFile()
+        => await UndoServiceJunctionAliasRefusesAndPreservesFileAsync(selectedScope: true);
+
+    [WindowsFact]
+    public async Task UndoService_WholeSessionJunctionAliasRefusesAndPreservesFile()
+        => await UndoServiceJunctionAliasRefusesAndPreservesFileAsync(selectedScope: false);
+
+    private static async Task UndoServiceJunctionAliasRefusesAndPreservesFileAsync(
+        bool selectedScope)
     {
         var root = Directory.CreateTempSubdirectory("MediaMatch-identity-undo-");
         try
@@ -350,13 +358,17 @@ public sealed class FileIdentityProviderTests
                 journalPath: journal,
                 fileIdentityProvider: provider);
 
-            var result = await undo.UndoSessionAsync(sessionId);
+            var result = selectedScope
+                ? await undo.UndoSessionAsync(sessionId, [entry.EntryId])
+                : await undo.UndoSessionAsync(sessionId);
 
             result.SucceededCount.Should().Be(0);
             result.Entries.Should().ContainSingle().Which.Reason
                 .Should().Contain("same file");
             (await File.ReadAllTextAsync(source)).Should().Be("keep");
             File.Exists(destination).Should().BeTrue();
+            (await undo.GetJournalAsync()).Should().ContainSingle()
+                .Which.State.Should().Be(UndoEntryState.Failed);
         }
         finally
         {

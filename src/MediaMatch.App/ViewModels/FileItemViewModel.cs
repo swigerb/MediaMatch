@@ -11,6 +11,19 @@ namespace MediaMatch.App.ViewModels;
 public partial class FileItemViewModel : ViewModelBase
 {
     private string? _completedOriginalPath;
+    private string _stableSourcePath = string.Empty;
+    private string? _destinationComparisonKey;
+    private string? _inProgressComparisonKey;
+    private string? _completedComparisonKey;
+
+    /// <summary>
+    /// Identifies this queued file instance independently of both its original and current paths.
+    /// Source and reviewed rows share this identity; filesystem paths remain operational data.
+    /// </summary>
+    public Guid RowId { get; private set; } = Guid.NewGuid();
+
+    /// <summary>Gets the immutable command and reconciliation key for this queued file instance.</summary>
+    public string RowKey => RowId.ToString("D");
 
     /// <summary>Creates a review row exclusively from one immutable preview result.</summary>
     public static FileItemViewModel FromPreview(
@@ -39,7 +52,14 @@ public partial class FileItemViewModel : ViewModelBase
     {
         var identity = preview.Identity;
         var newPath = preview.NewPath ?? original?.FilePath ?? preview.OriginalPath;
+        var comparisonKey = $"{preview.OriginalPath}\n{newPath}";
+        var pathsUnchanged = string.Equals(
+            _destinationComparisonKey,
+            comparisonKey,
+            StringComparison.OrdinalIgnoreCase);
 
+        if (original is not null)
+            RowId = original.RowId;
         OriginalFileName = original?.OriginalFileName
             ?? Path.GetFileName(preview.OriginalPath);
         NewFileName = Path.GetFileName(newPath);
@@ -56,6 +76,17 @@ public partial class FileItemViewModel : ViewModelBase
         MatchIdentity = identity?.DisplayText ?? string.Empty;
         ProviderId = identity?.ProviderId ?? string.Empty;
         UnitId = preview.UnitId;
+        ConflictResolution = preview.ConflictResolution;
+        ExistingDestinationSha256 = preview.ExistingDestinationSha256;
+        if (!pathsUnchanged)
+        {
+            _destinationComparisonKey = comparisonKey;
+            _completedComparisonKey = null;
+            _inProgressComparisonKey = null;
+            IncomingFileSummary = "Loading size and resolution…";
+            ExistingFileSummary = "Loading size and resolution…";
+        }
+        PlannedAction = action;
         var alreadyOrganized =
             action.HasValue &&
             FileOrganizationNoOp.IsSameFileDestination(preview, action.Value) ||
@@ -69,6 +100,13 @@ public partial class FileItemViewModel : ViewModelBase
                     value,
                     FileOrganizationNoOp.Message,
                     StringComparison.OrdinalIgnoreCase)));
+        var occupiedDestination = warning.Contains(
+            "destination already exists",
+            StringComparison.OrdinalIgnoreCase);
+        if (occupiedDestination)
+            DestinationFileExists = true;
+        else if (!pathsUnchanged)
+            DestinationFileExists = false;
         RetainedCandidates = preview.Candidates ?? [];
         ReviewState = GetReviewState(preview, warning, alreadyOrganized);
         PreviewWarning = IsSkipped ? string.Empty : warning;
@@ -160,6 +198,68 @@ public partial class FileItemViewModel : ViewModelBase
     [ObservableProperty]
     public partial Guid UnitId { get; set; }
 
+    /// <summary>Gets the explicit collision policy applied to this reviewed item.</summary>
+    [ObservableProperty]
+    public partial ConflictResolution ConflictResolution { get; set; }
+
+    /// <summary>Gets the reviewed hash of content that Replace may displace.</summary>
+    [ObservableProperty]
+    public partial string? ExistingDestinationSha256 { get; set; }
+
+    /// <summary>Gets whether the proposed destination existed when the preview was built.</summary>
+    [ObservableProperty]
+    public partial bool DestinationFileExists { get; private set; }
+
+    /// <summary>Gets the action represented by this review row.</summary>
+    [ObservableProperty]
+    public partial RenameAction? PlannedAction { get; private set; }
+
+    internal bool TryBeginConflictComparison()
+    {
+        var key = _destinationComparisonKey;
+        if (string.IsNullOrEmpty(key) ||
+            string.Equals(_completedComparisonKey, key, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(_inProgressComparisonKey, key, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        _inProgressComparisonKey = key;
+        return true;
+    }
+
+    internal string? ConflictComparisonKey => _destinationComparisonKey;
+
+    internal bool TryCompleteConflictComparison(
+        string comparisonKey,
+        bool destinationExists,
+        string incomingSummary,
+        string existingSummary)
+    {
+        if (!string.Equals(
+                _destinationComparisonKey,
+                comparisonKey,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        _inProgressComparisonKey = null;
+        _completedComparisonKey = comparisonKey;
+        DestinationFileExists = destinationExists;
+        IncomingFileSummary = incomingSummary;
+        ExistingFileSummary = existingSummary;
+        return true;
+    }
+
+    /// <summary>Gets the incoming file size and resolution summary for conflict comparison.</summary>
+    [ObservableProperty]
+    public partial string IncomingFileSummary { get; set; } = "Size unavailable · Resolution unavailable";
+
+    /// <summary>Gets the existing file size and resolution summary for conflict comparison.</summary>
+    [ObservableProperty]
+    public partial string ExistingFileSummary { get; set; } = "Size unavailable · Resolution unavailable";
+
     /// <summary>Gets or sets a value indicating whether this file has been successfully matched.</summary>
     [ObservableProperty]
     public partial bool IsMatched { get; set; }
@@ -183,6 +283,13 @@ public partial class FileItemViewModel : ViewModelBase
     /// <summary>Gets whether this row can reopen retained candidate selection.</summary>
     public bool CanChooseMatch => ShowMatchActions && RetainedCandidates.Count > 0 && !IsMatched;
 
+    internal bool IsAwaitingMatchChoice => CanChooseMatch && ReviewState == MatchReviewState.Ambiguous;
+
+    // Only the exact selection instruction is redundant with the workflow guidance.
+    // A second warning, even on the same ambiguous row, must remain visible.
+    internal bool NeedsOnlyMatchChoice => IsAwaitingMatchChoice &&
+        (string.IsNullOrWhiteSpace(PreviewWarning) || PreviewWarning == RenamePreviewService.AmbiguousSelectionWarning);
+
     public bool ShowMatchActions =>
         !IsCompleted &&
         !IsSkipped &&
@@ -191,6 +298,9 @@ public partial class FileItemViewModel : ViewModelBase
 
     /// <summary>Gets whether this row is blocked by an occupied or unsafe destination.</summary>
     public bool IsConflict => ReviewState == MatchReviewState.Conflict;
+
+    /// <summary>Gets whether this row has an explicitly reviewed replacement.</summary>
+    public bool IsReplaceReviewed => ConflictResolution == ConflictResolution.Replace && IsMatched;
 
     /// <summary>Gets whether this row represents a completed filesystem mutation.</summary>
     public bool IsCompleted => ApplicationState == FileApplicationState.Renamed;
@@ -217,6 +327,8 @@ public partial class FileItemViewModel : ViewModelBase
 
     /// <summary>Gets whether destination recovery actions are available for this row.</summary>
     public bool CanResolveConflict => !IsCompleted && IsConflict;
+    public bool CanAutoNumberConflict => CanResolveConflict && DestinationFileExists;
+    public bool CanReplaceConflict => CanResolveConflict && DestinationFileExists;
 
     /// <summary>Gets a concise badge label for the row's review state.</summary>
     public string ReviewStatusLabel => ReviewState switch
@@ -224,6 +336,7 @@ public partial class FileItemViewModel : ViewModelBase
         _ when IsCompleted => "Renamed",
         MatchReviewState.AlreadyOrganized => "Already organized",
         MatchReviewState.Pending => "Pending",
+        _ when IsReplaceReviewed => "Replace reviewed",
         MatchReviewState.Ready => "Ready",
         MatchReviewState.Ambiguous => "Needs choice",
         MatchReviewState.Conflict => "Conflict",
@@ -264,6 +377,8 @@ public partial class FileItemViewModel : ViewModelBase
                 name = string.IsNullOrEmpty(NewFileName) || NewFileName == OriginalFileName
                     ? $"{OriginalFileName}, {MediaTypeDisplay}, matched, {MatchConfidence:P0} confidence"
                     : $"{OriginalFileName} → {NewFileName}, {MediaTypeDisplay}, {MatchConfidence:P0} confidence";
+                if (IsReplaceReviewed)
+                    name += ", existing content will be replaced only after confirmation";
             }
             else if (IsSkipped)
             {
@@ -328,6 +443,20 @@ public partial class FileItemViewModel : ViewModelBase
     public string ReviewSourcePath => IsCompleted && AppliedAction == RenameAction.Move
         ? CurrentPath
         : FilePath;
+
+    /// <summary>
+    /// Gets the first observed path for history only. It is not a row or removal key.
+    /// </summary>
+    public string StableSourcePath => string.IsNullOrWhiteSpace(_stableSourcePath)
+        ? FilePath
+        : _stableSourcePath;
+
+    /// <summary>Associates a review row with an existing source row after a path-based import.</summary>
+    internal void AdoptRowIdentity(FileItemViewModel source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        RowId = source.RowId;
+    }
 
     /// <summary>Gets the current filename represented by a source row.</summary>
     public string CurrentFileName => Path.GetFileName(CurrentPath);
@@ -451,13 +580,41 @@ public partial class FileItemViewModel : ViewModelBase
                 return "No matched identity";
 
             var provider = string.IsNullOrWhiteSpace(ProviderId)
-                ? ProviderSource
-                : $"{ProviderSource} #{ProviderId}";
+                ? DisplayProviderSource
+                : $"{DisplayProviderSource} #{ProviderId}";
 
             return string.IsNullOrWhiteSpace(provider)
                 ? MatchIdentity
                 : $"{MatchIdentity} · {provider}";
         }
+    }
+
+    /// <summary>Gets the provider name formatted for UI display without changing provider IDs.</summary>
+    public string DisplayProviderSource => NormalizeProviderDisplayName(ProviderSource);
+
+    public static string NormalizeProviderDisplayName(string? provider)
+    {
+        if (string.IsNullOrWhiteSpace(provider))
+            return string.Empty;
+        return provider.Equals("tvmaze", StringComparison.OrdinalIgnoreCase)
+            ? "TVmaze"
+            : provider;
+    }
+
+    internal static string FormatFileSize(long length)
+    {
+        string[] units = ["B", "KB", "MB", "GB", "TB"];
+        double value = length;
+        var unit = 0;
+        while (value >= 1024 && unit < units.Length - 1)
+        {
+            value /= 1024;
+            unit++;
+        }
+
+        return unit == 0
+            ? $"{length} {units[unit]}"
+            : $"{value:0.##} {units[unit]}";
     }
 
     partial void OnNewFileNameChanged(string value)
@@ -488,6 +645,11 @@ public partial class FileItemViewModel : ViewModelBase
 
     partial void OnFilePathChanged(string value)
     {
+        if (string.IsNullOrWhiteSpace(_stableSourcePath) &&
+            !string.IsNullOrWhiteSpace(value))
+        {
+            _stableSourcePath = value;
+        }
         OnPropertyChanged(nameof(PreviewDestination));
         OnPropertyChanged(nameof(PreviewDestinationFileName));
         OnPropertyChanged(nameof(PreviewDestinationFolder));
@@ -506,8 +668,11 @@ public partial class FileItemViewModel : ViewModelBase
     partial void OnMatchIdentityChanged(string value) =>
         OnPropertyChanged(nameof(MatchIdentityDisplay));
 
-    partial void OnProviderSourceChanged(string value) =>
+    partial void OnProviderSourceChanged(string value)
+    {
+        OnPropertyChanged(nameof(DisplayProviderSource));
         OnPropertyChanged(nameof(MatchIdentityDisplay));
+    }
 
     partial void OnProviderIdChanged(string value) =>
         OnPropertyChanged(nameof(MatchIdentityDisplay));
@@ -542,7 +707,11 @@ public partial class FileItemViewModel : ViewModelBase
         OnPropertyChanged(nameof(NeedsReview));
         OnPropertyChanged(nameof(AutomationName));
         OnPropertyChanged(nameof(IsReadyPreview));
+        OnPropertyChanged(nameof(IsReplaceReviewed));
     }
+
+    partial void OnConflictResolutionChanged(ConflictResolution value) =>
+        OnPropertyChanged(nameof(IsReplaceReviewed));
 
     partial void OnSourceStatusChanged(SourceMatchStatus value) =>
         OnPropertyChanged(nameof(SourceAutomationName));

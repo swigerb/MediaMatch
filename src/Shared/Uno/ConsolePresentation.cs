@@ -258,12 +258,9 @@ public sealed partial class ConsoleViewModel : ViewModelBase
 
     partial void OnInputTextChanged(string value)
     {
-        ExecuteCommand.NotifyCanExecuteChanged();
         if (!_isApplyingHistory)
-        {
-            _historyDraft = value;
-            _historyIndex = _history.Count;
-        }
+            ResetHistoryNavigation();
+        ExecuteCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnIsBusyChanged(bool value)
@@ -338,8 +335,10 @@ public sealed partial class ConsoleViewModel : ViewModelBase
             return;
 
         RecordHistory(commandLine);
-        LiveRegionText = string.Empty;
         IsBusy = true;
+        // The editor belongs to the next command as soon as this submission is accepted.
+        InputText = string.Empty;
+        LiveRegionText = string.Empty;
         StatusText = "Running";
         var batch = new List<ConsoleEntry>(32);
         var completion = new ConsoleCompletion();
@@ -395,10 +394,8 @@ public sealed partial class ConsoleViewModel : ViewModelBase
         finally
         {
             _acceptsCancellation = false;
-            InputText = string.Empty;
-            IsBusy = false;
             _executionCancellation = null;
-            ResetHistoryNavigation();
+            IsBusy = false;
         }
     }
 

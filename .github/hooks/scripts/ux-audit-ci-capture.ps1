@@ -526,7 +526,7 @@ function Capture-Theme {
                         -not $captureReadiness.homeContentReady -and
                         -not $homeNavigationRequested -and
                         $windowHandle -ne 0) {
-                        # A clean profile opens first-run Settings; select Home while its navigation item is visible.
+                        # Restore the Rename workspace if an alternate startup state was selected.
                         Invoke-WinApp @(
                             'ui', 'invoke', 'MainNavigationHome', '-w', "$windowHandle", '--action', 'select', '--json'
                         ) | Out-File -LiteralPath (Join-Path $themeDirectory 'home-navigation.json') -Encoding utf8

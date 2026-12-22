@@ -123,7 +123,8 @@ public sealed class MediaMatchHttpClient
         string url,
         IDictionary<string, string>? headers,
         JsonTypeInfo<T> jsonTypeInfo,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool throwOnRateLimit = false)
     {
         ArgumentNullException.ThrowIfNull(jsonTypeInfo);
         return SendAsync<T>(url, () =>
@@ -133,7 +134,8 @@ public sealed class MediaMatchHttpClient
             return request;
         },
         (content, token) => content.ReadFromJsonAsync(jsonTypeInfo, token),
-        ct);
+        ct,
+        throwOnRateLimit: throwOnRateLimit);
     }
 
     /// <summary>
@@ -164,12 +166,14 @@ public sealed class MediaMatchHttpClient
     /// </summary>
     public Task<Stream?> GetStreamAsync(
         string url,
-        CancellationToken ct = default) =>
+        CancellationToken ct = default,
+        bool throwOnRateLimit = false) =>
         SendAsync(
             url,
             () => new HttpRequestMessage(HttpMethod.Get, url),
             ReadStreamAsync,
-            ct);
+            ct,
+            throwOnRateLimit: throwOnRateLimit);
 
     /// <summary>
     /// Sends a POST request with a JSON body and deserialises the response.
@@ -214,8 +218,16 @@ public sealed class MediaMatchHttpClient
         TRequest body,
         JsonTypeInfo<TRequest> requestTypeInfo,
         JsonTypeInfo<TResponse> responseTypeInfo,
-        CancellationToken ct = default) =>
-        PostAsync(url, body, headers: null, requestTypeInfo, responseTypeInfo, ct);
+        CancellationToken ct = default,
+        bool throwOnRateLimit = false) =>
+        PostAsync(
+            url,
+            body,
+            headers: null,
+            requestTypeInfo,
+            responseTypeInfo,
+            ct,
+            throwOnRateLimit);
 
     /// <summary>
     /// Sends a POST request with optional headers and source-generated JSON metadata.
@@ -226,7 +238,8 @@ public sealed class MediaMatchHttpClient
         IDictionary<string, string>? headers,
         JsonTypeInfo<TRequest> requestTypeInfo,
         JsonTypeInfo<TResponse> responseTypeInfo,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool throwOnRateLimit = false)
     {
         ArgumentNullException.ThrowIfNull(requestTypeInfo);
         ArgumentNullException.ThrowIfNull(responseTypeInfo);
@@ -240,7 +253,8 @@ public sealed class MediaMatchHttpClient
             return request;
         },
         (content, token) => content.ReadFromJsonAsync(responseTypeInfo, token),
-        ct);
+        ct,
+        throwOnRateLimit: throwOnRateLimit);
     }
 
     private async Task<T?> SendAsync<T>(
@@ -248,7 +262,8 @@ public sealed class MediaMatchHttpClient
         Func<HttpRequestMessage> createRequest,
         Func<HttpContent, CancellationToken, Task<T?>> readResponse,
         CancellationToken ct,
-        Func<CancellationToken, Task>? beforeAttempt = null)
+        Func<CancellationToken, Task>? beforeAttempt = null,
+        bool throwOnRateLimit = false)
     {
         using var deadline = new CancellationTokenSource(_operationTimeout, _timeProvider);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
@@ -280,8 +295,13 @@ public sealed class MediaMatchHttpClient
                 else if (response.StatusCode == HttpStatusCode.TooManyRequests)
                 {
                     _logger.LogWarning(
-                        "Rate-limit retries exhausted on {Url}; returning an empty provider result.",
-                        SensitiveDataRedactor.RedactUrl(url));
+                        "Rate-limit retries exhausted on {Url}; {Disposition}.",
+                        SensitiveDataRedactor.RedactUrl(url),
+                        throwOnRateLimit
+                            ? "raising the provider failure"
+                            : "returning an empty provider result");
+                    if (throwOnRateLimit)
+                        response.EnsureSuccessStatusCode();
                     return default;
                 }
                 else

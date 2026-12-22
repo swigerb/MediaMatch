@@ -100,7 +100,7 @@ public sealed class HomeRenameOwnershipTests : IDisposable
             SelectedRenameActionIndex = 1
         };
         _home.AddFiles([_a]);
-        _home.OriginalFiles.Single().IsSelected = true;
+        _home.SetOriginalFilesSelected(true);
         _handoff = new RenamePanelHandoff(_home, () => _navigations++);
     }
 
@@ -387,6 +387,25 @@ public sealed class HomeRenameOwnershipTests : IDisposable
         _home.OriginalFiles.Single().FilePath.Should().Be(_a);
         _home.StatusMessage.Should().Be(status);
         await AssertOnlyExecutionAsync(_a);
+    }
+
+    [Fact]
+    public async Task AutoMatchOnDrop_LaterBatch_RespectsExplicitSourceSelection()
+    {
+        _home.OriginalFiles.Clear();
+        _home.AutoMatchOnDrop = true;
+        await _home.AddDroppedPathsAsync([_a]);
+        await _home.AddDroppedPathsAsync([_b]);
+        _previews.Last().Should().Equal(_a, _b);
+
+        _home.OriginalFiles[1].IsSelected = false;
+        var third = Path.Combine(_root, "Third.S01E01.mkv");
+        File.WriteAllText(third, "third");
+        await _home.AddDroppedPathsAsync([third]);
+
+        _home.OriginalFiles.Single(row => row.IsSelected).FilePath.Should().Be(_a);
+        _previews.Should().HaveCount(2, "dropping only excluded rows must not rematch an unrelated selection");
+        await AssertNoDispatchAsync();
     }
 
     [Fact]
@@ -744,7 +763,7 @@ public sealed class HomeRenameOwnershipTests : IDisposable
         var pending = _home.MatchCommand.ExecuteAsync(null);
         switch (change)
         {
-            case "delete": _home.RemoveSelectedCommand.Execute(null); break;
+            case "delete": _home.RemoveSelectedCommand.Execute(_home.OriginalFiles.Single().RowKey); break;
             case "add": _home.AddFiles([_b]); break;
             case "clear": _home.ClearMatchesCommand.Execute(null); break;
             case "selection": _home.OriginalFiles.Single().IsSelected = false; break;
@@ -1033,8 +1052,10 @@ public sealed class HomeRenameOwnershipTests : IDisposable
 
         _home.HasActivePreset.Should().BeFalse();
         _home.ActiveDatasource.Should().Be("auto");
+        _home.IsMoveRenameAction.Should().BeTrue();
         _home.MatchedFiles.Should().BeEmpty();
         await AssertNoDispatchAsync();
+        _home.SelectRenameActionCommand.Execute("Copy");
         await AssertDeliberateRetryAsync(_a);
     }
 
@@ -1093,7 +1114,7 @@ public sealed class HomeRenameOwnershipTests : IDisposable
                 reentrant = _home.RenameCommand.ExecuteAsync(null);
         };
 
-        _home.RemoveSelectedCommand.Execute(null);
+        _home.RemoveSelectedCommand.Execute(_home.OriginalFiles.Single().RowKey);
         await (reentrant ?? throw new InvalidOperationException("No removal observed."));
         await AssertNoDispatchAsync();
         _home.MatchedFiles.Should().BeEmpty();
@@ -1110,9 +1131,9 @@ public sealed class HomeRenameOwnershipTests : IDisposable
         {
             if (args.PropertyName != nameof(HomeViewModel.FileCount) || _home.FileCount != 1)
                 return;
-            _home.OriginalFiles[0].IsSelected = true;
-            if (deselect)
-                _home.OriginalFiles[0].IsSelected = false;
+            _home.OriginalFiles[0].IsSelected = false;
+            if (!deselect)
+                _home.OriginalFiles[0].IsSelected = true;
         };
 
         _home.AddFiles([_a, _b]);
@@ -1241,6 +1262,7 @@ public sealed class HomeRenameOwnershipTests : IDisposable
         public SeriesPanel()
         {
             Episodes.Add(new Episode("Signal", 1, 1, "Pilot"));
+            EpisodeGroups.Add(new EpisodeSeasonGroup("Season 1", [new EpisodeListItem(Episodes[0]) { IsSelected = true }]));
             SetSelectedSeriesContext("TVmaze", new SearchResult("Signal", 42),
                 new SeriesInfo("Signal", "42", null, null, null, null, null, []));
         }

@@ -93,7 +93,15 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
     public partial string DetailMessage { get; set; } = "Select a file to view details.";
 
     /// <summary>Gets the available tab labels for the detail view.</summary>
-    public string[] TabOptions { get; } = ["Archives", "Types", "Parts", "Attributes", "MediaInfo"];
+    public string[] TabOptions { get; } = ["Archives", "Types", "Parts", "Attributes", "Parsed Filename"];
+
+    private Dictionary<MediaType, int> _counts = [];
+    public string MoviesLabel => $"Movies ({_counts.GetValueOrDefault(MediaType.Movie)})";
+    public string TvSeriesLabel => $"TV series ({_counts.GetValueOrDefault(MediaType.TvSeries)})";
+    public string AnimeLabel => $"Anime ({_counts.GetValueOrDefault(MediaType.Anime)})";
+    public string MusicLabel => $"Music ({_counts.GetValueOrDefault(MediaType.Music)})";
+    public string SubtitlesLabel => $"Subtitles ({_counts.GetValueOrDefault(MediaType.Subtitle)})";
+    public string UnknownLabel => $"Unknown ({_counts.GetValueOrDefault(MediaType.Unknown)})";
 
     /// <summary>Gets a value indicating whether any files are loaded.</summary>
     public bool HasFiles => Files.Count > 0;
@@ -125,6 +133,8 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
     }
 
     public bool ShellIsBusy => _pendingAnalysisCount > 0;
+
+    public bool ShellHasLoadedItems => Files.Count > 0;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FilterPanelViewModel"/> class for design-time use.
@@ -224,10 +234,16 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
 
     private void RefreshFilteredFiles()
     {
-        var matchingFiles = Files
-            .Where(MatchesSearch)
-            .Where(MatchesMediaType)
-            .ToArray();
+        // Count before applying the chips so unselected categories remain discoverable.
+        var searchResults = Files.Where(MatchesSearch).ToArray();
+        _counts = searchResults.CountBy(file => file.MediaType).ToDictionary();
+        OnPropertyChanged(nameof(MoviesLabel));
+        OnPropertyChanged(nameof(TvSeriesLabel));
+        OnPropertyChanged(nameof(AnimeLabel));
+        OnPropertyChanged(nameof(MusicLabel));
+        OnPropertyChanged(nameof(SubtitlesLabel));
+        OnPropertyChanged(nameof(UnknownLabel));
+        var matchingFiles = searchResults.Where(MatchesMediaType).ToArray();
 
         for (var index = FilteredFiles.Count - 1; index >= 0; index--)
         {
@@ -575,8 +591,7 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
         IncludeUnknown = false;
         StatusMessage = string.Empty;
         OnPropertyChanged(nameof(HasFiles));
-        OnPropertyChanged(nameof(HasFilteredFiles));
-        OnPropertyChanged(nameof(FileListSummary));
+        RefreshFilteredFiles();
     }
 
     private static MediaType InferBasicMediaType(string extension) =>

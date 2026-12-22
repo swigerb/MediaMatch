@@ -1022,6 +1022,21 @@ public sealed class WindowsReleaseWorkflowTests
     }
 
     [Fact]
+    public void WindowsReleaseVerifier_RejectsMissingSqVersionChannel()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new WindowsReleaseFixture();
+        fixture.RemoveNupkgChannel();
+        fixture.Verify(
+            expectedSuccess: false,
+            expectedError: "missing the required package/metadata/channel element");
+    }
+
+    [Fact]
     public void WindowsReleaseVerifier_RejectsUnexpectedPackageOnlyFileSet()
     {
         if (!OperatingSystem.IsWindows())
@@ -1812,6 +1827,38 @@ public sealed class WindowsReleaseWorkflowTests
             RefreshReleaseMetadata();
         }
 
+        public void RemoveNupkgChannel()
+        {
+            foreach (var directory in new[] { _expected, _downloaded })
+            {
+                var fullName = "MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg";
+                var packagePath = Path.Combine(directory, fullName);
+                byte[] sqVersionBytes;
+                using (var archive = ZipFile.Open(packagePath, ZipArchiveMode.Update))
+                {
+                    var entry = archive.GetEntry("lib/app/sq.version");
+                    entry.Should().NotBeNull();
+                    entry!.Delete();
+                    var replacement = archive.CreateEntry("lib/app/sq.version");
+                    sqVersionBytes = System.Text.Encoding.UTF8.GetBytes(
+                        "<package><metadata><version>1.0.0</version></metadata></package>");
+                    using var stream = replacement.Open();
+                    stream.Write(sqVersionBytes);
+                }
+
+                var verificationPath = Path.Combine(directory, "release-verification.json");
+                var root = JsonNode.Parse(File.ReadAllText(verificationPath))!.AsObject();
+                var record = root["payloadFiles"]!
+                    .AsArray()
+                    .Select(item => item!.AsObject())
+                    .Single(item => (string?)item["path"] == "sq.version");
+                record["sha256"] = Sha256(sqVersionBytes);
+                record["size"] = sqVersionBytes.Length;
+                File.WriteAllText(verificationPath, root.ToJsonString());
+            }
+            RefreshReleaseMetadata();
+        }
+
         public void MutatePayloadManifest(string mutation)
         {
             foreach (var directory in new[] { _expected, _downloaded })
@@ -1922,7 +1969,19 @@ public sealed class WindowsReleaseWorkflowTests
                     var entry = archive.CreateEntry(
                         "lib/app/" + packageOnlyName);
                     using var stream = entry.Open();
-                    stream.WriteByte((byte)'x');
+                    if (packageOnlyName == "sq.version")
+                    {
+                        var channel = _version.Contains('-', StringComparison.Ordinal)
+                            ? "win-x64-preview"
+                            : "win-x64";
+                        stream.Write(System.Text.Encoding.UTF8.GetBytes(
+                            $"<package><metadata><version>{_version}</version>" +
+                            $"<channel>{channel}</channel></metadata></package>"));
+                    }
+                    else
+                    {
+                        stream.WriteByte((byte)'x');
+                    }
                 }
             }
 
@@ -1971,8 +2030,16 @@ public sealed class WindowsReleaseWorkflowTests
                 new
                 {
                     path = "sq.version",
-                    sha256 = Sha256("x"),
-                    size = 1
+                    sha256 = Sha256(
+                        $"<package><metadata><version>{_version}</version>" +
+                        $"<channel>{(_version.Contains('-', StringComparison.Ordinal)
+                            ? "win-x64-preview"
+                            : "win-x64")}</channel></metadata></package>"),
+                    size = System.Text.Encoding.UTF8.GetByteCount(
+                        $"<package><metadata><version>{_version}</version>" +
+                        $"<channel>{(_version.Contains('-', StringComparison.Ordinal)
+                            ? "win-x64-preview"
+                            : "win-x64")}</channel></metadata></package>")
                 },
                 new
                 {

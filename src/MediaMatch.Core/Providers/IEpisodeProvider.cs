@@ -35,3 +35,10 @@ public interface IEpisodeProvider
     /// <returns>The detailed series information.</returns>
     Task<SeriesInfo> GetSeriesInfoAsync(SearchResult series, CancellationToken ct = default);
 }
+
+/// <summary>Describes optional episode-provider capabilities used by clients.</summary>
+public interface IEpisodeProviderCapabilities
+{
+    /// <summary>Gets whether the provider supplies localized episode titles.</summary>
+    bool SupportsLocalizedEpisodeTitles { get; }
+}

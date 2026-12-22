@@ -16,7 +16,10 @@ public sealed class OpenSubtitlesProviderTests
     private static readonly ApiKeySettings ConfiguredKeys = new() { OpenSubtitlesApiKey = "test-key" };
     private static readonly ApiKeySettings EmptyKeys = new() { OpenSubtitlesApiKey = "" };
 
-    private static OpenSubtitlesProvider CreateProvider(HttpMessageHandler handler, ApiKeySettings? keys = null)
+    private static OpenSubtitlesProvider CreateProvider(
+        HttpMessageHandler handler,
+        ApiKeySettings? keys = null,
+        Core.Providers.IProviderFailureDiagnostics? diagnostics = null)
     {
         var httpClient = new HttpClient(handler);
         var mmHttp = new MediaMatchHttpClient(
@@ -27,7 +30,8 @@ public sealed class OpenSubtitlesProviderTests
             mmHttp,
             DefaultConfig,
             keys ?? ConfiguredKeys,
-            NullLogger<OpenSubtitlesProvider>.Instance);
+            NullLogger<OpenSubtitlesProvider>.Instance,
+            failureDiagnostics: diagnostics);
     }
 
     private static Mock<HttpMessageHandler> CreateVerifiableMockHandler(HttpStatusCode statusCode, string content)
@@ -171,6 +175,103 @@ public sealed class OpenSubtitlesProviderTests
     }
 
     [Fact]
+    public async Task SearchAsync_LegitimateEmptyEnvelope_RemainsSuccessfulEmptyResult()
+    {
+        var diagnostics = new ProviderFailureDiagnostics();
+        var handler = CreateVerifiableMockHandler(
+            HttpStatusCode.OK,
+            """{"data":[]}""");
+        var provider = CreateProvider(handler.Object, diagnostics: diagnostics);
+        using var scope = diagnostics.BeginScope();
+
+        var results = await provider.SearchAsync("test", "en");
+
+        results.Should().BeEmpty();
+        scope.Failures.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("""{"data":null}""")]
+    public async Task SearchAsync_MalformedEnvelope_RecordsRequestFailure(
+        string responseBody)
+    {
+        var diagnostics = new ProviderFailureDiagnostics();
+        var handler = CreateVerifiableMockHandler(HttpStatusCode.OK, responseBody);
+        var provider = CreateProvider(handler.Object, diagnostics: diagnostics);
+        using var scope = diagnostics.BeginScope();
+
+        var results = await provider.SearchAsync("test", "en");
+
+        results.Should().BeEmpty();
+        scope.Failures.Should().ContainSingle()
+            .Which.Kind.Should().Be(
+                Core.Providers.ProviderFailureKind.RequestError);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, Core.Providers.ProviderFailureKind.Authentication)]
+    [InlineData(HttpStatusCode.Forbidden, Core.Providers.ProviderFailureKind.Authentication)]
+    [InlineData(HttpStatusCode.TooManyRequests, Core.Providers.ProviderFailureKind.Throttled)]
+    [InlineData(HttpStatusCode.InternalServerError, Core.Providers.ProviderFailureKind.ServerError)]
+    public async Task SearchAsync_RequestFailure_RecordsActionableFailure(
+        HttpStatusCode statusCode,
+        Core.Providers.ProviderFailureKind expectedKind)
+    {
+        var diagnostics = new ProviderFailureDiagnostics();
+        var handler = CreateVerifiableMockHandler(statusCode, """{"error":"rejected"}""");
+        var provider = CreateProvider(handler.Object, diagnostics: diagnostics);
+        using var scope = diagnostics.BeginScope();
+
+        var results = await provider.SearchAsync("test", "en");
+
+        results.Should().BeEmpty();
+        scope.Failures.Should().ContainSingle()
+            .Which.Kind.Should().Be(expectedKind);
+        scope.Failures[0].Message.Should().NotContain("test-key");
+    }
+
+    [Fact]
+    public async Task SearchAsync_TransportFailure_IsNotReportedAsEmptySuccess()
+    {
+        var diagnostics = new ProviderFailureDiagnostics();
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ThrowsAsync(new HttpRequestException("network unavailable"));
+        var provider = CreateProvider(handler.Object, diagnostics: diagnostics);
+        using var scope = diagnostics.BeginScope();
+
+        var results = await provider.SearchAsync("test", "en");
+
+        results.Should().BeEmpty();
+        scope.Failures.Should().ContainSingle()
+            .Which.Kind.Should().Be(
+                Core.Providers.ProviderFailureKind.RequestError);
+    }
+
+    [Fact]
+    public async Task SearchAsync_Cancellation_PreservesCancellation()
+    {
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ThrowsAsync(new OperationCanceledException());
+        var provider = CreateProvider(handler.Object);
+
+        var act = () => provider.SearchAsync("test", "en");
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
     public async Task DownloadAsync_UsesSharedHttpPolicyForLinkDownload()
     {
         var requestedUris = new List<Uri>();
@@ -211,5 +312,29 @@ public sealed class OpenSubtitlesProviderTests
         requestedUris.Select(uri => uri.Host).Should().Equal(
             "api.opensubtitles.com",
             "download.test");
+    }
+
+    [Fact]
+    public async Task DownloadAsync_AuthenticationFailure_RecordsActionableFailure()
+    {
+        var diagnostics = new ProviderFailureDiagnostics();
+        var handler = CreateVerifiableMockHandler(
+            HttpStatusCode.Unauthorized,
+            """{"error":"unauthorized"}""");
+        var provider = CreateProvider(handler.Object, diagnostics: diagnostics);
+        using var scope = diagnostics.BeginScope();
+
+        var act = () => provider.DownloadAsync(
+            new Core.Models.SubtitleDescriptor(
+                "Test",
+                "en",
+                Core.Models.SubtitleFormat.SubRip,
+                "OpenSubtitles",
+                "42"));
+
+        await act.Should().ThrowAsync<HttpRequestException>();
+        scope.Failures.Should().ContainSingle()
+            .Which.Kind.Should().Be(
+                Core.Providers.ProviderFailureKind.Authentication);
     }
 }

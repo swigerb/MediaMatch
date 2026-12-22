@@ -35,6 +35,9 @@ public partial class MediaInfoInspectorViewModel : ViewModelBase
     [ObservableProperty]
     public partial string ErrorMessage { get; set; } = string.Empty;
 
+    [ObservableProperty]
+    public partial string CopyStatus { get; set; } = string.Empty;
+
     /// <summary>Gets or sets a value indicating whether raw ffprobe keys and values are displayed.</summary>
     [ObservableProperty]
     public partial bool ShowRawValues { get; set; }
@@ -94,7 +97,9 @@ public partial class MediaInfoInspectorViewModel : ViewModelBase
         FilePath = filePath;
         IsLoading = true;
         ErrorMessage = string.Empty;
+        CopyStatus = string.Empty;
         _result = null;
+        OnPropertyChanged(nameof(HasResult));
         ClearCollections();
         SummaryText = string.Empty;
 
@@ -140,8 +145,17 @@ public partial class MediaInfoInspectorViewModel : ViewModelBase
     {
         if (_result is null) return;
 
-        var text = _result.ExportAsText();
-        CopyTextToClipboard(text);
+        try
+        {
+            CopyTextToClipboard(_result.ExportAsText());
+            CopyStatus = "Copied!";
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException
+            or UnauthorizedAccessException or InvalidOperationException)
+        {
+            _logger.LogWarning(ex, "Could not copy media information");
+            CopyStatus = "Could not copy. Check the clipboard and try again.";
+        }
     }
 
     /// <summary>
@@ -214,6 +228,8 @@ public partial class MediaInfoInspectorViewModel : ViewModelBase
         "BitRate" => "Bit rate",
         "FormatName" => "Format",
         "FormatLongName" => "Format detail",
+        "NbStreams" => "Stream count",
+        "PixFmt" => "Pixel format",
         "CodecName" => "Codec",
         "CodecLongName" => "Codec detail",
         "SampleRate" => "Sample rate",

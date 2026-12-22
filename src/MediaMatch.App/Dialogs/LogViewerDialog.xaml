@@ -8,11 +8,11 @@
     xmlns:local="using:MediaMatch.App.Dialogs"
     mc:Ignorable="d"
     Title="Logs &amp; Diagnostics"
-    CloseButtonText="Close"
-    FullSizeDesired="True">
+    CloseButtonText="Close">
 
     <ContentDialog.Resources>
         <ResourceDictionary>
+            <x:Double x:Key="ContentDialogMaxWidth">960</x:Double>
             <!-- Level badge colors resolve per theme and re-resolve when the theme changes.
                  Light/Dark pair semantic background fills with primary text (>= 4.5:1);
                  HighContrast uses system Window/WindowText colors with a WindowText outline. -->
@@ -45,72 +45,76 @@
         </ResourceDictionary>
     </ContentDialog.Resources>
 
-    <Grid MinWidth="440" MinHeight="360" RowSpacing="8">
+    <Grid x:Name="ContentRoot" MinWidth="0" MinHeight="360" MaxWidth="908" RowSpacing="8">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Keep destructive clear separate from refresh and export. -->
-        <Grid Grid.Row="0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <SelectorBar x:Name="TabSelector" Grid.Column="0" AutomationProperties.AutomationId="DiagnosticsTabs">
+        <CommandBar
+            Grid.Row="0"
+            IsOpen="False"
+            IsDynamicOverflowEnabled="True"
+            DefaultLabelPosition="Right"
+            AutomationProperties.Name="Logs and diagnostics actions"
+            AutomationProperties.AutomationId="DiagnosticsToolbar">
+            <CommandBar.Content>
+                <SelectorBar
+                    x:Name="TabSelector"
+                    AutomationProperties.AutomationId="DiagnosticsTabs">
                 <SelectorBarItem Text="Logs" IsSelected="True" Tag="logs"
                                  AutomationProperties.AutomationId="DiagnosticsLogsTab"
                                  AutomationProperties.Name="Logs tab" />
                 <SelectorBarItem Text="Traces" Tag="traces"
                                  AutomationProperties.AutomationId="DiagnosticsTracesTab"
                                  AutomationProperties.Name="Traces tab" />
-            </SelectorBar>
-
-            <Button
+                </SelectorBar>
+            </CommandBar.Content>
+            <AppBarButton
                 x:Name="ClearButton"
-                Grid.Column="2"
+                Label="Clear logs"
                 Click="Clear_Click"
                 AutomationProperties.Name="Clear logs"
                 AutomationProperties.AutomationId="DiagnosticsClearButton">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE74D;" FontSize="14" />
-                    <TextBlock x:Name="ClearButtonLabel" Text="Clear logs" />
-                </StackPanel>
-            </Button>
-        </Grid>
-
-        <Grid Grid.Row="1">
-            <StackPanel
-                HorizontalAlignment="Right"
-                Orientation="Horizontal"
-                Spacing="8">
-                <Button
-                    x:Name="RefreshButton"
-                    Content="Refresh"
-                    Click="RefreshLogs_Click"
-                    AutomationProperties.Name="Refresh logs"
-                    AutomationProperties.AutomationId="DiagnosticsRefreshButton" />
-                <Button
-                    x:Name="OpenLogsFolderButton"
-                    Content="Open logs folder"
-                    Click="OpenLogsFolder_Click"
-                    AutomationProperties.Name="Open logs folder"
-                    AutomationProperties.AutomationId="DiagnosticsOpenFolderButton" />
-                <Button
-                    Content="Export diagnostics..."
-                    Click="ExportDiagnostics_Click"
-                    AutomationProperties.Name="Export diagnostics"
-                    AutomationProperties.AutomationId="DiagnosticsExportButton" />
-            </StackPanel>
-        </Grid>
+                <AppBarButton.Icon>
+                    <FontIcon Glyph="&#xE74D;" />
+                </AppBarButton.Icon>
+            </AppBarButton>
+            <AppBarButton
+                x:Name="RefreshButton"
+                Label="Refresh"
+                Click="RefreshLogs_Click"
+                AutomationProperties.Name="Refresh logs"
+                AutomationProperties.AutomationId="DiagnosticsRefreshButton">
+                <AppBarButton.Icon>
+                    <FontIcon Glyph="&#xE72C;" />
+                </AppBarButton.Icon>
+            </AppBarButton>
+            <AppBarButton
+                x:Name="OpenLogsFolderButton"
+                Label="Open logs folder"
+                Click="OpenLogsFolder_Click"
+                AutomationProperties.Name="Open logs folder"
+                AutomationProperties.AutomationId="DiagnosticsOpenFolderButton">
+                <AppBarButton.Icon>
+                    <FontIcon Glyph="&#xE838;" />
+                </AppBarButton.Icon>
+            </AppBarButton>
+            <AppBarButton
+                Label="Export diagnostics"
+                Click="ExportDiagnostics_Click"
+                AutomationProperties.Name="Export diagnostics"
+                AutomationProperties.AutomationId="DiagnosticsExportButton">
+                <AppBarButton.Icon>
+                    <FontIcon Glyph="&#xE78C;" />
+                </AppBarButton.Icon>
+            </AppBarButton>
+        </CommandBar>
 
         <!-- Search + Filter row -->
-        <Grid Grid.Row="2" ColumnSpacing="8">
+        <Grid Grid.Row="1" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -143,7 +147,7 @@
         <!-- Logs list -->
         <Border
             x:Name="LogsPanel"
-            Grid.Row="3"
+            Grid.Row="2"
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
             BorderThickness="1"
             CornerRadius="4"
@@ -232,7 +236,7 @@
                                 Text="{x:Bind Message, Mode=OneTime}"
                                 FontFamily="Cascadia Mono,Consolas"
                                 FontSize="12"
-                                TextWrapping="Wrap"
+                                TextWrapping="WrapWholeWords"
                                 Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                 VerticalAlignment="Top" />
                         </Grid>
@@ -243,7 +247,7 @@
 
         <TextBlock
             x:Name="EmptyTraceMessage"
-            Grid.Row="3"
+            Grid.Row="2"
             Margin="16"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
@@ -254,7 +258,7 @@
         <!-- Traces panel (hidden by default) -->
         <Border
             x:Name="TracesPanel"
-            Grid.Row="3"
+            Grid.Row="2"
             Visibility="Collapsed"
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
             BorderThickness="1"
@@ -268,11 +272,14 @@
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="local:TraceEntryViewModel">
                         <Grid Padding="8,4" ColumnSpacing="8">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="62" />
-                                <ColumnDefinition Width="2*" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock
                                 Grid.Column="0"
@@ -286,7 +293,7 @@
                                 FontFamily="Cascadia Mono,Consolas"
                                 FontSize="11"
                                 Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                TextWrapping="Wrap" />
+                                TextWrapping="WrapWholeWords" />
                             <TextBlock
                                 Grid.Column="2"
                                 Text="{x:Bind Duration, Mode=OneTime}"
@@ -294,12 +301,13 @@
                                 FontSize="11"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock
-                                Grid.Column="3"
+                                Grid.Row="1"
+                                Grid.ColumnSpan="3"
                                 Text="{x:Bind Tags, Mode=OneTime}"
                                 FontFamily="Cascadia Mono,Consolas"
                                 FontSize="11"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                TextWrapping="Wrap" />
+                                TextWrapping="WrapWholeWords" />
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
@@ -307,8 +315,9 @@
         </Border>
 
         <!-- Footer status bar -->
-        <Grid Grid.Row="4" ColumnSpacing="16">
+        <Grid Grid.Row="3" ColumnSpacing="16">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
@@ -321,12 +330,24 @@
             <TextBlock
                 x:Name="ExportStatusText"
                 Grid.Column="1"
+                MinWidth="0"
+                MaxLines="2"
+                VerticalAlignment="Center"
                 FontSize="11"
                 TextAlignment="Right"
+                TextTrimming="CharacterEllipsis"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Style="{ThemeResource CaptionTextBlockStyle}"
                 AutomationProperties.LiveSetting="Polite"
-                TextWrapping="Wrap" />
+                TextWrapping="WrapWholeWords" />
+            <Button
+                x:Name="OpenExportedFileButton"
+                Grid.Column="2"
+                Content="Open file"
+                Click="OpenExportedFile_Click"
+                Visibility="Collapsed"
+                AutomationProperties.Name="Open exported diagnostics file"
+                AutomationProperties.AutomationId="DiagnosticsOpenExportedFileButton" />
         </Grid>
     </Grid>
 </ContentDialog>

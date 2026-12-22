@@ -16,80 +16,102 @@
         </Grid.RowDefinitions>
 
         <!-- Top toolbar: Pattern, Start, Step, optional To, Generate -->
-        <Grid Grid.Row="0" Padding="12,8" ColumnSpacing="8">
+        <Grid Grid.Row="0" Padding="12,8" ColumnSpacing="8" RowSpacing="4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <TextBox
+                x:Name="PatternBox"
                 Grid.Row="0"
                 Grid.Column="0"
                 Header="Pattern"
                 Text="{x:Bind ViewModel.Pattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                 PlaceholderText="Sequence - {mm.pad i 2}"
-                AutomationProperties.Name="Pattern expression" />
-
-            <NumberBox
-                Grid.Row="0"
+                AutomationProperties.Name="Pattern expression"
+                AutomationProperties.AutomationId="ListPatternBox" />
+            <DropDownButton
                 Grid.Column="1"
-                Value="{x:Bind ViewModel.StartNumber, Mode=TwoWay}"
-                Header="Start"
-                SpinButtonPlacementMode="Compact"
-                Minimum="0"
-                AutomationProperties.Name="Start number"
-                MinWidth="90" />
+                VerticalAlignment="Bottom"
+                Content="Edit Expression…"
+                AutomationProperties.AutomationId="ListExpressionTokens"
+                AutomationProperties.Name="Edit expression: insert token">
+                <DropDownButton.Flyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem Text="Sequence number" Tag="i" Click="InsertToken_Click"
+                                        AutomationProperties.Name="Insert sequence number" />
+                        <MenuFlyoutItem Text="Two-digit number" Tag="mm.pad i 2" Click="InsertToken_Click"
+                                        AutomationProperties.Name="Insert two-digit sequence number" />
+                        <MenuFlyoutItem Text="File name with extension" Tag="file" Click="InsertToken_Click"
+                                        AutomationProperties.Name="Insert file name with extension" />
+                        <MenuFlyoutItem Text="File name without extension" Tag="fn" Click="InsertToken_Click"
+                                        AutomationProperties.Name="Insert file name without extension" />
+                        <MenuFlyoutItem Text="Extension" Tag="ext" Click="InsertToken_Click"
+                                        AutomationProperties.Name="Insert extension" />
+                        <MenuFlyoutItem Text="Folder name" Tag="folder" Click="InsertToken_Click"
+                                        AutomationProperties.Name="Insert folder name" />
+                    </MenuFlyout>
+                </DropDownButton.Flyout>
+            </DropDownButton>
 
-            <NumberBox
-                Grid.Row="0"
-                Grid.Column="2"
-                Value="{x:Bind ViewModel.StepNumber, Mode=TwoWay}"
-                Header="Step"
-                SpinButtonPlacementMode="Compact"
-                Minimum="1"
-                AutomationProperties.Name="Sequence step"
-                MinWidth="90" />
-
-            <NumberBox
-                Grid.Row="0"
-                Grid.Column="3"
-                Value="{x:Bind ViewModel.ToNumber, Mode=TwoWay}"
-                Header="To"
-                SpinButtonPlacementMode="Compact"
-                Minimum="0"
-                Visibility="{x:Bind local:ListPanel.BoolToVisibility(ViewModel.ShowToNumber), Mode=OneWay}"
-                AutomationProperties.Name="To number"
-                MinWidth="90" />
-
-            <Button
-                Grid.Row="0"
-                Grid.Column="4"
-                Command="{x:Bind ViewModel.ApplyPatternCommand}"
-                AutomationProperties.Name="Generate sequence"
-                Style="{ThemeResource AccentButtonStyle}"
-                VerticalAlignment="Bottom">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE768;" FontSize="14" />
-                    <TextBlock Text="Sequence" />
-                </StackPanel>
-            </Button>
-            <TextBlock
-                x:Name="ListValidationMessage"
-                Grid.Row="1"
-                Grid.Column="0"
-                Grid.ColumnSpan="5"
-                Text="{x:Bind ViewModel.PatternValidationMessage, Mode=OneWay}"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Style="{ThemeResource CaptionTextBlockStyle}"
-                TextWrapping="Wrap"
-                AutomationProperties.LiveSetting="Polite" />
+            <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="124" />
+                    <ColumnDefinition Width="*" MaxWidth="124" />
+                    <ColumnDefinition Width="*" MaxWidth="124" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <NumberBox
+                    Value="{x:Bind ViewModel.StartNumber, Mode=TwoWay}"
+                    Header="Start"
+                    SpinButtonPlacementMode="Compact"
+                    Minimum="0" MinWidth="0"
+                    AutomationProperties.Name="Start number" />
+                <NumberBox
+                    Grid.Column="1"
+                    Value="{x:Bind ViewModel.StepNumber, Mode=TwoWay}"
+                    Header="Step"
+                    SpinButtonPlacementMode="Compact"
+                    Minimum="1" MinWidth="0"
+                    AutomationProperties.Name="Sequence step" />
+                <NumberBox
+                    Grid.Column="2"
+                    Value="{x:Bind ViewModel.ToNumber, Mode=TwoWay}"
+                    Header="To"
+                    SpinButtonPlacementMode="Compact"
+                    Minimum="0" MinWidth="0"
+                    Visibility="{x:Bind local:ListPanel.BoolToVisibility(ViewModel.ShowToNumber), Mode=OneWay}"
+                    AutomationProperties.Name="To number" />
+                <Button
+                    Grid.Column="3"
+                    Content="Sequence"
+                    Command="{x:Bind ViewModel.ApplyPatternCommand}"
+                    Visibility="{x:Bind local:ListPanel.BoolToVisibility(ViewModel.ShowToNumber), Mode=OneWay}"
+                    AutomationProperties.Name="Generate sequence"
+                    Style="{ThemeResource AccentButtonStyle}"
+                    VerticalAlignment="Bottom" />
+            </Grid>
+            <Grid Grid.Row="2" Grid.ColumnSpan="2" ColumnSpacing="6"
+                  Visibility="{x:Bind local:ListPanel.ErrorVisibility(ViewModel.PatternValidationMessage), Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <FontIcon Glyph="&#xE783;" FontSize="14" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                <TextBlock
+                    x:Name="ListValidationMessage"
+                    Grid.Column="1"
+                    Text="{x:Bind ViewModel.PatternValidationMessage, Mode=OneWay}"
+                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                    TextWrapping="Wrap"
+                    AutomationProperties.LiveSetting="Polite" />
+            </Grid>
         </Grid>
 
         <!-- File output list -->
@@ -99,7 +121,22 @@
                 CornerRadius="4"
                 Margin="12,0">
         <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid Padding="16,6" ColumnSpacing="12"
+                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                  Visibility="{x:Bind ViewModel.HasFiles, Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Source" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                <TextBlock Grid.Column="1" Text="Preview" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+            </Grid>
             <ListView
+                Grid.Row="1"
                 ItemsSource="{x:Bind ViewModel.Files, Mode=OneTime}"
                 Visibility="{x:Bind ViewModel.HasFiles, Mode=OneWay}"
                 SelectionMode="None"
@@ -130,12 +167,12 @@
                                 Grid.Column="0"
                                 Text="{x:Bind FileName, Mode=OneWay}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                TextTrimming="CharacterEllipsis" />
+                                TextWrapping="Wrap" />
                             <TextBlock
                                 Grid.Column="1"
                                 Text="{x:Bind Output, Mode=OneWay}"
                                 FontWeight="SemiBold"
-                                TextTrimming="CharacterEllipsis" />
+                                TextWrapping="Wrap" />
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
@@ -143,61 +180,40 @@
 
             <!-- Empty state -->
             <StackPanel
+                Grid.Row="1"
                 x:Name="EmptyState"
                 x:Load="{x:Bind local:ListPanel.Not(ViewModel.HasFiles), Mode=OneWay}"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 Spacing="8">
                 <FontIcon Glyph="&#xE8A5;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4">
-                    <TextBlock
-                        VerticalAlignment="Center"
-                        Style="{ThemeResource BodyTextBlockStyle}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="Drop files here or" />
-                    <HyperlinkButton
-                        Padding="0"
-                        VerticalAlignment="Center"
-                        Command="{x:Bind ViewModel.LoadFilesCommand}"
-                        Content="Load"
-                        AutomationProperties.Name="Load files" />
-                    <TextBlock
-                        VerticalAlignment="Center"
-                        Style="{ThemeResource BodyTextBlockStyle}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="or choose Sequence to generate an export-only list." />
-                </StackPanel>
+                <TextBlock Text="Load files for a live preview."
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextAlignment="Center" TextWrapping="Wrap" />
             </StackPanel>
         </Grid>
         </Border>
 
         <!-- Bottom toolbar -->
-        <Grid Grid.Row="2" Padding="12,6" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" ColumnSpacing="12">
+        <Grid Grid.Row="2" Padding="12,6" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" ColumnSpacing="6">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
             <Button
                 Grid.Column="0"
                 Command="{x:Bind ViewModel.ClearCommand}"
                 AutomationProperties.Name="Clear files">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE74D;" FontSize="14" />
-                    <TextBlock Text="Clear" />
-                </StackPanel>
+                <TextBlock Text="Clear" />
             </Button>
 
             <DropDownButton
                 Grid.Column="1"
                 AutomationProperties.Name="Load files or folder">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE838;" FontSize="14" />
-                    <TextBlock Text="Load" />
-                </StackPanel>
+                <TextBlock Text="Load" />
                 <DropDownButton.Flyout>
                     <MenuFlyout Placement="Top">
                         <MenuFlyoutItem Text="Files..." Command="{x:Bind ViewModel.LoadFilesCommand}"
@@ -221,10 +237,7 @@
                 Command="{x:Bind ViewModel.SendToRenameCommand}"
                 AutomationProperties.Name="Send real files to Rename"
                 AutomationProperties.AutomationId="SendListFilesToRenameButton">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE8AD;" FontSize="14" />
-                    <TextBlock Text="Send to Rename" />
-                </StackPanel>
+                <TextBlock Text="Send to Rename" />
             </Button>
 
             <Button
@@ -232,19 +245,8 @@
                 Command="{x:Bind ViewModel.ExportCommand}"
                 AutomationProperties.Name="Export list"
                 AutomationProperties.AutomationId="ExportListButton">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xEDE1;" FontSize="14" />
-                    <TextBlock Text="Export" />
-                </StackPanel>
+                <TextBlock Text="Export" />
             </Button>
-
-            <TextBlock
-                Grid.Column="4"
-                Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
-                Style="{ThemeResource CaptionTextBlockStyle}"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                VerticalAlignment="Center"
-                HorizontalAlignment="Right" />
         </Grid>
     </Grid>
 </UserControl>

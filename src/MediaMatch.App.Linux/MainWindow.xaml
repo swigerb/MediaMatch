@@ -15,19 +15,19 @@
             x:Name="NavView"
             IsBackButtonVisible="Collapsed"
             IsSettingsVisible="True"
-            PaneDisplayMode="Left"
+            PaneDisplayMode="Auto"
             ItemInvoked="NavView_ItemInvoked"
             SelectionChanged="NavView_SelectionChanged">
 
             <NavigationView.MenuItems>
                 <NavigationViewItem
                     x:Name="HomeNavigationItem"
-                    Content="Home"
+                    Content="Rename"
                     Tag="home"
-                    AutomationProperties.Name="Home page"
+                    AutomationProperties.Name="Rename page"
                     AutomationProperties.AutomationId="MainNavigationHome">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE80F;" />
+                        <FontIcon Glyph="&#xE8AC;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem

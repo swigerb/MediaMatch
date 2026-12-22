@@ -2,13 +2,15 @@ namespace MediaMatch.App.Services;
 
 public sealed class NotificationService
 {
-    public void ShowSuccess(string message) { }
+    public List<string> PublishedMessages { get; } = [];
 
-    public void ShowWarning(string message) { }
+    public void ShowSuccess(string message) => PublishedMessages.Add(message);
 
-    public void ShowError(string message) { }
+    public void ShowWarning(string message) => PublishedMessages.Add(message);
 
-    public void ShowInfo(string message) { }
+    public void ShowError(string message) => PublishedMessages.Add(message);
+
+    public void ShowInfo(string message) => PublishedMessages.Add(message);
 
     public void Clear() { }
 }

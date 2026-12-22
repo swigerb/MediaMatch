@@ -1,8 +1,8 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-    Opt-in, PID-scoped Windows smoke for History using keyboard confirmation and UIA.
-    Requires an interactive desktop. Not an install or speech test.
+    Opt-in, PID-scoped Windows smoke for the scoped History toolbar, keyboard path and UIA result.
+    Requires an interactive desktop. Checks the accessible result text, not Narrator speech.
 .EXAMPLE
     .\scripts\validation\Test-HistoryRevertFocus.ps1 -AppPath .\src\MediaMatch.App\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\MediaMatch.App.exe
 #>
@@ -14,6 +14,7 @@ if (!$IsWindows -or [IO.Path]::GetFileName($exe) -ne 'MediaMatch.App.exe') {
     throw 'Specify an unpackaged Windows MediaMatch.App.exe build.'
 }
 $null = Get-Command winapp -ErrorAction Stop
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $root = Join-Path $PSScriptRoot "..\..\artifacts\history-focus\$([guid]::NewGuid())"
 $root = [IO.Directory]::CreateDirectory($root).FullName
 $start = [Diagnostics.ProcessStartInfo]::new($exe)
@@ -31,12 +32,15 @@ foreach ($pair in @{MEDIAMATCH_SETTINGS_DIR='settings'; MEDIAMATCH_LOG_DIR='logs
 }
 $settings = $start.Environment['MEDIAMATCH_SETTINGS_DIR']
 '{"themeMode":1}' | Set-Content "$settings\settings.json"
-$journal = foreach ($n in 1..4) {
-    $path = "$root\Breaking-renamed-$n.mkv"
+$firstSession = [guid]::NewGuid()
+$journal = foreach ($n in 1..5) {
+    $prefix = if ($n -eq 5) { 'Other' } else { 'Breaking' }
+    $session = if ($n -le 2) { $firstSession } else { [guid]::NewGuid() }
+    $path = "$root\$prefix-renamed-$n.mkv"
     [IO.File]::WriteAllText($path, "Synthetic History fixture $n")
     $file = Get-Item -LiteralPath $path
-    @{originalPath="$root\Breaking-original-$n.mkv"; newPath=$path; mediaType=2; action=0; state=1
-      entryId=[guid]::NewGuid(); sessionId=[guid]::NewGuid(); timestamp=[DateTimeOffset]::UtcNow.AddMinutes(-$n).ToString('o')
+    @{originalPath="$root\$prefix-original-$n.mkv"; newPath=$path; mediaType=2; action=0; state=1
+      entryId=[guid]::NewGuid(); sessionId=$session; timestamp=[DateTimeOffset]::UtcNow.AddMinutes(-$n).ToString('o')
       destinationLength=$file.Length; destinationCreationTimeUtc=$file.CreationTimeUtc.ToString('o')
       destinationLastWriteTimeUtc=$file.LastWriteTimeUtc.ToString('o')}
 }
@@ -49,19 +53,13 @@ function Uia([string[]]$Arguments) {
     if ($result.timedOut) { throw "Timed out: $($Arguments -join ' ')" }
     $result
 }
-function Revert {
-    # The previous result can appear before the toolbar is ready again. Wait for
-    # each state, never repeat an Enter or invoke a disappearing dialog peer.
-    $null = Uia @('wait-for','UndoSelectedSessionButton','--property','IsEnabled','--value','True','-t','10000')
-    $null = Uia @('focus','UndoSelectedSessionButton')
-    Assert-Focus 'UndoSelectedSessionButton'
-    $null = Uia @('send-keys','enter','--via','send-input')
-    $null = Uia @('wait-for','PrimaryButton','--type','Button','--property','Name','--value','Revert','-t','10000')
-    $null = Uia @('wait-for','PrimaryButton','--type','Button','--property','IsEnabled','--value','True','-t','5000')
-    $null = Uia @('focus','PrimaryButton','--type','Button')
-    Assert-Focus 'PrimaryButton' -ExpectedName 'Revert'
-    $null = Uia @('send-keys','enter','--via','send-input')
-    $null = Uia @('wait-for','PrimaryButton','--type','Button','--gone','-t','5000')
+function Assert-File([int]$Number, [bool]$Reverted) {
+    $entry = $journal[$Number - 1]
+    $present = if ($Reverted) { $entry.originalPath } else { $entry.newPath }
+    $absent = if ($Reverted) { $entry.newPath } else { $entry.originalPath }
+    if ([IO.File]::ReadAllText($present) -ne "Synthetic History fixture $Number" -or (Test-Path -LiteralPath $absent)) {
+        throw "Unexpected file outcome for $Number (reverted: $Reverted)."
+    }
 }
 function Assert-Focus([string]$Id, [string]$ExpectedName) {
     $null = Uia @('wait-for',$Id,'--property','HasKeyboardFocus','--value','True','-t','3000')
@@ -72,12 +70,47 @@ function Assert-Focus([string]$Id, [string]$ExpectedName) {
         throw "Expected usable $Id '$ExpectedName'; settled on $($owner.automationId) '$($owner.name)'"
     }
 }
+function Assert-Result([string]$Title, [string]$Message, [int]$Timeout = 5000) {
+    $null = Uia @('wait-for','HistoryRevertResultInfoBar','--property','Name','--value',$Title,'-t',"$Timeout")
+    $app.Refresh()
+    $window = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+    $condition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'HistoryRevertResultInfoBar')
+    $bars = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)
+    if ($bars.Count -ne 1 -or $bars[0].Current.IsOffscreen -or
+        !$bars[0].Current.HelpText.Contains($Message) -or $bars[0].Current.HelpText.Contains($root)) {
+        throw "Expected one visible InfoBar with safe accessible guidance: $Message"
+    }
+    if ((Uia @('get-value','HistorySearchBox')).text -ne 'Breaking' -or
+        (Uia @('get-value','HistoryStatusText')).text -match 'Reverted |Revert failed|History is busy') {
+        throw 'The filter changed or the footer repeated the result.'
+    }
+}
+function Revert([switch]$Checked, [switch]$Cancel) {
+    $button = if ($Checked) { 'RevertCheckedFilesButton' } else { 'RevertSessionButton' }
+    $primary = if ($Checked) { 'Revert 1 File' } else { 'Revert Session' }
+    $null = Uia @('wait-for','ClearHistoryButton','--property','IsEnabled','--value','True','-t','5000')
+    $null = Uia @('wait-for',$button,'--property','IsEnabled','--value','True','-t','5000')
+    $null = Uia @('focus',$button)
+    Assert-Focus $button
+    $null = Uia @('send-keys','enter','--via','send-input')
+    $null = Uia @('wait-for','PrimaryButton','--type','Button','--property','Name','--value',$primary,'-t','10000')
+    if ($Cancel) {
+        $null = Uia @('send-keys','esc','--via','send-input')
+    } else {
+        $null = Uia @('wait-for','PrimaryButton','--type','Button','--property','IsEnabled','--value','True','-t','5000')
+        $null = Uia @('focus','PrimaryButton','--type','Button')
+        Assert-Focus 'PrimaryButton' -ExpectedName $primary
+        $null = Uia @('send-keys','enter','--via','send-input')
+    }
+    $null = Uia @('wait-for','PrimaryButton','--type','Button','--gone','-t','5000')
+}
 function Hold-Journal {
     [IO.File]::Open("$settings\undo.json.lock", 'OpenOrCreate', 'ReadWrite', 'None')
 }
 function Assert-PendingRevert([IO.FileStream]$JournalLock) {
     if (!$JournalLock.CanWrite) { throw 'Expected the exclusive journal lock to still be held.' }
-    $null = Uia @('wait-for','HistoryRevertResultToggle','--gone','-t','1500')
+    $null = Uia @('wait-for','HistoryRevertResultInfoBar','--gone','-t','1500')
     $null = Uia @('wait-for','ClearHistoryButton','--property','IsEnabled','--value','False','-t','1500')
 }
 $app = [Diagnostics.Process]::Start($start)
@@ -89,28 +122,46 @@ try {
         throw 'Expected the selected executable and a fresh isolated startup log.'
     }
     $null = Uia @('invoke','MainNavigationHistory')
-    $null = Uia @('wait-for','UndoSelectedSessionButton','--property','IsEnabled','--value','True','-t','5000')
+    $null = Uia @('wait-for','RevertSessionButton','--property','IsEnabled','--value','True','-t','5000')
     $null = Uia @('set-value','HistorySearchBox','Breaking')
-    Revert
-    Assert-Focus 'HistoryRevertResultToggle'
-    if ((Uia @('get-focused')).element.name -ne 'Reverted 1 operation.') {
-        throw 'Missing or incorrect success summary.'
+    $null = Uia @('focus','HistorySearchBox')
+    $null = Uia @('send-keys','tab down','--via','send-input')
+    $null = Uia @('wait-for','HistoryCheckedSelectionSummary','--value','0 of 1 checked','-t','3000')
+    $null = Uia @('send-keys','up','--via','send-input')
+    $null = Uia @('wait-for','HistoryCheckedSelectionSummary','--value','0 of 2 checked','-t','3000')
+    foreach ($step in 1..4) {
+        $null = Uia @('send-keys','tab','--via','send-input')
+        $owner = (Uia @('get-focused')).element
+        if ($owner.automationId -eq 'HistoryEntryRevertCheckBox') { break }
     }
+    if ($owner.automationId -ne 'HistoryEntryRevertCheckBox' -or $owner.name -ne 'Revert Breaking-renamed-1.mkv') {
+        throw "Could not Tab to the first checkbox. Settled on $($owner.automationId) '$($owner.name)'."
+    }
+    $null = Uia @('send-keys','space','--via','send-input')
+    $null = Uia @('wait-for','RevertCheckedFilesButton','--property','Name','--value','Revert Checked Files (1)','-t','3000')
+    Revert -Checked -Cancel
+    Assert-Focus 'RevertCheckedFilesButton' 'Revert Checked Files (1)'
+    Assert-File 1 $false
+    Assert-File 2 $false
+    Revert -Checked
+    Assert-Focus 'HistoryRevertResultDismiss'
+    Assert-Result 'Revert complete' 'Reverted 1 file.'
+    Assert-File 1 $true
+    Assert-File 2 $false
+    $null = Uia @('wait-for','HistoryCheckedSelectionSummary','--value','0 of 1 checked','-t','3000')
+    Revert
+    Assert-Focus 'HistoryRevertResultDismiss'
+    Assert-Result 'Revert complete' 'Breaking-renamed-2.mkv'
+    Assert-File 2 $true
 
     $lock = Hold-Journal
     try {
         Revert
         Assert-PendingRevert $lock
-        $null = Uia @('wait-for','HistoryStatusText','--value','Revert error: History is busy','--contains','-t','20000')
+        Assert-Result 'Revert failed' 'History is busy. Wait a moment, then try again.' 20000
     } finally { $lock.Dispose() }
-    $hidden = Uia @('wait-for','HistoryRevertResultToggle','--gone','-t','1500')
-    if ($hidden.timedOut -or (Uia @('get-value','HistorySearchBox')).text -ne 'Breaking') {
-        throw 'Stale success or lost filter after lock timeout.'
-    }
-    Assert-Focus 'UndoSelectedSessionButton'
-    if (!(Test-Path "$root\Breaking-renamed-2.mkv") -or (Test-Path "$root\Breaking-original-2.mkv")) {
-        throw 'The blocked session changed on disk.'
-    }
+    Assert-Focus 'RevertSessionButton'
+    Assert-File 3 $false
 
     # Export is also WinUI's automatic toolbar fallback. Exercise both direct UIA
     # focus and a detour through the window footer, without invoking either button.
@@ -125,16 +176,11 @@ try {
             }
             $null = Uia @('focus','ExportHistoryButton')
         } finally { $lock.Dispose() }
-        $null = Uia @('wait-for','HistoryRevertResultToggle','-t','4000')
+        Assert-Result 'Revert complete' 'Reverted 1 file.'
         Assert-Focus 'ExportHistoryButton'
     }
-    foreach ($n in 1..3) {
-        if ([IO.File]::ReadAllText("$root\Breaking-original-$n.mkv") -ne "Synthetic History fixture $n" -or
-            (Test-Path "$root\Breaking-renamed-$n.mkv")) { throw "Unexpected revert outcome for $n" }
-    }
-    if (!(Test-Path "$root\Breaking-renamed-4.mkv") -or (Test-Path "$root\Breaking-original-4.mkv")) {
-        throw 'The unrelated session changed.'
-    }
+    foreach ($n in 1..4) { Assert-File $n $true }
+    Assert-File 5 $false
 } finally {
     try {
         & winapp ui yield | Out-Null
@@ -148,4 +194,4 @@ try {
         $app.Dispose()
     }
 }
-"PASS: header focus, Clear disabled under lock, lock failure, direct and footer-to-Export focus and file outcomes. Fixture: $root"
+"PASS: session arrows, checkbox Tab/Space, cancel, both scopes, repeated success, lock failure, accessible results, Export focus and files. Fixture: $root"

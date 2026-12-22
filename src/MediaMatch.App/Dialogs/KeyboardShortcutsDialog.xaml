@@ -24,11 +24,17 @@
 
     <ScrollViewer x:Name="ShortcutScrollViewer" VerticalScrollBarVisibility="Auto"
                   IsTabStop="True"
+                  BorderThickness="0"
                   Padding="4"
                   UseSystemFocusVisuals="True"
                   AutomationProperties.Name="Keyboard shortcut list"
                   AutomationProperties.AutomationId="ShortcutScrollViewer">
-        <StackPanel MinWidth="440" Spacing="16">
+        <StackPanel MinWidth="0" Margin="0,0,0,8" Spacing="16">
+            <StackPanel.Resources>
+                <Style TargetType="TextBlock">
+                    <Setter Property="TextWrapping" Value="Wrap" />
+                </Style>
+            </StackPanel.Resources>
             <TextBlock
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Style="{StaticResource BodyTextBlockStyle}"
@@ -54,6 +60,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
                     <Border Grid.Row="0" Style="{StaticResource ShortcutKeycapStyle}">
@@ -69,12 +76,12 @@
                     <Border Grid.Row="2" Style="{StaticResource ShortcutKeycapStyle}">
                         <TextBlock Text="Delete" />
                     </Border>
-                    <TextBlock Grid.Row="2" Grid.Column="1" Text="Remove selected files" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="Remove focused file" VerticalAlignment="Center" />
 
                     <Border Grid.Row="3" Style="{StaticResource ShortcutKeycapStyle}">
                         <TextBlock Text="Ctrl + Z" />
                     </Border>
-                    <TextBlock Grid.Row="3" Grid.Column="1" Text="Undo the completed batch" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" Text="Revert the completed batch" VerticalAlignment="Center" />
 
                     <Border Grid.Row="4" Style="{StaticResource ShortcutKeycapStyle}">
                         <TextBlock Text="F5" />
@@ -100,6 +107,16 @@
                         <TextBlock Text="Ctrl + P" />
                     </Border>
                     <TextBlock Grid.Row="8" Grid.Column="1" Text="Open Presets" VerticalAlignment="Center" />
+
+                    <Border Grid.Row="9" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock Text="Ctrl + Shift + 1&#x2013;9"
+                                   AutomationProperties.Name="Ctrl + Shift + 1 through 9" />
+                    </Border>
+                    <TextBlock Grid.Row="9" Grid.Column="1"
+                               Text="Apply a preset assigned to that numbered slot"
+                               VerticalAlignment="Center"
+                               TextWrapping="Wrap"
+                               AutomationProperties.AutomationId="ShortcutPresetRange" />
                 </Grid>
             </StackPanel>
 
@@ -122,7 +139,7 @@
                     <Border Grid.Row="0" Style="{StaticResource ShortcutKeycapStyle}">
                         <TextBlock Text="Ctrl + 1 through 6" />
                     </Border>
-                    <TextBlock Grid.Row="0" Grid.Column="1" Text="Switch Home tabs: Rename, Episodes, Subtitles, SFV, Filter, or List" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="Switch workspaces: Rename, Episodes, Subtitles, Checksums, Filter, or List" VerticalAlignment="Center" TextWrapping="Wrap" />
 
                     <Border Grid.Row="1" Style="{StaticResource ShortcutKeycapStyle}">
                         <TextBlock Text="Ctrl + ," />

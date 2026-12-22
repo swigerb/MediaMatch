@@ -7,30 +7,36 @@ namespace MediaMatch.App.Services;
 /// </summary>
 public static class HomePageLayoutMetrics
 {
-    /// <summary>Maximum planned height of one warning-free paired review row.</summary>
+    /// <summary>Budget for a standard two-line pair with its cards side by side.</summary>
     public const double CompactReviewRowHeight = 56;
 
-    /// <summary>Keep at least three complete paired rows at minimum window size.</summary>
+    /// <summary>
+    /// Two 20 + 16 DIP text groups, 12 DIP of padding and a separator. Across three pairs
+    /// the remaining space allows for rounding and one extra line of filename text.
+    /// </summary>
+    public const double StackedReviewRowHeight = 92;
+
+    /// <summary>Keep at least three complete standard paired rows in the review list.</summary>
     public const double ListViewportFloor = 3 * CompactReviewRowHeight;
 
     /// <summary>Upper bound so an unusually tall first row cannot force an oversized page.</summary>
     public const double ListViewportCeiling = 240;
+    private const double StackedListViewportCeiling = 384;
 
-    /// <summary>Viewport limits where the paired empty-state controls cannot be reached safely.</summary>
-    public const double CompactEmptyStateMaximumWidth = 520;
-    public const double CompactEmptyStateMaximumHeight = 640;
-
-    /// <summary>Hides focusable empty-state actions only in the minimum compact layout.</summary>
+    /// <summary>Keeps both empty-state input actions available at every valid viewport size.</summary>
     public static bool ShowEmptyStateControls(double viewportWidth, double viewportHeight) =>
         double.IsFinite(viewportWidth) &&
-        double.IsFinite(viewportHeight) &&
-        (viewportWidth > CompactEmptyStateMaximumWidth || viewportHeight > CompactEmptyStateMaximumHeight);
+        double.IsFinite(viewportHeight);
 
     /// <summary>
-    /// Minimum list viewport so at least one realized review row is fully visible.
+    /// Reserve three standard pairs even before realization. Let a taller first row (e.g. a
+    /// stacked conflict with comparison and actions) grow the viewport, not the whole list.
     /// </summary>
-    public static double ListViewportMinimum(double measuredRowHeight) =>
-        Math.Min(ListViewportCeiling, Math.Max(ListViewportFloor, Math.Ceiling(Positive(measuredRowHeight))));
+    public static double ListViewportMinimum(double measuredRowHeight, bool isStacked = false) =>
+        Math.Clamp(
+            Math.Ceiling(Positive(measuredRowHeight)),
+            isStacked ? 3 * StackedReviewRowHeight : ListViewportFloor,
+            isStacked ? StackedListViewportCeiling : ListViewportCeiling);
 
     /// <summary>Counts complete paired rows that fit in a measured review viewport.</summary>
     public static int CompleteRowsInViewport(double viewportHeight, double rowHeight)
@@ -111,7 +117,7 @@ public static class HomePageLayoutMetrics
         double flexibleRowMarginTop,
         double flexibleRowMarginBottom)
     {
-        if (double.IsNaN(viewportHeight) || viewportHeight <= 0)
+        if (!double.IsFinite(viewportHeight) || viewportHeight <= 0)
             return double.NaN;
 
         var fixedHeight = Positive(verticalPadding) + Positive(rowSpacing) * Math.Max(0, rowHeights.Count - 1);
@@ -121,12 +127,15 @@ public static class HomePageLayoutMetrics
                 fixedHeight += Positive(rowHeights[i]);
         }
 
-        return Math.Ceiling(Math.Max(
+        var height = Math.Ceiling(Math.Max(
             viewportHeight,
             fixedHeight +
             Positive(minimumFlexibleRowHeight) +
             Positive(flexibleRowMarginTop) +
             Positive(flexibleRowMarginBottom)));
+
+        // During navigation an unbounded measure can reach LayoutUpdated before Unloaded.
+        return height < float.MaxValue ? height : double.NaN;
     }
 
     private static double Positive(double value) => double.IsNaN(value) || value < 0 ? 0 : value;

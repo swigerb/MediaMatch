@@ -10,94 +10,78 @@
         <converters:BoolToVisibilityConverter x:Key="BoolToVisibility" />
     </UserControl.Resources>
 
-    <Border
-        Padding="16"
-        Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-        BorderThickness="1"
-        CornerRadius="6">
-        <StackPanel Spacing="12">
-            <StackPanel Spacing="2">
-                <TextBlock
-                    Style="{StaticResource BodyStrongTextBlockStyle}"
-                    Text="Local Offline Index"
-                    AutomationProperties.HeadingLevel="Level3" />
-                <TextBlock
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="Keyless offline movie and series identity matching"
-                    TextWrapping="Wrap" />
-            </StackPanel>
+    <StackPanel MinWidth="280" MaxWidth="420" Spacing="12">
+        <TextBlock
+            x:Name="LocalImdbIndexStatus"
+            Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"
+            AutomationProperties.AutomationId="LocalImdbIndexStatus"
+            AutomationProperties.LiveSetting="Polite" />
 
-            <TextBlock
-                x:Name="LocalImdbIndexStatus"
-                Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"
-                AutomationProperties.AutomationId="LocalImdbIndexStatus"
-                AutomationProperties.LiveSetting="Polite" />
-
+        <StackPanel Spacing="4">
+            <TextBlock Text="Include TV series" TextWrapping="Wrap" />
             <ToggleSwitch
-                Header="Include TV series"
                 IsOn="{x:Bind ViewModel.IncludeTv, Mode=TwoWay}"
                 IsEnabled="{x:Bind ViewModel.CanDownload, Mode=OneWay}"
                 AutomationProperties.AutomationId="LocalImdbIncludeTvToggle"
                 AutomationProperties.HelpText="Include TV series and miniseries when the index is next downloaded"
                 AutomationProperties.Name="Include TV series in local IMDb index" />
-
-            <StackPanel
-                Orientation="Horizontal"
-                Spacing="8">
-                <Button
-                    Command="{x:Bind ViewModel.DownloadIndexCommand}"
-                    Content="Download / Update Index"
-                    Style="{StaticResource AccentButtonStyle}"
-                    AutomationProperties.AutomationId="LocalImdbDownloadButton"
-                    AutomationProperties.Name="Download or update local IMDb index" />
-                <Button
-                    Command="{x:Bind ViewModel.CancelDownloadCommand}"
-                    Content="Cancel"
-                    IsEnabled="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
-                    Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
-                    AutomationProperties.AutomationId="LocalImdbCancelButton"
-                    AutomationProperties.Name="Cancel local IMDb index update" />
-                <Button
-                    Command="{x:Bind ViewModel.RemoveIndexCommand}"
-                    Content="Remove Index"
-                    AutomationProperties.AutomationId="LocalImdbRemoveButton"
-                    AutomationProperties.Name="Remove local IMDb index" />
-            </StackPanel>
-
-            <StackPanel
-                Spacing="6"
-                Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                <ProgressBar
-                    IsIndeterminate="{x:Bind ViewModel.IsProgressIndeterminate, Mode=OneWay}"
-                    Maximum="100"
-                    Value="{x:Bind ViewModel.ProgressBarValue, Mode=OneWay}"
-                    AutomationProperties.AutomationId="LocalImdbIndexProgress"
-                    AutomationProperties.Name="Local IMDb index update progress" />
-                <TextBlock
-                    x:Name="LocalImdbIndexProgressText"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}"
-                    TextWrapping="Wrap"
-                    AutomationProperties.AutomationId="LocalImdbIndexProgressText"
-                    AutomationProperties.LiveSetting="Polite" />
-            </StackPanel>
-
-            <InfoBar
-                x:Name="LocalImdbIndexError"
-                IsClosable="False"
-                IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
-                Message="{x:Bind ViewModel.ErrorText, Mode=OneWay}"
-                Severity="Error"
-                AutomationProperties.AutomationId="LocalImdbIndexError"
-                AutomationProperties.LiveSetting="Assertive"
-                AutomationProperties.Name="{x:Bind ViewModel.ErrorText, Mode=OneWay}" />
-
-            <TextBlock
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="Uses IMDb Non-Commercial Datasets for personal and non-commercial use only. Information courtesy of IMDb (https://www.imdb.com). Used with permission for personal/non-commercial use."
-                TextWrapping="Wrap"
-                AutomationProperties.AutomationId="LocalImdbDisclaimer" />
         </StackPanel>
-    </Border>
+
+        <StackPanel
+            Orientation="Horizontal"
+            Spacing="8">
+            <Button
+                Command="{x:Bind ViewModel.DownloadIndexCommand}"
+                Content="{x:Bind ViewModel.DownloadActionText, Mode=OneWay}"
+                Style="{StaticResource AccentButtonStyle}"
+                AutomationProperties.AutomationId="LocalImdbDownloadButton"
+                AutomationProperties.Name="Download or update local IMDb index" />
+            <Button
+                Command="{x:Bind ViewModel.CancelDownloadCommand}"
+                Content="Cancel"
+                IsEnabled="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                AutomationProperties.AutomationId="LocalImdbCancelButton"
+                AutomationProperties.Name="Cancel local IMDb index update" />
+            <Button
+                Command="{x:Bind ViewModel.RemoveIndexCommand}"
+                Content="Remove Index"
+                AutomationProperties.AutomationId="LocalImdbRemoveButton"
+                AutomationProperties.Name="Remove local IMDb index" />
+        </StackPanel>
+
+        <StackPanel
+            Spacing="6"
+            Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+            <ProgressBar
+                IsIndeterminate="{x:Bind ViewModel.IsProgressIndeterminate, Mode=OneWay}"
+                Maximum="100"
+                Value="{x:Bind ViewModel.ProgressBarValue, Mode=OneWay}"
+                AutomationProperties.AutomationId="LocalImdbIndexProgress"
+                AutomationProperties.Name="Local IMDb index update progress" />
+            <TextBlock
+                x:Name="LocalImdbIndexProgressText"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}"
+                TextWrapping="Wrap"
+                AutomationProperties.AutomationId="LocalImdbIndexProgressText"
+                AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+
+        <InfoBar
+            x:Name="LocalImdbIndexError"
+            IsClosable="False"
+            IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+            Message="{x:Bind ViewModel.ErrorText, Mode=OneWay}"
+            Severity="Error"
+            AutomationProperties.AutomationId="LocalImdbIndexError"
+            AutomationProperties.LiveSetting="Assertive"
+            AutomationProperties.Name="{x:Bind ViewModel.ErrorText, Mode=OneWay}" />
+
+        <TextBlock
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            Text="Uses IMDb Non-Commercial Datasets for personal and non-commercial use only. Information courtesy of IMDb (https://www.imdb.com). Used with permission for personal/non-commercial use."
+            TextWrapping="Wrap"
+            AutomationProperties.AutomationId="LocalImdbDisclaimer" />
+    </StackPanel>
 </UserControl>

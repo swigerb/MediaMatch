@@ -104,6 +104,16 @@ internal sealed class PageFocusReturn
     private void OnPointerPressed(object sender, PointerRoutedEventArgs args) =>
         _pending?.Policy.ObserveInput(App.MainWindow.HasOpenModalDialog());
 
+    // A late handoff must not cancel the observer for a newer command.
+    public bool TryRelease(Request? request)
+    {
+        if (request is null || !ReferenceEquals(request, _pending))
+            return false;
+
+        Cancel();
+        return true;
+    }
+
     public void Cancel()
     {
         if (_pending is not { } request)

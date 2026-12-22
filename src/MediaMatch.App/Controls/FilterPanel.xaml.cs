@@ -15,6 +15,11 @@ public sealed partial class FilterPanel : UserControl
     public event EventHandler? SendFilteredFilesRequested;
     public event Action<string>? InspectMediaInfoRequested;
 
+    // Only the toolbar is Auto-sized. Feeding the actual star heights back to Home would prevent shrinking.
+    internal double MinimumContentHeight => Math.Max(MinHeight,
+        FilterLayout.Padding.Top + FilterLayout.Padding.Bottom + FilterLayout.RowSpacing +
+        ToolbarRow.ActualHeight + FileRow.MinHeight + ResultsLayout.RowSpacing + DetailRow.MinHeight);
+
     public FilterPanel()
     {
         ViewModel = new FilterPanelViewModel();
@@ -90,14 +95,12 @@ public sealed partial class FilterPanel : UserControl
             InspectMediaInfoRequested?.Invoke(filePath);
     }
 
-    private void SetTab0(object sender, RoutedEventArgs e) => SelectTab(0);
-    private void SetTab1(object sender, RoutedEventArgs e) => SelectTab(1);
-    private void SetTab2(object sender, RoutedEventArgs e) => SelectTab(2);
-    private void SetTab3(object sender, RoutedEventArgs e) => SelectTab(3);
-    private void SetTab4(object sender, RoutedEventArgs e) => SelectTab(4);
-
-    private void SelectTab(int index)
+    private void DetailTab_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
+        if (sender.SelectedItem is null)
+            return;
+
+        var index = sender.Items.IndexOf(sender.SelectedItem);
         if (ViewModel.SelectedTabIndex == index)
             return;
 

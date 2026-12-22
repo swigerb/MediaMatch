@@ -538,7 +538,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
 
             return CommandExecutionResult.Failure(
                 request.Command,
-                "Native console post-actions are not supported. Post-actions require the terminal mediamatch CLI or a future reviewed-plan post-action design; no files were changed.",
+                "Native console post-actions are not supported. Post-actions require the MediaMatch terminal CLI or a future reviewed-plan post-action design; no files were changed.",
                 MediaMatchExitCodes.UsageOrConfiguration);
         }
 
@@ -674,7 +674,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 request.Command,
                 _subtitleProviders.Count == 0
                     ? "No subtitle providers are registered."
-                    : "No subtitle provider is configured. Set opensubtitles_api_key with 'mediamatch config set'.",
+                    : "No subtitle provider is configured. Set opensubtitles_api_key with the 'config set' command.",
                 MediaMatchExitCodes.UsageOrConfiguration);
 
         var query = Path.GetFileNameWithoutExtension(path);
@@ -1185,14 +1185,34 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         string workingDirectory)
     {
         var mediaType = ResolveMediaType(request.MediaType, file);
+        var preset = ProductionWorkflowSettings.FindPreset(settings, request.Preset);
         var configured = mediaType == MediaType.Movie
             ? request.MovieOutputRoot
             : request.EpisodeOutputRoot;
-        var configuredRoot = request.OutputRoot ??
-            configured ??
-            (mediaType == MediaType.Movie
-                ? settings.OutputFolders.MoviesRoot
-                : settings.OutputFolders.SeriesRoot);
+        var requestedRoot = request.OutputRoot ?? configured;
+        if (requestedRoot is not null)
+        {
+            return new PreviewRoot(
+                Resolve(workingDirectory, requestedRoot),
+                InPlace: false);
+        }
+        if (!string.IsNullOrWhiteSpace(preset?.OutputFolder))
+            return new PreviewRoot(
+                Resolve(workingDirectory, preset.OutputFolder),
+                InPlace: false);
+
+        if (preset?.InPlace == true)
+        {
+            return new PreviewRoot(
+                Resolve(
+                    workingDirectory,
+                    Path.GetDirectoryName(file) ?? workingDirectory),
+                InPlace: true);
+        }
+
+        var configuredRoot = mediaType == MediaType.Movie
+            ? settings.OutputFolders.MoviesRoot
+            : settings.OutputFolders.SeriesRoot;
         if (string.IsNullOrWhiteSpace(configuredRoot))
         {
             return new PreviewRoot(
@@ -1366,10 +1386,14 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             .Concat(providerErrors)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
+        var hasConfigurationFailure = failureScope.Failures.Any(
+            failure => failure.IsConfigurationOrAvailabilityFailure);
         return result with
         {
             Status = "error",
-            ExitCode = MediaMatchExitCodes.UsageOrConfiguration,
+            ExitCode = hasConfigurationFailure
+                ? MediaMatchExitCodes.UsageOrConfiguration
+                : MediaMatchExitCodes.OperationalFailure,
             Errors = errors,
             Message = providerErrors[0]
         };

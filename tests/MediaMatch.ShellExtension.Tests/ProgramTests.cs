@@ -59,6 +59,25 @@ public sealed class ProgramTests
     }
 
     [Fact]
+    public void BuildPresetArguments_InPlacePresetSelectsNamedPresetAndStaysDryRun()
+    {
+        var preset = new PresetDefinition
+        {
+            Name = "Simple In-Place",
+            InPlace = true
+        };
+
+        Program.BuildPresetArguments(preset, [@"C:\Input\Movie.mkv"])
+            .Should().Equal(
+                "rename",
+                "--path",
+                @"C:\Input\Movie.mkv",
+                "--preset",
+                "Simple In-Place",
+                "--dry-run");
+    }
+
+    [Fact]
     public void ResolveCliPath_UsesInstallRootInsteadOfDecoyWorkingDirectory()
     {
         var root = Directory.CreateTempSubdirectory("MediaMatch_shell_root_");
