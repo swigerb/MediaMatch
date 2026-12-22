@@ -182,18 +182,58 @@ public sealed class WindowsReleaseWorkflowTests
     }
 
     [Fact]
-    public void NoWindowsDraftWithoutStoreQualificationAndNoPromotionBeforeBothNativeJobs()
+    public void WindowsDraft_VerifiesSuppliedStoreQualificationBeforeCreationAndNeverRequiresIt()
     {
         var workflow = File.ReadAllText(WorkflowPath);
+        var beforeJobs = workflow[..workflow.IndexOf("\njobs:", StringComparison.Ordinal)];
+        beforeJobs.Should().MatchRegex(@"(?m)^      store_wack_run_id:\s*$\s+description: Optional ");
+        beforeJobs.Should().MatchRegex(@"(?m)^      store_upload_sha256:\s*$\s+description: Optional ");
+
         var draft = workflow[workflow.IndexOf("- name: Create private draft release", StringComparison.Ordinal)..];
+        var guard = draft.IndexOf("if ($storeEvidenceSupplied)", StringComparison.Ordinal);
         var proof = draft.IndexOf("Assert-StoreWackRun.ps1", StringComparison.Ordinal);
-        proof.Should().BeGreaterThanOrEqualTo(0);
+        guard.Should().BeGreaterThanOrEqualTo(0);
+        proof.Should().BeGreaterThan(guard);
         proof.Should().BeLessThan(draft.IndexOf("gh release create", StringComparison.Ordinal));
+        // Either field alone triggers verification, which then rejects the missing half.
+        foreach (var field in new[] { "STORE_WACK_RUN", "STORE_UPLOAD_SHA256" })
+        {
+            draft.Should().Contain($"-not [string]::IsNullOrWhiteSpace($env:{field})");
+        }
+
+        var absent = workflow[workflow.IndexOf("- name: Require absent release and tag", StringComparison.Ordinal)..];
+        absent[..absent.IndexOf("- name: Validate explicit package versions", StringComparison.Ordinal)]
+            .Should().Contain("if ($storeEvidenceSupplied)")
+            .And.Contain("Assert-StoreWackRun.ps1")
+            .And.Contain("Assert-WindowsReleaseAbsent.ps1");
+
         var store = File.ReadAllText(Path.Combine(RepositoryRoot, ".github", "workflows", "store-qualification.yml"));
         GetJobBlock(store, "arm64").Should().Contain("needs: [package, x64]").And.Contain("-Stage arm64");
         GetJobBlock(store, "x64").Should().Contain("-Stage x64");
         GetJobBlock(store, "qualify").Should().Contain("needs: [package, x64, arm64]").And.Contain("-Stage Promote");
         store.Should().NotContain("continue-on-error").And.NotContain("upload-artifact");
+    }
+
+    [Theory]
+    [InlineData("99", "", "UploadSha256")]
+    [InlineData("", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "RunId")]
+    public void WindowsDraft_RejectsPartialStoreEvidence(
+        string runId,
+        string uploadSha256,
+        string missingParameter)
+    {
+        RunPowerShell(
+            "$ErrorActionPreference = 'Stop'; " +
+            "& $env:WACK_GATE -Repository example/test -SourceSha ('a' * 40) " +
+            "-RunId $env:WACK_RUN -UploadSha256 $env:WACK_UPLOAD",
+            new Dictionary<string, string?>
+            {
+                ["WACK_GATE"] = Path.Combine(RepositoryRoot, "scripts", "release", "Assert-StoreWackRun.ps1"),
+                ["WACK_RUN"] = runId,
+                ["WACK_UPLOAD"] = uploadSha256
+            },
+            expectedSuccess: false,
+            expectedError: missingParameter);
     }
 
     [Fact]

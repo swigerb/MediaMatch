@@ -74,24 +74,32 @@ components, and do not claim missing upstream license text is available.
 ## Release workflow
 
 The Windows candidate workflow is manual-only and draft-only. First merge the intended changes
-onto `master` and complete the [Store installed-validation and WACK gate](../../docs/distribution/store-qualification.md#release-gate).
-Use the successful Store Actions run ID and the SHA-256 of **that run's promoted `.msixupload`**:
+onto `master`, then dispatch the workflow for that commit:
 
 ```powershell
 gh workflow run release-windows.yml --repo swigerb/MediaMatch --ref master `
-  -f source_sha=<full-integrated-master-sha> -f create_draft=true -f prerelease=false `
-  -f store_wack_run_id=<successful-store-actions-run-id> -f store_upload_sha256=<64-hex-upload-digest>
+  -f source_sha=<full-integrated-master-sha> -f create_draft=true -f prerelease=false
 ```
 
 Omit `source_sha` to use the exact SHA of the dispatched `master` ref. If it is supplied, it must be
 a full SHA that exactly matches the dispatched ref; the workflow never accepts an arbitrary ref.
 The checkout has credential persistence disabled. One trusted job runs dependency, build, serial
 test and packaging gates. Set `create_draft=false` for a local-only package and round-trip
-verification; this path performs no GitHub release operation and cannot qualify a Store upload.
-For **every** draft, including a prerelease, GitHub must report the matching workflow, SHA, build,
-both successful native WACK jobs and the exact digest-named promotion job in the same attempt.
-The workflow checks this before building and again immediately before creating a draft. A
-green package-only run, stale SHA, skipped native step or pasted local "PASS" is insufficient.
+verification; this path performs no GitHub release operation.
+
+The direct channel (the Velopack Setup installers, portable ZIPs, update feeds and checksums for
+`win-x64` and `win-arm64`) does not depend on Microsoft Store qualification. The Store evidence
+inputs are optional and must be supplied together:
+
+```powershell
+  -f store_wack_run_id=<successful-store-actions-run-id> -f store_upload_sha256=<64-hex-upload-digest>
+```
+
+When they are supplied, GitHub must report the matching `store-qualification.yml` workflow, SHA,
+build, both successful native WACK jobs and the exact digest-named promotion job in the same
+attempt. The workflow checks this before building and again immediately before creating a draft.
+Supplying only one of the two inputs fails. The Store upload itself is produced separately by
+[`store-package.yml`](#store-upload-package).
 
 Set `create_draft=true` to continue through the Releases API only after the local package is
 verified. Release discovery lists every release, including drafts, across all pages and fails
@@ -126,19 +134,19 @@ version with a prerelease label.
 1. Prepare the stable version and its `docs\releases\windows-<Version>.md` notes in the held
    release lane. The `1.0.0` identity and notes state the unsigned SmartScreen warning and that
    upgrading requires running the new Setup.exe because in-app updates are not implemented.
-2. Obtain the successful WACK run ID and promoted Store upload digest for the integrated source.
-   Dispatch the Windows candidate workflow for the exact source SHA with `create_draft=true` and
+2. Dispatch the Windows candidate workflow for the exact source SHA with `create_draft=true` and
    `prerelease=false`. The workflow creates a private draft containing both the unchanged
-   `win-x64` channel and the separate `win-arm64` channel; it never publishes it.
+   `win-x64` channel and the separate `win-arm64` channel (Setup installer, portable ZIP,
+   full package, update feeds and checksums for each); it never publishes it.
 3. Confirm the local and downloaded-candidate verification results, the exact tag and source SHA,
    the expected draft/non-prerelease flags, and the release asset set.
 4. Obtain independent code review and the required native maintainer checks, including the
    preview-to-stable and ARM64-native paths. Resolve pending D-Q3 (no automatic NAS/WinGet),
    D-Q5 (stable `win-x64` channel), and D-Q7 (unsigned installer) decisions.
-5. Before publishing, verify that the draft target still matches the approved integrated source
-   and that the WACK run is still successful; rerun qualification for changed source or bytes.
-   The maintainer publishes the verified draft by hand only after all required gates pass.
-   NAS and WinGet packaging remain separate explicit dispatches after that publication.
+5. Before publishing, verify that the draft target still matches the approved integrated source.
+   The maintainer publishes the verified draft by hand only after all required gates pass, for
+   example `gh release edit v1.0.0 --draft=false --latest`. NAS and WinGet packaging remain
+   separate explicit dispatches after that publication.
 
 After independent review, any native Windows 11 sign-off, and maintainer approval, publish the draft
 from the GitHub Releases page or with an explicit maintainer command. Publishing does not trigger
@@ -147,6 +155,42 @@ NAS or WinGet automation. The maintainer must explicitly dispatch `nas-build.yml
 The release workflow never performs that transition or dispatch. Roll back an unwanted candidate
 before publication by deleting that specific draft release manually. The workflow does not perform
 deletion or mutate an existing release.
+
+## Store upload package
+
+`.github/workflows/store-package.yml` builds the Microsoft Store upload on a hosted Windows runner.
+It is separate from the direct release so a Store problem never blocks the GitHub release.
+
+| Trigger | What it builds |
+| --- | --- |
+| `pull_request` touching the Store packaging inputs | A placeholder-identity bundle (`-LocalValidation`) and a validation of the listing folder. Not uploadable. |
+| `workflow_dispatch` on `master` | The unsigned x64 and ARM64 MSIX files, the `.msixbundle`, the `.msixupload` (bundle plus both `.appxsym` symbol packages), the zipped listing folder and `SHA256SUMS.store.txt`. |
+
+The reserved Store identity comes from repository variables (Partner Center > Media Match >
+Product identity). These are public identifiers, not secrets; the run fails early and names any
+that are unset:
+
+```powershell
+gh variable set MEDIAMATCH_STORE_PACKAGE_NAME           --body '<Package/Identity/Name>'
+gh variable set MEDIAMATCH_STORE_PUBLISHER              --body 'CN=<Package/Identity/Publisher GUID>'
+gh variable set MEDIAMATCH_STORE_DISPLAY_NAME           --body '<Package/Properties/DisplayName>'
+gh variable set MEDIAMATCH_STORE_PUBLISHER_DISPLAY_NAME --body '<Package/Properties/PublisherDisplayName>'
+gh variable set MEDIAMATCH_STORE_PACKAGE_FAMILY_NAME    --body '<Package family name>'
+gh variable set MEDIAMATCH_STORE_ID                     --body '<12-character Store ID>'
+gh workflow run store-package.yml --repo swigerb/MediaMatch --ref master -f release_tag=v1.0.0
+```
+
+`pack-store-bundle.ps1` recomputes the package family name from the supplied name and publisher and
+refuses a mismatch, so a mistyped value cannot produce a package. The optional `release_tag` input
+attaches the assets to that existing GitHub release (the only job with `contents: write`). The
+workflow never calls Partner Center: uploading the `.msixupload` and importing the listing remain
+manual owner steps, described in [Store submission](../../docs/distribution/store-submission.md).
+
+`scripts\release\Test-StoreListingFolder.ps1 -Folder <listing folder>` validates a Partner Center
+**Import folder** package before it ships: exactly one root `.csv` with the exported
+`Field,ID,Type (Type),default,en-us` header, only `.csv` and `.png` files, image paths that start
+with the root folder name, the documented length and size limits, a caption for every screenshot
+and no orphan images.
 
 ## Visual evidence in Windows Sandbox
 

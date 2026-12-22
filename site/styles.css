@@ -94,6 +94,13 @@ h3 { font-size: clamp(1.4rem, 2vw, 1.8rem); margin-block: .75rem; }
 footer { border-top: 1px solid var(--rule); }
 .foot { min-height: 5rem; flex-wrap: wrap; }
 .foot .brand { margin-right: auto; font-size: 1rem; }
+.doc { padding-block: clamp(3rem, 7vw, 6rem); max-width: 46rem; }
+.doc h1 { font-size: clamp(2.4rem, 5vw, 3.6rem); }
+.doc h2 { font-size: 1.35rem; letter-spacing: -.02em; margin-block: 2.4rem .7rem; }
+.doc p { line-height: 1.7; color: var(--muted); margin-block: 0 1rem; }
+.doc .updated { margin-block: .9rem 1.8rem; font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--cyan); }
+.doc a { color: var(--cyan); text-decoration: underline; text-underline-offset: .22em; }
+.doc code { font-family: "Cascadia Mono", Consolas, monospace; font-size: .92em; color: var(--ink); }
 @media (max-width: 54rem) {
   .hero { grid-template-columns: 1fr; gap: 2.5rem; }
   .intro, .preview { width: min(100%, 38rem); margin-inline: auto; }

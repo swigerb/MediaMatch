@@ -1,39 +1,46 @@
-# Media Match Microsoft Store listing draft
+# Media Match Microsoft Store listing
 
-> **Draft, not a live listing.** The Microsoft Store is the planned official
-> Windows channel; the name is reserved under MightyB. Nothing here authorizes
-> submission or publication. The owner must approve the copy against the exact
-> qualified package and complete the outstanding fields.
+> **Not a live listing.** The Microsoft Store is the official Windows channel and
+> the name is reserved under MightyB, but Media Match is not available in the
+> Store until Microsoft certifies a submission. The listing text and screenshots
+> are committed as a Partner Center import folder; the owner reviews them and
+> performs every Partner Center step ([runbook](store-submission.md)).
 
-This field map uses [PodWin's field map](https://github.com/swigerb/PodWin/blob/cc67fcd44274252971e03188270d204d3ee9aaee/docs/distribution/store-listing.md)
+The source of truth for the English (United States) listing is
+`store-submission/listing-imports/1.0.0/MediaMatch-1.0.0-store-listing/`: one CSV
+with the exported `Field,ID,Type (Type),default,en-us` columns plus the PNG
+screenshots under `screenshots/`. In Partner Center choose **Store listings >
+English (United States) > Import listings > Import folder** and select that folder
+(unzipped from the release asset, or straight from a checkout). The folder is
+checked by `scripts\release\Test-StoreListingFolder.ps1` and by the tests in
+`StoreListingFolderTests`. This page explains the choices behind each field.
+
+The field map uses [PodWin's field map](https://github.com/swigerb/PodWin/blob/cc67fcd44274252971e03188270d204d3ee9aaee/docs/distribution/store-listing.md)
 as a structural reference only. Do not copy its product identity, URLs, or
 claims.
 
 ## Listing fields
 
-| Field | Draft or decision |
+| Field | Value or decision |
 | --- | --- |
-| Product name | Media Match — confirm the exact reserved display name in Partner Center. |
-| Publisher display name | MightyB — confirm for this product. |
-| Package identity, Store ID, PFN and version | Owner confirmation required; see [Store readiness](store-readiness.md#confirm-the-reserved-product-identity). Do not infer values. |
-| Short description | Review and organize media filenames with metadata-assisted matching. |
-| Description | Media Match helps you review and rename media files on Windows. Select files, match titles against available metadata sources, review proposed names, and apply changes you confirm. Undo is available for recorded rename operations when the original paths remain available. Online matching depends on the selected provider and network; some providers require your own credentials. |
-| Features | Media file matching; proposed-name review; confirmed rename operations; recorded rename history and undo; keyless TVMaze episode and Wikidata movie lookup; local NFO/XML matching. Confirm each against the submission package. |
+| Product name | Media Match — Partner Center takes the name from the package; the CSV repeats it as the title. |
+| Publisher display name | MightyB — confirm against Product identity before the first upload. |
+| Package identity, Store ID, PFN and version | Supplied by the owner as repository variables; see [Submit Media Match to the Microsoft Store](store-submission.md#one-time-setup). Do not infer values. |
+| Short description, description, features, search terms | In the CSV. Plain text, no URLs or HTML. Every claim is limited to behavior in the 1.0 build; subtitles, checksums, music, AI and post-processing are deliberately not advertised because their native acceptance is still open. |
+| What's new | Left blank for the first submission, as Partner Center advises. |
 | Category | Suggested: Utilities and tools, if available in Partner Center; owner to confirm the exact category and any subcategory. |
-| Search terms | media organizer; file renamer; movie; TV; metadata. Owner to confirm. |
-| Listing language | English draft; confirm supported UI and listing languages against the exact package. No other localization is claimed. |
-| Windows requirement | Windows 11 is the intended supported desktop target; native acceptance remains pending. The Store manifest declares `Windows.Desktop` minimum `10.0.22000.0`. Confirm the final package floor and actual supported systems. |
-| Architectures | x64 and native ARM64 planned, subject to package qualification and owner approval ([#246](https://github.com/swigerb/MediaMatch/issues/246), [#247](https://github.com/swigerb/MediaMatch/issues/247)). |
-| Support URL | Candidate: [public GitHub issue tracker](https://github.com/swigerb/MediaMatch/issues). The repository and issue tracker are public; owner must confirm this is the support channel and monitor it. Never post private media, paths, logs or credentials in a public issue. |
-| Privacy policy URL | Not established. The [draft policy](store-privacy-policy.md) is not an approved or published policy URL. Owner must review, publish at an accessible stable URL, and verify it before submission. |
-| Price, markets, audience, discoverability, schedule | Owner decisions; do not assume Partner Center defaults are approved. |
+| Listing language | English (United States) only. No other localization is claimed. |
+| Windows requirement | Windows 11 x64 or ARM64. The Store manifest declares `Windows.Desktop` minimum `10.0.22000.0`. |
+| Architectures | x64 and native ARM64 in one bundle. |
+| Support URL | [Public GitHub issue tracker](https://github.com/swigerb/MediaMatch/issues). The repository and issue tracker are public; the owner must monitor it. Never post private media, paths, logs or credentials in a public issue. |
+| Privacy policy URL | `https://swigerb.github.io/MediaMatch/privacy.html`, published from `site/privacy.html` when the project site deploys. The [verification notes](store-privacy-policy.md) record what the policy states and why. |
+| Price, markets, audience, discoverability, schedule | Owner decisions in Partner Center. |
 | Age rating | Owner completes the rating questionnaire truthfully for the final package; no rating is asserted here. |
-| Artwork and screenshots | Owner-approved Media Match artwork and real screenshots of the exact packaged app are pending. Confirm usage rights, required logos and current [packaged-app image requirements](https://learn.microsoft.com/windows/apps/publish/publish-your-app/msix/screenshots-and-images). |
+| Artwork and screenshots | Real screenshots of the packaged app using fictional media only, at 1920 × 1080 with a caption each. The package supplies the Store logos; no logo override is set. Confirm [packaged-app image requirements](https://learn.microsoft.com/windows/apps/publish/publish-your-app/msix/screenshots-and-images) if they change. |
 
-Use synthetic media and fictional paths for screenshots. Include representative
-selection, review and undo views only if those views work in the qualified
-package. Remove names, personal files, paths, keys and unreleased features. Do
-not reuse another product's screenshots.
+Screenshots use synthetic media and fictional paths. They show no names,
+personal files, paths, keys or unreleased features, and no screenshot is reused
+from another product.
 
 ## Restricted capability explanation
 
@@ -68,7 +75,8 @@ update one another; migration and coexistence have not been qualified.
 
 The owner reviews the listing, policy, privacy URL, screenshots, age rating,
 price, markets and timing; confirms the product identity, exact package
-versions and hashes; and reviews qualification evidence from #246 and #247.
+versions and hashes against `store-build-evidence.json`; and reviews any
+optional WACK qualification evidence from #246 and #247.
 Only after explicit approval may the owner manually complete the
 [MSIX submission](https://learn.microsoft.com/windows/apps/publish/publish-your-app/msix/create-app-submission)
 and private account and agreement steps. No GitHub release triggers submission.

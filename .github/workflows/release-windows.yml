@@ -14,16 +14,16 @@ on:
         type: string
         default: ''
       create_draft:
-        description: Create a private draft only after exact-source Store WACK and direct-channel verification
+        description: Create a private draft after the direct-channel (Velopack and portable) round-trip verification
         required: true
         type: boolean
         default: true
       store_wack_run_id:
-        description: Successful integrated Store qualification Actions run ID (required for any draft)
+        description: Optional successful Store qualification Actions run ID; verified against the release SHA when supplied (supply both Store fields or neither)
         required: false
         type: string
       store_upload_sha256:
-        description: SHA-256 of the promoted Store .msixupload in that run (required for any draft)
+        description: Optional SHA-256 of the promoted Store .msixupload in that run (supply both Store fields or neither)
         required: false
         type: string
       prerelease:
@@ -137,8 +137,12 @@ jobs:
           STORE_WACK_RUN: ${{ inputs.store_wack_run_id }}
           STORE_UPLOAD_SHA256: ${{ inputs.store_upload_sha256 }}
         run: |
-          .\scripts\release\Assert-StoreWackRun.ps1 -Repository $env:GITHUB_REPOSITORY `
-            -SourceSha $env:RELEASE_SOURCE_SHA -RunId $env:STORE_WACK_RUN -UploadSha256 $env:STORE_UPLOAD_SHA256
+          $storeEvidenceSupplied = -not [string]::IsNullOrWhiteSpace($env:STORE_WACK_RUN) -or
+            -not [string]::IsNullOrWhiteSpace($env:STORE_UPLOAD_SHA256)
+          if ($storeEvidenceSupplied) {
+            .\scripts\release\Assert-StoreWackRun.ps1 -Repository $env:GITHUB_REPOSITORY `
+              -SourceSha $env:RELEASE_SOURCE_SHA -RunId $env:STORE_WACK_RUN -UploadSha256 $env:STORE_UPLOAD_SHA256
+          }
           .\scripts\release\Assert-WindowsReleaseAbsent.ps1 `
             -Repository $env:GITHUB_REPOSITORY `
             -Tag $env:RELEASE_TAG
@@ -330,8 +334,12 @@ jobs:
           if ($expectedPrerelease) {
             $prereleaseArguments += '--prerelease'
           }
-          .\scripts\release\Assert-StoreWackRun.ps1 -Repository $env:GITHUB_REPOSITORY `
-            -SourceSha $env:RELEASE_SOURCE_SHA -RunId $env:STORE_WACK_RUN -UploadSha256 $env:STORE_UPLOAD_SHA256
+          $storeEvidenceSupplied = -not [string]::IsNullOrWhiteSpace($env:STORE_WACK_RUN) -or
+            -not [string]::IsNullOrWhiteSpace($env:STORE_UPLOAD_SHA256)
+          if ($storeEvidenceSupplied) {
+            .\scripts\release\Assert-StoreWackRun.ps1 -Repository $env:GITHUB_REPOSITORY `
+              -SourceSha $env:RELEASE_SOURCE_SHA -RunId $env:STORE_WACK_RUN -UploadSha256 $env:STORE_UPLOAD_SHA256
+          }
           gh release create $env:RELEASE_TAG `
             --draft `
             @prereleaseArguments `

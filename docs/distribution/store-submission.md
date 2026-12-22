@@ -1,0 +1,64 @@
+# Submit Media Match to the Microsoft Store
+
+This is the short owner runbook for a Store release. Everything before the upload is automated by
+[`store-package.yml`](../../.github/workflows/store-package.yml); nothing here calls Partner Center
+for you, and no GitHub release submits anything on its own.
+
+## What the automation produces
+
+A manual run of **Store upload package** on `master` builds the unsigned x64 and ARM64 MSIX files,
+bundles them, and publishes these assets as a workflow artifact (and, when `release_tag` is given,
+on that GitHub release):
+
+| File | Use |
+| --- | --- |
+| `MediaMatch-<version>.msixupload` | The package to upload in Partner Center (bundle plus both symbol packages). |
+| `MediaMatch-<version>.msixbundle` | The same bundle without symbols, for installed validation. |
+| `MediaMatch-1.0.0-store-listing.zip` | The listing folder: one CSV and the PNG screenshots. Unzip it before importing. |
+| `store-build-evidence.json`, `qualification.json` | Source commit, run, identity and SHA-256 of every file. |
+| `SHA256SUMS.store.txt` | Checksums of everything above. |
+
+The same listing folder is committed under
+[`store-submission/listing-imports`](../../store-submission/listing-imports), so you can also import it
+straight from a checkout.
+
+## One-time setup
+
+1. In Partner Center open **Media Match > Product management > Product identity** and copy the
+   package name, publisher (`CN=...`), publisher display name, package family name and Store ID.
+2. Store them as repository variables. They are public identifiers, not secrets:
+
+   ```powershell
+   gh variable set MEDIAMATCH_STORE_PACKAGE_NAME           --body '<Package/Identity/Name>'
+   gh variable set MEDIAMATCH_STORE_PUBLISHER              --body 'CN=<Package/Identity/Publisher>'
+   gh variable set MEDIAMATCH_STORE_DISPLAY_NAME           --body 'Media Match'
+   gh variable set MEDIAMATCH_STORE_PUBLISHER_DISPLAY_NAME --body '<Package/Properties/PublisherDisplayName>'
+   gh variable set MEDIAMATCH_STORE_PACKAGE_FAMILY_NAME    --body '<Package family name>'
+   gh variable set MEDIAMATCH_STORE_ID                     --body '<12-character Store ID>'
+   ```
+
+3. Run the workflow. The build recomputes the package family name from the name and publisher and
+   stops on a mismatch, so a mistyped value cannot produce an uploadable package.
+
+   ```powershell
+   gh workflow run store-package.yml --repo swigerb/MediaMatch --ref master -f release_tag=v1.0.0
+   ```
+
+## Submit
+
+1. Download the `.msixupload` and the listing zip from the release (or the run artifact), check them
+   against `SHA256SUMS.store.txt`, and unzip the listing folder.
+2. In Partner Center create or open the submission for Media Match.
+3. **Packages:** upload `MediaMatch-1.0.0.0.msixupload`. Confirm that x64 and ARM64 are both listed.
+4. **Store listings > English (United States) > Import listings > Import folder:** choose the
+   unzipped `MediaMatch-1.0.0-store-listing` folder. Fix anything the import reports; nothing is
+   saved until every error is resolved. Check the description, screenshots and captions once.
+5. **Properties:** category, the privacy policy URL
+   `https://swigerb.github.io/MediaMatch/privacy.html`, website, support contact and system
+   requirements.
+6. **Pricing and availability** and **Age ratings:** complete them yourself; these are your decisions.
+7. **Submission options:** paste the restricted-capability explanation and the reviewer notes from
+   [the listing guide](store-listing.md), then submit for certification.
+
+After certification, add the real Store URL to the README and the project site, and verify installation
+and update from the Store on a clean device. The Store and GitHub builds do not update each other.

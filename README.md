@@ -23,7 +23,7 @@
 MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TVMaze, Wikidata, TMDb, TVDb, AniDB, MusicBrainz, and more. The 1.0 scope is Windows 11 x64 and native ARM64 WinUI 3 desktop packages plus a cross-platform CLI. The Windows 11 right-click context menu is excluded.
 
 **TV and movie matching work without a provider key** — TVMaze's public API is available for TV episodes, and Wikidata is available for movie identity when no keyed movie provider matches. Configured TMDb/TVDb providers retain precedence. Provider keys and the datasource apply to the next match without restarting. Valid adjacent NFO/XML sidecars can also match offline. The Settings save confirms **Saved — applies to the next match.**
-> **1.0 scope status:** `1.0.0` is Candidate V in the prepared repository source. This status is neutral to package, publication, and native acceptance results: no delivery or sign-off result is implied before it is separately verified. The supported scope is the Windows 11 x64 and ARM64 WinUI GUI plus the cross-platform CLI. macOS/Linux GUI heads remain preview with Home **Rename** disabled. See the [1.0.0 release notes](docs/releases/windows-1.0.0.md).
+> **1.0 scope status:** `1.0.0` is the first stable release, built from Candidate V. Publication does not imply independent native Windows 11 acceptance, which [#138](https://github.com/swigerb/MediaMatch/issues/138) still tracks. The supported scope is the Windows 11 x64 and ARM64 WinUI GUI plus the cross-platform CLI. macOS/Linux GUI heads remain preview with Home **Rename** disabled. See the [1.0.0 release notes](docs/releases/windows-1.0.0.md).
 
 The [command compatibility matrix](docs/cli-command-parity.md) separates current source behavior, accepted host differences, and ongoing safety gates. Candidate S/T results are historical and are not evidence for later source or package revisions.
 
@@ -47,7 +47,7 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates current
 | Hosted cross-platform proof | **CI preview** — Linux/macOS Uno builds and cross-platform smoke jobs are implemented; Candidate V packages native Windows x64 and ARM64, Linux ARM64 remains cross-publish-only, and the macOS x64 CLI leg uses `macos-26-intel` with native smoke |
 | Native UX human gate | **BLOCKED** — master CI is green, but the latest checked UX audit run 49799128922 failed and native Windows 11 keyboard, Narrator, High Contrast and macOS shortcut acceptance remain unverified ([#138](https://github.com/swigerb/MediaMatch/issues/138)) |
 | Automatic updates | **Not implemented for GitHub Velopack builds** — upgrade by running the new Setup.exe; in-app checks remain unsupported and are not part of 1.0. Store installations will be updated by the Microsoft Store once the listing is available |
-| Microsoft Store | **Planned — name reserved** — the official Windows channel, published by MightyB. The reservation is confirmed; integrated-build WACK and Store certification are still required ([#38](https://github.com/swigerb/MediaMatch/issues/38)). |
+| Microsoft Store | **Submission package prepared — name reserved** — the official Windows channel, published by MightyB. The Store upload and Partner Center listing folder are built by `store-package.yml`; the owner submits them, and there is no live Store link until Microsoft certifies the listing ([#38](https://github.com/swigerb/MediaMatch/issues/38)). |
 
 ---
 
@@ -159,12 +159,12 @@ These helpers are implemented components, not a claim that every entry point use
 
 | Channel | Status | Signing and updates |
 |---|---|---|
-| **Microsoft Store (MSIX)** — official | **Planned — name reserved.** The Media Match reservation under **MightyB** is confirmed. No package has been submitted or certified, and there is no live Store link ([#38](https://github.com/swigerb/MediaMatch/issues/38)). | Microsoft signs Store packages after certification, and the Microsoft Store manages updates. |
-| **GitHub Releases (Velopack)** — alternative | Unsigned per-user Setup.exe installers for Windows 11 x64 and native ARM64, when a maintainer publishes a release. | Unsigned; verify the SHA-256 checksum before installing. Updates are manual: download and run the new Setup.exe. The app doesn't check for updates. |
+| **Microsoft Store (MSIX)** — official | **Submission package prepared — name reserved.** The Media Match reservation under **MightyB** is confirmed and the upload package and listing folder are built by the [Store workflow](docs/distribution/store-submission.md). There is no live Store link until Microsoft certifies the listing ([#38](https://github.com/swigerb/MediaMatch/issues/38)). | Microsoft signs Store packages after certification, and the Microsoft Store manages updates. |
+| **GitHub Releases (Velopack)** — alternative | Unsigned per-user Setup.exe installers and portable ZIPs for Windows 11 x64 and native ARM64, published with each release. | Unsigned; verify the SHA-256 checksum before installing or extracting. Updates are manual: download and run the new Setup.exe or extract the new ZIP. The app doesn't check for updates. |
 
-Neither channel updates the other, and moving between them hasn't been tested yet. Don't run a GitHub Setup.exe to update a Store installation. Remaining Store steps are tracked in [Microsoft Store preparation](docs/distribution/store-readiness.md), including draft [listing](docs/distribution/store-listing.md) and [privacy policy](docs/distribution/store-privacy-policy.md) guidance.
+Neither channel updates the other, and moving between them hasn't been tested yet. Don't run a GitHub Setup.exe to update a Store installation. Store preparation is documented in [Microsoft Store preparation](docs/distribution/store-readiness.md), including the [listing](docs/distribution/store-listing.md) and [privacy policy](https://swigerb.github.io/MediaMatch/privacy.html).
 
-**Release gate:** Build the Store upload once from integrated `master`. Before submission or creation of a Windows release draft, both native Windows 11 targets (x64 and ARM64) must pass installed first launch and the Windows App Certification Kit (WACK). Submit only the exact unsigned upload promoted by the [qualification workflow](docs/distribution/store-qualification.md#release-gate), never a local rehearsal or a later rebuild.
+**Release gate:** The direct GitHub release no longer waits for Store qualification. The Store upload is built once from integrated `master` by the Store workflow. Native Windows 11 installed validation and the Windows App Certification Kit (WACK) remain available through the optional [qualification workflow](docs/distribution/store-qualification.md#release-gate); submit only an upload built by the Store workflow, never a local rehearsal.
 
 **Testing on a different PC?** Start with [Validate Media Match on another Windows PC](docs/distribution/validate-on-another-pc.md) to reuse an existing WACK installation, select the native x64 or ARM64 package, and return the right evidence.
 
@@ -181,7 +181,7 @@ Neither channel updates the other, and moving between them hasn't been tested ye
 | **CLI win-arm64 / linux-arm64** | Build-only | Cross-published builds exist, but no runtime-support claim is made. |
 | **macOS/Linux GUI heads** | Preview | Uno Platform preview heads; Home Rename is disabled. |
 | **Web GUI head** | Preview | Build/use support is not included in the supported matrix. |
-| **Microsoft Store MSIX** | Planned — name reserved | x64 and native ARM64 are planned, subject to qualification and owner approval. The [official Windows channel](#windows-channels) is not yet available or certified. |
+| **Microsoft Store MSIX** | Submission package prepared | x64 and native ARM64 in one bundle, built by the Store workflow. The [official Windows channel](#windows-channels) is not available until Microsoft certifies the listing. |
 | **Shell extension** | Not included | Deferred separately ([#20](https://github.com/swigerb/MediaMatch/issues/20)); no package claim is made. |
 
 Historical distribution: v0.2.0 published a [Windows CLI ZIP](https://github.com/swigerb/MediaMatch/releases/download/v0.2.0/MediaMatch-CLI-0.2.0-win-x64.zip) and [Synology SPK/QNAP QPKG assets](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0). Those assets are historical and are not 1.0 distribution commitments.
@@ -203,19 +203,21 @@ Use SDK `11.0.101`, selected by `global.json`. These commands reproduce framewor
 
 ### Windows 11 package status
 
-Microsoft Store (MSIX) is the official Windows channel, but it is planned and not available yet; see
-[Windows channels](#windows-channels). The steps below apply only to the unsigned GitHub Releases
-Velopack installers.
+Microsoft Store (MSIX) is the official Windows channel, but it isn't available until
+Microsoft certifies the listing; see [Windows channels](#windows-channels). The steps below
+apply to the unsigned GitHub Releases packages: the Velopack installers and the portable ZIPs.
 
-The 1.0.0 source is prepared, but this README does not claim that a package or release exists.
-Use only a package and matching evidence that a maintainer explicitly supplies. The
+Media Match 1.0.0 is published on the
+[GitHub Releases page](https://github.com/swigerb/MediaMatch/releases/latest). The
 [1.0.0 release notes](docs/releases/windows-1.0.0.md) describe the
 supported scope, package identity, upgrade route, limitations, and evidence boundaries.
 
 The 1.0.0 stable artifact names are `MediaMatch.Desktop-win-x64-Setup.exe` for `win-x64`
 and `MediaMatch.Desktop-win-arm64-Setup.exe` for `win-arm64`, as described in the
 [1.0.0 release notes](docs/releases/windows-1.0.0.md). Download the installer that matches the
-device architecture. Package metadata and shortcuts use
+device architecture. For a no-install copy, download `MediaMatch.Desktop-win-x64-Portable.zip` or
+`MediaMatch.Desktop-win-arm64-Portable.zip`, extract it to a writable folder, and run `Media Match.exe`.
+Package metadata and shortcuts use
 **Media Match**, while the technical package identity remains `MediaMatch.Desktop`. The
 per-user Setup.exe shows Velopack progress rather than MSI pages. Uninstall removes the
 `%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and undo data remain under

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d1323">
+  <meta name="description" content="How Media Match handles your files, settings, provider keys and online lookups.">
+  <title>Media Match privacy policy</title>
+  <link rel="icon" type="image/png" href="assets/media-match-mark.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead wrap">
+    <a class="brand" href="./" aria-label="Media Match home">
+      <img src="assets/media-match-mark.png" width="32" height="32" alt="">
+      Media Match
+    </a>
+    <nav aria-label="Main navigation">
+      <a href="./">Home</a>
+      <a class="source" href="https://github.com/swigerb/MediaMatch">GitHub <span aria-hidden="true">&#8599;</span></a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <article class="doc wrap" aria-labelledby="policy-title">
+      <h1 id="policy-title">Privacy policy</h1>
+      <p class="updated">Media Match 1.0 &middot; Effective December 22, 2026</p>
+
+      <p>Media Match is an open-source desktop app, published by MightyB, that identifies movies, TV episodes and anime from their file names and proposes new names for you to review. It runs on your device. It has no accounts, no advertising and no analytics, and it does not send usage data to its publisher.</p>
+
+      <h2>Files and local data</h2>
+      <p>Media Match reads the files and folders you choose to scan, match and rename, including their names and the media properties needed for those operations. It changes files only when you apply a rename, move, copy or link that you reviewed. Rename history records file paths and operations so that you can undo them; undo depends on the files and their original paths still being available.</p>
+      <p>Settings, rename history, provider caches and diagnostic logs stay on your device, normally under <code>%LOCALAPPDATA%\MediaMatch\</code>. They can contain file names, paths, search terms and other details about your library. Uninstalling the app does not necessarily remove this data. You can delete it yourself when you no longer need it, and clearing the history means those renames can no longer be undone. Back up your files before applying changes or deleting app data.</p>
+
+      <h2>Online lookups</h2>
+      <p>To match media, the app sends search terms, such as a title, a year or a provider identifier taken from your file names, to the metadata provider you select. Without any key, TV episodes are matched with TVmaze and movies with Wikidata. If you add your own keys in Settings, it can also use providers such as TMDb, TheTVDB and OMDb. A lookup needs a network connection and tells the provider your IP address. Each provider handles requests under its own terms and privacy policy. Matching against NFO or XML files stored next to your media works without any online provider.</p>
+      <p>Optional features that you configure yourself, such as subtitle search or an AI model endpoint, send the relevant query or prompt to the service you chose. Do not include information you do not want shared in searches or prompts.</p>
+
+      <h2>Credentials</h2>
+      <p>If you enter a provider key, Media Match stores it on your device, protected with Windows data protection for the current user, and sends it only to the service it belongs to. Other settings are not necessarily encrypted. Protect your Windows account, and do not share settings files or unreviewed logs.</p>
+
+      <h2>Diagnostics</h2>
+      <p>Diagnostic logs are stored locally and can include file paths and details about what the app was doing. They are not sent anywhere automatically. If you share a log to get support, review it first and remove anything private. Please do not post personal information, file paths you consider private or credentials in the public issue tracker.</p>
+
+      <h2>Microsoft Store</h2>
+      <p>If you install Media Match from the Microsoft Store, Microsoft processes the installation, update and account information under its own policies. Media Match does not receive it.</p>
+
+      <h2>Changes and contact</h2>
+      <p>If this policy changes, the new version will be published at this address with a new effective date. For questions, open an issue in the <a href="https://github.com/swigerb/MediaMatch/issues">public issue tracker</a>, without including personal information.</p>
+    </article>
+  </main>
+  <footer>
+    <div class="wrap foot">
+      <span class="brand"><img src="assets/media-match-mark.png" alt="" width="24" height="24">Media Match</span>
+      <a href="https://github.com/swigerb/MediaMatch/blob/master/LICENSE">MIT</a>
+      <a href="https://github.com/swigerb/MediaMatch/issues">Issue tracker <span aria-hidden="true">&#8599;</span></a>
+    </div>
+  </footer>
+</body>
+</html>

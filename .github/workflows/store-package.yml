@@ -1,0 +1,249 @@
+name: Store upload package
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Full commit SHA to package; if supplied, it must equal the dispatched master SHA
+        required: false
+        type: string
+        default: ''
+      store_version:
+        description: Optional Store version Major.Minor.Build.0; defaults to the project version with a zero revision
+        required: false
+        type: string
+        default: ''
+      release_tag:
+        description: Optional existing GitHub release tag (for example v1.0.0) to attach the Store assets to
+        required: false
+        type: string
+        default: ''
+  pull_request:
+    paths:
+      - .github/workflows/store-package.yml
+      - store-submission/**
+      - scripts/release/pack-store*.ps1
+      - scripts/release/Test-Store*.ps1
+      - src/MediaMatch.App/Package.appxmanifest
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-upload-package-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  package:
+    name: Build Store upload and listing folder
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '11.0.101'
+
+      - name: Validate source, version and reserved Store identity
+        id: metadata
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SOURCE_SHA_INPUT: ${{ inputs.source_sha }}
+          DISPATCHED_SHA: ${{ github.sha }}
+          STORE_VERSION_INPUT: ${{ inputs.store_version }}
+          STORE_PACKAGE_NAME: ${{ vars.MEDIAMATCH_STORE_PACKAGE_NAME }}
+          STORE_PUBLISHER: ${{ vars.MEDIAMATCH_STORE_PUBLISHER }}
+          STORE_DISPLAY_NAME: ${{ vars.MEDIAMATCH_STORE_DISPLAY_NAME }}
+          STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.MEDIAMATCH_STORE_PUBLISHER_DISPLAY_NAME }}
+          STORE_PACKAGE_FAMILY_NAME: ${{ vars.MEDIAMATCH_STORE_PACKAGE_FAMILY_NAME }}
+          STORE_ID: ${{ vars.MEDIAMATCH_STORE_ID }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          # A manual run builds the uploadable package with the reserved identity. Pull requests only
+          # prove the toolchain and the listing folder with the placeholder identity.
+          $reserved = $env:EVENT_NAME -eq 'workflow_dispatch'
+          $headSha = (git rev-parse HEAD).Trim().ToLowerInvariant()
+          if ($reserved) {
+            if (-not [string]::IsNullOrWhiteSpace($env:SOURCE_SHA_INPUT)) {
+              if ($env:SOURCE_SHA_INPUT -notmatch '^[0-9a-fA-F]{40}$') {
+                throw 'source_sha must be a full 40-character commit SHA.'
+              }
+              if ($env:SOURCE_SHA_INPUT.ToLowerInvariant() -ne $env:DISPATCHED_SHA.ToLowerInvariant()) {
+                throw 'source_sha must exactly equal the dispatched master SHA.'
+              }
+            }
+            if ($headSha -ne $env:DISPATCHED_SHA.ToLowerInvariant()) {
+              throw "Checked out HEAD '$headSha' does not equal github.sha."
+            }
+          }
+
+          [xml]$buildProps = Get-Content -LiteralPath 'Directory.Build.props' -Raw
+          $versionNodes = @($buildProps.SelectNodes('/Project/PropertyGroup/Version') |
+            ForEach-Object InnerText)
+          if ($versionNodes.Count -ne 1 -or $versionNodes[0].Trim() -notmatch '^(?<numeric>[0-9]+\.[0-9]+\.[0-9]+)(?:-|\+|$)') {
+            throw 'Directory.Build.props must contain exactly one SemVer Version property.'
+          }
+          $numeric = $Matches.numeric
+          $storeVersion = if ([string]::IsNullOrWhiteSpace($env:STORE_VERSION_INPUT)) {
+            "$numeric.0"
+          } else {
+            $env:STORE_VERSION_INPUT.Trim()
+          }
+          if ($storeVersion -notmatch '^[1-9][0-9]*\.[0-9]+\.[0-9]+\.0$') {
+            throw "Store version '$storeVersion' must be Major.Minor.Build.0."
+          }
+
+          if ($reserved) {
+            $identity = [ordered]@{
+              MEDIAMATCH_STORE_PACKAGE_NAME = $env:STORE_PACKAGE_NAME
+              MEDIAMATCH_STORE_PUBLISHER = $env:STORE_PUBLISHER
+              MEDIAMATCH_STORE_DISPLAY_NAME = $env:STORE_DISPLAY_NAME
+              MEDIAMATCH_STORE_PUBLISHER_DISPLAY_NAME = $env:STORE_PUBLISHER_DISPLAY_NAME
+              MEDIAMATCH_STORE_PACKAGE_FAMILY_NAME = $env:STORE_PACKAGE_FAMILY_NAME
+              MEDIAMATCH_STORE_ID = $env:STORE_ID
+            }
+            $missing = @($identity.Keys | Where-Object { [string]::IsNullOrWhiteSpace($identity[$_]) })
+            if ($missing.Count -ne 0) {
+              throw "Set these repository variables from Partner Center > Media Match > Product identity before running: $($missing -join ', ')."
+            }
+          }
+          "reserved=$($reserved.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "source_sha=$headSha" >> $env:GITHUB_OUTPUT
+          "numeric_version=$numeric" >> $env:GITHUB_OUTPUT
+          "store_version=$storeVersion" >> $env:GITHUB_OUTPUT
+
+      - name: Build unsigned x64 and ARM64 MSIX, bundle and upload
+        shell: pwsh
+        env:
+          RESERVED: ${{ steps.metadata.outputs.reserved }}
+          SOURCE_SHA: ${{ steps.metadata.outputs.source_sha }}
+          STORE_VERSION: ${{ steps.metadata.outputs.store_version }}
+          STORE_PACKAGE_NAME: ${{ vars.MEDIAMATCH_STORE_PACKAGE_NAME }}
+          STORE_PUBLISHER: ${{ vars.MEDIAMATCH_STORE_PUBLISHER }}
+          STORE_DISPLAY_NAME: ${{ vars.MEDIAMATCH_STORE_DISPLAY_NAME }}
+          STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.MEDIAMATCH_STORE_PUBLISHER_DISPLAY_NAME }}
+          STORE_PACKAGE_FAMILY_NAME: ${{ vars.MEDIAMATCH_STORE_PACKAGE_FAMILY_NAME }}
+          STORE_ID: ${{ vars.MEDIAMATCH_STORE_ID }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $makeAppx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.0.*\x64\makeappx.exe" |
+            Sort-Object { [version]$_.Directory.Parent.Name } -Descending |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $makeAppx) { throw 'Windows SDK MakeAppx.exe was not found on the runner.' }
+          $arguments = @{
+            ArtifactRoot = Join-Path $env:RUNNER_TEMP 'store-package'
+            SourceSha = $env:SOURCE_SHA
+            DotNetPath = (Get-Command dotnet).Source
+            NuGetSource = 'https://api.nuget.org/v3/index.json'
+            MakeAppxPath = $makeAppx
+          }
+          if ($env:RESERVED -eq 'true') {
+            $pdbCmf = Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\x64\mspdbcmf.exe" |
+              Sort-Object { [version]$_.Directory.Parent.Parent.Parent.Name } -Descending |
+              Select-Object -First 1 -ExpandProperty FullName
+            if (-not $pdbCmf) { throw 'mspdbcmf.exe was not found; the symbols package cannot be created.' }
+            $arguments.ExpectedPackageName = $env:STORE_PACKAGE_NAME
+            $arguments.ExpectedPublisher = $env:STORE_PUBLISHER
+            $arguments.ExpectedVersion = $env:STORE_VERSION
+            $arguments.ExpectedDisplayName = $env:STORE_DISPLAY_NAME
+            $arguments.ExpectedPublisherDisplayName = $env:STORE_PUBLISHER_DISPLAY_NAME
+            $arguments.ExpectedPackageFamilyName = $env:STORE_PACKAGE_FAMILY_NAME
+            $arguments.StoreId = $env:STORE_ID
+            $arguments.PdbCmfPath = $pdbCmf
+          } else {
+            $arguments.LocalValidation = $true
+          }
+          .\scripts\release\pack-store-bundle.ps1 @arguments
+
+      - name: Verify and stage the listing folder and Store assets
+        id: stage
+        shell: pwsh
+        env:
+          RESERVED: ${{ steps.metadata.outputs.reserved }}
+          NUMERIC_VERSION: ${{ steps.metadata.outputs.numeric_version }}
+          STORE_VERSION: ${{ steps.metadata.outputs.store_version }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $stage = Join-Path $env:RUNNER_TEMP 'store-assets'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          $package = Join-Path $env:RUNNER_TEMP 'store-package'
+
+          $listing = "store-submission/listing-imports/$env:NUMERIC_VERSION/MediaMatch-$env:NUMERIC_VERSION-store-listing"
+          .\scripts\release\Test-StoreListingFolder.ps1 -Folder $listing
+          Compress-Archive -Path $listing -DestinationPath (Join-Path $stage "MediaMatch-$env:NUMERIC_VERSION-store-listing.zip")
+
+          Copy-Item -LiteralPath (Join-Path $package 'store-build-evidence.json') -Destination $stage
+          if ($env:RESERVED -eq 'true') {
+            Copy-Item -LiteralPath (Join-Path $package 'MediaMatch.msixupload') `
+              -Destination (Join-Path $stage "MediaMatch-$env:STORE_VERSION.msixupload")
+            Copy-Item -LiteralPath (Join-Path $package 'MediaMatch.msixbundle') `
+              -Destination (Join-Path $stage "MediaMatch-$env:STORE_VERSION.msixbundle")
+            Copy-Item -LiteralPath (Join-Path $package 'qualification.json') -Destination $stage
+          }
+          $sums = Get-ChildItem -LiteralPath $stage -File | Sort-Object Name | ForEach-Object {
+            "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
+          }
+          $sums | Set-Content -LiteralPath (Join-Path $stage 'SHA256SUMS.store.txt') -Encoding utf8
+
+          $summary = @('### Store upload package', '', '```text') + $sums + '```'
+          if ($env:RESERVED -eq 'true') {
+            $summary += @(
+              '', 'Owner steps in Partner Center (the only manual part):',
+              "1. Packages: upload ``MediaMatch-$env:STORE_VERSION.msixupload``.",
+              "2. Store listings > Import listings > Import folder: select the extracted ``MediaMatch-$env:NUMERIC_VERSION-store-listing`` folder.",
+              '3. Complete properties, age rating and pricing, then submit.')
+          } else {
+            $summary += @('', 'Validation run with the placeholder identity; this is not an upload candidate.')
+          }
+          $summary -join "`n" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload Store assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: store-assets-${{ github.run_id }}
+          path: ${{ runner.temp }}\store-assets\*
+          if-no-files-found: error
+          retention-days: 30
+
+  attach:
+    name: Attach Store assets to the release
+    needs: package
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Store assets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: store-assets-${{ github.run_id }}
+          path: store-assets
+
+      - name: Attach to the existing release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:RELEASE_TAG -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+            throw 'release_tag must be a stable v<Major>.<Minor>.<Patch> tag.'
+          }
+          gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --json tagName | Out-Null
+          $assets = @(Get-ChildItem -LiteralPath store-assets -File | Select-Object -ExpandProperty FullName)
+          gh release upload $env:RELEASE_TAG @assets --repo $env:GITHUB_REPOSITORY --clobber

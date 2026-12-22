@@ -13,14 +13,21 @@ Microsoft Store yet**: no package has been submitted or certified, and there is
 no public Store link. Until the owner verifies a live listing, describe this
 channel as **Microsoft Store — planned, name reserved**.
 
-MediaMatch is also **not Store-submission ready**. The repository has a
-separate unsigned MSIX build and local payload validation, but no Microsoft or
-Partner Center account is connected. Do not upload, publish, or associate a
-package until the owner confirms the exact Product identity values of the
-reserved Media Match product and approves the submission
-([#246](https://github.com/swigerb/MediaMatch/issues/246),
+MediaMatch's Store upload is built by
+[`store-package.yml`](../../.github/workflows/store-package.yml), and the Partner
+Center listing (text, screenshots and captions) is committed as an import
+folder; see [Submit Media Match to the Microsoft Store](store-submission.md).
+The owner supplies the exact Product identity values of the reserved Media
+Match product as repository variables and performs the Partner Center steps:
+uploading the `.msixupload`, importing the listing, properties, age rating,
+pricing and submission. Hosted builds do not include the native
+installed-validation and WACK gate described below; that optional self-hosted
+gate can still be run before upload, and Microsoft certification runs its own
+checks ([#246](https://github.com/swigerb/MediaMatch/issues/246),
 [#247](https://github.com/swigerb/MediaMatch/issues/247),
-[#248](https://github.com/swigerb/MediaMatch/issues/248)).
+[#248](https://github.com/swigerb/MediaMatch/issues/248)). Do not upload,
+publish, or associate a package until the owner confirms those identity values
+and approves the submission.
 
 ## Distribution channels
 
@@ -82,11 +89,11 @@ These are separate from the Product identity values.
 
 | Item | Current state |
 | --- | --- |
-| Package version for first submission | Target `1.0.0.0`. The owner must confirm it is higher than any previous submission in Partner Center. |
-| Store architectures | x64 and native ARM64 are planned, subject to qualification and owner approval ([#246](https://github.com/swigerb/MediaMatch/issues/246), [#247](https://github.com/swigerb/MediaMatch/issues/247)) |
-| Privacy policy URL | Pending owner review and publication; see the [draft](store-privacy-policy.md) |
-| Listing category, screenshots, description, price, and age rating | Drafts and owner decisions in the [listing field map](store-listing.md) |
-| `runFullTrust` certification justification | Draft in the [listing field map](store-listing.md); owner confirmation required |
+| Package version for first submission | `1.0.0.0`. The owner must confirm it is higher than any previous submission in Partner Center. |
+| Store architectures | x64 and native ARM64 in one bundle; native installed validation is not part of the hosted build ([#246](https://github.com/swigerb/MediaMatch/issues/246), [#247](https://github.com/swigerb/MediaMatch/issues/247)) |
+| Privacy policy URL | `https://swigerb.github.io/MediaMatch/privacy.html`, published with the project site from `site/privacy.html` (the [draft notes](store-privacy-policy.md) record the verification basis) |
+| Listing text, screenshots and captions | Committed under `store-submission/listing-imports` and described in the [listing field map](store-listing.md). Category, price and age rating remain owner decisions in Partner Center. |
+| `runFullTrust` certification justification | In the [listing field map](store-listing.md); owner confirmation required |
 
 ## Build contract
 
