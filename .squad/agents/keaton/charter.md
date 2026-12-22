@@ -31,4 +31,4 @@ Lead architect and technical decision-maker for MediaMatch.
 
 ## Model
 
-- **Preferred:** claude-opus-5.5
+- **Preferred:** claude-opus-5.6

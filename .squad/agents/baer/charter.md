@@ -15,4 +15,4 @@ Writes and maintains user and release documentation.
 
 ## Model
 
-- **Preferred:** mai-code-2-flash
+- **Preferred:** mai-code-2.1

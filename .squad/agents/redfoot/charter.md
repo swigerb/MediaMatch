@@ -17,4 +17,4 @@ Implements and fixes WinUI 3 pages, view models and app workflows.
 
 ## Model
 
-- **Preferred:** mai-code-2
+- **Preferred:** mai-code-2.1

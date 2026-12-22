@@ -36,4 +36,4 @@ Quality engineer and test developer for MediaMatch.
 
 ## Model
 
-- **Preferred:** mai-code-2-flash
+- **Preferred:** mai-code-2.1

@@ -15,4 +15,4 @@ Implements and fixes the Uno Platform heads and Unix infrastructure.
 
 ## Model
 
-- **Preferred:** mai-code-2
+- **Preferred:** mai-code-2.1

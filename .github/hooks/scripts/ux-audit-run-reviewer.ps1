@@ -6,7 +6,7 @@ param(
     [Parameter(Mandatory)][string]$DiffPath,
     [Parameter(Mandatory)][string]$CaptureResult,
     [Parameter(Mandatory)][string]$OutputJson,
-    [string]$Model = 'claude-opus-5.5',
+    [string]$Model = 'mai-code-2.1',
     [string]$CopilotPath
 )
 

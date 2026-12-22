@@ -1,7 +1,7 @@
 ---
 name: UX / Designer Reviewer
 description: "Independent UX gatekeeper for MediaMatch on native Windows 11 WinUI 3 / Fluent 2 and Uno Platform macOS / Skia targets. Reviews UI changes but never implements them."
-model: claude-opus-5.5
+model: mai-code-2.1
 tools: ["read", "search", "execute", "skill", "microsoft-learn/microsoft_docs_search", "microsoft-learn/microsoft_docs_fetch", "uno/uno_platform_docs_search", "uno/uno_platform_docs_fetch", "uno-app/uno_health", "uno-app/uno_discover_tools", "uno-app/uno_execute_tool", "send_session_message"]
 ---
 

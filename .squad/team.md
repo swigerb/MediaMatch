@@ -37,9 +37,7 @@
 
 ## Model Preferences
 
-Set by swigerb (2026-12-12) and persisted in `.squad/config.json`:
+Set by swigerb (2026-12-21) and persisted in `.squad/config.json`:
 
-- Lead review, orchestration and releases (Keaton): `claude-opus-5.5`
-- UX / Designer Reviewer gate (Kobayashi): `claude-opus-5.5`
-- Implementation (Fenster, McManus, Kujan, Redfoot, Edie, Rabin): `mai-code-2`
-- Tests and documentation (Hockney, Baer): `mai-code-2-flash`
+- Lead / Architect (Keaton): `claude-opus-5.6`
+- All other agents, including Kobayashi, Scribe and Ralph: `mai-code-2.1` (default)

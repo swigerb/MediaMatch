@@ -15,4 +15,4 @@ Implements Fluent 2 XAML styling, theming and accessibility fixes.
 
 ## Model
 
-- **Preferred:** mai-code-2
+- **Preferred:** mai-code-2.1

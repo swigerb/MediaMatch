@@ -632,7 +632,7 @@ try {
         reviewer = [ordered]@{
             verdict = 'BLOCKED'
             status = 'NOT RUN in CI - requires authorized reviewer session'
-            model = 'claude-opus-5.5'
+            model = 'mai-code-2.1'
         }
         captures = @($captures)
         blockedChecks = @($blocked)
@@ -659,7 +659,7 @@ try {
             )"
         })
         ''
-        '## UX / Designer Reviewer (Opus)'
+        '## UX / Designer Reviewer (MAI Code 2.1)'
         ''
         'NOT RUN in CI - requires an authorized reviewer session and an explicitly disposable Windows 11 target.'
         ''

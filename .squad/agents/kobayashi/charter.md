@@ -94,4 +94,4 @@ missing interactive Windows 11 evidence must be reported as BLOCKED.
 | Uno app MCP | Reachable but unhealthy (`NoValidWorkspace`, `HostNotStarted`); live checks remain BLOCKED |
 
 ## Model
-- **Preferred:** claude-opus-5.5
+- **Preferred:** mai-code-2.1

@@ -17,4 +17,4 @@ Owns Windows 11 x64 build, packaging, install/update and release artifacts for M
 
 ## Model
 
-- **Preferred:** mai-code-2
+- **Preferred:** mai-code-2.1

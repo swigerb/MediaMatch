@@ -32,4 +32,4 @@ Frontend and UI developer for MediaMatch.
 
 ## Model
 
-- **Preferred:** mai-code-2
+- **Preferred:** mai-code-2.1
