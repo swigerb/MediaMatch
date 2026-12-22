@@ -30,7 +30,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly object _mutationLeaseSync = new();
     private readonly Guid _mutationLeaseId = Guid.NewGuid();
-    private FileStream? _mutationLease;
+    private MutationLease? _mutationLease;
     private bool _disposed;
 
     /// <summary>Initializes an undo service.</summary>
@@ -315,8 +315,8 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 .ToList();
             var succeeded = 0;
             var results = new List<UndoEntryResult>(selected.Count);
-            if (selected.Count > 0)
-                EnsureMutationLease();
+            // This call must release its own lease even if persisting the final state fails.
+            using var mutationLease = selected.Count > 0 ? CreateMutationLease(Guid.NewGuid()) : null;
 
             foreach (var (entry, index) in selected)
             {
@@ -325,7 +325,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 {
                     State = UndoEntryState.Undoing,
                     StateReason = "Undo mutation pending.",
-                    MutationLeaseId = _mutationLeaseId
+                    MutationLeaseId = mutationLease!.Id
                 };
                 journal[index] = undoing;
                 await SaveJournalAsync(journal).ConfigureAwait(false);
@@ -440,8 +440,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 sessionId,
                 selectedEntryIds);
             var results = new List<UndoEntryResult>(selected.Count);
-            if (selected.Count > 0)
-                EnsureMutationLease();
+            using var mutationLease = selected.Count > 0 ? CreateMutationLease(Guid.NewGuid()) : null;
 
             foreach (var (entry, index) in selected)
             {
@@ -450,7 +449,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 {
                     State = UndoEntryState.Undoing,
                     StateReason = "Undo mutation pending.",
-                    MutationLeaseId = _mutationLeaseId
+                    MutationLeaseId = mutationLease!.Id
                 };
                 journal[index] = undoing;
                 await SaveJournalAsync(journal).ConfigureAwait(false);
@@ -671,11 +670,11 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                         Result(entry, false, "Original path is no longer free."),
                         false);
 
-                mutationAttempted = true;
                 var dir = Path.GetDirectoryName(entry.OriginalPath);
                 if (!string.IsNullOrEmpty(dir))
                     _fileSystem.CreateDirectory(dir);
 
+                mutationAttempted = true;
                 CaseSafeFileMove.Move(
                     _fileSystem,
                     entry.NewPath,
@@ -1590,17 +1589,20 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
             };
         }
 
-        if (!result.Success && !mutationAttempted)
+        if (result.Success || mutationAttempted)
         {
-            return entry with
-            {
-                State = priorState,
-                StateReason = result.Reason,
-                MutationLeaseId = null
-            };
+            var recovered = ReconcileInterruptedUndo(entry);
+            if (result.Success || recovered.State == UndoEntryState.Undone)
+                return recovered;
         }
 
-        return ReconcileInterruptedUndo(entry);
+        // A refusal or an ambiguous failure must not masquerade as a completed undo.
+        return entry with
+        {
+            State = priorState,
+            StateReason = result.Reason,
+            MutationLeaseId = null
+        };
     }
 
     private async Task SaveJournalAsync(List<UndoEntry> journal)
@@ -1833,18 +1835,45 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
             if (_mutationLease is not null)
                 return;
 
-            var directory = Path.GetDirectoryName(GetMutationLeasePath(_mutationLeaseId));
-            if (!string.IsNullOrEmpty(directory))
-                Directory.CreateDirectory(directory);
+            _mutationLease = CreateMutationLease(_mutationLeaseId);
+        }
+    }
 
-            _mutationLease = new FileStream(
-                GetMutationLeasePath(_mutationLeaseId),
-                FileMode.OpenOrCreate,
-                FileAccess.ReadWrite,
-                FileShare.None,
-                bufferSize: 1,
-                FileOptions.Asynchronous);
-            ActiveMutationLeases[_mutationLeaseId] = 0;
+    private MutationLease CreateMutationLease(Guid leaseId)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var leasePath = GetMutationLeasePath(leaseId);
+        var directory = Path.GetDirectoryName(leasePath);
+        if (!string.IsNullOrEmpty(directory))
+            Directory.CreateDirectory(directory);
+
+        var stream = new FileStream(
+            leasePath,
+            FileMode.OpenOrCreate,
+            FileAccess.ReadWrite,
+            FileShare.None,
+            bufferSize: 1,
+            FileOptions.Asynchronous);
+        return new MutationLease(leaseId, stream);
+    }
+
+    private sealed class MutationLease : IDisposable
+    {
+        private readonly FileStream _stream;
+
+        public MutationLease(Guid id, FileStream stream)
+        {
+            Id = id;
+            _stream = stream;
+            ActiveMutationLeases[id] = 0;
+        }
+
+        public Guid Id { get; }
+
+        public void Dispose()
+        {
+            ActiveMutationLeases.TryRemove(Id, out _);
+            _stream.Dispose();
         }
     }
 
@@ -1863,7 +1892,6 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 return;
 
             _disposed = true;
-            ActiveMutationLeases.TryRemove(_mutationLeaseId, out _);
             _mutationLease?.Dispose();
             _mutationLease = null;
         }
