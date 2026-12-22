@@ -328,10 +328,11 @@ public sealed class ConflictResolutionSafetyTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
     public async Task ApplyAsync_ReplaceDestinationRemovedAfterPreflight_RefusesAndRollsBack(
-        bool duringReplacement)
+        bool duringReplacement, bool cancel)
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_replace_missing_").FullName;
         try
@@ -351,13 +352,18 @@ public sealed class ConflictResolutionSafetyTests
             {
                 Items = [new FileOrganizationResult(first, renamed, 1, MediaType.Movie, [], true), .. plan.Items]
             };
+            using var cts = new CancellationTokenSource();
             var journal = new Mock<IUndoJournalService>();
             journal.Setup(service => service.RecordPendingAsync(
                     It.IsAny<UndoEntry>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
                 .Returns((UndoEntry entry, Guid _, CancellationToken _) =>
                 {
                     if (entry.OriginalPath == (duringReplacement ? source : first))
+                    {
                         File.Move(destination, moved);
+                        if (cancel)
+                            cts.Cancel();
+                    }
                     return Task.FromResult(entry.EntryId);
                 });
             var sut = new FileOrganizationService(
@@ -367,11 +373,17 @@ public sealed class ConflictResolutionSafetyTests
                 fileIdentityProvider: DifferentIdentity(),
                 checksumService: checksum);
 
-            var results = await sut.ApplyAsync(plan);
-
-            results.Should().HaveCount(2).And.OnlyContain(item => !item.Success);
-            results[1].Warnings.Should().Contain(warning =>
-                warning.Contains("destination is now missing", StringComparison.OrdinalIgnoreCase));
+            if (cancel)
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sut.ApplyAsync(plan, cts.Token));
+            }
+            else
+            {
+                var results = await sut.ApplyAsync(plan, cts.Token);
+                results.Should().HaveCount(2).And.OnlyContain(item => !item.Success);
+                results[1].Warnings.Should().Contain(warning =>
+                    warning.Contains("destination is now missing", StringComparison.OrdinalIgnoreCase));
+            }
             (await File.ReadAllTextAsync(first)).Should().Be("first");
             File.Exists(renamed).Should().BeFalse();
             (await File.ReadAllTextAsync(source)).Should().Be("incoming");
@@ -392,8 +404,71 @@ public sealed class ConflictResolutionSafetyTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task ApplyAsync_MoveReportedMissingAfterDisplacement_RestoresOrRetainsBackup(
+        bool obstructRestore)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_displaced_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "incoming.mkv");
+            var destination = Path.Combine(root, "existing.mkv");
+            await File.WriteAllTextAsync(source, "incoming");
+            await File.WriteAllTextAsync(destination, "existing");
+            var checksum = new ChecksumService();
+            var hash = await checksum.ComputeAsync(destination, ChecksumAlgorithm.Sha256);
+            var fileSystem = new Mock<IFileSystem>();
+            fileSystem.Setup(fs => fs.FileExists(It.IsAny<string>()))
+                .Returns((string path) => File.Exists(path));
+            fileSystem.Setup(fs => fs.DirectoryExists(It.IsAny<string>()))
+                .Returns((string path) => Directory.Exists(path));
+            fileSystem.Setup(fs => fs.MoveFile(It.IsAny<string>(), It.IsAny<string>()))
+                .Callback((string from, string to) =>
+                {
+                    File.Move(from, to);
+                    if (from != destination)
+                        return;
+                    if (obstructRestore)
+                        File.WriteAllText(destination, "unrelated");
+                    throw new FileNotFoundException("Move reported a missing path after displacement.", from);
+                });
+            var journalPath = Path.Combine(root, "undo.json");
+            using var undo = new UndoService(fileSystem.Object, journalPath: journalPath);
+            var sut = new FileOrganizationService(
+                Mock.Of<IRenamePreviewService>(), fileSystem.Object, undoJournal: undo,
+                fileIdentityProvider: DifferentIdentity(), checksumService: checksum);
+
+            var results = await sut.ApplyAsync(ReplacePlan(root, source, destination, hash, RenameAction.Move));
+
+            results.Should().ContainSingle().Which.Success.Should().BeFalse();
+            fileSystem.Verify(fs => fs.MoveFile(destination, It.IsAny<string>()), Times.Once);
+            (await File.ReadAllTextAsync(source)).Should().Be("incoming");
+            var entries = await undo.GetJournalAsync();
+            if (obstructRestore)
+            {
+                (await File.ReadAllTextAsync(destination)).Should().Be("unrelated");
+                var entry = entries.Should().ContainSingle().Subject;
+                entry.State.Should().Be(UndoEntryState.RollbackFailed);
+                (await File.ReadAllTextAsync(entry.DisplacedPath!)).Should().Be("existing");
+            }
+            else
+            {
+                (await File.ReadAllTextAsync(destination)).Should().Be("existing");
+                entries.Should().BeEmpty();
+                Directory.EnumerateFiles(root, ".mediamatch-replace-*").Should().BeEmpty();
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
     public async Task ApplyAsync_ReplaceDestinationRemovedAtDisplacement_UndoStillReachesLastMove(
-        bool beforeFinalHash)
+        bool beforeFinalHash, bool cancel)
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_replace_displace_").FullName;
         try
@@ -409,6 +484,7 @@ public sealed class ConflictResolutionSafetyTests
             var checksum = new ChecksumService();
             var hash = await checksum.ComputeAsync(destination, ChecksumAlgorithm.Sha256);
             var race = new Mock<IChecksumService>();
+            using var cts = new CancellationTokenSource();
             var destinationReads = 0;
             race.Setup(service => service.ComputeAsync(
                     It.IsAny<string>(), ChecksumAlgorithm.Sha256,
@@ -421,11 +497,16 @@ public sealed class ConflictResolutionSafetyTests
                         File.Move(destination, moved);
                     var result = await checksum.ComputeAsync(path, algorithm, progress, ct);
                     if (finalRead && !beforeFinalHash)
+                    {
                         File.Move(destination, moved);
+                        if (cancel)
+                            cts.Cancel();
+                    }
                     return result;
                 });
             var fileSystem = new PhysicalFileSystem();
-            using var undo = new UndoService(fileSystem, journalPath: Path.Combine(root, "undo.json"));
+            var journalPath = Path.Combine(root, "undo.json");
+            using var undo = new UndoService(fileSystem, journalPath: journalPath);
             var sut = new FileOrganizationService(
                 Mock.Of<IRenamePreviewService>(), fileSystem, undoJournal: undo,
                 fileIdentityProvider: DifferentIdentity(), checksumService: race.Object);
@@ -433,10 +514,21 @@ public sealed class ConflictResolutionSafetyTests
                 [new FileOrganizationResult(first, renamed, 1, MediaType.Movie, [], true)]);
             (await sut.ApplyAsync(earlier)).Should().ContainSingle().Which.Success.Should().BeTrue();
 
-            var results = await sut.ApplyAsync(ReplacePlan(root, source, destination, hash, RenameAction.Move));
+            var plan = ReplacePlan(root, source, destination, hash, RenameAction.Move);
+            if (cancel)
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sut.ApplyAsync(plan, cts.Token));
+            }
+            else
+            {
+                var results = await sut.ApplyAsync(plan, cts.Token);
+                results.Should().ContainSingle().Which.Success.Should().BeFalse();
+            }
 
-            results.Should().ContainSingle().Which.Success.Should().BeFalse();
-            (await undo.UndoAsync(1)).Should().Be(1);
+            using var reopened = new UndoService(fileSystem, journalPath: journalPath);
+            (await reopened.GetJournalAsync()).Should().ContainSingle(entry =>
+                entry.SessionId == plan.Id && entry.State == UndoEntryState.Failed);
+            (await reopened.UndoAsync(1)).Should().Be(1);
             (await File.ReadAllTextAsync(first)).Should().Be("first");
             File.Exists(renamed).Should().BeFalse();
             (await File.ReadAllTextAsync(source)).Should().Be("incoming");

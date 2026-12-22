@@ -20,8 +20,13 @@ public sealed class FileOrganizationService : IFileOrganizationService
     private const string MissingReplacementDestination =
         "Replace is blocked because the reviewed destination is now missing.";
 
-    private sealed class ReplacementNotStartedException(string message, Exception? inner = null)
-        : IOException(message, inner) { }
+    private sealed class Replacement(string backupPath, string existingSha256, string incomingSha256)
+    {
+        public string BackupPath { get; } = backupPath;
+        public string ExistingSha256 { get; } = existingSha256;
+        public string IncomingSha256 { get; } = incomingSha256;
+        public bool DisplacementAttempted { get; set; }
+    }
 
     private readonly IRenamePreviewService _previewService;
     private readonly IFileSystem _fileSystem;
@@ -152,9 +157,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
                 }
 
                 var createdDirectories = new List<string>();
-                string? displacedPath = null;
-                string? displacedSha256 = null;
-                string? createdContentSha256 = null;
+                Replacement? replacement = null;
                 try
                 {
                     if (_reviewedPlanGuard is not null)
@@ -211,14 +214,14 @@ public sealed class FileOrganizationService : IFileOrganizationService
                         }
 
                         entryId = Guid.NewGuid();
-                        displacedPath = GetDisplacedPath(item.NewPath, entryId);
+                        var displacedPath = GetDisplacedPath(item.NewPath, entryId);
                         if (_fileSystem.FileExists(displacedPath))
                         {
                             throw new IOException(
                                 "Replace is blocked because its recovery path is already occupied.");
                         }
-                        displacedSha256 = item.ExistingDestinationSha256;
-                        createdContentSha256 = item.ReviewedSourceSha256;
+                        replacement = new Replacement(
+                            displacedPath, item.ExistingDestinationSha256, item.ReviewedSourceSha256);
                     }
 
                     if (_undoJournal is not null)
@@ -234,13 +237,13 @@ public sealed class FileOrganizationService : IFileOrganizationService
                                 SessionId: plan.Id,
                                 Action: plan.Action,
                                 State: UndoEntryState.Pending,
-                                DisplacedPath: displacedPath,
-                                DisplacedSha256: displacedSha256,
-                                CreatedContentSha256: createdContentSha256),
+                                DisplacedPath: replacement?.BackupPath,
+                                DisplacedSha256: replacement?.ExistingSha256,
+                                CreatedContentSha256: replacement?.IncomingSha256),
                             plan.Id,
                             ct).ConfigureAwait(false);
                         if (recordedEntryId != Guid.Empty &&
-                            displacedPath is not null &&
+                            replacement is not null &&
                             recordedEntryId != entryId)
                         {
                             throw new IOException(
@@ -258,9 +261,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
                         plan.OutputRoot,
                         createdDirectories,
                         entryId,
-                        displacedPath,
-                        displacedSha256,
-                        createdContentSha256,
+                        replacement,
                         ct).ConfigureAwait(false);
 
                     var identity = _fileSystem.GetFileArtifactIdentity(item.NewPath);
@@ -272,9 +273,9 @@ public sealed class FileOrganizationService : IFileOrganizationService
                         identity,
                         entryId,
                         createdDirectories,
-                        displacedPath,
-                        displacedSha256,
-                        createdContentSha256));
+                        replacement?.BackupPath,
+                        replacement?.ExistingSha256,
+                        replacement?.IncomingSha256));
 
                     if (_undoJournal is not null)
                     {
@@ -289,7 +290,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
 
                     await VerifyCreatedDestinationAsync(
                         item.NewPath,
-                        createdContentSha256,
+                        replacement?.IncomingSha256,
                         ct).ConfigureAwait(false);
 
                     finalResults.Add(item);
@@ -305,14 +306,11 @@ public sealed class FileOrganizationService : IFileOrganizationService
                             entryId != Guid.Empty &&
                             !currentCompleted)
                         {
-                            var restored =
-                                await RestoreDisplacedAfterFailureAsync(
-                                    item.NewPath,
-                                    displacedPath,
-                                    displacedSha256).ConfigureAwait(false);
+                            var restored = await RestoreDisplacedAfterFailureAsync(
+                                item.NewPath, replacement).ConfigureAwait(false);
                             if (restored)
                             {
-                                if (displacedPath is not null)
+                                if (replacement is { DisplacementAttempted: true })
                                 {
                                     await _undoJournal.MarkRolledBackAsync(
                                         entryId,
@@ -359,15 +357,8 @@ public sealed class FileOrganizationService : IFileOrganizationService
                     var rollback = await RollbackAsync(completed).ConfigureAwait(false);
                     var currentCompleted = completed.Any(
                         operation => operation.EntryId == entryId);
-                    var restored = true;
-                    var mayHaveDisplaced = displacedPath is not null && ex is not ReplacementNotStartedException;
-                    if (!currentCompleted && mayHaveDisplaced)
-                    {
-                        restored = await RestoreDisplacedAfterFailureAsync(
-                            item.NewPath,
-                            displacedPath,
-                            displacedSha256).ConfigureAwait(false);
-                    }
+                    var restored = currentCompleted || await RestoreDisplacedAfterFailureAsync(
+                        item.NewPath, replacement).ConfigureAwait(false);
                     CleanupOwnedDirectories(createdDirectories);
                     if (_undoJournal is not null &&
                         entryId != Guid.Empty &&
@@ -384,7 +375,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
                             }
                             else
                             {
-                                if (mayHaveDisplaced)
+                                if (replacement is { DisplacementAttempted: true })
                                 {
                                     await _undoJournal.MarkRolledBackAsync(
                                         entryId,
@@ -616,9 +607,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
         string outputRoot,
         ICollection<string> createdDirectories,
         Guid entryId,
-        string? displacedPath,
-        string? displacedSha256,
-        string? createdContentSha256,
+        Replacement? replacement,
         CancellationToken ct)
     {
         if (!DestinationPathSafety.TryValidateDestination(outputRoot, destination, out var error))
@@ -633,56 +622,58 @@ public sealed class FileOrganizationService : IFileOrganizationService
         if (!DestinationPathSafety.TryValidateDestination(outputRoot, destination, out error))
             throw new IOException(error);
 
-        if (displacedPath is not null)
+        if (replacement is not null)
         {
             if (!_fileSystem.FileExists(destination))
-                throw new ReplacementNotStartedException(MissingReplacementDestination);
-            if (displacedSha256 is null || _checksumService is null)
-                throw new ReplacementNotStartedException("Replace is blocked because recoverability evidence is unavailable.");
+                throw new IOException(MissingReplacementDestination);
+            if (_checksumService is null)
+                throw new IOException("Replace is blocked because recoverability evidence is unavailable.");
             var identityError = GetReplacementIdentityError(source, destination);
             if (identityError is not null)
-                throw new ReplacementNotStartedException(identityError);
+                throw new IOException(identityError);
 
             try
             {
                 var currentHash = await _checksumService
                     .ComputeAsync(destination, ChecksumAlgorithm.Sha256, ct: ct)
                     .ConfigureAwait(false);
-                if (!string.Equals(currentHash, displacedSha256, StringComparison.OrdinalIgnoreCase))
-                    throw new ReplacementNotStartedException(
+                if (!string.Equals(currentHash, replacement.ExistingSha256, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException(
                         "Replace blocked because the existing destination changed after review.");
 
-                _fileSystem.MoveFile(destination, displacedPath);
+                ct.ThrowIfCancellationRequested();
+                // The journal reserves a path before this point, but only the move can create a backup.
+                replacement.DisplacementAttempted = true;
+                _fileSystem.MoveFile(destination, replacement.BackupPath);
             }
             catch (IOException ex) when (
                 ex is FileNotFoundException or DirectoryNotFoundException &&
-                !_fileSystem.FileExists(displacedPath) && !_fileSystem.FileExists(destination))
+                !_fileSystem.FileExists(replacement.BackupPath) && !_fileSystem.FileExists(destination))
             {
-                throw new ReplacementNotStartedException(MissingReplacementDestination, ex);
+                replacement.DisplacementAttempted = false;
+                throw new IOException(MissingReplacementDestination, ex);
             }
 
             var displacedHash = await _checksumService
-                .ComputeAsync(displacedPath, ChecksumAlgorithm.Sha256, ct: ct)
+                .ComputeAsync(replacement.BackupPath, ChecksumAlgorithm.Sha256, ct: ct)
                 .ConfigureAwait(false);
             if (!string.Equals(
                     displacedHash,
-                    displacedSha256,
+                    replacement.ExistingSha256,
                     StringComparison.OrdinalIgnoreCase))
             {
                 if (!_fileSystem.FileExists(destination))
-                    _fileSystem.MoveFile(displacedPath, destination);
+                    _fileSystem.MoveFile(replacement.BackupPath, destination);
                 throw new IOException(
                     "Replace blocked because displaced content changed during review.");
             }
 
-            if (createdContentSha256 is null)
-                throw new IOException("Replace is blocked because source review evidence is missing.");
             var sourceHash = await _checksumService
                 .ComputeAsync(source, ChecksumAlgorithm.Sha256, ct: ct)
                 .ConfigureAwait(false);
             if (!string.Equals(
                     sourceHash,
-                    createdContentSha256,
+                    replacement.IncomingSha256,
                     StringComparison.OrdinalIgnoreCase))
             {
                 throw new IOException(
@@ -1156,12 +1147,13 @@ public sealed class FileOrganizationService : IFileOrganizationService
 
     private async Task<bool> RestoreDisplacedAfterFailureAsync(
         string destination,
-        string? displacedPath,
-        string? displacedSha256)
+        Replacement? replacement)
     {
-        if (displacedPath is null)
+        if (replacement is not { DisplacementAttempted: true })
             return true;
 
+        var displacedPath = replacement.BackupPath;
+        var displacedSha256 = replacement.ExistingSha256;
         if (!_fileSystem.FileExists(displacedPath))
         {
             if (_checksumService is null ||
