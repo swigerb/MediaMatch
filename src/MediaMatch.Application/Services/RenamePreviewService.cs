@@ -6,6 +6,7 @@ using MediaMatch.Core.Enums;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
+using Microsoft.Extensions.Logging;
 
 namespace MediaMatch.Application.Services;
 
@@ -22,6 +23,8 @@ public sealed class RenamePreviewService :
 {
     private readonly IMatchingPipeline _pipeline;
     private readonly IExpressionEngine _expressionEngine;
+    private readonly IFileIdentityProvider? _fileIdentityProvider;
+    private readonly ILogger<RenamePreviewService>? _logger;
     private readonly MusicDetector _musicDetector = new();
 
     /// <summary>
@@ -29,13 +32,19 @@ public sealed class RenamePreviewService :
     /// </summary>
     /// <param name="pipeline">The matching pipeline used to detect and match media files.</param>
     /// <param name="expressionEngine">The expression engine used to evaluate rename patterns.</param>
-    public RenamePreviewService(IMatchingPipeline pipeline, IExpressionEngine expressionEngine)
+    public RenamePreviewService(
+        IMatchingPipeline pipeline,
+        IExpressionEngine expressionEngine,
+        IFileIdentityProvider? fileIdentityProvider = null,
+        ILogger<RenamePreviewService>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(pipeline);
         ArgumentNullException.ThrowIfNull(expressionEngine);
 
         _pipeline = pipeline;
         _expressionEngine = expressionEngine;
+        _fileIdentityProvider = fileIdentityProvider;
+        _logger = logger;
     }
 
     /// <inheritdoc/>
@@ -97,11 +106,17 @@ public sealed class RenamePreviewService :
             action,
             results);
         if (options.DeferCompanionExpansion)
-            return plan;
-        return CompanionPlanBuilder.Expand(
-            plan,
-            includeSubtitles: true,
-            includeSidecars: true);
+            return FileOrganizationNoOp.MarkAlreadyOrganized(
+                plan,
+                _fileIdentityProvider,
+                _logger);
+        return FileOrganizationNoOp.MarkAlreadyOrganized(
+            CompanionPlanBuilder.Expand(
+                plan,
+                includeSubtitles: true,
+                includeSidecars: true),
+            _fileIdentityProvider,
+            _logger);
     }
 
     /// <inheritdoc/>

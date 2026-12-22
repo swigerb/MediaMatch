@@ -54,17 +54,51 @@ public sealed class LocalImdbIndexAccessibilityTests
 
         var codeBehind = Read(
             "src/MediaMatch.App/Controls/LocalImdbIndexControl.xaml.cs");
-        codeBehind.Should().Contain("AutomationEvents.LiveRegionChanged");
+        codeBehind.Should().Contain("LiveRegionAnnouncer.Raise");
+        Read("src/MediaMatch.App/Services/LiveRegionAnnouncer.cs")
+            .Should().Contain("AutomationEvents.LiveRegionChanged");
 
         foreach (var elementName in new[]
                  {
                      "LocalImdbIndexStatus",
-                     "LocalImdbIndexProgressText",
-                     "LocalImdbIndexError"
+                     "LocalImdbIndexProgressText"
                  })
         {
             codeBehind.Should().Contain(elementName);
         }
+        codeBehind.Should().NotContain(
+            "LiveRegionAnnouncer.Raise(LocalImdbIndexError,",
+            "the error InfoBar owns its native notification");
+    }
+
+    [Fact]
+    public void LocalImdbIndexProgress_UsesExactRangeValueAndBoundedAnnouncements()
+    {
+        var document = XDocument.Parse(
+            Read("src/MediaMatch.App/Controls/LocalImdbIndexControl.xaml"));
+        var xamlNamespace = XNamespace.Get(
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+        var progressBar = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "LocalImdbIndexProgress");
+        var progressText = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") ==
+                "LocalImdbIndexProgressText");
+
+        ((string?)progressBar.Attribute("Value")).Should().Be(
+            "{x:Bind ViewModel.ProgressBarValue, Mode=OneWay}",
+            "the ProgressBar range value must stay exact as the visual bar updates");
+        ((string?)progressBar.Attribute("AutomationProperties.Name")).Should().Be(
+            "Local IMDb index update progress",
+            "the range pattern, not a throttled Name, owns the exact numeric value");
+        progressText.Attribute("AutomationProperties.Name").Should().BeNull(
+            "the live-region Name must not freeze at an announcement milestone");
+        Read("src/MediaMatch.App/Controls/LocalImdbIndexControl.xaml.cs")
+            .Should().NotContain(
+                "AutomationProperties.SetName(",
+                "manual Name updates would lag the exact ProgressBar range value");
     }
 
     [Fact]
@@ -219,6 +253,36 @@ public sealed class LocalImdbIndexAccessibilityTests
         {
             CultureInfo.CurrentCulture = previousCulture;
         }
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(9.99, false)]
+    [InlineData(10, true)]
+    [InlineData(19.99, false)]
+    [InlineData(20, true)]
+    [InlineData(99.99, false)]
+    [InlineData(100, true)]
+    public void Decide_Progress_AnnouncesOnlyTenPercentMilestones(
+        double percent,
+        bool shouldAnnounce)
+    {
+        var policy = new LocalImdbIndexAnnouncementPolicy();
+        if (percent > 0)
+        {
+            var previousMilestone = (int)percent / 10 * 10;
+            var lastSeededMilestone = shouldAnnounce
+                ? previousMilestone - 10
+                : previousMilestone;
+            for (var start = 0; start <= lastSeededMilestone; start += 10)
+                DecideProgress(policy, start).Should()
+                    .Be(LocalImdbIndexLiveRegion.Progress);
+        }
+
+        DecideProgress(policy, percent).Should().Be(
+            shouldAnnounce
+                ? LocalImdbIndexLiveRegion.Progress
+                : LocalImdbIndexLiveRegion.None);
     }
 
     [Fact]

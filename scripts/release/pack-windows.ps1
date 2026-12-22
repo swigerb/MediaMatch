@@ -5,7 +5,9 @@ param(
     [string]$NuGetSource = 'https://packagefeedproxy.microsoft.io/nuget/v3/index.json',
     [string]$Version,
     [string]$SourceSha,
-    [string]$ArtifactRoot
+    [string]$ArtifactRoot,
+    [ValidateSet('win-x64', 'win-arm64')]
+    [string]$RuntimeIdentifier = 'win-x64'
 )
 
 Set-StrictMode -Version Latest
@@ -16,6 +18,12 @@ $ProjectPath = Join-Path $RepositoryRoot 'src\MediaMatch.App\MediaMatch.App.cspr
 $BuildPropertiesPath = Join-Path $RepositoryRoot 'Directory.Build.props'
 $IconPath = Join-Path $RepositoryRoot 'src\MediaMatch.App\Assets\AppIcon.ico'
 $SplashImagePath = Join-Path $RepositoryRoot 'site\assets\media-match-logo.jpg'
+$Platform = if ($RuntimeIdentifier -eq 'win-arm64') {
+    'arm64'
+}
+else {
+    'x64'
+}
 
 function Invoke-Checked {
     param(
@@ -135,6 +143,11 @@ if (-not [string]::IsNullOrWhiteSpace($SourceSha) -and
     throw "Requested source SHA '$SourceSha' does not match HEAD '$headSha'."
 }
 
+$channelScript = Join-Path $PSScriptRoot 'Get-WindowsVelopackChannel.ps1'
+$channel = & $channelScript `
+    -Version $projectVersion `
+    -RuntimeIdentifier $RuntimeIdentifier
+
 $ReleaseNotesPath = Join-Path $RepositoryRoot "docs\releases\windows-$projectVersion.md"
 if (-not (Test-Path -LiteralPath $ReleaseNotesPath -PathType Leaf)) {
     throw "Required release notes not found for version '$projectVersion': $ReleaseNotesPath"
@@ -151,7 +164,7 @@ $releaseRoot = if ([string]::IsNullOrWhiteSpace($ArtifactRoot)) {
 else {
     [System.IO.Path]::GetFullPath($ArtifactRoot)
 }
-$PublishDirectory = Join-Path $releaseRoot 'publish\win-x64'
+$PublishDirectory = Join-Path $releaseRoot "publish\$RuntimeIdentifier"
 $OutputDirectory = Join-Path $releaseRoot 'velopack'
 $ReleaseDirectory = Join-Path $releaseRoot 'release'
 
@@ -167,7 +180,7 @@ Invoke-Checked -Path $DotNetPath -Arguments @(
     'restore',
     $ProjectPath,
     '--runtime',
-    'win-x64',
+    $RuntimeIdentifier,
     '--source',
     $NuGetSource
 )
@@ -179,12 +192,12 @@ Invoke-Checked -Path $DotNetPath -Arguments @(
     '--configuration',
     'Release',
     '--runtime',
-    'win-x64',
+    $RuntimeIdentifier,
     '--self-contained',
     'true',
     '--output',
     $PublishDirectory,
-    '-p:Platform=x64',
+    "-p:Platform=$Platform",
     '-p:MediaMatchVelopack=true',
     '-p:PublishProfile=',
     "-p:SourceRevisionId=$headSha",
@@ -297,9 +310,9 @@ Invoke-Checked -Path $VpkPath -Arguments @(
     '--splashProgressColor',
     '#4F8BFF',
     '--channel',
-    'win-x64-preview',
+    $channel,
     '--runtime',
-    'win-x64',
+    $RuntimeIdentifier,
     '--releaseNotes',
     $ReleaseNotesPath,
     '--shortcuts',
@@ -311,6 +324,70 @@ Invoke-Checked -Path $VpkPath -Arguments @(
 $fullPackage = @(Get-ChildItem -LiteralPath $OutputDirectory -File -Filter '*-full.nupkg')
 if ($fullPackage.Count -ne 1) {
     throw "Expected exactly one Velopack full package, found $($fullPackage.Count)."
+}
+
+$architectureVerification = $null
+if ($RuntimeIdentifier -eq 'win-arm64') {
+    $peArchitectureScript = Join-Path $PSScriptRoot 'Assert-WindowsPeArchitecture.ps1'
+    $portablePackages = @(Get-ChildItem -LiteralPath $OutputDirectory -File `
+        -Filter '*-Portable.zip')
+    if ($portablePackages.Count -ne 1) {
+        throw "Expected exactly one portable ZIP for ARM64 PE scanning, found $(
+            $portablePackages.Count)."
+    }
+    $publishPeFiles = @(& $peArchitectureScript `
+        -Directory $PublishDirectory `
+        -RuntimeIdentifier $RuntimeIdentifier)
+    $outputPeFiles = @(& $peArchitectureScript `
+        -Directory $OutputDirectory `
+        -RuntimeIdentifier $RuntimeIdentifier)
+
+    $packageExtractDirectory = Join-Path ([System.IO.Path]::GetTempPath()) (
+        'mediamatch-arm64-package-' + [guid]::NewGuid().ToString('N'))
+    try {
+        $fullPackageExtractDirectory = Join-Path $packageExtractDirectory 'full'
+        $portableExtractDirectory = Join-Path $packageExtractDirectory 'portable'
+        New-Item -ItemType Directory `
+            -Path $fullPackageExtractDirectory, $portableExtractDirectory -Force | Out-Null
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [System.IO.Compression.ZipFile]::ExtractToDirectory(
+            $fullPackage[0].FullName,
+            $fullPackageExtractDirectory)
+        [System.IO.Compression.ZipFile]::ExtractToDirectory(
+            $portablePackages[0].FullName,
+            $portableExtractDirectory)
+        $packagePeFiles = @(& $peArchitectureScript `
+            -Directory $fullPackageExtractDirectory `
+            -RuntimeIdentifier $RuntimeIdentifier)
+        $portablePeFiles = @(& $peArchitectureScript `
+            -Directory $portableExtractDirectory `
+            -RuntimeIdentifier $RuntimeIdentifier)
+    }
+    finally {
+        if (Test-Path -LiteralPath $packageExtractDirectory) {
+            Remove-Item -LiteralPath $packageExtractDirectory -Recurse -Force
+        }
+    }
+
+    $architectureVerification = [ordered]@{
+        runtimeIdentifier = $RuntimeIdentifier
+        publishPeFiles = $publishPeFiles.Count
+        packagePeFiles = $packagePeFiles.Count
+        portablePeFiles = $portablePeFiles.Count
+        outputPeFiles = $outputPeFiles.Count
+        managedIlFiles = @(
+            $publishPeFiles
+            $packagePeFiles
+            $portablePeFiles
+            $outputPeFiles
+        ) | Where-Object managedIl | Measure-Object | Select-Object -ExpandProperty Count
+        resourceOnlyFiles = @(
+            $publishPeFiles
+            $packagePeFiles
+            $portablePeFiles
+            $outputPeFiles
+        ) | Where-Object resourceOnly | Measure-Object | Select-Object -ExpandProperty Count
+    }
 }
 
 $publishFiles = @(
@@ -538,9 +615,15 @@ if ($setupSignature.Status -ne [System.Management.Automation.SignatureStatus]::N
         "found $($setupSignature.Status)."
 }
 
-$checksumPath = Join-Path $ReleaseDirectory 'SHA256SUMS.txt'
+$checksumName = if ($RuntimeIdentifier -eq 'win-arm64') {
+    'SHA256SUMS.win-arm64.txt'
+}
+else {
+    'SHA256SUMS.txt'
+}
+$checksumPath = Join-Path $ReleaseDirectory $checksumName
 $distributionFiles = @(Get-ChildItem -LiteralPath $ReleaseDirectory -File |
-    Where-Object Name -ne 'SHA256SUMS.txt' |
+    Where-Object Name -ne $checksumName |
     Sort-Object Name)
 $checksumLines = $distributionFiles | ForEach-Object {
     $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -561,7 +644,7 @@ $releaseFiles = @(
             }
         }
 )
-[ordered]@{
+$verification = [ordered]@{
     schemaVersion = 1
     sourceSha = $headSha
     version = $projectVersion
@@ -581,8 +664,19 @@ $releaseFiles = @(
     files = $releaseFiles
     publishFiles = $publishFiles
     payloadFiles = $payloadFiles
-} | ConvertTo-Json -Depth 8 |
-    Set-Content -LiteralPath (Join-Path $ReleaseDirectory 'release-verification.json') `
+}
+if ($RuntimeIdentifier -eq 'win-arm64') {
+    $verification.runtimeIdentifier = $RuntimeIdentifier
+    $verification.architecture = $architectureVerification
+}
+$verificationFileName = if ($RuntimeIdentifier -eq 'win-arm64') {
+    'release-verification.win-arm64.json'
+}
+else {
+    'release-verification.json'
+}
+$verification | ConvertTo-Json -Depth 8 |
+    Set-Content -LiteralPath (Join-Path $ReleaseDirectory $verificationFileName) `
         -Encoding utf8
 
 Get-ChildItem -LiteralPath $ReleaseDirectory -File |

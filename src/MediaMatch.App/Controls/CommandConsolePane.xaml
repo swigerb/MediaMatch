@@ -5,12 +5,28 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:MediaMatch.App.ViewModels"
     MinWidth="0"
+    SizeChanged="CommandConsolePane_SizeChanged"
     AutomationProperties.Name="Command console"
     AutomationProperties.AutomationId="CommandConsolePane">
     <Border
         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
         BorderThickness="0,1,0,0"
         Background="{ThemeResource LayerFillColorDefaultBrush}">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="StatusSeverityStates">
+                <VisualState x:Name="CriticalStatus">
+                    <VisualState.StateTriggers>
+                        <StateTrigger IsActive="{x:Bind ViewModel.IsStatusError, Mode=OneWay}" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="CommandConsoleStatus.Foreground"
+                                Value="{ThemeResource SystemFillColorCriticalBrush}" />
+                        <Setter Target="CommandConsoleStatusErrorIcon.Visibility"
+                                Value="Visible" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
         <!-- MainWindow sizes this pane through a clamped, keyboard-accessible splitter. -->
         <Grid RowSpacing="8" Padding="12,8">
             <Grid.RowDefinitions>
@@ -28,23 +44,39 @@
                 AutomationProperties.AutomationId="CommandConsoleToolbar">
                 <CommandBar.Content>
                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <FontIcon Glyph="&#xE756;" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        <FontIcon
+                            Glyph="&#xE756;"
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                         <TextBlock
                             x:Uid="ConsolePane.Title"
                             Text="Command console"
-                            Style="{ThemeResource SubtitleTextBlockStyle}" />
+                            Style="{ThemeResource SubtitleTextBlockStyle}"
+                            VerticalAlignment="Center" />
                         <ProgressRing
                             Width="18"
                             Height="18"
                             IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
+                            VerticalAlignment="Center"
                             AutomationProperties.Name="Command running"
                             AutomationProperties.AutomationId="CommandConsoleBusyIndicator" />
+                        <FontIcon
+                            x:Name="CommandConsoleStatusErrorIcon"
+                            Glyph="&#xEA39;"
+                            Visibility="Collapsed"
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                            AutomationProperties.Name="Command status error"
+                            AutomationProperties.AutomationId="CommandConsoleStatusErrorIcon"
+                            AutomationProperties.AccessibilityView="Raw" />
                         <TextBlock
+                            x:Name="CommandConsoleStatus"
                             Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             MaxWidth="280"
                             TextTrimming="CharacterEllipsis"
-                            AutomationProperties.Name="Command status"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="{x:Bind ViewModel.StatusAccessibilityName, Mode=OneWay}"
                             AutomationProperties.AutomationId="CommandConsoleStatus" />
                     </StackPanel>
                 </CommandBar.Content>
@@ -123,17 +155,38 @@
                     </ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
                         <DataTemplate>
-                            <Grid
-                                ColumnSpacing="8"
+                            <UserControl
+                                x:Name="ConsoleEntryRoot"
                                 AutomationProperties.AccessibilityView="Raw"
                                 AutomationProperties.Name="{Binding AccessibilityText}"
                                 AutomationProperties.AutomationId="CommandConsoleEntry">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="24" />
-                                    <ColumnDefinition Width="64" />
-                                    <ColumnDefinition Width="Auto" MinWidth="88" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
+                                <Grid ColumnSpacing="8">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="EntryLayoutStates">
+                                        <VisualState x:Name="WideEntryLayout">
+                                            <VisualState.Setters>
+                                                <Setter Target="EntryTimestamp.Visibility" Value="Visible" />
+                                                <Setter Target="EntrySeverity.Visibility" Value="Visible" />
+                                                <Setter Target="EntryMessage.(Grid.Column)" Value="3" />
+                                                <Setter Target="EntryMessage.(Grid.ColumnSpan)" Value="1" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="NarrowEntryLayout">
+                                            <VisualState.Setters>
+                                                <Setter Target="EntryTimestamp.Visibility" Value="Collapsed" />
+                                                <Setter Target="EntrySeverity.Visibility" Value="Collapsed" />
+                                                <Setter Target="EntryMessage.(Grid.Column)" Value="1" />
+                                                <Setter Target="EntryMessage.(Grid.ColumnSpan)" Value="3" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="24" />
+                                        <ColumnDefinition Width="64" />
+                                        <ColumnDefinition Width="Auto" MinWidth="88" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
 
                                 <Grid Grid.Column="0" VerticalAlignment="Top">
                                     <FontIcon
@@ -167,20 +220,22 @@
                                 </Grid>
 
                                 <TextBlock
+                                    x:Name="EntryTimestamp"
                                     Grid.Column="1"
                                     Text="{Binding TimestampText}"
                                     Style="{ThemeResource ConsoleMonospaceTextStyle}"
-                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     IsTextSelectionEnabled="True"
                                     VerticalAlignment="Top" />
                                 <TextBlock
+                                    x:Name="EntrySeverity"
                                     Grid.Column="2"
                                     Text="{Binding SeverityLabel}"
                                     Style="{ThemeResource ConsoleMonospaceTextStyle}"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     IsTextSelectionEnabled="True"
                                     VerticalAlignment="Top" />
-                                <Grid Grid.Column="3">
+                                <Grid x:Name="EntryMessage" Grid.Column="3">
                                     <TextBlock
                                         Visibility="{Binding IsDiff}"
                                         Style="{ThemeResource ConsoleMonospaceTextStyle}"
@@ -236,7 +291,8 @@
                                         IsTextSelectionEnabled="True"
                                         Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                                 </Grid>
-                            </Grid>
+                                </Grid>
+                            </UserControl>
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
@@ -258,12 +314,7 @@
                         FontFamily="{StaticResource ConsoleMonospaceFontFamily}"
                         AutomationProperties.Name="Media Match command input"
                         AutomationProperties.AutomationId="CommandConsoleInput"
-                        AutomationProperties.HelpText="Press Enter to run, Up or Down for history, Escape to cancel, or Ctrl+Shift+C to close.">
-                        <TextBox.KeyboardAccelerators>
-                            <KeyboardAccelerator Key="C" Modifiers="Control,Shift"
-                                                 Invoked="CommandConsoleToggleAccelerator_Invoked" />
-                        </TextBox.KeyboardAccelerators>
-                    </TextBox>
+                        AutomationProperties.HelpText="Press Enter to run, Up or Down for history, Escape to cancel, or Ctrl+Shift+C to close." />
                     <Button
                         x:Uid="ConsolePane.Run"
                         Grid.Column="1"
@@ -297,12 +348,13 @@
             <TextBlock
                 Grid.Row="2"
                 Text="{x:Bind ViewModel.RetentionStatus, Mode=OneWay}"
-                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Visibility="{x:Bind ViewModel.IsExpanded, Mode=OneWay}"
                 HorizontalAlignment="Right"
                 AutomationProperties.Name="Command console retention status"
                 AutomationProperties.AutomationId="CommandConsoleRetentionStatus" />
             <TextBlock
+                x:Name="CommandConsoleLiveRegion"
                 Width="1"
                 Height="1"
                 Opacity="0"

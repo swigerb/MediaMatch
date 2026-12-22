@@ -64,7 +64,7 @@
         <TextBlock
             x:Name="EmptyMessage"
             HorizontalAlignment="Center"
-            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             Text="No presets yet. Click Add to create one."
             AutomationProperties.Name="No presets"
             AutomationProperties.AutomationId="PresetManagerEmptyMessage" />

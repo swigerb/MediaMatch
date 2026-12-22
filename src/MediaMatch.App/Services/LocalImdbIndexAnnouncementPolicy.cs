@@ -12,6 +12,7 @@ internal enum LocalImdbIndexLiveRegion
 
 internal sealed class LocalImdbIndexAnnouncementPolicy
 {
+    private const int AnnouncementIntervalPercent = 10;
     private string? _lastProgressKey;
     private string? _lastErrorText;
 
@@ -75,7 +76,8 @@ internal sealed class LocalImdbIndexAnnouncementPolicy
     private static string GetNumericProgressKey(string phase, double percent)
     {
         var boundedPercent = Math.Clamp(percent, 0, 100);
-        var decade = (int)(boundedPercent / 10) * 10;
-        return $"{phase}:{decade}";
+        var milestone = (int)(boundedPercent / AnnouncementIntervalPercent)
+            * AnnouncementIntervalPercent;
+        return $"{phase}:{milestone}";
     }
 }

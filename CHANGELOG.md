@@ -5,12 +5,16 @@ All notable changes to MediaMatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased — 0.3.0-preview.9 (private, unsigned test candidate)
+## Unreleased
 
-This entry summarizes the current private, unsigned Windows 11 x64 test candidate.
-It is not a public release or a statement of native-UI acceptance.
+## [1.0.0]
+
+This entry records the prepared 1.0.0 source identity and remains neutral to
+package, publication, and native-acceptance status. It makes no release or
+sign-off claim.
 
 ### Added
+- Windows 1.0.0 Candidate V packages include native `win-x64` and `win-arm64` Velopack installers for the Windows desktop app
 - Unified metadata provider resolution with keyless TVMaze and Wikidata fallbacks, resilient caching, and provider-specific diagnostics
 - Optional OMDb provider with protected API-key storage and credential recovery
 - Keyless AniList and Jikan anime providers, plus a hardened Wikidata movie provider
@@ -18,6 +22,7 @@ It is not a public release or a statement of native-UI acceptance.
 - Readable rename history, contextual diagnostics, a separate test-plan flow, and a MediaInfo inspector
 - UI workflow support for settings onboarding, immediate preset edits, expression editing, series/episode selection, and paired source/proposal rename review
 - Isolated settings and log profiles for desktop test runs
+- The CLI and in-app console now accept `help` and `help <command>` as aliases for `--help`; an unknown help target lists the valid commands. (#184)
 
 ### Changed
 - Metadata lookup and provider routing now share a canonical provider identity and kind-scoped datasource selection between the GUI and CLI
@@ -26,18 +31,25 @@ It is not a public release or a statement of native-UI acceptance.
 - macOS x64 cross-platform CI uses the `macos-26-intel` runner and retains native CLI smoke coverage
 
 ### Fixed
+- Same-file identity now uses Windows volume/file identity and Unix device/inode identity, with normalized path fallback (#190)
+- Match cancellation and History revert include hardened focus recovery, with native validation recorded separately (#191)
+- Removed unreachable conflict-dialog code; the shipped inline conflict row is the only conflict UI and unresolved conflicts block Apply (#195)
 - Rename review, minimum-width layout, dialog theming, preset/editor reachability, console/plan presentation, and keyboard-accessible actions across the tested source UI
 - Provider authentication failures now report errors with nonzero CLI exit codes
 - Unknown CLI options, template syntax, and legacy/compatibility invocation combinations fail with usage or authentication errors instead of misleading success
 - Test-profile isolation and cross-platform test timing/profile-routing gaps
+- Uninstall no longer creates the default MediaMatch profile. (#182)
+- Home load and clear actions now announce status once per phase with consistent, polite announcements. (#183)
+- Match cancellation and history revert now recover focus instead of leaving keyboard or screen-reader navigation stranded. (#185)
+- Repeat Copy destinations are now recognized as no-ops, while cancelled rows are not mislabeled and undo safety is preserved. (#186)
 
 ### Security
 - Provider credentials remain protected in the settings store and telemetry avoids private data
 
 ### Known limitations
-- The private, unsigned `0.3.0-preview.9` Windows 11 x64 candidate has no public release or updater, Microsoft Store listing, signing approval, or native Windows 11 designer sign-off
+- The 1.0 source does not imply a public release, in-app updater, Microsoft Store listing, signing approval, or native Windows 11 designer sign-off
 - Native UX, keyboard, Narrator, High Contrast, ReFS copy-on-write, WinGet/NAS distribution, and Uno Linux/macOS acceptance remain separate gates
-- The Windows shell extension, Store package, and external ReFS/native entry points are not included in this preview
+- The Windows shell extension, Store package, and external ReFS/native entry points are not included in the 1.0 scope
 
 ## [0.2.0] — 2026-04-27
 

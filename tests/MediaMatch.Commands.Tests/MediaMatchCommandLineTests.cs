@@ -11,6 +11,107 @@ namespace MediaMatch.Commands.Tests;
 
 public sealed class MediaMatchCommandLineTests
 {
+    [Theory]
+    [InlineData("help", "--help")]
+    [InlineData("help rename", "rename --help")]
+    public async Task InvokeAsync_HelpAlias_MatchesFlagHelpWithoutExecution(
+        string alias,
+        string flagHelp)
+    {
+        using var directory = TempDirectory.Create();
+        var aliasExecutor = new RecordingExecutor();
+        var flagExecutor = new RecordingExecutor();
+        var aliasOutput = new RecordingOutput();
+        var flagOutput = new RecordingOutput();
+        var catalog = Catalog("tmdb", episodeProviders: []);
+        var aliasRunner = new MediaMatchCommandLine(aliasExecutor, catalog);
+        var flagRunner = new MediaMatchCommandLine(flagExecutor, catalog);
+
+        var aliasExit = await aliasRunner.InvokeAsync(
+            alias,
+            aliasOutput,
+            new RecordingInteraction(),
+            directory.Path);
+        var flagExit = await flagRunner.InvokeAsync(
+            flagHelp,
+            flagOutput,
+            new RecordingInteraction(),
+            directory.Path);
+
+        aliasExit.Should().Be(MediaMatchExitCodes.Success);
+        aliasExit.Should().Be(flagExit);
+        aliasExecutor.Request.Should().BeNull();
+        flagExecutor.Request.Should().BeNull();
+        aliasOutput.Events.OfType<CommandMessageEvent>()
+            .Select(message => message.Message)
+            .Should().Equal(
+                flagOutput.Events.OfType<CommandMessageEvent>()
+                    .Select(message => message.Message));
+    }
+
+    [Fact]
+    public async Task InvokeAsync_UnknownHelpTarget_ReturnsUsageWithValidCommands()
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var output = new RecordingOutput();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["help", "nosuch"],
+            output,
+            new RecordingInteraction(),
+            directory.Path);
+        var parsed = MediaMatchCommandLine.ParseConfiguration(
+            ["help", "nosuch"],
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        executor.Request.Should().BeNull();
+        output.Result!.Errors.Should().ContainSingle()
+            .Which.Should().Contain("Unknown help target 'nosuch'.")
+            .And.Contain("scan")
+            .And.Contain("rename")
+            .And.Contain("help <command>");
+        parsed.Command.Should().Be("help");
+        parsed.Errors.Should().Equal(output.Result.Errors);
+    }
+
+    [Theory]
+    [InlineData("scan")]
+    [InlineData("rename")]
+    public async Task InvokeAsync_HelpAsLaterPathToken_IsDispatchedNormally(string command)
+    {
+        using var directory = TempDirectory.Create();
+        Directory.CreateDirectory(Path.Combine(directory.Path, "help"));
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+        var arguments = command == "rename"
+            ? new[] { command, "help", "--dry-run" }
+            : new[] { command, "help" };
+
+        var exitCode = await runner.InvokeAsync(
+            arguments,
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        executor.Request.Should().Match<CommandRequest>(request =>
+            request.Command == command);
+        var paths = executor.Request switch
+        {
+            ScanRequest scan => scan.Paths,
+            RenameRequest rename => rename.Paths,
+            _ => throw new InvalidOperationException("Unexpected command request.")
+        };
+        paths.Should().Equal("help");
+    }
+
     [Fact]
     public async Task InvokeAsync_ArgvAndQuotedConsoleInput_ProduceEquivalentRequest()
     {

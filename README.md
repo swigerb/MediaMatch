@@ -20,18 +20,18 @@
 
 ---
 
-MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TVMaze, Wikidata, TMDb, TVDb, AniDB, MusicBrainz, and more. A .NET 11 WinUI 3 desktop app and Spectre.Console CLI are present; the Windows 11 right-click context menu is excluded from this prerelease.
+MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TVMaze, Wikidata, TMDb, TVDb, AniDB, MusicBrainz, and more. The 1.0 scope is Windows 11 x64 and native ARM64 WinUI 3 desktop packages plus a cross-platform CLI. The Windows 11 right-click context menu is excluded.
 
 **TV and movie matching work without a provider key** — TVMaze's public API is available for TV episodes, and Wikidata is available for movie identity when no keyed movie provider matches. Configured TMDb/TVDb providers retain precedence. Provider keys and the datasource apply to the next match without restarting. Valid adjacent NFO/XML sidecars can also match offline. The Settings save confirms **Saved — applies to the next match.**
-> **Current release status:** `0.3.0-preview.9` is the canonical source version in `Directory.Build.props`. It is a private, unsigned Windows 11 x64 Velopack test candidate toward 1.0.0. Preview.9 has not been publicly released and is not covered by a native Windows 11 acceptance sign-off. See the [preview.9 candidate notes](docs/releases/windows-0.3.0-preview.9.md).
+> **1.0 scope status:** `1.0.0` is Candidate V in the prepared repository source. This status is neutral to package, publication, and native acceptance results: no delivery or sign-off result is implied before it is separately verified. The supported scope is the Windows 11 x64 and ARM64 WinUI GUI plus the cross-platform CLI. macOS/Linux GUI heads remain preview with Home **Rename** disabled. See the [1.0.0 release notes](docs/releases/windows-1.0.0.md).
 
-The [command compatibility matrix](docs/cli-command-parity.md) separates published source, current GUI source and packaged preview evidence. Source `34807d6dfbdc236258721cd15500c9199e0c75cd` remains a historical 1,707-pass/3-skip checkpoint, not the current revision and not evidence for later changes.
+The [command compatibility matrix](docs/cli-command-parity.md) separates current source behavior, accepted host differences, and ongoing safety gates. Candidate S/T results are historical and are not evidence for later source or package revisions.
 
 ### Preview feature status
 
 | Area | Status |
 |------|--------|
-| Native Windows GUI | **Preview** — included in the test prerelease |
+| Native Windows GUI | **Preview source; 1.0 packaging prepared** — Windows 11 x64 and native ARM64 packages; native acceptance pending |
 | Automatic matching | **Preview** — validated title/year and episode identity, including bounded date/folder hints; ambiguous matches require explicit selection and GUI rows require review |
 | Local NFO/XML and offline metadata | **Preview** — recognized, identity-complete sidecars are checked locally before online providers; incomplete or unrelated XML produces no match |
 | Subtitles | **Preview/gated** — language/extension mapping and destination checks have source coverage; native panel acceptance remains open ([#23](https://github.com/swigerb/MediaMatch/issues/23)) |
@@ -42,11 +42,11 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates publish
 | Undo journal | **Preview** — durable forward/undo transitions, recovery, mutation leases and artifact-ownership checks; no 100-entry truncation ([#15](https://github.com/swigerb/MediaMatch/issues/15)) |
 | Collision preflight | **Preview** — whole-plan collisions are checked before file changes ([#30](https://github.com/swigerb/MediaMatch/issues/30)) |
 | Shell extension | **Excluded** — deferred from this package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
-| macOS/Linux/Uno and WebAssembly | **Planned/development** — not included in the Windows prerelease |
-| CLI contract | **Source/CI preview** — shared System.CommandLine commands, structured JSON, exit codes, live keyless TVMaze/Wikidata fallbacks and reviewed plans are implemented; native and packaged preview acceptance are tracked separately |
-| Hosted cross-platform proof | **CI preview** — Linux/macOS Uno builds and cross-platform smoke jobs are implemented, Windows/Linux ARM64 remain cross-publish-only, and the macOS x64 CLI leg uses `macos-26-intel` with native smoke |
+| macOS/Linux/Uno and WebAssembly | **GUI preview** — macOS/Linux GUI builds are not the stable desktop target, and Home **Rename** remains disabled there; WebAssembly is not included in 1.0 |
+| CLI contract | **Planned for 1.0** — shared System.CommandLine commands, structured JSON, exit codes, keyless TVMaze/Wikidata fallbacks and reviewed plans form the cross-platform CLI scope |
+| Hosted cross-platform proof | **CI preview** — Linux/macOS Uno builds and cross-platform smoke jobs are implemented; Candidate V packages native Windows x64 and ARM64, Linux ARM64 remains cross-publish-only, and the macOS x64 CLI leg uses `macos-26-intel` with native smoke |
 | Native UX human gate | **BLOCKED** — master CI is green, but the latest checked UX audit run 49799128922 failed and native Windows 11 keyboard, Narrator, High Contrast and macOS shortcut acceptance remain unverified ([#138](https://github.com/swigerb/MediaMatch/issues/138)) |
-| Automatic updates | **Not implemented** — checks report unsupported, never a successful up-to-date result |
+| Automatic updates | **Not implemented** — upgrade by running the new Setup.exe; in-app checks remain unsupported and are not part of 1.0 |
 | Microsoft Store | **Preparation only** — separate unsigned MSIX lane; Media Match's own Partner Center identity and certification are still required |
 
 ---
@@ -124,7 +124,7 @@ The following local and registered providers also expose attribution metadata:
 - **Splash Screen** — Branded splash screen with MediaMatch logo on startup
 - **Version Display** — Current version shown in the status bar
 - **Dark Mode & HiDPI** — Windows 11 Immersive Dark Mode, 4K/HiDPI support, configurable font scaling
-- **Enhanced Dialogs** — `ConflictDialog` with plain-language explanations; `MatchSelectionDialog` with poster thumbnails
+- **Conflict Recovery & Matching** — Conflicts are resolved inline on the Home review row (edit filename, choose another folder, or skip; never overwrite); `MatchSelectionDialog` presents match suggestions with poster thumbnails
 - **Accessibility** — Automation names, keyboard bindings and progress/notification controls are present; full keyboard, Narrator, theme and minimum-window acceptance is not yet certified
 - **Keyboard Shortcuts Dialog** — Press `F1` for a full shortcut reference
 
@@ -152,24 +152,58 @@ These helpers are implemented components, not a claim that every entry point use
 
 ## Distribution
 
-| Platform | Status | Install |
-|----------|--------|---------|
-| **Windows 11 x64 CLI** | ✅ Public release | [v0.2.0 Windows CLI ZIP](https://github.com/swigerb/MediaMatch/releases/download/v0.2.0/MediaMatch-CLI-0.2.0-win-x64.zip) |
-| **Windows 11 x64 GUI** | 🧪 Private test candidate | [Preview.9 candidate notes](docs/releases/windows-0.3.0-preview.9.md); unsigned, unpublished, and no public GUI or WinGet release is claimed |
-| **Microsoft Store** | Preparation only | [MightyB Store readiness](docs/distribution/store-readiness.md); no Media Match listing has been submitted |
-| **macOS** | 🧪 In Development | Uno Platform desktop head — experimental; build from source on macOS |
-| **Linux** | 🧪 In Development | Uno Platform head — build from source (requires X11 libs) |
-| **NAS CLI** | ✅ Public release (v0.2.0) | [Synology SPK](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0) and [QNAP QPKG](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0) assets |
+| Platform or route | 1.0 support status | Availability and limitations |
+|---|---|---|
+| **Windows 11 x64 WinUI GUI** | Supported target (native acceptance pending) | Setup package route; installer behavior and upgrade evidence must be verified before delivery. |
+| **Windows 11 ARM64 WinUI GUI** | Supported target (native acceptance pending) | Native `win-arm64` Velopack package alongside the x64 package; Snapdragon-native acceptance is a maintainer verification gate. |
+| **CLI win-x64** | Supported once extracted-archive proof exists | Framework-dependent; requires the matching .NET 11 runtime and the whole extracted folder. |
+| **CLI linux-x64** | Supported once extracted-archive proof exists | Framework-dependent; requires the matching .NET 11 runtime and the whole extracted folder. |
+| **CLI osx-arm64** | Supported once extracted-archive proof exists | Framework-dependent; requires the matching .NET 11 runtime and the whole extracted folder. |
+| **CLI osx-x64** | Supported once extracted-archive proof exists | Framework-dependent; requires the matching .NET 11 runtime and the whole extracted folder. |
+| **CLI win-arm64 / linux-arm64** | Build-only | Cross-published builds exist, but no runtime-support claim is made. |
+| **macOS/Linux GUI heads** | Preview | Uno Platform preview heads; Home Rename is disabled. |
+| **Web GUI head** | Preview | Build/use support is not included in the supported matrix. |
+| **Microsoft Store / shell extension** | Not included | Deferred separately; no Store or package claim is made. |
+
+Historical distribution: v0.2.0 published a [Windows CLI ZIP](https://github.com/swigerb/MediaMatch/releases/download/v0.2.0/MediaMatch-CLI-0.2.0-win-x64.zip) and [Synology SPK/QNAP QPKG assets](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0). Those assets are historical and are not 1.0 distribution commitments.
+
+The CLI can be built from source (at the release tag once published) with the reproducible framework-dependent commands below. This repository does not promise prebuilt archives, WinGet, Homebrew, NAS packages, or expiring GitHub Actions artifacts as release assets. On Windows use `.\MediaMatch.CLI.exe`; on Unix use `./MediaMatch.CLI`. Both forms require the matching .NET 11 runtime and the whole extracted/published folder.
+
+```powershell
+dotnet publish src\MediaMatch.CLI -c Release -r win-x64 --self-contained false -o artifacts\publish\MediaMatch.CLI-win-x64
+dotnet publish src\MediaMatch.CLI -c Release -r linux-x64 --self-contained false -o artifacts\publish\MediaMatch.CLI-linux-x64
+dotnet publish src\MediaMatch.CLI -c Release -r osx-arm64 --self-contained false -o artifacts\publish\MediaMatch.CLI-osx-arm64
+dotnet publish src\MediaMatch.CLI -c Release -r osx-x64 --self-contained false -o artifacts\publish\MediaMatch.CLI-osx-x64
+```
+
+Use SDK `11.0.101`, selected by `global.json`. These commands reproduce framework-dependent publishes; they do not promise prebuilt downloads or a stable install channel.
 
 ---
 
 ## Quick Start
 
-### Windows 11 preview install
+### Windows 11 package status
 
-Use only the unsigned x64 Velopack test installer and matching hashes supplied for preview.9. The SHA-256 values, sizes and build commit are recorded in the [preview.9 notes](docs/releases/windows-0.3.0-preview.9.md) after the candidate is built; until then, use only the values in the exact maintainer handoff. Do not substitute hashes or source evidence from earlier previews. Preview.9 is private and is not installed or published automatically.
+The 1.0.0 source is prepared, but this README does not claim that a package or release exists.
+Use only a package and matching evidence that a maintainer explicitly supplies. The
+[1.0.0 release notes](docs/releases/windows-1.0.0.md) describe the
+supported scope, package identity, upgrade route, limitations, and evidence boundaries.
 
-The artifact name is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. Package metadata and shortcuts use **Media Match**, while the technical package identity remains `MediaMatch.Desktop` for preview upgrades. The per-user Setup.exe shows Velopack progress rather than MSI pages. Uninstall removes the `%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and undo data remain under `%LOCALAPPDATA%\MediaMatch\` unless independently changed. The installer is unsigned, so execution requires maintainer consent and native UX acceptance remains open.
+The 1.0.0 stable artifact names are `MediaMatch.Desktop-win-x64-Setup.exe` for `win-x64`
+and `MediaMatch.Desktop-win-arm64-Setup.exe` for `win-arm64`, as described in the
+[1.0.0 release notes](docs/releases/windows-1.0.0.md). Download the installer that matches the
+device architecture. Package metadata and shortcuts use
+**Media Match**, while the technical package identity remains `MediaMatch.Desktop`. The
+per-user Setup.exe shows Velopack progress rather than MSI pages. Uninstall removes the
+`%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and undo data remain under
+`%LOCALAPPDATA%\MediaMatch\` unless independently changed. The installer is unsigned, so
+SmartScreen can warn before installation; execution requires maintainer consent and native UX
+acceptance remains open.
+
+Both architectures use the same `MediaMatch.Desktop` package identity. A clean cross-architecture
+replacement path is not yet verified, so uninstall the existing MediaMatch desktop package before
+switching between x64 and ARM64. Keep any Settings or History data that you need, then install
+the matching Setup.exe.
 
 **First run**
 
@@ -183,14 +217,14 @@ To organize files into subfolders, choose an output folder in **Settings** or in
 
 After **Apply**, use **Undo Batch** to revert that batch. Starting another match or changing the action or data source retires the inline undo button. To revert an earlier batch, select its session in **History**.
 
-In the preview.9 source build, **Ctrl+A** selects all rows on the focused side of the list. The lower-left footer button or **Ctrl+Shift+C** shows and hides the command console. This source behavior is not a claim that an installed preview.9 package or native Windows 11 workflow has completed human acceptance.
+In the current source build, **Ctrl+A** selects all rows on the focused side of the list. The lower-left footer button or **Ctrl+Shift+C** shows and hides the command console. This source behavior is not a claim that an installed preview package or native Windows 11 workflow has completed human acceptance.
 
 Validated adjacent NFO/XML sidecars, TVMaze episodes, and Wikidata movie identity can match without a provider key. TMDb/TVDb matching needs its provider key; unmatched files cannot be applied. Symlinks may require Windows Developer Mode or administrator access.
 
 ### Prerequisites
 
 - [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) (11.0.101; see `global.json`)
-- **Windows GUI**: Windows 11 x64 for the private preview package. The App project declares Windows 10 1809 (`10.0.17763.0`) as its minimum and targets `10.0.26100.0`; source builds require the pinned Windows App SDK and compatible desktop toolchain
+- **Windows GUI**: Windows 11 x64 and native ARM64 in Candidate V's 1.0 scope. The App project declares Windows 10 1809 (`10.0.17763.0`) as its minimum and targets `10.0.26100.0`; source builds require the pinned Windows App SDK and compatible desktop toolchain
 - **macOS**: Xcode (CI pins 26.6); no Mac Catalyst workload is required
 - **Linux**: `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev`
 - Windows App SDK and Windows SDK versions pinned by the App project; use a compatible Visual Studio Windows desktop build toolchain
@@ -239,16 +273,25 @@ are required. The test creates synthetic bytes only and performs all mutation in
 
 ### CLI Usage
 
-v0.2.0 has a publicly released Windows CLI ZIP and public NAS CLI packages.
-The newer shared command contract, scan/match migration, mNamer option mapping,
-safety differences and standalone publish commands are documented in
-[CLI command compatibility](docs/cli-command-parity.md). The master CLI contract
-remains under [#22](https://github.com/swigerb/MediaMatch/issues/22);
-do not treat preview.2 or winget manifest templates as public CLI releases.
+The shared command contract, scan/match migration, mNamer option mapping,
+safety differences, and standalone publish commands are documented in
+[CLI command compatibility](docs/cli-command-parity.md). The CLI route for 1.0
+can be built from source (at the release tag once published) with the reproducible
+framework-dependent commands above. This route does not imply prebuilt archives
+or NAS/WinGet packages.
+
+The terminal CLI and the in-app command console accept the same help forms.
+Use `help` for root help and `help <command>` for command help; `--help` and
+`<command> --help` remain equivalent. Help never runs the target command.
+An unknown help target exits with code 2 and lists the valid commands.
 
 Use disposable media copies. Valid adjacent movie/episode NFO files let you exercise these source-build examples offline:
 
 ```powershell
+# Discover commands or inspect rename help
+dotnet run --project src\MediaMatch.CLI -- help
+dotnet run --project src\MediaMatch.CLI -- help rename
+
 # Detect media in an existing offline directory
 dotnet run --project src\MediaMatch.CLI -- scan --path "C:\MediaMatch-Offline" --recursive --format json
 
@@ -295,7 +338,7 @@ the overall command still exits with code 1. Plan apply requires an interactive 
 Add `--no-cache` to `match` or `rename` to bypass metadata cache reads and writes for that
 operation only. It does not clear existing entries or change other concurrent operations.
 `rename --plan` does not query metadata and rejects `--no-cache`. Use
-`mediamatch cache clear --format json` to clear persistent metadata; a failure returns exit
+`MediaMatch.CLI cache clear --format json` to clear persistent metadata; a failure returns exit
 code 1 with `items.cleared: false`, rather than claiming success. Media and settings are not deleted.
 Without `--output`, rename uses the configured movie or series root and the matching per-media
 pattern. Inputs that require different configured roots are rejected instead of silently choosing
@@ -305,7 +348,7 @@ one; supply `--output` for an explicit common destination.
 
 ## Configuration
 
-TVMaze episodes, Wikidata movie identity, and valid local NFO/XML sidecars do not need provider keys. To use online TMDb, OMDb, or TVDb matching, configure the provider key in **Settings** where available or with `mediamatch config set` (`tmdb_api_key`, `omdb_api_key`, or `tvdb_api_key`). TVDb subscriber accounts can add their optional PIN with `tvdb_pin`; the PIN is encrypted and masked like the API key. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. The legacy CLI `config.json` is migrated where safe; typed conflicts, unsupported keys, and invalid values are preserved in encrypted recovery files and the plaintext file is removed. Inspect retained values with `mediamatch config recovery show`; values are never restored automatically. Use `mediamatch config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied, and unsupported recovery values always remain masked.
+TVMaze episodes, Wikidata movie identity, and valid local NFO/XML sidecars do not need provider keys. To use online TMDb, OMDb, or TVDb matching, configure the provider key in **Settings** where available or with `MediaMatch.CLI config set` (`tmdb_api_key`, `omdb_api_key`, or `tvdb_api_key`). TVDb subscriber accounts can add their optional PIN with `tvdb_pin`; the PIN is encrypted and masked like the API key. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. The legacy CLI `config.json` is migrated where safe; typed conflicts, unsupported keys, and invalid values are preserved in encrypted recovery files and the plaintext file is removed. Inspect retained values with `MediaMatch.CLI config recovery show`; values are never restored automatically. Use `MediaMatch.CLI config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied, and unsupported recovery values always remain masked.
 
 Only exact old shipped rename defaults migrate automatically. Custom patterns remain unchanged;
 unsupported tokens must be corrected before saving settings. The settings preview uses the same
@@ -337,7 +380,7 @@ Settings are stored at `%LOCALAPPDATA%\MediaMatch\settings.json`. API keys are e
 
 Structured Serilog logs are written to `%LOCALAPPDATA%\MediaMatch\logs\mediamatch-YYYYMMDD.log`,
 with 14 rolling files retained. Each event includes the application version/revision, process ID,
-and run ID. Logging starts before Velopack and WinRT initialization. Startup phases, successful
+and run ID. Velopack lifecycle hooks are dispatched first and exit without logging; for normal launches, logging starts before WinRT and XAML initialization. Startup phases, successful
 initial navigation, XAML binding failures, unhandled exceptions, background-task failures, and
 normal shutdown are recorded. Fatal XAML exceptions are logged, not marked as handled.
 
@@ -356,7 +399,7 @@ still be present. Do not share `settings.json` or memory dumps publicly.
 
 ## Shell Extension
 
-**Preview status: excluded.** The Windows 11 right-click context menu is deferred and is not part of this candidate ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Do not install or expect shell-menu behavior from this prerelease.
+**1.0 status: excluded.** The Windows 11 right-click context menu is deferred and is not part of the 1.0 package ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Do not install or expect shell-menu behavior from the 1.0 package.
 
 When enabled during development, `Organize to Library` requires a non-empty `LibraryRoot` in
 `%LOCALAPPDATA%\MediaMatch\shell-presets.json` and runs as a preview only. Preset post-actions are
@@ -399,7 +442,7 @@ MediaMatch.Infrastructure — Providers (TMDb, TVDb, AniDB, MusicBrainz, AcoustI
 MediaMatch.App            — WinUI 3 desktop application (MVVM, 5 mode panel ViewModels + UserControls,
                             HistoryPage, PresetManager, ExpressionEditor, MediaInfoInspector)
 MediaMatch.CLI            — Spectre.Console command-line interface with match, rename, and config commands
-MediaMatch.ShellExtension — Preview/deferred Windows 11 right-click integration; excluded from this prerelease
+MediaMatch.ShellExtension — Preview/deferred Windows 11 right-click integration; excluded from 1.0
 ```
 
 Clean architecture: dependencies flow inward (`App/CLI → Application → Core`; `Infrastructure → Core`).

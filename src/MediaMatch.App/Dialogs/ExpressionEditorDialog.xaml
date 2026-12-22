@@ -112,7 +112,7 @@
             <TextBlock
                 Margin="0,2,0,0"
                 Style="{StaticResource CaptionTextBlockStyle}"
-                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Text="Tokens: {n} name, {s00} season, {s00e00} episode, {t} title, {extension} file extension. Select a token below to insert it." />
         </StackPanel>
 
@@ -220,7 +220,7 @@
                                         FontSize="12"
                                         Text="{x:Bind Name, Mode=OneTime}" />
                                     <TextBlock
-                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Style="{StaticResource CaptionTextBlockStyle}"
                                         Text="{x:Bind Description, Mode=OneTime}"
                                         TextTrimming="CharacterEllipsis" />

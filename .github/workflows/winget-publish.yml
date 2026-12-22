@@ -1,32 +1,66 @@
 name: Winget Publish
 
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Stable release tag to receive the WinGet CLI asset
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 jobs:
   publish:
-    # Desktop test prereleases do not distribute the separate CLI package.
-    if: github.event.release.prerelease == false
     runs-on: windows-latest
     steps:
+      - name: Validate stable release tag
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if ($env:RELEASE_TAG -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+            throw 'release_tag must be a strict label-less stable SemVer tag.'
+          }
+
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.release_tag }}
+          persist-credentials: false
+
+      - name: Require published stable release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          $state = gh release view $env:RELEASE_TAG `
+            --json isDraft,isPrerelease `
+            --jq '[(.isDraft|tostring),(.isPrerelease|tostring)] | join(",")'
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to inspect release '$env:RELEASE_TAG'."
+          }
+          if ($state -cne 'false,false') {
+            throw "Release '$env:RELEASE_TAG' must exist, be published, and not be a prerelease."
+          }
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '11.0.x'
+          dotnet-version: '11.0.101'
 
       - name: Extract version from tag
         id: version
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          $tag = "${{ github.event.release.tag_name }}"
-          $version = $tag -replace '^v', ''
+          if ($env:RELEASE_TAG -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+            throw 'release_tag must be a strict label-less stable SemVer tag.'
+          }
+          $version = $env:RELEASE_TAG -replace '^v', ''
           echo "VERSION=$version" >> $env:GITHUB_OUTPUT
           echo "Extracted version: $version"
 
@@ -42,13 +76,17 @@ jobs:
       - name: Create ZIP archive
         shell: pwsh
         run: |
-          foreach ($notice in @('LICENSE.txt', 'THIRD_PARTY_NOTICES.md')) {
+          $noticeSources = @{
+            'LICENSE.txt' = Join-Path $PWD 'LICENSE'
+            'THIRD_PARTY_NOTICES.md' = Join-Path $PWD 'THIRD_PARTY_NOTICES.md'
+          }
+          foreach ($notice in $noticeSources.Keys) {
             $path = Join-Path 'publish/win-x64' $notice
             if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
               throw "Published CLI payload is missing $notice."
             }
             $publishedHash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
-            $sourceHash = (Get-FileHash -LiteralPath $notice -Algorithm SHA256).Hash
+            $sourceHash = (Get-FileHash -LiteralPath $noticeSources[$notice] -Algorithm SHA256).Hash
             if ($publishedHash -ne $sourceHash) {
               throw "Published CLI $notice differs from the repository source."
             }
@@ -91,21 +129,27 @@ jobs:
               $sha256.Dispose()
             }
           }
+          $noticeSources = @{
+            'LICENSE.txt' = Join-Path $PWD 'LICENSE'
+            'THIRD_PARTY_NOTICES.md' = Join-Path $PWD 'THIRD_PARTY_NOTICES.md'
+          }
           $archive = [System.IO.Compression.ZipFile]::OpenRead("${{ steps.zip.outputs.ZIP_NAME }}")
           try {
-            foreach ($notice in @('LICENSE.txt', 'THIRD_PARTY_NOTICES.md')) {
-              $matches = @($archive.Entries | Where-Object FullName -eq $notice)
-              if ($matches.Count -ne 1) {
-                throw "CLI ZIP must contain exactly one $notice entry, found $($matches.Count)."
+            foreach ($notice in $noticeSources.Keys) {
+              $noticeEntries = @($archive.Entries | Where-Object FullName -eq $notice)
+              if ($noticeEntries.Count -ne 1) {
+                throw "CLI ZIP must contain exactly one $notice entry, found $($noticeEntries.Count)."
               }
-              $stream = $matches[0].Open()
+              $stream = $noticeEntries[0].Open()
               try {
                 $entryHash = Get-StreamHash -Stream $stream
               }
               finally {
                 $stream.Dispose()
               }
-              $sourceHash = (Get-FileHash -LiteralPath $notice -Algorithm SHA256).Hash.ToLowerInvariant()
+              $sourceHash = (Get-FileHash `
+                -LiteralPath $noticeSources[$notice] `
+                -Algorithm SHA256).Hash.ToLowerInvariant()
               if ($entryHash -ne $sourceHash) {
                 throw "CLI ZIP $notice differs from the repository source."
               }
@@ -115,11 +159,11 @@ jobs:
                 (Resolve-Path THIRD_PARTY_LICENSES).Path,
                 $sourceFile.FullName).Replace('\', '/')
               $entryName = "THIRD_PARTY_LICENSES/$relativePath"
-              $matches = @($archive.Entries | Where-Object FullName -eq $entryName)
-              if ($matches.Count -ne 1) {
-                throw "CLI ZIP must contain exactly one $entryName entry, found $($matches.Count)."
+              $licenseEntries = @($archive.Entries | Where-Object FullName -eq $entryName)
+              if ($licenseEntries.Count -ne 1) {
+                throw "CLI ZIP must contain exactly one $entryName entry, found $($licenseEntries.Count)."
               }
-              $stream = $matches[0].Open()
+              $stream = $licenseEntries[0].Open()
               try {
                 $entryHash = Get-StreamHash -Stream $stream
               }
@@ -143,6 +187,58 @@ jobs:
           $hash = (Get-FileHash "${{ steps.zip.outputs.ZIP_NAME }}" -Algorithm SHA256).Hash
           echo "SHA256=$hash" >> $env:GITHUB_OUTPUT
           echo "SHA256: $hash"
+
+      - name: Smoke test extracted CLI
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.VERSION }}
+        run: |
+          $smokeRoot = Join-Path $env:RUNNER_TEMP 'MediaMatch-winget-smoke'
+          $extractDirectory = Join-Path $smokeRoot 'extracted'
+          $settingsDirectory = Join-Path $smokeRoot 'settings'
+          $logDirectory = Join-Path $smokeRoot 'logs'
+          $inputDirectory = Join-Path $smokeRoot 'input'
+          if (Test-Path -LiteralPath $smokeRoot) {
+            throw "CLI smoke root already exists: $smokeRoot"
+          }
+          foreach ($isolatedPath in @($settingsDirectory, $logDirectory)) {
+            if ([regex]::Matches($isolatedPath, 'MediaMatch').Count -ne 1) {
+              throw "CLI isolation path must contain MediaMatch exactly once: $isolatedPath"
+            }
+          }
+          New-Item -ItemType Directory -Force `
+            -Path $settingsDirectory,$logDirectory,$inputDirectory | Out-Null
+          Expand-Archive `
+            -LiteralPath "${{ steps.zip.outputs.ZIP_NAME }}" `
+            -DestinationPath $extractDirectory
+          $env:MEDIAMATCH_SETTINGS_DIR = $settingsDirectory
+          $env:MEDIAMATCH_LOG_DIR = $logDirectory
+          $entry = Join-Path $extractDirectory 'MediaMatch.CLI.exe'
+
+          $versionOutput = & $entry --version
+          if ($LASTEXITCODE -ne 0) {
+            throw "Extracted CLI version command failed with exit code $LASTEXITCODE."
+          }
+          $actualVersion = ($versionOutput | Out-String).Trim()
+          $expectedVersionPattern =
+            '^(?:' + [regex]::Escape($env:RELEASE_VERSION) + ')(?:\+[0-9a-f]{40})?$'
+          if ($actualVersion -cnotmatch $expectedVersionPattern) {
+            throw "Extracted CLI version '$actualVersion' does not match '$env:RELEASE_VERSION'."
+          }
+
+          & $entry --help
+          if ($LASTEXITCODE -ne 0) {
+            throw "Extracted CLI help command failed with exit code $LASTEXITCODE."
+          }
+
+          $json = & $entry scan --path $inputDirectory --json
+          if ($LASTEXITCODE -ne 0) {
+            throw "Extracted CLI JSON scan failed with exit code $LASTEXITCODE."
+          }
+          $result = $json | ConvertFrom-Json
+          if ($result.exitCode -ne 0) {
+            throw "Extracted CLI JSON scan returned failure exit code $($result.exitCode)."
+          }
 
       - name: Generate winget manifests
         shell: pwsh
@@ -170,8 +266,9 @@ jobs:
       - name: Upload ZIP to release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: >
-          gh release upload "${{ github.event.release.tag_name }}"
+          gh release upload "$env:RELEASE_TAG"
           "${{ steps.zip.outputs.ZIP_NAME }}"
           --clobber
 

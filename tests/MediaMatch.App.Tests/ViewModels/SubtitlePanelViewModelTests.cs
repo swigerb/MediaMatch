@@ -210,4 +210,106 @@ public sealed class SubtitlePanelViewModelTests
         vm.Results[0].DownloadState.Should().Be(SubtitleDownloadState.Success);
         vm.DownloadSummary.Should().Be(SubtitleDownloadSummary.Success);
     }
+
+    [Theory]
+    [InlineData(2, SubtitleDownloadSummary.Success)]
+    [InlineData(1, SubtitleDownloadSummary.Warning)]
+    [InlineData(0, SubtitleDownloadSummary.Error)]
+    public async Task DownloadSelected_Completion_PublishesAnnouncementInputsBeforeOpeningSummary(
+        int successCount,
+        SubtitleDownloadSummary expectedSummary)
+    {
+        var download = new Mock<ISubtitleDownloadService>();
+        var destination = Path.Combine(Path.GetTempPath(), "mediamatch-subtitle-destination");
+        var descriptors = Enumerable.Range(0, 2)
+            .Select(index => new SubtitleDescriptor(
+                $"Episode {index}",
+                "en",
+                SubtitleFormat.SubRip,
+                "OpenSubtitles",
+                index.ToString()))
+            .ToArray();
+        for (var index = 0; index < descriptors.Length; index++)
+        {
+            var descriptor = descriptors[index];
+            var setup = download.Setup(service => service.DownloadAndSaveAsync(
+                descriptor,
+                destination,
+                It.IsAny<CancellationToken>()));
+            if (index < successCount)
+            {
+                setup.ReturnsAsync(Path.Combine(destination, $"{index}.srt"));
+            }
+            else
+            {
+                setup.ThrowsAsync(new IOException("download failed"));
+            }
+        }
+
+        var vm = new SubtitlePanelViewModel(
+            null,
+            download.Object,
+            Mock.Of<App.Services.IFolderPickerService>(),
+            NullLogger<SubtitlePanelViewModel>.Instance)
+        {
+            DestinationFolder = destination
+        };
+        foreach (var descriptor in descriptors)
+        {
+            vm.Results.Add(new SubtitleResultViewModel
+            {
+                Title = descriptor.Name,
+                Language = descriptor.Language,
+                Descriptor = descriptor,
+                IsSelected = true
+            });
+        }
+
+        var completionChanges = new List<(string Property, string Status,
+            SubtitleDownloadSummary Summary, bool HasSummary)>();
+        vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(SubtitlePanelViewModel.StatusMessage) or
+                nameof(SubtitlePanelViewModel.DownloadSummary) or
+                nameof(SubtitlePanelViewModel.HasDownloadSummary))
+            {
+                completionChanges.Add((
+                    args.PropertyName!,
+                    vm.StatusMessage,
+                    vm.DownloadSummary,
+                    vm.HasDownloadSummary));
+            }
+        };
+
+        await vm.DownloadSelectedCommand.ExecuteAsync(null);
+
+        var expectedStatus = successCount == descriptors.Length
+            ? $"Downloaded {successCount} subtitle(s) to {destination}."
+            : $"Downloaded {successCount} of {descriptors.Length} subtitle(s); {descriptors.Length - successCount} failed.";
+        var finalChanges = completionChanges
+            .Where(change =>
+                change.Status == expectedStatus ||
+                change.Summary == expectedSummary)
+            .ToList();
+
+        finalChanges.Select(change => change.Property).Should().Equal(
+            nameof(SubtitlePanelViewModel.StatusMessage),
+            nameof(SubtitlePanelViewModel.DownloadSummary),
+            nameof(SubtitlePanelViewModel.HasDownloadSummary));
+        finalChanges[0].Should().Be((
+            nameof(SubtitlePanelViewModel.StatusMessage),
+            expectedStatus,
+            SubtitleDownloadSummary.None,
+            false));
+        finalChanges[1].Should().Be((
+            nameof(SubtitlePanelViewModel.DownloadSummary),
+            expectedStatus,
+            expectedSummary,
+            true));
+        finalChanges[2].Should().Be((
+            nameof(SubtitlePanelViewModel.HasDownloadSummary),
+            expectedStatus,
+            expectedSummary,
+            true));
+    }
 }

@@ -24,5 +24,12 @@ public static class KeyboardShortcutPolicy
         bool hasOpenDialog) =>
         CanUseHomeSurface(hasTextEntryFocus, isConsoleOpen, hasOpenDialog);
 
+    public static bool IsConsoleToggleChord(
+        bool isCKey,
+        bool isControlPressed,
+        bool isShiftPressed,
+        bool isAltPressed) =>
+        isCKey && isControlPressed && isShiftPressed && !isAltPressed;
+
     public static bool CanToggleConsole(bool hasOpenDialog) => !hasOpenDialog;
 }

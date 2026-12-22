@@ -5,7 +5,6 @@ using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Providers;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
 
@@ -68,8 +67,6 @@ public sealed partial class PresetEditorDialog : ContentDialog
             .Add(PresetExpressionValidationMessage);
         ViewModel.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(PresetEditorViewModel.NameValidationMessage))
-                AnnounceNameValidationChange();
             if (e.PropertyName == nameof(
                     PresetEditorViewModel.RenamePatternValidationMessage))
             {
@@ -194,22 +191,10 @@ public sealed partial class PresetEditorDialog : ContentDialog
         Hide();
     }
 
-    // Deferred so x:Bind has already pushed the new message/name before screen readers read the live region.
-    private void AnnounceNameValidationChange() =>
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (PresetNameValidationInfoBar.IsOpen)
-            {
-                FrameworkElementAutomationPeer.FromElement(PresetNameValidationInfoBar)
-                    ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
-            }
-        });
-
     private void AnnounceExpressionValidationChange() =>
-        DispatcherQueue.TryEnqueue(() =>
-            FrameworkElementAutomationPeer.FromElement(
-                    PresetExpressionValidationMessage)
-                ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged));
+        LiveRegionAnnouncer.Raise(
+            PresetExpressionValidationMessage,
+            ViewModel.RenamePatternValidationMessage);
 
     private async void BrowseInputFolder_Click(object sender, RoutedEventArgs e)
     {

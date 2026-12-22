@@ -44,7 +44,8 @@
                 AutomationProperties.Name="Copy Version &amp; Environment for a bug report"
                 AutomationProperties.HelpText="Copies non-sensitive application and runtime details"
                 AutomationProperties.AutomationId="CopyVersionEnvironmentButton" />
-            <TextBlock Text="{x:Bind ViewModel.CopyStatus, Mode=OneWay}" TextWrapping="Wrap"
+            <TextBlock x:Name="CopyStatusText"
+                       Text="{x:Bind ViewModel.CopyStatus, Mode=OneWay}" TextWrapping="Wrap"
                        Style="{StaticResource CaptionTextBlockStyle}"
                        AutomationProperties.LiveSetting="Polite"
                        AutomationProperties.AutomationId="CopyVersionEnvironmentStatus" />
@@ -73,7 +74,7 @@
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="{x:Bind ViewModel.License, Mode=OneTime}" />
                 <TextBlock
-                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="{x:Bind ViewModel.Copyright, Mode=OneTime}" />
             </StackPanel>
 
@@ -186,6 +187,7 @@
                     AutomationProperties.AutomationId="TheTvdbSourceLink" />
 
                 <ItemsControl
+                    IsTabStop="False"
                     ItemsSource="{Binding Attributions.OptionalSources}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="metadata:ProviderAttribution">

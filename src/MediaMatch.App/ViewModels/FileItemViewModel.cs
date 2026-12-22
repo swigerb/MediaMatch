@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using MediaMatch.Application.Services;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 
@@ -15,10 +16,16 @@ public partial class FileItemViewModel : ViewModelBase
     public static FileItemViewModel FromPreview(
         FileOrganizationResult preview,
         FileItemViewModel? original = null,
-        bool canMatchByProviderId = false)
+        bool canMatchByProviderId = false,
+        RenameAction? action = null)
     {
         var item = new FileItemViewModel();
-        item.UpdateFromPreview(preview, original, canMatchByProviderId, resetSelection: true);
+        item.UpdateFromPreview(
+            preview,
+            original,
+            canMatchByProviderId,
+            resetSelection: true,
+            action: action);
         return item;
     }
 
@@ -27,7 +34,8 @@ public partial class FileItemViewModel : ViewModelBase
         FileOrganizationResult preview,
         FileItemViewModel? original = null,
         bool canMatchByProviderId = false,
-        bool resetSelection = false)
+        bool resetSelection = false,
+        RenameAction? action = null)
     {
         var identity = preview.Identity;
         var newPath = preview.NewPath ?? original?.FilePath ?? preview.OriginalPath;
@@ -48,11 +56,21 @@ public partial class FileItemViewModel : ViewModelBase
         MatchIdentity = identity?.DisplayText ?? string.Empty;
         ProviderId = identity?.ProviderId ?? string.Empty;
         UnitId = preview.UnitId;
-        IsMatched = preview.Success && identity is not null;
+        var alreadyOrganized =
+            action.HasValue &&
+            FileOrganizationNoOp.IsSameFileDestination(preview, action.Value) ||
+            FileOrganizationNoOp.HasAlreadyOrganizedMessage(preview);
+        IsMatched = !alreadyOrganized && preview.Success && identity is not null;
         CanMatchByProviderId = canMatchByProviderId;
-        var warning = string.Join(Environment.NewLine, preview.Warnings);
+        var warning = string.Join(
+            Environment.NewLine,
+            preview.Warnings.Where(value =>
+                !string.Equals(
+                    value,
+                    FileOrganizationNoOp.Message,
+                    StringComparison.OrdinalIgnoreCase)));
         RetainedCandidates = preview.Candidates ?? [];
-        ReviewState = GetReviewState(preview, warning);
+        ReviewState = GetReviewState(preview, warning, alreadyOrganized);
         PreviewWarning = IsSkipped ? string.Empty : warning;
         ClearCompletedState(restoreOriginalPath: true);
         if (resetSelection)
@@ -165,7 +183,11 @@ public partial class FileItemViewModel : ViewModelBase
     /// <summary>Gets whether this row can reopen retained candidate selection.</summary>
     public bool CanChooseMatch => ShowMatchActions && RetainedCandidates.Count > 0 && !IsMatched;
 
-    public bool ShowMatchActions => !IsCompleted && !IsSkipped && !CanResolveConflict;
+    public bool ShowMatchActions =>
+        !IsCompleted &&
+        !IsSkipped &&
+        !IsAlreadyOrganized &&
+        !CanResolveConflict;
 
     /// <summary>Gets whether this row is blocked by an occupied or unsafe destination.</summary>
     public bool IsConflict => ReviewState == MatchReviewState.Conflict;
@@ -182,8 +204,16 @@ public partial class FileItemViewModel : ViewModelBase
     /// <summary>Gets whether this unit was explicitly skipped by the user.</summary>
     public bool IsSkipped => ReviewState == MatchReviewState.Skipped;
 
+    /// <summary>Gets whether this row already matches its reviewed destination.</summary>
+    public bool IsAlreadyOrganized =>
+        ReviewState == MatchReviewState.AlreadyOrganized;
+
     /// <summary>Gets whether this row has an unresolved review issue.</summary>
-    public bool NeedsReview => !IsCompleted && !IsMatched && !IsSkipped;
+    public bool NeedsReview =>
+        !IsCompleted &&
+        !IsMatched &&
+        !IsSkipped &&
+        !IsAlreadyOrganized;
 
     /// <summary>Gets whether destination recovery actions are available for this row.</summary>
     public bool CanResolveConflict => !IsCompleted && IsConflict;
@@ -192,6 +222,8 @@ public partial class FileItemViewModel : ViewModelBase
     public string ReviewStatusLabel => ReviewState switch
     {
         _ when IsCompleted => "Renamed",
+        MatchReviewState.AlreadyOrganized => "Already organized",
+        MatchReviewState.Pending => "Pending",
         MatchReviewState.Ready => "Ready",
         MatchReviewState.Ambiguous => "Needs choice",
         MatchReviewState.Conflict => "Conflict",
@@ -222,6 +254,10 @@ public partial class FileItemViewModel : ViewModelBase
             if (IsCompleted)
             {
                 name = $"{CurrentFileName}, {MediaTypeDisplay}, renamed, current path: {DisplayDestination}";
+            }
+            else if (IsAlreadyOrganized)
+            {
+                name = $"{OriginalFileName}, {MediaTypeDisplay}, already organized";
             }
             else if (IsMatched)
             {
@@ -257,6 +293,8 @@ public partial class FileItemViewModel : ViewModelBase
             $"{CurrentFileName}, {MediaTypeDisplay}, renamed, current path: {CurrentPath}",
         SourceMatchStatus.Matched =>
             $"{OriginalFileName}, {MediaTypeDisplay}, matched, {SourceMatchConfidence:P0} confidence",
+        SourceMatchStatus.AlreadyOrganized =>
+            $"{OriginalFileName}, {MediaTypeDisplay}, already organized",
         SourceMatchStatus.NoMatch => $"{OriginalFileName}, {MediaTypeDisplay}, no match",
         _ => $"{OriginalFileName}, {MediaTypeDisplay}, pending match"
     };
@@ -339,6 +377,19 @@ public partial class FileItemViewModel : ViewModelBase
             FilePath = currentPath;
     }
 
+    public void MarkAlreadyOrganized(string message)
+    {
+        IsSelected = false;
+        IsMatched = false;
+        ReviewState = MatchReviewState.AlreadyOrganized;
+        PreviewWarning = string.Equals(
+            message,
+            FileOrganizationNoOp.Message,
+            StringComparison.OrdinalIgnoreCase)
+            ? string.Empty
+            : message;
+    }
+
     /// <summary>Returns a completed row to its preview state, restoring a moved source path.</summary>
     public void ClearCompletedState(bool restoreOriginalPath)
     {
@@ -363,12 +414,24 @@ public partial class FileItemViewModel : ViewModelBase
         _completedOriginalPath = null;
     }
 
+    /// <summary>Invalidates a reverted proposal so it must be reviewed by Match again.</summary>
+    public void ResetReviewAfterUndo()
+    {
+        IsSelected = false;
+        IsMatched = false;
+        ReviewState = MatchReviewState.Pending;
+    }
+
     /// <summary>Mirrors the state of this file's Matched Names row onto the source row.</summary>
     public void ApplySourceMatch(FileItemViewModel? matchedRow)
     {
         SourceStatus = matchedRow is null
             ? SourceMatchStatus.Pending
-            : matchedRow.IsMatched ? SourceMatchStatus.Matched : SourceMatchStatus.NoMatch;
+            : matchedRow.IsAlreadyOrganized
+                ? SourceMatchStatus.AlreadyOrganized
+                : matchedRow.IsMatched
+                    ? SourceMatchStatus.Matched
+                    : SourceMatchStatus.NoMatch;
         SourceMatchConfidence = matchedRow?.IsMatched == true ? matchedRow.MatchConfidence : 0;
     }
 
@@ -535,6 +598,7 @@ public partial class FileItemViewModel : ViewModelBase
         OnPropertyChanged(nameof(MatchSelectionAutomationName));
         OnPropertyChanged(nameof(IsConflict));
         OnPropertyChanged(nameof(IsSkipped));
+        OnPropertyChanged(nameof(IsAlreadyOrganized));
         OnPropertyChanged(nameof(NeedsReview));
         OnPropertyChanged(nameof(CanResolveConflict));
         OnPropertyChanged(nameof(ShowMatchActions));
@@ -544,8 +608,11 @@ public partial class FileItemViewModel : ViewModelBase
 
     private static MatchReviewState GetReviewState(
         FileOrganizationResult preview,
-        string warning)
+        string warning,
+        bool alreadyOrganized = false)
     {
+        if (alreadyOrganized)
+            return MatchReviewState.AlreadyOrganized;
         if (warning.Contains("skipped by user", StringComparison.OrdinalIgnoreCase))
             return MatchReviewState.Skipped;
         if (preview.Success && preview.Identity is not null)
@@ -569,7 +636,8 @@ public enum SourceMatchStatus
 {
     Pending,
     Matched,
-    NoMatch
+    NoMatch,
+    AlreadyOrganized
 }
 
 /// <summary>Review state used consistently by counts, badges, actions, and workflow severity.</summary>
@@ -579,7 +647,9 @@ public enum MatchReviewState
     Ambiguous,
     Conflict,
     Error,
-    Skipped
+    Skipped,
+    Pending,
+    AlreadyOrganized
 }
 
 /// <summary>Filesystem state of a rename preview row.</summary>

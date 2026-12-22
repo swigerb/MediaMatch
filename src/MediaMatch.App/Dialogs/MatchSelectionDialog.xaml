@@ -84,7 +84,7 @@
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Text="{x:Bind ProviderName, Mode=OneTime}" />
                             <TextBlock
-                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 MaxLines="2"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Text="{x:Bind Description, Mode=OneTime}"
@@ -173,6 +173,7 @@
                     Text="{x:Bind ViewModel.ProviderIdLocationHelp, Mode=OneWay}"
                     TextWrapping="Wrap" />
                 <InfoBar
+                    x:Name="ProviderIdValidationInfoBar"
                     IsClosable="False"
                     IsOpen="{x:Bind HasValidationMessage(ViewModel.ValidationMessage), Mode=OneWay}"
                     Message="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}"

@@ -47,6 +47,7 @@ public sealed class NotificationService
             _infoBar.Message = message;
             _infoBar.Severity = severity;
             _infoBar.IsClosable = true;
+            // InfoBar owns the accessibility notification when IsOpen and LiveSetting change.
             _infoBar.IsOpen = true;
         });
     }

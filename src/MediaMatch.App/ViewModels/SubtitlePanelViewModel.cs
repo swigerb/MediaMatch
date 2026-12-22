@@ -56,6 +56,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
 
     /// <summary>Gets or sets the latest download summary state.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDownloadSummary))]
     public partial SubtitleDownloadSummary DownloadSummary { get; set; } =
         SubtitleDownloadSummary.None;
 
@@ -175,9 +176,6 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
 
     partial void OnNeedsLoginChanged(bool value) =>
         OnPropertyChanged(nameof(ShellStatusMessage));
-
-    partial void OnDownloadSummaryChanged(SubtitleDownloadSummary value) =>
-        OnPropertyChanged(nameof(HasDownloadSummary));
 
     /// <summary>Provides the files currently loaded in Rename.</summary>
     public void SetLoadedFilesProvider(Func<IReadOnlyList<string>> provider)
@@ -374,15 +372,15 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
             }
 
             var succeeded = selected.Count(item => item.DownloadState == SubtitleDownloadState.Success);
+            StatusMessage = succeeded == selected.Count
+                ? $"Downloaded {succeeded} subtitle(s) to {DestinationFolder}."
+                : $"Downloaded {succeeded} of {selected.Count} subtitle(s); {selected.Count - succeeded} failed.";
             DownloadSummary = succeeded switch
             {
                 0 => SubtitleDownloadSummary.Error,
                 var count when count == selected.Count => SubtitleDownloadSummary.Success,
                 _ => SubtitleDownloadSummary.Warning
             };
-            StatusMessage = succeeded == selected.Count
-                ? $"Downloaded {succeeded} subtitle(s) to {DestinationFolder}."
-                : $"Downloaded {succeeded} of {selected.Count} subtitle(s); {selected.Count - succeeded} failed.";
         }
         finally
         {

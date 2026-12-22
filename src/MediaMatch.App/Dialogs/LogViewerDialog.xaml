@@ -17,7 +17,7 @@
                  Light/Dark pair semantic background fills with primary text (>= 4.5:1);
                  HighContrast uses system Window/WindowText colors with a WindowText outline. -->
             <ResourceDictionary.ThemeDictionaries>
-                <ResourceDictionary x:Key="Default">
+                <ResourceDictionary x:Key="Dark">
                     <SolidColorBrush x:Key="LogBadgeNeutralBackgroundBrush" Color="{ThemeResource SystemFillColorNeutralBackground}" />
                     <SolidColorBrush x:Key="LogBadgeAttentionBackgroundBrush" Color="{ThemeResource SystemFillColorAttentionBackground}" />
                     <SolidColorBrush x:Key="LogBadgeCautionBackgroundBrush" Color="{ThemeResource SystemFillColorCautionBackground}" />
@@ -166,7 +166,7 @@
                                 Text="{x:Bind Timestamp, Mode=OneTime}"
                                 FontFamily="Cascadia Mono,Consolas"
                                 FontSize="11"
-                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 VerticalAlignment="Top" />
                             <!-- Level badge: informational only; filter with the "Log level filter" combo box. -->
                             <Grid Grid.Column="1" VerticalAlignment="Top" HorizontalAlignment="Center">
@@ -279,7 +279,7 @@
                                 Text="{x:Bind Timestamp, Mode=OneTime}"
                                 FontFamily="Cascadia Mono,Consolas"
                                 FontSize="11"
-                                Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock
                                 Grid.Column="1"
                                 Text="{x:Bind OperationName, Mode=OneTime}"
@@ -298,7 +298,7 @@
                                 Text="{x:Bind Tags, Mode=OneTime}"
                                 FontFamily="Cascadia Mono,Consolas"
                                 FontSize="11"
-                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 TextWrapping="Wrap" />
                         </Grid>
                     </DataTemplate>
@@ -316,7 +316,7 @@
                 x:Name="LogCountText"
                 Grid.Column="0"
                 FontSize="11"
-                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Style="{ThemeResource CaptionTextBlockStyle}" />
             <TextBlock
                 x:Name="ExportStatusText"

@@ -81,6 +81,7 @@
                 </StackPanel>
             </Button>
             <TextBlock
+                x:Name="ListValidationMessage"
                 Grid.Row="1"
                 Grid.Column="0"
                 Grid.ColumnSpan="5"

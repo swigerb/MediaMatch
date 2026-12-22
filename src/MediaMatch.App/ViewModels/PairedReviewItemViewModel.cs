@@ -7,6 +7,8 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
 {
     private FileItemViewModel? _source;
     private FileItemViewModel? _review;
+    private bool _canEditSource;
+    private bool _canEditReview;
 
     /// <summary>Creates a paired row whose source and review may be attached independently.</summary>
     public PairedReviewItemViewModel(FileItemViewModel? source, FileItemViewModel? review) =>
@@ -31,9 +33,19 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     {
         _ when _source?.IsCompleted == true => "Renamed",
         SourceMatchStatus.Matched => $"Matched · {_source.SourceMatchConfidence:P0}",
+        SourceMatchStatus.AlreadyOrganized => "Already organized",
         SourceMatchStatus.NoMatch => "Needs review",
         _ => "Awaiting match"
     };
+
+    public bool CanSelectSource => _canEditSource && _source is not null;
+    public bool CanSelectReview => _canEditReview && IsReviewMatched;
+
+    internal void SetSelectionAvailability(bool source, bool review)
+    {
+        SetProperty(ref _canEditSource, source, nameof(CanSelectSource));
+        SetProperty(ref _canEditReview, review, nameof(CanSelectReview));
+    }
 
     public bool IsSourceSelected
     {

@@ -6,6 +6,8 @@ param(
     [string]$Tag,
     [Parameter(Mandatory)]
     [string]$ExpectedTargetSha,
+    [Parameter(Mandatory)]
+    [bool]$ExpectedPrerelease,
     [long]$ExpectedReleaseId = 0,
     [string[]]$ExpectedAssetNames = @(),
     [switch]$RequireNoAssets,
@@ -63,8 +65,12 @@ while ($true) {
     if ($release.tag_name -cne $Tag) {
         throw "Draft release tag '$($release.tag_name)' does not equal '$Tag'."
     }
-    if (-not $release.draft -or -not $release.prerelease) {
-        throw "Draft release '$Tag' must have draft and prerelease flags set."
+    if (-not $release.draft) {
+        throw "Release '$Tag' must have its draft flag set."
+    }
+    if ([bool]$release.prerelease -ne $ExpectedPrerelease) {
+        throw "Draft release '$Tag' prerelease flag is " +
+            "$([bool]$release.prerelease), expected $ExpectedPrerelease."
     }
     if ($release.target_commitish -cne $ExpectedTargetSha) {
         throw "Draft release '$Tag' targets '$($release.target_commitish)', " +

@@ -1,9 +1,10 @@
+using MediaMatch.App.ViewModels;
+#if !MEDIAMATH_TESTS
 using System.Collections.Specialized;
 using System.ComponentModel;
 using MediaMatch.Application.Metadata;
 using MediaMatch.App.Dialogs;
 using MediaMatch.App.Services;
-using MediaMatch.App.ViewModels;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -12,21 +13,29 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
+#endif
 
 namespace MediaMatch.App.Pages;
 
+#if !MEDIAMATH_TESTS
 public sealed partial class HomePage : Page
 {
     public HomeViewModel ViewModel { get; }
 
+    private readonly RenamePanelHandoff _renameHandoff;
     private readonly NotifyCollectionChangedEventHandler _presetsChangedHandler;
     private readonly PropertyChangedEventHandler _viewModelPropertyChangedHandler;
     private readonly PropertyChangedEventHandler _shellStatusPropertyChangedHandler;
+    private readonly HomeStatusAnnouncementPolicy _statusAnnouncementPolicy = new();
+    private readonly PageFocusReturn _focusReturn;
+    private PageFocusReturn.Request? _pendingUndoFocus;
 
     public HomePage()
     {
+        _focusReturn = new(this);
         ViewModel = App.GetService<HomeViewModel>();
         InitializeComponent();
+        _renameHandoff = new(ViewModel, () => ModeSelectorBar.SelectedItem = RenameMode);
 
         // Wire mode panels to their DI-resolved ViewModels (the parameterless
         // constructors only exist for design-time / XAML binding initialization).
@@ -40,7 +49,7 @@ public sealed partial class HomePage : Page
             ViewModel.OriginalFiles.Select(file => file.FilePath).ToArray());
         FilterPanel.SetViewModel(App.GetService<FilterPanelViewModel>());
         ListPanel.SetViewModel(App.GetService<ListPanelViewModel>());
-        ListPanel.RenameHandoffRequested += ListPanel_RenameHandoffRequested;
+        ListPanel.RenameHandoffRequested += _renameHandoff.SendList;
         FilterPanel.UseLoadedRenameFilesRequested += FilterPanel_UseLoadedRenameFilesRequested;
         FilterPanel.SendFilteredFilesRequested += FilterPanel_SendFilteredFilesRequested;
         FilterPanel.InspectMediaInfoRequested += Panel_InspectMediaInfoRequested;
@@ -64,6 +73,17 @@ public sealed partial class HomePage : Page
                 UpdateMatchModeVisualState();
             if (e.PropertyName == nameof(HomeViewModel.WorkflowSeverity))
                 UpdateWorkflowSeverity();
+            if (e.PropertyName == nameof(HomeViewModel.SelectedPreset))
+                RebuildPresetsFlyout();
+            if (e.PropertyName == nameof(HomeViewModel.CanEditInput))
+                UpdatePresetAvailability();
+            if (e.PropertyName == nameof(HomeViewModel.CompletedBatchSummary) &&
+                IsLoaded)
+            {
+                LiveRegionAnnouncer.Raise(
+                    CompletedBatchActionStrip,
+                    ViewModel.CompletedBatchSummary);
+            }
             UpdateActiveToolStatus();
         };
         _shellStatusPropertyChangedHandler = (_, _) => UpdateActiveToolStatus();
@@ -73,10 +93,13 @@ public sealed partial class HomePage : Page
 
     private void HomePage_Loaded(object sender, RoutedEventArgs e)
     {
+        EpisodesPanel.ViewModel.AttachToLiveConfiguration();
         ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
+        ViewModel.UndoLastCommand.PropertyChanged -= UndoLastCommand_PropertyChanged;
         ViewModel.Presets.CollectionChanged += _presetsChangedHandler;
         ViewModel.PropertyChanged += _viewModelPropertyChangedHandler;
+        ViewModel.UndoLastCommand.PropertyChanged += UndoLastCommand_PropertyChanged;
         SubscribeToPanelStatus();
         UpdateMatchModeVisualState();
         UpdateWorkflowSeverity();
@@ -88,10 +111,14 @@ public sealed partial class HomePage : Page
 
     private void HomePage_Unloaded(object sender, RoutedEventArgs e)
     {
+        _focusReturn.Cancel();
+        _pendingUndoFocus = null;
+        ViewModel.UndoLastCommand.PropertyChanged -= UndoLastCommand_PropertyChanged;
         ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
         UnsubscribeFromPanelStatus();
         HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
+        EpisodesPanel.ViewModel.DetachFromLiveConfiguration();
     }
 
     private void HomeContentGrid_LayoutUpdated(object? sender, object e) => UpdateHomeContentHeight();
@@ -141,6 +168,14 @@ public sealed partial class HomePage : Page
     // still virtualize and scroll internally instead of measuring every item.
     private void UpdateHomeContentHeight()
     {
+        var emptyStateActionsVisibility = HomePageLayoutMetrics.ShowEmptyStateControls(
+            HomePageScrollViewer.ViewportWidth,
+            HomePageScrollViewer.ViewportHeight)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        if (EmptyStateActions.Visibility != emptyStateActionsVisibility)
+            EmptyStateActions.Visibility = emptyStateActionsVisibility;
+
         var rows = HomeContentGrid.RowDefinitions;
         var rowHeights = new double[rows.Count];
         for (var i = 0; i < rows.Count; i++)
@@ -154,13 +189,36 @@ public sealed partial class HomePage : Page
                 RenamePanel.RowSpacing,
                 PairedReviewBorder.BorderThickness.Top + PairedReviewBorder.BorderThickness.Bottom,
                 listViewportMinimum));
-        var minimumListArea = RenamePanel.Visibility == Visibility.Visible ? pairedPaneMinimum : 0;
+        FrameworkElement? activeFlexibleRow = null;
+        var minimumListArea = 0.0;
+        if (RenamePanel.Visibility == Visibility.Visible)
+        {
+            activeFlexibleRow = RenamePanel;
+            minimumListArea = pairedPaneMinimum;
+        }
         if (EpisodesPanel.Visibility == Visibility.Visible)
+        {
+            activeFlexibleRow = EpisodesPanel;
             minimumListArea = EpisodesPanel.MinHeight;
+        }
         else if (SubtitlesPanel.Visibility == Visibility.Visible)
+        {
+            activeFlexibleRow = SubtitlesPanel;
             minimumListArea = SubtitlesPanel.MinHeight;
+        }
         else if (FilterPanel.Visibility == Visibility.Visible)
+        {
+            activeFlexibleRow = FilterPanel;
             minimumListArea = FilterPanel.MinHeight;
+        }
+        else if (SfvPanel.Visibility == Visibility.Visible)
+        {
+            activeFlexibleRow = SfvPanel;
+        }
+        else if (ListPanel.Visibility == Visibility.Visible)
+        {
+            activeFlexibleRow = ListPanel;
+        }
 
         var target = HomePageLayoutMetrics.ContentHeight(
             HomePageScrollViewer.ViewportHeight,
@@ -168,7 +226,9 @@ public sealed partial class HomePage : Page
             HomeContentGrid.RowSpacing,
             rowHeights,
             Grid.GetRow(RenamePanel),
-            minimumListArea);
+            minimumListArea,
+            activeFlexibleRow?.Margin.Top ?? 0,
+            activeFlexibleRow?.Margin.Bottom ?? 0);
 
         if (double.IsNaN(target))
             return;
@@ -231,10 +291,7 @@ public sealed partial class HomePage : Page
             item.Click += (s, _) =>
             {
                 if (s is MenuFlyoutItem { Tag: Core.Configuration.PresetDefinitionSettings p })
-                {
-                    ViewModel.SelectedPreset = p;
-                    RebuildPresetsFlyout();
-                }
+                    ViewModel.TrySelectPreset(p);
             };
             PresetsFlyout.Items.Add(item);
         }
@@ -251,11 +308,7 @@ public sealed partial class HomePage : Page
                     Icon = new FontIcon { Glyph = "\uE711" }
                 };
                 AutomationProperties.SetName(clearItem, clearItem.Text);
-                clearItem.Click += (_, _) =>
-                {
-                    ViewModel.SelectedPreset = null;
-                    RebuildPresetsFlyout();
-                };
+                clearItem.Click += (_, _) => ViewModel.TrySelectPreset(null);
                 PresetsFlyout.Items.Add(clearItem);
             }
         }
@@ -268,6 +321,13 @@ public sealed partial class HomePage : Page
         };
         AutomationProperties.SetName(editItem, editItem.Text);
         PresetsFlyout.Items.Add(editItem);
+        UpdatePresetAvailability();
+    }
+
+    private void UpdatePresetAvailability()
+    {
+        foreach (var item in PresetsFlyout.Items.OfType<MenuFlyoutItem>())
+            item.IsEnabled = ViewModel.CanEditInput;
     }
 
     private static string PresetMenuHint(
@@ -284,44 +344,30 @@ public sealed partial class HomePage : Page
         return $"Folder: {inputFolder} · Provider: {provider} · Shortcut: {shortcut}";
     }
 
-    private void Page_DragOver(object sender, DragEventArgs e)
-    {
-        if (!IsRenameModeActive)
-        {
-            e.AcceptedOperation = DataPackageOperation.None;
-            e.Handled = true;
-            return;
-        }
+    private void Page_DragOver(object sender, DragEventArgs e) =>
+        SetDropFeedback(e, "Add files and folders");
 
-        if (!e.DataView.Contains(StandardDataFormats.StorageItems))
+    private void SourceFiles_DragOver(object sender, DragEventArgs e) =>
+        SetDropFeedback(e, "Drop to add files and folders");
+
+    private void SetDropFeedback(DragEventArgs e, string caption)
+    {
+        e.Handled = true;
+        if (!IsLoaded || !IsRenameModeActive || !ViewModel.CanAcceptDrop ||
+            !e.DataView.Contains(StandardDataFormats.StorageItems))
         {
             e.AcceptedOperation = DataPackageOperation.None;
-            e.Handled = true;
+            e.DragUIOverride.IsCaptionVisible = false;
             return;
         }
 
         e.AcceptedOperation = DataPackageOperation.Copy;
-        e.DragUIOverride.Caption = "Add files and folders";
+        e.DragUIOverride.Caption = caption;
         e.DragUIOverride.IsCaptionVisible = true;
-        e.Handled = true;
     }
 
     private async void Page_Drop(object sender, DragEventArgs e) =>
         await AddDroppedItemsAsync(e, requireRenameMode: true);
-
-    private void SourceFiles_DragOver(object sender, DragEventArgs e)
-    {
-        e.Handled = true;
-        if (!e.DataView.Contains(StandardDataFormats.StorageItems))
-        {
-            e.AcceptedOperation = DataPackageOperation.None;
-            return;
-        }
-
-        e.AcceptedOperation = DataPackageOperation.Copy;
-        e.DragUIOverride.Caption = "Drop to add files and folders";
-        e.DragUIOverride.IsCaptionVisible = true;
-    }
 
     private async void SourceFiles_Drop(object sender, DragEventArgs e) =>
         await AddDroppedItemsAsync(e, requireRenameMode: false);
@@ -329,31 +375,25 @@ public sealed partial class HomePage : Page
     private async Task AddDroppedItemsAsync(DragEventArgs e, bool requireRenameMode)
     {
         e.Handled = true;
-        if (requireRenameMode && !IsRenameModeActive)
+        e.AcceptedOperation = DataPackageOperation.None;
+        if ((requireRenameMode && !IsRenameModeActive) ||
+            !e.DataView.Contains(StandardDataFormats.StorageItems))
             return;
 
         var deferral = e.GetDeferral();
         try
         {
-            if (!e.DataView.Contains(StandardDataFormats.StorageItems))
-                return;
-
-            string[] paths;
-            try
-            {
-                var items = await e.DataView.GetStorageItemsAsync();
-                paths = items
-                    .Select(item => item.Path)
-                    .Where(path => !string.IsNullOrWhiteSpace(path))
-                    .ToArray();
-            }
-            catch (Exception ex)
-            {
-                ViewModel.ReportDroppedItemsError(ex);
-                return;
-            }
-
-            await ViewModel.AddDroppedPathsAsync(paths);
+            var added = await _renameHandoff.TryDropAsync(
+                () => IsLoaded && IsRenameModeActive,
+                async () =>
+                {
+                    var items = await e.DataView.GetStorageItemsAsync();
+                    return items.Select(item => item.Path)
+                        .Where(path => !string.IsNullOrWhiteSpace(path))
+                        .ToArray();
+                });
+            if (added)
+                e.AcceptedOperation = DataPackageOperation.Copy;
         }
         finally
         {
@@ -380,14 +420,8 @@ public sealed partial class HomePage : Page
 
     private async void EpisodesPanel_RenameHandoffRequested(
         object? sender,
-        EpisodesRenameHandoffEventArgs e)
-    {
-        if (e.LoadedFiles.Count == 0)
-            return;
-
-        ModeSelectorBar.SelectedItem = RenameMode;
-        await ViewModel.PreviewEpisodesHandoffAsync(e);
-    }
+        EpisodesRenameHandoffEventArgs e) =>
+        await _renameHandoff.SendEpisodesAsync(EpisodesPanel.ViewModel, e);
 
     private void FilterPanel_UseLoadedRenameFilesRequested(object? sender, EventArgs e)
     {
@@ -395,46 +429,8 @@ public sealed partial class HomePage : Page
             ViewModel.OriginalFiles.Select(file => file.FilePath));
     }
 
-    private void FilterPanel_SendFilteredFilesRequested(object? sender, EventArgs e)
-    {
-        var paths = FilterPanel.ViewModel.GetFilteredFilePaths();
-        if (paths.Count == 0)
-        {
-            FilterPanel.ViewModel.StatusMessage = "No files match the current filters.";
-            return;
-        }
-
-        SendFilesToRename(paths, "filtered");
-    }
-
-    private void ListPanel_RenameHandoffRequested(
-        object? sender,
-        ListRenameHandoffEventArgs e) =>
-        SendFilesToRename(e.FilePaths, "list");
-
-    private void SendFilesToRename(
-        IReadOnlyCollection<string> paths,
-        string source)
-    {
-        if (paths.Count == 0)
-            return;
-
-        var previousCount = ViewModel.OriginalFiles.Count;
-        ViewModel.AddFiles(paths);
-        var addedCount = ViewModel.OriginalFiles.Count - previousCount;
-        var selectedPaths = paths.ToHashSet(
-            OperatingSystem.IsWindows()
-                ? StringComparer.OrdinalIgnoreCase
-                : StringComparer.Ordinal);
-        ViewModel.SetOriginalFilesSelected(false);
-        foreach (var file in ViewModel.OriginalFiles)
-            file.IsSelected = selectedPaths.Contains(file.FilePath);
-
-        ModeSelectorBar.SelectedItem = RenameMode;
-        ViewModel.StatusMessage = addedCount == 0
-            ? $"Selected {paths.Count} {source} file{(paths.Count == 1 ? string.Empty : "s")} in Rename."
-            : $"Sent {addedCount} {source} file{(addedCount == 1 ? string.Empty : "s")} to Rename.";
-    }
+    private void FilterPanel_SendFilteredFilesRequested(object? sender, EventArgs e) =>
+        _renameHandoff.SendFiltered(FilterPanel.ViewModel);
 
     private void PairedReviewList_KeyDown(object sender, KeyRoutedEventArgs args)
     {
@@ -454,12 +450,14 @@ public sealed partial class HomePage : Page
             {
                 if (IsWithinReviewRegion(focused))
                 {
-                    if (pair.Review?.IsMatched != true)
+                    if (!pair.CanSelectReview)
                         return;
                     pair.IsReviewSelected = !pair.IsReviewSelected;
                 }
                 else
                 {
+                    if (!pair.CanSelectSource)
+                        return;
                     pair.IsSourceSelected = !pair.IsSourceSelected;
                 }
                 args.Handled = true;
@@ -477,11 +475,9 @@ public sealed partial class HomePage : Page
             return;
         }
 
+        var request = _focusReturn.Capture(button);
         await ViewModel.MatchByProviderIdCommand.ExecuteAsync(row);
-        if (button.IsLoaded && button.IsEnabled)
-            button.Focus(FocusState.Programmatic);
-        else
-            PairedReviewList.Focus(FocusState.Programmatic);
+        RestoreReviewFocus(request, pair);
     }
 
     private async void ChooseMatch_Click(object sender, RoutedEventArgs args)
@@ -493,11 +489,142 @@ public sealed partial class HomePage : Page
             return;
         }
 
+        var request = _focusReturn.Capture(button);
         await ViewModel.ChooseMatchCommand.ExecuteAsync(row);
-        if (button.IsLoaded)
-            button.Focus(FocusState.Programmatic);
-        else
-            PairedReviewList.Focus(FocusState.Programmatic);
+        RestoreReviewFocus(request, pair);
+    }
+
+    private async void MatchPreviewButton_Click(
+        object sender,
+        RoutedEventArgs args) =>
+        await RunMatchWithFocusReturnAsync();
+
+    private async Task RunMatchWithFocusReturnAsync(bool isShortcut = false)
+    {
+        if (!ViewModel.MatchCommand.CanExecute(null))
+            return;
+
+        var request = _focusReturn.Capture(MatchPreviewButton, isShortcut);
+        var shortcut = !isShortcut ? null : request.Target switch
+        {
+            ListViewItem { Content: PairedReviewItemViewModel row } => new ReviewShortcutOrigin(row, null),
+            { DataContext: PairedReviewItemViewModel row } target => new ReviewShortcutOrigin(row, ReviewControlId(target)),
+            _ => null
+        };
+        if (shortcut is { IsReviewOnly: true })
+        {
+            request.TryFollowRemoval = item =>
+                item.Content is PairedReviewItemViewModel next &&
+                PairedReviewList.IndexFromContainer(item) >= 0 &&
+                shortcut.TryFollowRemoval(ViewModel.PairedReviewRows, next);
+        }
+
+        var match = ViewModel.MatchCommand.ExecuteAsync(null);
+        // Match clears the old preview synchronously. Account for a container
+        // taking focus during layout before yielding to any subsequent UIA move.
+        if (request.TryFollowRemoval is not null && XamlRoot is { } root &&
+            ReferenceEquals(request.Root, root.Content))
+        {
+            PairedReviewList.UpdateLayout();
+            request.RecordRemovalFallback(FocusManager.GetFocusedElement(root) as DependencyObject);
+        }
+        await match;
+        PairedReviewItemViewModel? affectedRow = null;
+        if (!isShortcut && ViewModel.LastCancelledMatchPath is { } path)
+            affectedRow = ViewModel.PairedReviewRows.FirstOrDefault(
+                pair => string.Equals(pair.Key, path, StringComparison.OrdinalIgnoreCase));
+        RestoreReviewFocus(request, affectedRow, shortcut);
+    }
+
+    private static string ReviewControlId(Control control) =>
+        FocusReturnPolicy.ResolveFocusIdentity(AutomationProperties.GetAutomationId(control), control.Name);
+
+    // Click captures the invoker before the bound command disables the button.
+    // Keep the binding as the sole executor; Ctrl+Z observes the same completion.
+    private void UndoBatchButton_Click(object sender, RoutedEventArgs args) =>
+        _pendingUndoFocus = _focusReturn.Capture(UndoBatchButton);
+
+    private void UndoLastCommand_PropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(ViewModel.UndoLastCommand.IsRunning) ||
+            ViewModel.UndoLastCommand.IsRunning || _pendingUndoFocus is not { } request)
+        {
+            return;
+        }
+
+        _pendingUndoFocus = null;
+        RestoreReviewFocus(request);
+    }
+
+    private void RestoreReviewFocus(
+        PageFocusReturn.Request request,
+        PairedReviewItemViewModel? affectedRow = null,
+        ReviewShortcutOrigin? shortcut = null) =>
+        _focusReturn.Queue(request, () =>
+        {
+            if (!IsRenameModeActive)
+                return [];
+
+            Control? invoker;
+            if (shortcut is not null)
+            {
+                // Preview additions run on the dispatcher before this low-priority return.
+                affectedRow = shortcut.ResolveRow(ViewModel.PairedReviewRows);
+                invoker = affectedRow is null ? null : FindActionableReviewControl(affectedRow, shortcut);
+            }
+            else
+            {
+                invoker = affectedRow is null || ReferenceEquals(request.Target?.DataContext, affectedRow)
+                    ? request.Target
+                    : null;
+            }
+
+            return FocusReturnPolicy.OrderReviewTargets(
+                _focusReturn.Candidate(invoker),
+                _focusReturn.Candidate(affectedRow is null ? null : FindActionableReviewControl(affectedRow)),
+                _focusReturn.Candidate(MatchPreviewButton),
+                _focusReturn.Candidate(FindActionableReviewControl()),
+                _focusReturn.Candidate(PairedReviewList));
+        });
+
+    private Control? FindActionableReviewControl(
+        PairedReviewItemViewModel? affectedRow = null,
+        ReviewShortcutOrigin? shortcut = null)
+    {
+        for (var index = 0; index < PairedReviewList.Items.Count; index++)
+        {
+            if (affectedRow is not null &&
+                !ReferenceEquals(PairedReviewList.Items[index], affectedRow))
+            {
+                continue;
+            }
+
+            if (affectedRow is not null && PairedReviewList.ContainerFromIndex(index) is null)
+            {
+                PairedReviewList.ScrollIntoView(affectedRow);
+                PairedReviewList.UpdateLayout();
+            }
+
+            if (PairedReviewList.ContainerFromIndex(index) is not ListViewItem container ||
+                (affectedRow is not null && !ReferenceEquals(container.Content, affectedRow)))
+                continue;
+
+            if (shortcut?.IsContainer == true)
+                return container;
+
+            var target = FindDescendant<Control>(
+                container,
+                child =>
+                    (affectedRow is null || ReferenceEquals(child.DataContext, affectedRow)) &&
+                    (shortcut is not null
+                        ? shortcut.MatchesControl(ReviewControlId(child))
+                        : AutomationProperties.GetAutomationId(child) is "ChooseMatchButton" or "MatchByProviderIdButton") &&
+                    _focusReturn.CanReceiveFocus(child));
+            if (target is not null)
+                return target;
+        }
+
+        return null;
     }
 
     private async void EditDestinationFileName_Click(object sender, RoutedEventArgs args)
@@ -592,8 +719,11 @@ public sealed partial class HomePage : Page
 
             case VirtualKey.Z when sender.Modifiers == VirtualKeyModifiers.Control:
                 if (IsRenameModeActive && ViewModel.UndoLastCommand.CanExecute(null))
+                {
+                    _pendingUndoFocus = _focusReturn.Capture(UndoBatchButton, isShortcut: true);
                     ViewModel.UndoLastCommand.Execute(null);
-                else if (IsRenameModeActive)
+                }
+                else if (IsRenameModeActive && !ViewModel.ShellIsBusy)
                     ViewModel.StatusMessage = "Nothing to undo.";
                 args.Handled = true;
                 break;
@@ -613,7 +743,7 @@ public sealed partial class HomePage : Page
             case VirtualKey.M when sender.Modifiers == VirtualKeyModifiers.Control:
                 args.Handled = true;
                 if (canRunRenameCommand(ViewModel.MatchCommand.CanExecute(null)))
-                    await ViewModel.MatchCommand.ExecuteAsync(null);
+                    await RunMatchWithFocusReturnAsync(isShortcut: true);
                 break;
 
             case VirtualKey.T when
@@ -625,7 +755,7 @@ public sealed partial class HomePage : Page
 
             case VirtualKey.P when sender.Modifiers == VirtualKeyModifiers.Control:
                 args.Handled = true;
-                if (canRunRenameCommand(true))
+                if (canRunRenameCommand(ViewModel.CanEditInput))
                     PresetsDropDown.Flyout.ShowAt(PresetsDropDown);
                 break;
         }
@@ -737,6 +867,17 @@ public sealed partial class HomePage : Page
         AutomationProperties.SetName(StatusBarGrid, $"{panelName} status");
         AutomationProperties.SetName(StatusMessageText, $"{panelName}: {provider.ShellStatusMessage}");
         AutomationProperties.SetName(StatusMetricsText, $"{panelName} metrics: {provider.ShellStatusMetrics}");
+        if (_statusAnnouncementPolicy.TryGetAnnouncement(
+                provider,
+                provider.ShellIsBusy,
+                provider.ShellIsLoading,
+                provider.ShellStatusMessage,
+                out var announcement))
+        {
+            LiveRegionAnnouncer.Raise(
+                StatusMessageText,
+                announcement);
+        }
     }
 
     private bool IsTextEntryFocused()
@@ -769,12 +910,30 @@ public sealed partial class HomePage : Page
         return false;
     }
 
+    private static T? FindDescendant<T>(
+        DependencyObject root,
+        Func<T, bool> predicate)
+        where T : DependencyObject
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is T match && predicate(match))
+                return match;
+            var descendant = FindDescendant(child, predicate);
+            if (descendant is not null)
+                return descendant;
+        }
+
+        return null;
+    }
+
     private void SelectAllSourceFiles_Click(object sender, RoutedEventArgs e)
     {
         var selectAll = ViewModel.AreAllOriginalFilesSelected != true;
         ViewModel.SetOriginalFilesSelected(selectAll);
         if (sender is CheckBox checkBox)
-            checkBox.IsChecked = selectAll;
+            checkBox.IsChecked = ViewModel.AreAllOriginalFilesSelected;
     }
 
     private void SelectAllReviewedFiles_Click(object sender, RoutedEventArgs e)
@@ -782,7 +941,7 @@ public sealed partial class HomePage : Page
         var selectAll = ViewModel.AreAllReviewedFilesSelected != true;
         ViewModel.SetReviewedFilesSelected(selectAll);
         if (sender is CheckBox checkBox)
-            checkBox.IsChecked = selectAll;
+            checkBox.IsChecked = ViewModel.AreAllReviewedFilesSelected;
     }
 
     private async void MediaInfoInspector_Click(object sender, RoutedEventArgs e)
@@ -837,5 +996,105 @@ public sealed partial class HomePage : Page
             App.GetService<ILogger<HomePage>>()
                 .LogWarning(ex, "Unable to show the MediaInfo inspector");
         }
+    }
+}
+#endif
+
+/// <summary>The page's handoff decisions, independent of the WinUI selector control.</summary>
+internal sealed class RenamePanelHandoff(HomeViewModel viewModel, Action showRename)
+{
+    private const string Busy = "Rename is busy. Wait for it to finish, then try again.";
+    private const string Unavailable = "One or more requested files are unavailable. Check the files and try again.";
+    private HomeViewModel ViewModel { get; } = viewModel;
+
+    internal async Task<bool> TryDropAsync(Func<bool> isRenameActive, Func<Task<string[]>> readPaths)
+    {
+        var version = ViewModel.InputVersion;
+        if (!CanDrop()) return false;
+        string[] paths;
+        try
+        {
+            paths = await readPaths();
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ReportDroppedItemsError(ex);
+            return false;
+        }
+
+        return CanDrop() && await ViewModel.AddDroppedPathsAsync(paths);
+
+        bool CanDrop()
+        {
+            if (isRenameActive() && ViewModel.CanAcceptDrop && version == ViewModel.InputVersion)
+                return true;
+            ViewModel.ReportDropRefused();
+            return false;
+        }
+    }
+
+    internal async Task SendEpisodesAsync(EpisodesPanelViewModel panel, EpisodesRenameHandoffEventArgs handoff)
+    {
+        if (handoff.LoadedFiles.Count == 0)
+            return;
+
+        if (!ViewModel.CanReplaceInput)
+        {
+            panel.StatusMessage = Busy;
+            return;
+        }
+
+        var preview = ViewModel.PreviewEpisodesHandoffAsync(handoff);
+        if (panel.StatusMessage == Busy)
+            panel.StatusMessage = string.Empty;
+        showRename();
+        await preview;
+    }
+
+    internal void SendFiltered(FilterPanelViewModel panel)
+    {
+        var paths = panel.GetFilteredFilePaths();
+        if (paths.Count == 0)
+        {
+            panel.StatusMessage = "No files match the current filters.";
+            return;
+        }
+
+        if (SendFilesToRename(paths, "filtered") is { } refusal)
+            panel.StatusMessage = refusal;
+        else if (panel.StatusMessage is Busy or Unavailable)
+            panel.StatusMessage = string.Empty;
+    }
+
+    internal void SendList(object? sender, ListRenameHandoffEventArgs e) =>
+        e.Refusal = SendFilesToRename(e.FilePaths, "list");
+
+    private string? SendFilesToRename(
+        IReadOnlyCollection<string> paths,
+        string source)
+    {
+        if (!ViewModel.CanReplaceInput) return Busy;
+        if (paths.Count == 0 || !paths.All(File.Exists)) return Unavailable;
+
+        var selectedPaths = paths.ToHashSet(
+            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var accepted = ViewModel.TryReplaceInput(selectedPaths, () =>
+        {
+            ViewModel.AddFiles(paths);
+        }, addedCount =>
+        {
+            ViewModel.SetOriginalFilesSelected(false);
+            ViewModel.ApplyHandoffSelection(file =>
+            {
+                file.IsSelected = selectedPaths.Contains(file.FilePath);
+            });
+
+            return addedCount == 0
+                ? $"Selected {paths.Count} {source} file{(paths.Count == 1 ? string.Empty : "s")} in Rename."
+                : $"Sent {addedCount} {source} file{(addedCount == 1 ? string.Empty : "s")} to Rename.";
+        });
+        if (!accepted) return Unavailable;
+        showRename();
+        return null;
     }
 }

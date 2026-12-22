@@ -3,8 +3,6 @@ using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Services;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 
 namespace MediaMatch.App.Controls;
@@ -54,29 +52,19 @@ public sealed partial class LocalImdbIndexControl : UserControl
             ViewModel.ProgressPercent,
             ViewModel.ProgressText,
             ViewModel.ErrorText);
-        var liveRegion = target switch
-        {
-            LocalImdbIndexLiveRegion.Status => LocalImdbIndexStatus,
-            LocalImdbIndexLiveRegion.Progress => LocalImdbIndexProgressText,
-            LocalImdbIndexLiveRegion.Error => LocalImdbIndexError,
-            _ => (FrameworkElement?)null
-        };
-
         if (target == LocalImdbIndexLiveRegion.Progress)
         {
-            AutomationProperties.SetName(
+            LiveRegionAnnouncer.Raise(
                 LocalImdbIndexProgressText,
                 ViewModel.ProgressText);
         }
-
-        if (liveRegion is not null)
-            AnnounceLiveRegionChanged(liveRegion);
+        else if (target == LocalImdbIndexLiveRegion.Status)
+        {
+            LiveRegionAnnouncer.Raise(
+                LocalImdbIndexStatus,
+                ViewModel.StatusText);
+        }
     }
-
-    private void AnnounceLiveRegionChanged(FrameworkElement liveRegion) =>
-        DispatcherQueue.TryEnqueue(() =>
-            FrameworkElementAutomationPeer.FromElement(liveRegion)
-                ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged));
 
     private async Task<bool> ConfirmTermsAsync()
     {
