@@ -20,7 +20,8 @@ public sealed class FileOrganizationService : IFileOrganizationService
     private const string MissingReplacementDestination =
         "Replace is blocked because the reviewed destination is now missing.";
 
-    private sealed class ReplacementNotStartedException(string message) : IOException(message) { }
+    private sealed class ReplacementNotStartedException(string message, Exception? inner = null)
+        : IOException(message, inner) { }
 
     private readonly IRenamePreviewService _previewService;
     private readonly IFileSystem _fileSystem;
@@ -642,14 +643,24 @@ public sealed class FileOrganizationService : IFileOrganizationService
             if (identityError is not null)
                 throw new ReplacementNotStartedException(identityError);
 
-            var currentHash = await _checksumService
-                .ComputeAsync(destination, ChecksumAlgorithm.Sha256, ct: ct)
-                .ConfigureAwait(false);
-            if (!string.Equals(currentHash, displacedSha256, StringComparison.OrdinalIgnoreCase))
-                throw new ReplacementNotStartedException(
-                    "Replace blocked because the existing destination changed after review.");
+            try
+            {
+                var currentHash = await _checksumService
+                    .ComputeAsync(destination, ChecksumAlgorithm.Sha256, ct: ct)
+                    .ConfigureAwait(false);
+                if (!string.Equals(currentHash, displacedSha256, StringComparison.OrdinalIgnoreCase))
+                    throw new ReplacementNotStartedException(
+                        "Replace blocked because the existing destination changed after review.");
 
-            _fileSystem.MoveFile(destination, displacedPath);
+                _fileSystem.MoveFile(destination, displacedPath);
+            }
+            catch (IOException ex) when (
+                ex is FileNotFoundException or DirectoryNotFoundException &&
+                !_fileSystem.FileExists(displacedPath) && !_fileSystem.FileExists(destination))
+            {
+                throw new ReplacementNotStartedException(MissingReplacementDestination, ex);
+            }
+
             var displacedHash = await _checksumService
                 .ComputeAsync(displacedPath, ChecksumAlgorithm.Sha256, ct: ct)
                 .ConfigureAwait(false);

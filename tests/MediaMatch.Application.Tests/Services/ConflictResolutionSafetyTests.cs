@@ -389,6 +389,66 @@ public sealed class ConflictResolutionSafetyTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ApplyAsync_ReplaceDestinationRemovedAtDisplacement_UndoStillReachesLastMove(
+        bool beforeFinalHash)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_replace_displace_").FullName;
+        try
+        {
+            var first = Path.Combine(root, "first.mkv");
+            var renamed = Path.Combine(root, "renamed.mkv");
+            var source = Path.Combine(root, "incoming.mkv");
+            var destination = Path.Combine(root, "existing.mkv");
+            var moved = Path.Combine(root, "moved.mkv");
+            await File.WriteAllTextAsync(first, "first");
+            await File.WriteAllTextAsync(source, "incoming");
+            await File.WriteAllTextAsync(destination, "existing");
+            var checksum = new ChecksumService();
+            var hash = await checksum.ComputeAsync(destination, ChecksumAlgorithm.Sha256);
+            var race = new Mock<IChecksumService>();
+            var destinationReads = 0;
+            race.Setup(service => service.ComputeAsync(
+                    It.IsAny<string>(), ChecksumAlgorithm.Sha256,
+                    It.IsAny<IProgress<double>?>(), It.IsAny<CancellationToken>()))
+                .Returns(async (
+                    string path, ChecksumAlgorithm algorithm, IProgress<double>? progress, CancellationToken ct) =>
+                {
+                    var finalRead = path == destination && ++destinationReads == 2;
+                    if (finalRead && beforeFinalHash)
+                        File.Move(destination, moved);
+                    var result = await checksum.ComputeAsync(path, algorithm, progress, ct);
+                    if (finalRead && !beforeFinalHash)
+                        File.Move(destination, moved);
+                    return result;
+                });
+            var fileSystem = new PhysicalFileSystem();
+            using var undo = new UndoService(fileSystem, journalPath: Path.Combine(root, "undo.json"));
+            var sut = new FileOrganizationService(
+                Mock.Of<IRenamePreviewService>(), fileSystem, undoJournal: undo,
+                fileIdentityProvider: DifferentIdentity(), checksumService: race.Object);
+            var earlier = new FileOrganizationPlan(Guid.NewGuid(), root, RenameAction.Move,
+                [new FileOrganizationResult(first, renamed, 1, MediaType.Movie, [], true)]);
+            (await sut.ApplyAsync(earlier)).Should().ContainSingle().Which.Success.Should().BeTrue();
+
+            var results = await sut.ApplyAsync(ReplacePlan(root, source, destination, hash, RenameAction.Move));
+
+            results.Should().ContainSingle().Which.Success.Should().BeFalse();
+            (await undo.UndoAsync(1)).Should().Be(1);
+            (await File.ReadAllTextAsync(first)).Should().Be("first");
+            File.Exists(renamed).Should().BeFalse();
+            (await File.ReadAllTextAsync(source)).Should().Be("incoming");
+            (await File.ReadAllTextAsync(moved)).Should().Be("existing");
+            File.Exists(destination).Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ApplyAsync_ReplacePartialFailure_RollsBackExactExistingBytes()
     {
