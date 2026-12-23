@@ -153,6 +153,9 @@ reports each value's `source`: `environment`, `context`, or `default`.
   direct `rename` apply exits 2 under `--batch`, redirection, or JSON output.
   `--dry-run`, `--action test`, `--save-plan`, and `--plan … --yes` still work.
   `undo` without `--yes` exits 2 instead of previewing when it cannot prompt.
+- `--save-plan` reports validation failures with exit 2. If a source or output
+  folder traverses a symbolic link or reparse point, verify the real location
+  and preview it directly before saving. A refused save writes no plan.
 - A reviewed plan is refused (exit 2) when a
   source changed after it was written, a destination leaves the output root,
   or `--yes` is missing when no prompt is possible. New schema 2 plans also

@@ -432,9 +432,17 @@ internal sealed class RenameCommand
             .ToArray() ?? [];
         if (settings.SavePlan is not null)
         {
-            await _reviewedPlanService
-                .SaveAsync(plan, settings.SavePlan, cancellationToken)
-                .ConfigureAwait(false);
+            try
+            {
+                await _reviewedPlanService
+                    .SaveAsync(plan, settings.SavePlan, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (ReviewedPlanValidationException ex)
+            {
+                return WriteUsageError(isJson, SensitiveDataRedactor.RedactText(ex.Message));
+            }
+
             var savedExecutionResults = plan.Items
                 .Select(result => new RenameExecutionResult(result))
                 .ToArray();

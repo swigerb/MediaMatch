@@ -51,6 +51,12 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get install -y --no-install-recommends zsh fish
 
+      - name: Check install detection and offline release feed on each OS
+        run: >-
+          dotnet test tests/MediaMatch.Commands.Tests -c Release
+          --filter "FullyQualifiedName~ParityCommandHandlerTests.InstallMethodDetector_|FullyQualifiedName~ParityCommandHandlerTests.Upgrade"
+          -- RunConfiguration.TreatNoTestsAsError=true
+
       - name: Run CLI end-to-end suite
         timeout-minutes: 10
         run: >-

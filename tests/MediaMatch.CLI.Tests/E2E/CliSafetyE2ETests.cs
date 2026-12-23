@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
+using MediaMatch.Tests;
 
 namespace MediaMatch.CLI.Tests.E2E;
 
@@ -63,6 +64,74 @@ public sealed class CliSafetyE2ETests
             E2EContract.ShouldMatchSchema(items, "context-get", "all context keys");
             return items;
         }
+    }
+
+    [Fact]
+    public async Task Rename_ExplicitOptionsOverrideEnvironmentAndSavedDestinations()
+    {
+        using var host = new CliE2EHost();
+        var movie = await host.CreateMovieAsync();
+        var episode = Path.Combine(host.Media, "Offline.Show.S01E01.mkv");
+        await File.WriteAllTextAsync(episode, "synthetic");
+        await File.WriteAllTextAsync(Path.ChangeExtension(episode, ".nfo"),
+            "<episodedetails><showtitle>Offline Show</showtitle><season>1</season><episode>1</episode><title>Pilot</title></episodedetails>");
+        var savedRoot = Path.Combine(host.Root, "saved");
+        await host.WriteSettingsAsync(settings =>
+        {
+            settings.OutputFolders.MoviesRoot = settings.OutputFolders.SeriesRoot = savedRoot;
+            settings.RenamePatterns.MoviePattern = settings.RenamePatterns.SeriesPattern = "Saved-{n}";
+            settings.CommandDefaults.MediaDirectory = host.Library;
+        });
+        var before = Trees(host);
+        foreach (var (type, path, title) in new[] { ("movie", movie, "The Matrix"), ("episode", episode, "Offline Show") })
+        {
+            var suffix = type.ToUpperInvariant();
+            var environment = new Dictionary<string, string>
+            {
+                [$"MEDIAMATCH_FORMAT_{suffix}"] = "Environment-{n}",
+                [$"MEDIAMATCH_ROOT_{suffix}"] = Path.Combine(host.Root, "environment"),
+                ["MEDIAMATCH_MEDIA_DIR"] = host.Media,
+                ["MEDIAMATCH_ACTION"] = "copy"
+            };
+            var plan = Path.Combine(host.Root, $"{type}.json");
+            var run = await host.RunAsync(
+                ["rename", path, "--media", type, $"--{type}-format", "Explicit-{n}",
+                    $"--{type}-directory", host.Library, "--action", "move", "--save-plan", plan, "-o", "json"],
+                environment);
+            run.ExitCode.Should().Be(0, run.ToString());
+            var envelope = E2EContract.Envelope(run, $"explicit {type} settings");
+            envelope.TryGetProperty("context", out _).Should().BeFalse();
+            var review = envelope.GetProperty("items");
+            review.GetProperty("action").GetString().Should().Be("Move");
+            review.GetProperty("outputRoot").GetString().Should().Be(host.Library);
+            var primary = review.GetProperty("items").EnumerateArray()
+                .Single(item => item.GetProperty("original").GetString() == path);
+            primary.GetProperty("newPath").GetString().Should().Be(Path.Combine(host.Library, $"Explicit-{title}.mkv"));
+        }
+
+        Trees(host).Should().Be(before);
+        host.NetworkAttempts.Should().Be(0);
+    }
+
+    [SymlinkFact]
+    public async Task SavePlan_LinkedOutputRoot_ExplainsRefusalWithoutWriting()
+    {
+        using var host = new CliE2EHost();
+        var movie = await host.CreateMovieAsync();
+        var linked = Path.Combine(host.Root, "linked");
+        Directory.CreateSymbolicLink(linked, host.Library);
+        var plan = Path.Combine(host.Root, "plan.json");
+        var before = Trees(host);
+
+        var run = await host.RunAsync("rename", movie, "--output-root", linked, "--save-plan", plan, "-o", "json");
+
+        run.ExitCode.Should().Be(2, run.ToString());
+        E2EContract.Envelope(run, "linked output root").GetProperty("errors")[0]
+            .GetString().Should().Contain("symbolic link or reparse point");
+        File.Exists(plan).Should().BeFalse();
+        File.Exists(host.AuditLogPath).Should().BeFalse();
+        Trees(host).Should().Be(before);
+        host.NetworkAttempts.Should().Be(0);
     }
 
     [Fact]

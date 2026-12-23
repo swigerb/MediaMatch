@@ -1,6 +1,7 @@
 using System.Text;
 using FluentAssertions;
 using MediaMatch.Commands;
+using MediaMatch.Core.Configuration;
 
 namespace MediaMatch.Commands.Tests;
 
@@ -41,6 +42,36 @@ public sealed partial class MediaMatchCommandLineTests
         exitCode.Should().Be(MediaMatchExitCodes.Success);
         executor.Request!.Output.Format.Should().Be(format);
         executor.Request.Output.Compact.Should().Be(compact);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_ProviderAndLanguageFlags_WinOverEnvironmentAndSavedContext()
+    {
+        using var directory = TempDirectory.Create();
+        var settings = new AppSettings();
+        settings.CommandDefaults.MovieApi = "omdb";
+        settings.CommandDefaults.EpisodeApi = "tmdb";
+        settings.CommandDefaults.Language = "en";
+        CommandContextKeys.ApplyEnvironment(settings, name => name switch
+        {
+            "MEDIAMATCH_PROVIDER_MOVIE" => "wikidata",
+            "MEDIAMATCH_PROVIDER_EPISODE" => "tvdb",
+            "MEDIAMATCH_LANGUAGE" => "fr",
+            _ => null
+        });
+
+        foreach (var (type, provider) in new[] { ("movie", "tmdb"), ("episode", "tvmaze") })
+        {
+            var (exit, executor, _) = await InvokeParityAsync(
+                ["match", directory.Path, "--media", type, $"--{type}-api", provider, "--lang", "de"],
+                directory: directory.Path);
+            exit.Should().Be(0);
+            var request = CommandDefaultsMerger.Apply(executor.Request!, settings)
+                .Should().BeOfType<MatchRequest>().Which;
+            var selection = request.ProviderSelection!;
+            (type == "movie" ? selection.MovieProvider : selection.EpisodeProvider).Should().Be(provider);
+            request.Language.Should().Be("de");
+        }
     }
 
     [Fact]
