@@ -214,8 +214,9 @@ public sealed class FocusReturnUiRegressionTests
                 "ViewModel.IsEmpty ? EmptyHistoryRenameLink : HistorySearchBox*target.Focus(request.State)*target.StartBringIntoView();*")
             .And.NotContain("ViewModel.SearchText =")
             .And.NotContain("nameof(HistoryViewModel.LastUndoSummary)");
-        viewModelCode.Should().Match("*await _undoService.UndoSessionAsync(*await LoadHistoryCoreAsync();*" +
-            "PublishRevertResult(result, entryIds, refreshed);*RevertCompleted?.Invoke(this, EventArgs.Empty);*");
+        viewModelCode.Should().Match("*await _undoService.UndoSessionAsync(*await GuiRenameAudit.AppendUndoAsync(*" +
+            "await LoadHistoryCoreAsync();*PublishRevertResult(result, entryIds, refreshed, auditFailed);*" +
+            "RevertCompleted?.Invoke(this, EventArgs.Empty);*");
     }
 
     [Fact]
