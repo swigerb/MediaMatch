@@ -475,6 +475,30 @@ public sealed class SubtitlePanelViewModelTests
         vm.DownloadSummary.Should().Be(SubtitleDownloadSummary.Success);
     }
 
+    [Fact]
+    public async Task DownloadSelected_ReadOnlyDestination_ShowsRetryWithoutLeakingExceptionOrRequestingLogin()
+    {
+        var destination = Path.Combine(Path.GetTempPath(), "mediamatch-readonly");
+        var descriptor = new SubtitleDescriptor("Episode", "en", SubtitleFormat.SubRip, "OpenSubtitles", "42");
+        var download = new Mock<ISubtitleDownloadService>();
+        download.Setup(service => service.DownloadAndSaveAsync(descriptor, destination, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new UnauthorizedAccessException($"Write denied: {destination}"));
+        var vm = new SubtitlePanelViewModel(null, download.Object, Mock.Of<App.Services.IFolderPickerService>(),
+            NullLogger<SubtitlePanelViewModel>.Instance) { DestinationFolder = destination };
+        var row = new SubtitleResultViewModel { Title = descriptor.Name, Language = descriptor.Language,
+            Descriptor = descriptor, IsSelected = true };
+        vm.Results.Add(row);
+
+        await vm.DownloadSelectedCommand.ExecuteAsync(null);
+
+        row.DownloadState.Should().Be(SubtitleDownloadState.Error);
+        row.OutputPath.Should().Contain("Check the destination").And.NotContain(destination);
+        vm.DownloadSummary.Should().Be(SubtitleDownloadSummary.Error);
+        vm.SearchFailureMessage.Should().Contain("Downloaded 0 of 1").And.Contain("try again").And.NotContain(destination);
+        vm.SearchFailureRequiresConfiguration.Should().BeFalse();
+        vm.NeedsLogin.Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

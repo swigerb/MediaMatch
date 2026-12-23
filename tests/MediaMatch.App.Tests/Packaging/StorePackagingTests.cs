@@ -157,12 +157,15 @@ public sealed class StorePackagingTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Microsoft.WindowsAppRuntime.2", "2.7.0.0")]
-    [InlineData("ThirdParty.Framework", "2.7.2.0")]
-    public async Task ValidatePayload_UnapprovedFramework_Rejects(string framework, string version)
+    [InlineData("Microsoft.WindowsAppRuntime.2", "2.7.0.0", 1, MicrosoftPublisher)]
+    [InlineData("ThirdParty.Framework", "2.7.2.0", 1, MicrosoftPublisher)]
+    [InlineData("Microsoft.WindowsAppRuntime.2", "2.7.2.0", 0, MicrosoftPublisher)]
+    [InlineData("Microsoft.WindowsAppRuntime.2", "2.7.2.0", 2, MicrosoftPublisher)]
+    [InlineData("Microsoft.WindowsAppRuntime.2", "2.7.2.0", 1, "CN=AppPublisher")]
+    public async Task ValidatePayload_UnapprovedFramework_Rejects(string framework, string version, int count, string publisher)
     {
         var package = CreatePayloadFixture("MediaMatch.StoreIdentityPending", "CN=AppPublisher", "1.0.0.0",
-            framework: framework, frameworkVersion: version);
+            framework: framework, frameworkVersion: version, frameworkCount: count, frameworkPublisher: publisher);
         var result = await ValidateAsync(package, "-AllowUnreservedIdentity");
 
         result.ExitCode.Should().NotBe(0);
@@ -231,11 +234,15 @@ public sealed class StorePackagingTests : IDisposable
         File.ReadAllText(sentinel).Should().Be("preserve");
     }
 
+    private const string MicrosoftPublisher = "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US";
+
     private string CreatePayloadFixture(
         string name, string publisher, string version, string? extraEntry = null,
         string minVersion = "10.0.22000.0", string entryPoint = "Windows.FullTrustApplication",
-        string framework = "Microsoft.WindowsAppRuntime.2", string frameworkVersion = "2.7.2.0")
+        string framework = "Microsoft.WindowsAppRuntime.2", string frameworkVersion = "2.7.2.0",
+        int frameworkCount = 1, string frameworkPublisher = MicrosoftPublisher)
     {
+        var dependency = $"""<PackageDependency Name="{framework}" MinVersion="{frameworkVersion}" Publisher="{frameworkPublisher}" />""";
         var path = Path.Combine(_tempDirectory, "payload.msix");
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         WriteEntry("AppxManifest.xml", $"""
@@ -246,7 +253,7 @@ public sealed class StorePackagingTests : IDisposable
               <Properties><DisplayName>Media Match</DisplayName><PublisherDisplayName>MightyB</PublisherDisplayName></Properties>
               <Dependencies>
                 <TargetDeviceFamily Name="Windows.Desktop" MinVersion="{minVersion}" />
-                <PackageDependency Name="{framework}" MinVersion="{frameworkVersion}" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
+                {string.Concat(Enumerable.Repeat(dependency, frameworkCount))}
               </Dependencies>
               <Applications><Application Id="App" Executable="MediaMatch.App.exe" EntryPoint="{entryPoint}"><uap:VisualElements DisplayName="Media Match" /></Application></Applications>
               <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>

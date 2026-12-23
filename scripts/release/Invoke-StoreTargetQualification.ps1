@@ -213,6 +213,15 @@ $existingPackage = @(Get-AppxPackage -AllUsers -Name $ExpectedPackageName -Error
 if ($existingPackage.Count -ne 0) {
     throw 'Package identity is already installed for at least one user; refusing to replace or modify it.'
 }
+$runtime = @(Get-AppxPackage -Name 'Microsoft.WindowsAppRuntime.2' -PackageTypeFilter Framework -ErrorAction Stop |
+    Where-Object {
+        $_.Architecture -ieq $Architecture -and [version]$_.Version -ge [version]'2.7.2.0' -and
+        $_.Publisher -ceq 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US' -and
+        $_.SignatureKind -in 'Store', 'System' -and $_.Status -eq 'Ok'
+    })
+if ($runtime.Count -eq 0) {
+    throw "Provision the Microsoft-signed $Architecture Windows App Runtime 2 framework (2.7.2.0 or newer) for the test account before qualification."
+}
 Copy-Item -LiteralPath $signedPath -Destination $wackPackagePath
 if ((Get-FileHash -LiteralPath $wackPackagePath -Algorithm SHA256).Hash -ine $signedHash) {
     throw 'Evidence copy of the signed WACK input does not match the verified source package.'

@@ -2796,9 +2796,10 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task InitialPreview_OccupiedDestination_PopulatesBothComparisonSummaries(bool fromEpisodes)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task InitialPreview_OccupiedDestination_PopulatesBothComparisonSummaries(bool fromEpisodes, bool metadataDenied)
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_initial_comparison_").FullName;
         try
@@ -2820,6 +2821,8 @@ public sealed class HomeViewModelProductionTests
                 .Returns(async (string path, CancellationToken ct) =>
                 {
                     await releaseMetadata.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+                    if (metadataDenied && path == destination)
+                        throw new UnauthorizedAccessException("Cannot inspect the existing video.");
                     return new MediaInfoResult
                     {
                         FilePath = path,
@@ -2852,7 +2855,7 @@ public sealed class HomeViewModelProductionTests
             pending.Should().BeTrue("the initial preview must track its background comparison, not an empty task list");
             pair.CanResolveConflict.Should().BeTrue();
             pair.IncomingFileSummary.Should().Be("8 B · 1920 × 1080");
-            pair.ExistingFileSummary.Should().Be("4 B · 1280 × 720");
+            pair.ExistingFileSummary.Should().Be(metadataDenied ? "4 B · Resolution unavailable" : "4 B · 1280 × 720");
             info.Verify(service => service.GetMediaInfoAsync(source, It.IsAny<CancellationToken>()), Times.Once);
             info.Verify(service => service.GetMediaInfoAsync(destination, It.IsAny<CancellationToken>()), Times.Once);
             vm.CanApplyRenames.Should().BeFalse();

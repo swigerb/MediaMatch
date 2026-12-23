@@ -95,6 +95,12 @@ Assert-StoreSignedPackage -UnsignedPackagePath $unsigned -SignedPackagePath $sig
 
 ## 3. Run a local hardware diagnostic
 
+The original 1.0.0.0 upload was self-contained. For subsequent builds, have the
+approved test image provision the Microsoft-signed `Microsoft.WindowsAppRuntime.2`
+framework (2.7.2.0 or newer) for the test account and target architecture before
+installation. Use Microsoft's distribution, not a repackaged or test-signed copy.
+Use the scripts at the build's own revision when verifying historical packages.
+
 For **official release qualification**, do not manually install the package below. Give the verified inputs to the [protected native jobs](store-qualification.md#provision-before-enabling-the-workflow); the runner refuses a pre-existing install. For an **independent diagnostic** on the WACK-equipped PC, continue in the same elevated test-account shell:
 
 ```powershell
