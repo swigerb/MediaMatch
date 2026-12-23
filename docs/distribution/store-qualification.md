@@ -26,7 +26,10 @@ a diagnostic in a separate test account from the protected native VM jobs below.
    and `signed\arm64.msix`. Do not replace the unsigned originals. The workflow never signs
    anything or changes a trust store. Each native job checks the pinned upload, ledger and
    package hash and calls `Invoke-StoreTargetQualification.ps1` to install, launch, verify
-   the process architecture and run `appcert.exe test`. x64 then ARM64 append separate reports.
+   the process architecture and run `appcert.exe test`. The launcher also checks the installed
+   main window's DPI context against `DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2` and records
+   `WindowDpiAwareness`. A runtime match does not override a WACK warning or failure.
+   x64 then ARM64 append separate reports.
 4. The controller runs `Test-StoreQualification.ps1` on both installed records, both signed
    test copies, the actual WACK XML and the original unsigned upload. Missing, skipped,
    failed, partial or mismatched evidence stops promotion. A changed `master` tip invalidates

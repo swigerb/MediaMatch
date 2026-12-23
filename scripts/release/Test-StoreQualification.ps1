@@ -481,7 +481,7 @@ foreach ($target in $evidenceData.Targets) {
         'Architecture', 'HostArchitecture', 'ProcessArchitecture', 'PackageFamilyName',
         'PackageFullName', 'PackageVersion', 'UploadPackageSha256', 'WackInputPackage',
         'WackInputPackageSha256', 'InstalledPackageSha256', 'InstallVerified',
-        'FirstLaunchPassed', 'WackVersion', 'WackExitCode', 'WackReport', 'WackReportSha256', 'Checks', 'Findings',
+        'FirstLaunchPassed', 'WindowDpiAwareness', 'WackVersion', 'WackExitCode', 'WackReport', 'WackReportSha256', 'Checks', 'Findings',
         'WackOverallResult', 'WackReportVersion', 'WackPackageName', 'WackPackageVersion',
         'WackDisplayName', 'WackPublisherDisplayName', 'WackPartialRun', 'WackToolsetArchitecture',
         'WackOperatingSystem', 'WackOperatingSystemVersion', 'WackReportGenerated'
@@ -498,6 +498,9 @@ foreach ($target in $evidenceData.Targets) {
     $seenArchitectures[$architecture] = $true
     if ($target.HostArchitecture -cne $architecture -or $target.ProcessArchitecture -cne $architecture) {
         throw "$architecture evidence does not prove native execution on a $architecture host."
+    }
+    if ($target.WindowDpiAwareness -isnot [string] -or $target.WindowDpiAwareness -cne 'PerMonitorV2') {
+        throw "$architecture evidence does not prove PerMonitorV2 window DPI awareness."
     }
     if ($target.PackageFamilyName -cne $ExpectedPackageFamilyName -or
         $target.PackageVersion -cne $ExpectedVersion -or

@@ -149,6 +149,19 @@ public sealed class StoreQualificationTests : IDisposable
     }
 
     [Fact]
+    public async Task Qualification_WindowOnlyReportsPerMonitorV1_FailsEvenWithPassingWack()
+    {
+        var fixture = CreateFixture();
+        fixture.Evidence.Targets[0].WindowDpiAwareness = "PerMonitor";
+        await WriteEvidenceAsync(fixture);
+
+        var result = await RunQualificationAsync(fixture);
+
+        result.ExitCode.Should().NotBe(0);
+        result.Output.Should().Contain("does not prove PerMonitorV2");
+    }
+
+    [Fact]
     public async Task Qualification_TamperedWackReport_FailsClosed()
     {
         var fixture = CreateFixture();
@@ -560,6 +573,7 @@ public sealed class StoreQualificationTests : IDisposable
         InstalledPackageSha256 = HashFile(wackPackagePath),
         InstallVerified = true,
         FirstLaunchPassed = true,
+        WindowDpiAwareness = "PerMonitorV2",
         WackVersion = "1.0 fixture",
         WackExitCode = 0,
         WackReport = reportPath,
@@ -933,6 +947,7 @@ public sealed class StoreQualificationTests : IDisposable
         public required string InstalledPackageSha256 { get; set; }
         public required bool InstallVerified { get; init; }
         public required bool FirstLaunchPassed { get; init; }
+        public required string WindowDpiAwareness { get; set; }
         public required string WackVersion { get; init; }
         public required int WackExitCode { get; init; }
         public required string WackReport { get; init; }

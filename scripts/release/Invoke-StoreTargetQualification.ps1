@@ -284,6 +284,7 @@ $processArchitecture = switch ($machine) {
 if ($processArchitecture -cne $Architecture) {
     throw "Launched application process architecture '$processArchitecture' is not native '$Architecture'."
 }
+$windowDpi = & "$PSScriptRoot\Test-StoreWindowDpi.ps1" -Process $process -ExecutablePath $executablePath
 if ($process.HasExited -or -not $process.CloseMainWindow() -or -not $process.WaitForExit(15000)) {
     throw 'First launch did not close normally; do not start WACK against an unverified application.'
 }
@@ -321,6 +322,7 @@ $targetEvidence = [ordered]@{
     InstalledPackageSha256 = $signedHash
     InstallVerified = $true
     FirstLaunchPassed = $true
+    WindowDpiAwareness = $windowDpi
     WackVersion = $appCertVersion
     SignToolVersion = $signToolVersion
     WackExitCode = $wackExitCode
