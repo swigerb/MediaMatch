@@ -14,87 +14,11 @@ permissions:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
-  CANDIDATE_SHA: ${{ github.sha }}
+  CANDIDATE_SHA: 31f191ece225c6c85a9162e10b74d6ac5072349d
   STORE_VERSION: 1.0.1.0
 
 jobs:
-  build:
-    name: Build separate diagnostic packages (never submitted)
-    runs-on: windows-2025
-    timeout-minutes: 45
-    steps:
-      - name: Checkout candidate source
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Setup .NET 11
-        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
-        with:
-          dotnet-version: '11.0.101'
-
-      - name: Build unsigned x64 and ARM64 packages
-        shell: pwsh
-        env:
-          STORE_PACKAGE_NAME: ${{ vars.MEDIAMATCH_STORE_PACKAGE_NAME }}
-          STORE_PUBLISHER: ${{ vars.MEDIAMATCH_STORE_PUBLISHER }}
-          STORE_DISPLAY_NAME: ${{ vars.MEDIAMATCH_STORE_DISPLAY_NAME }}
-          STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.MEDIAMATCH_STORE_PUBLISHER_DISPLAY_NAME }}
-          STORE_PACKAGE_FAMILY_NAME: ${{ vars.MEDIAMATCH_STORE_PACKAGE_FAMILY_NAME }}
-          STORE_ID: ${{ vars.MEDIAMATCH_STORE_ID }}
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $head = (git rev-parse HEAD).Trim().ToLowerInvariant()
-          if ($head -ne $env:CANDIDATE_SHA) { throw "Checked out $head, expected $env:CANDIDATE_SHA." }
-          $makeAppx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.0.*\x64\makeappx.exe" |
-            Sort-Object { [version]$_.Directory.Parent.Name } -Descending |
-            Select-Object -First 1 -ExpandProperty FullName
-          $pdbCmf = Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\x64\mspdbcmf.exe" |
-            Sort-Object { [version]$_.Directory.Parent.Parent.Parent.Name } -Descending |
-            Select-Object -First 1 -ExpandProperty FullName
-          if (-not $makeAppx -or -not $pdbCmf) { throw 'MakeAppx or mspdbcmf was not found.' }
-          .\scripts\release\pack-store-bundle.ps1 `
-            -ArtifactRoot (Join-Path $env:RUNNER_TEMP 'store-package') `
-            -SourceSha $head `
-            -DotNetPath (Get-Command dotnet).Source `
-            -NuGetSource 'https://api.nuget.org/v3/index.json' `
-            -MakeAppxPath $makeAppx `
-            -ExpectedPackageName $env:STORE_PACKAGE_NAME `
-            -ExpectedPublisher $env:STORE_PUBLISHER `
-            -ExpectedVersion $env:STORE_VERSION `
-            -ExpectedDisplayName $env:STORE_DISPLAY_NAME `
-            -ExpectedPublisherDisplayName $env:STORE_PUBLISHER_DISPLAY_NAME `
-            -ExpectedPackageFamilyName $env:STORE_PACKAGE_FAMILY_NAME `
-            -StoreId $env:STORE_ID `
-            -PdbCmfPath $pdbCmf
-
-      - name: Stage inputs
-        shell: pwsh
-        run: |
-          $src = Join-Path $env:RUNNER_TEMP 'store-package'
-          $dst = Join-Path $env:RUNNER_TEMP 'wack-input'
-          New-Item -ItemType Directory -Force -Path (Join-Path $dst 'bundle-input') | Out-Null
-          Copy-Item (Join-Path $src 'bundle-input\*.msix') (Join-Path $dst 'bundle-input')
-          Copy-Item (Join-Path $src 'store-build-evidence.json') $dst
-          foreach ($arch in 'arm64','x64') {
-            $dep = Get-ChildItem "$src\win-$arch\*\Dependencies\$arch\Microsoft.WindowsAppRuntime.2.msix" -File
-            if (@($dep).Count -ne 1) { throw "Missing framework for $arch" }
-            Copy-Item -LiteralPath $dep.FullName -Destination "$dst\framework-$arch.msix"
-          }
-          Get-ChildItem -Recurse -File $dst | ForEach-Object { '{0,12:N0}  {1}' -f $_.Length, $_.FullName.Substring($dst.Length + 1) }
-
-      - name: Upload inputs
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: wack-input
-          path: ${{ runner.temp }}\wack-input\*
-          if-no-files-found: error
-          retention-days: 3
-
   wack:
-    needs: build
     name: WACK ${{ matrix.arch }} on ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -110,14 +34,16 @@ jobs:
       - name: Checkout candidate scripts
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.CANDIDATE_SHA }}
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Download inputs from this run
+      - name: Download unchanged inputs from the first diagnostic build
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: wack-input
+          run-id: 51239386487
+          github-token: ${{ github.token }}
           path: wack-input
 
       - name: Locate Windows SDK tools
@@ -206,8 +132,10 @@ jobs:
         shell: pwsh
         env:
           ARCH: ${{ matrix.arch }}
+          HOST_KIND: ${{ runner.environment }}
         run: |
           $ErrorActionPreference = 'Stop'
+          if ($env:HOST_KIND -ne 'github-hosted') { throw 'Requires a disposable GitHub-hosted machine.' }
           $ledger = Get-Content -LiteralPath wack-input\store-build-evidence.json -Raw | ConvertFrom-Json
           $unsigned = @(Get-ChildItem wack-input\bundle-input -Filter *.msix | Where-Object { $_.Name -match $env:ARCH })
           if ($unsigned.Count -ne 1) { throw "Expected one $env:ARCH package, found $($unsigned.Count)." }
@@ -253,7 +181,8 @@ jobs:
           & $env:SIGNTOOL verify /pa $signed
           if ($LASTEXITCODE -ne 0) { throw "signtool verify failed ($LASTEXITCODE)" }
 
-          Add-AppxPackage -Path $signed -DependencyPath $runtime -ErrorAction Stop
+          # Windows Widgets on a new hosted image can hold an older version of this framework.
+          Add-AppxPackage -Path $signed -DependencyPath $runtime -ForceApplicationShutdown -ErrorAction Stop
           $pkg = @(Get-AppxPackage -Name $ledger.PackageName)
           if ($pkg.Count -ne 1) { throw "Expected one installed package, found $($pkg.Count)." }
           $pkg = $pkg[0]
