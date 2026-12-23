@@ -63,8 +63,10 @@ package-manager installation on the same PATH.
    builds on four native runners and checks the apphost, notice inventory and
    hashes after extraction. It runs `--version`, `--help` and a JSON scan with
    isolated settings, logs and bundle extraction, empty runtime search paths
-   and no `dotnet` on PATH. `info -o json` runs when advertised and **must**
-   pass for a stable release. Linux also runs in a runtime-dependencies-only
+   and no `dotnet` on PATH. Every archive must also return a successful
+   `info -o json` envelope with the expected version, commit, native RID,
+   self-contained runtime and absolute settings, logs, journal and audit paths.
+   Linux also runs in a runtime-dependencies-only
    container. Hosted Windows and macOS images have preinstalled runtimes:
    record separate clean-machine results without .NET before sign-off.
 2. Copy the per-RID byte size and median of 11 warm `--help` launches from

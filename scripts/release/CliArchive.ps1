@@ -82,7 +82,7 @@ function Expand-CliArchive {
 }
 
 function Test-CliCommand {
-    param([string]$Entry, [string]$Version, [string]$Commit, [string]$InputDirectory, [switch]$RequireInfo)
+    param([string]$Entry, [string]$Version, [string]$Commit, [string]$InputDirectory, [string]$Rid)
 
     if ($Commit -cnotmatch '^[0-9a-f]{40}\z') { throw "Resolved release tag SHA '$Commit' is not a full lowercase commit ID." }
     $actual = (& $Entry --version | Out-String).Trim()
@@ -93,12 +93,24 @@ function Test-CliCommand {
     if ($LASTEXITCODE -or $help -cnotmatch '(?m)^Description:') { throw 'Extracted CLI help failed.' }
     $scan = & $Entry scan --path $InputDirectory --json
     if ($LASTEXITCODE -or ($scan | ConvertFrom-Json).exitCode -ne 0) { throw 'Extracted CLI JSON scan failed.' }
-    if ($RequireInfo -or $help -cmatch '(?m)^\s+info\s') {
-        $json = & $Entry info -o json
-        if ($LASTEXITCODE) { throw 'Extracted CLI info -o json failed.' }
-        $info = $json | ConvertFrom-Json
-        if ($info.command -cne 'info' -or $info.exitCode -ne 0) { throw 'Invalid CLI info response.' }
-    } else {
-        Write-Warning 'This build does not expose info yet. A stable release requires info -o json.'
+    $json = & $Entry info -o json
+    if ($LASTEXITCODE) { throw 'Extracted CLI info -o json failed.' }
+    $info = $json | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop
+    if ($info -isnot [Collections.IDictionary] -or $info['command'] -cne 'info' -or
+        $info['status'] -cne 'success' -or $info['exitCode'] -isnot [long] -or $info['exitCode'] -ne 0 -or
+        $info['items'] -isnot [Collections.IDictionary]) {
+        throw 'Invalid CLI info response.'
+    }
+    $items = $info['items']
+    if ($items['version'] -cne $Version -or $items['commit'] -cne $Commit -or
+        $items['host'] -cne 'cli' -or $items['runtimeIdentifier'] -cne $Rid -or
+        $items['selfContained'] -isnot [bool] -or !$items['selfContained'] -or
+        $items['paths'] -isnot [Collections.IDictionary]) {
+        throw 'Invalid CLI info package identity.'
+    }
+    foreach ($key in 'settings','logs','undoJournal','auditLog') {
+        if ($items['paths'][$key] -isnot [string] -or ![IO.Path]::IsPathFullyQualified($items['paths'][$key])) {
+            throw "Invalid CLI info path: $key."
+        }
     }
 }

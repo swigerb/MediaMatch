@@ -74,8 +74,18 @@ Describe 'CLI distribution' {
 
     Context 'Native smoke provenance' {
         BeforeAll {
+            $script:ValidInfo = @{
+                command = 'info'; status = 'success'; exitCode = 0
+                items = @{
+                    version = '1.0.0'; commit = 'b' * 40; host = 'cli'; runtimeIdentifier = 'win-x64'
+                    selfContained = $true
+                    paths = @{ settings = 'C:\settings'; logs = 'C:\logs'
+                        undoJournal = 'C:\settings\undo.json'; auditLog = 'C:\settings\rename-audit.jsonl' }
+                }
+            } | ConvertTo-Json -Depth 4 -Compress
             function Invoke-SmokeFixture {
-                param([AllowNull()][string]$VersionOutput, [string]$TagSha = ('b' * 40), [switch]$RequireInfo)
+                param([AllowNull()][string]$VersionOutput, [string]$TagSha = ('b' * 40),
+                    [string]$Info = $script:ValidInfo)
 
                 $stub = Join-Path $TestDrive 'fake-cli.cmd'
                 $lines = @('@echo off', 'if "%~1"=="--version" (')
@@ -91,17 +101,32 @@ Describe 'CLI distribution' {
                     '  echo {"exitCode":0}'
                     '  exit /b 0'
                     ')'
+                    'if "%~1 %~2 %~3"=="info -o json" ('
+                    "  echo $Info"
+                    '  exit /b 0'
+                    ')'
                     'exit /b 1'
                 )
                 Set-Content -LiteralPath $stub -Value $lines
-                Test-CliCommand $stub '1.0.0' $TagSha $TestDrive -RequireInfo:$RequireInfo
+                Test-CliCommand $stub '1.0.0' $TagSha $TestDrive 'win-x64'
             }
         }
 
-        It 'accepts the exact tag plus SHA in CI but requires info for release' {
+        It 'requires valid info even when help omits it and the process exits zero' {
             $version = '1.0.0+' + ('b' * 40)
             { Invoke-SmokeFixture $version } | Should -Not -Throw
-            { Invoke-SmokeFixture $version -RequireInfo } | Should -Throw '*info -o json failed*'
+            { Invoke-SmokeFixture $version -Info "[$script:ValidInfo]" } | Should -Throw '*Invalid CLI info*'
+            foreach ($mutation in @(
+                $script:ValidInfo.Replace('"info"', '"scan"')
+                $script:ValidInfo.Replace('"exitCode":0', '"exitCode":"0"')
+                $script:ValidInfo.Replace('"exitCode":0', '"exitCode":1')
+                $script:ValidInfo.Replace(('b' * 40), ('a' * 40))
+                $script:ValidInfo.Replace('win-x64', 'win-arm64')
+                $script:ValidInfo.Replace('true', 'false')
+                $script:ValidInfo.Replace('"auditLog"', '"missing"')
+            )) {
+                { Invoke-SmokeFixture $version -Info $mutation } | Should -Throw '*Invalid CLI info*'
+            }
         }
 
         It 'rejects an invalid resolved tag commit' {

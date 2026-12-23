@@ -3,8 +3,7 @@ param(
     [Parameter(Mandatory)][ValidateSet('win-x64', 'win-arm64', 'linux-x64', 'osx-arm64')][string]$Rid,
     [Parameter(Mandatory)][string]$WorkDirectory,
     [Parameter(Mandatory)][string]$Commit,
-    [Parameter(Mandatory)][string]$Version,
-    [switch]$RequireInfo
+    [Parameter(Mandatory)][string]$Version
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,7 +58,7 @@ try {
     $env:MEDIAMATCH_LOG_DIR = $logs
     $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $work 'bundle'
     $env:PATH = $env:DOTNET_ROOT = $env:DOTNET_ROOT_X64 = $env:DOTNET_ROOT_ARM64 = $empty
-    Test-CliCommand $entry $Version $Commit $empty -RequireInfo:$RequireInfo
+    Test-CliCommand $entry $Version $Commit $empty $Rid
     foreach ($name in 'PATH','DOTNET_ROOT','DOTNET_ROOT_X64','DOTNET_ROOT_ARM64') {
         [Environment]::SetEnvironmentVariable($name, $saved[$name])
     }
