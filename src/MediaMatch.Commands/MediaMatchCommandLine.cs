@@ -1487,7 +1487,7 @@ public sealed partial class MediaMatchCommandLine
         }
 
         return names.Count == 0
-            ? parseResult.CommandResult.Command.Name
+            ? ProductCommandName
             : string.Join(' ', names);
     }
 

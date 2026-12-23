@@ -228,7 +228,12 @@ public sealed record CommandExecutionResult(
         string command,
         string message,
         int exitCode = MediaMatchExitCodes.OperationalFailure) =>
-        new(command, "error", exitCode, Errors: [message], Message: message);
+        new(
+            command,
+            exitCode == MediaMatchExitCodes.Cancelled ? "cancelled" : "error",
+            exitCode,
+            Errors: [message],
+            Message: message);
 }
 
 public sealed record CommandExecutionContext(

@@ -38,6 +38,40 @@ public sealed partial class MediaMatchCommandLine
                 nameof(shell))
         };
 
+    /// <summary>
+    /// Returns every visible command path that runs an action (for example <c>history list</c>),
+    /// in tree order. Used to generate documentation and end-to-end coverage.
+    /// </summary>
+    public static IReadOnlyList<string> GetCommandPaths()
+    {
+        var parser = new MediaMatchCommandLine(
+            new BootstrapExecutor(),
+            new RegisteredDataSourceCatalog([], []),
+            logger: null,
+            validateProviderRegistration: false);
+        var root = parser.CreateRootCommand(
+            Guid.NewGuid(),
+            NormalizeWorkingDirectory(null),
+            new BootstrapConsoleOutput(),
+            new BootstrapInteraction(),
+            out _);
+        var paths = new List<string>();
+
+        void Visit(Command command, string prefix)
+        {
+            foreach (var child in command.Subcommands.Where(child => !child.Hidden))
+            {
+                var path = prefix.Length == 0 ? child.Name : $"{prefix} {child.Name}";
+                if (child.Action is not null)
+                    paths.Add(path);
+                Visit(child, path);
+            }
+        }
+
+        Visit(root, string.Empty);
+        return paths;
+    }
+
     private Option<bool> AddDiscoveryCommands(
         RootCommand root,
         CommonOptions common,

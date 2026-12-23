@@ -120,6 +120,7 @@ public sealed partial class MediaMatchCommandLineTests
     [InlineData("lookup series \"Breaking Bad\"", typeof(LookupRequest), "lookup series")]
     [InlineData("lookup episodes 169 --provider tvmaze --season 1", typeof(LookupRequest), "lookup episodes")]
     [InlineData("info", typeof(InfoRequest), "info")]
+    [InlineData("context clear", typeof(ContextUnsetRequest), "context clear")]
     [InlineData("upgrade --check", typeof(UpgradeRequest), "upgrade")]
     public async Task InvokeAsync_ParityCommands_DispatchTypedRequests(
         string commandLine,
@@ -247,6 +248,29 @@ public sealed partial class MediaMatchCommandLineTests
         exitCode.Should().Be(MediaMatchExitCodes.Success);
         executor.Request.Should().BeNull();
         Messages(output).Should().Be(MediaMatchCommandLine.ReadSkill().TrimEnd('\n'));
+    }
+
+    [Fact]
+    public async Task InvokeAsync_RootParseError_ReportsProductCommandName()
+    {
+        var (exitCode, _, output) = await InvokeParityAsync(["nosuch", "-o", "json"]);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        output.Result!.Command.Should().Be(MediaMatchCommandLine.ProductCommandName);
+    }
+
+    [Fact]
+    public void GetCommandPaths_ListsActionCommandsOnly()
+    {
+        var paths = MediaMatchCommandLine.GetCommandPaths();
+
+        paths.Should().OnlyHaveUniqueItems();
+        paths.Should().Contain(
+        [
+            "scan", "match", "rename", "undo", "history list", "context key list",
+            "lookup episodes", "template test", "info", "upgrade", "completion"
+        ]);
+        paths.Should().NotContain(["history", "context", "context key", "lookup", MediaMatchCommandLine.CompletionRequestCommand]);
     }
 
     private static IEnumerable<string> ExampleInvocations(string markdown)

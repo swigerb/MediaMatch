@@ -196,13 +196,10 @@ public sealed class HistoryCommandHandler
                 .ConfigureAwait(false);
             if (!confirmed)
             {
-                const string cancelled = "History clear cancelled; nothing was changed.";
-                return new CommandExecutionResult(
+                return CommandExecutionResult.Failure(
                     request.Command,
-                    "cancelled",
-                    MediaMatchExitCodes.Cancelled,
-                    Errors: [cancelled],
-                    Message: cancelled);
+                    "History clear cancelled; nothing was changed.",
+                    MediaMatchExitCodes.Cancelled);
             }
         }
 

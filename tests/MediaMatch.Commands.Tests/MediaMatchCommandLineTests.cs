@@ -1074,7 +1074,7 @@ public sealed partial class MediaMatchCommandLineTests
             cancellation.Token);
 
         exitCode.Should().Be(MediaMatchExitCodes.Cancelled);
-        output.Result!.Status.Should().Be("error");
+        output.Result!.Status.Should().Be("cancelled", "exit 130 always reports the cancelled status");
     }
 
     [Fact]

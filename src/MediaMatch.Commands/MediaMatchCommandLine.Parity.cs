@@ -188,7 +188,10 @@ public sealed partial class MediaMatchCommandLine
         var clear = new Command("clear", "Reset every context key (alias of 'context unset --all').");
         clear.SetAction((parseResult, cancellationToken) =>
             run(
-                new ContextUnsetRequest([], All: true, CreateOutputOptions(parseResult, common)),
+                new ContextUnsetRequest([], All: true, CreateOutputOptions(parseResult, common))
+                {
+                    Command = "context clear"
+                },
                 cancellationToken));
 
         var keyList = new Command("list", "List supported context keys.");
