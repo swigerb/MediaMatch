@@ -9,6 +9,21 @@ namespace MediaMatch.Application.Tests.Services;
 public sealed class RenamePlanDestinationNormalizerTests
 {
     [Fact]
+    public void Plan_InPlaceRelativeFiles_UsesTheInvokingHostsWorkingDirectory()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var file = Path.Combine("show", "Season 1", "Episode.S01E01.mkv");
+        var second = Path.Combine("show", "Season 2", "Episode.S02E01.mkv");
+        var planner = new ProductionWorkflowSettings(new());
+        var plan = planner.Plan(new AppSettings(), [file, second], new(
+            Preset: new PresetDefinitionSettings { Name = "Local", InPlace = true },
+            WorkingDirectory: root));
+
+        plan.Targets[file].OutputRoot.Should().Be(Path.Combine(root, "show", "Season 1"));
+        plan.RequireSingleDestination().Should().Be((Path.Combine(root, "show"), true));
+    }
+
+    [Fact]
     public void Plan_MixedMediaAndCompanions_PreservesPerFilePatternsButRequiresOneAuthorizedRoot()
     {
         var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));

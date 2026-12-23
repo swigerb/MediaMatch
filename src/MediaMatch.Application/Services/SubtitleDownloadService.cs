@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using MediaMatch.Core.Models;
@@ -6,6 +7,37 @@ using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
 
 namespace MediaMatch.Application.Services;
+
+public sealed record SubtitleDownloadRequest(SubtitleDescriptor Descriptor, string DestinationFolder);
+
+public sealed record SubtitleDownloadResult(int Index, string? OutputPath, Exception? Error);
+
+public static class SubtitleDownloadBatch
+{
+    public static async IAsyncEnumerable<SubtitleDownloadResult> DownloadAsync(
+        ISubtitleDownloadService service,
+        IReadOnlyList<SubtitleDownloadRequest> batch,
+        [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        for (var index = 0; index < batch.Count; index++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var item = batch[index];
+            SubtitleDownloadResult result;
+            try
+            {
+                var path = await service.DownloadAndSaveAsync(
+                    item.Descriptor, item.DestinationFolder, ct).ConfigureAwait(false);
+                result = new(index, path, null);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                result = new(index, null, ex);
+            }
+            yield return result;
+        }
+    }
+}
 
 /// <summary>
 /// Downloads subtitle files into a user-selected directory.

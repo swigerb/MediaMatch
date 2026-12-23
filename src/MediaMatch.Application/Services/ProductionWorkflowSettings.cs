@@ -61,7 +61,7 @@ public sealed class ProductionWorkflowSettings : IRenameRequestPlanner
             }
         }
 
-        return new RenameRequestPlan(targets);
+        return new RenameRequestPlan(targets, directory);
     }
 
     /// <summary>

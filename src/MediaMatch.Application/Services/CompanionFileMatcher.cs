@@ -137,6 +137,40 @@ public static class CompanionFileMatcher
 /// </summary>
 public static class CompanionPlanBuilder
 {
+    public static (FileOrganizationPlan Plan, IReadOnlySet<string> ResetPaths) ReplaceReviewedUnit(
+        FileOrganizationPlan plan,
+        FileOrganizationResult primary,
+        FileOrganizationResult exactPreview)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var primaryPath = Path.GetFullPath(primary.OriginalPath);
+        var allPaths = plan.Items.Select(item => item.OriginalPath).ToArray();
+        var resetPaths = plan.Items
+            .Where(item => primary.UnitId != Guid.Empty
+                ? item.UnitId == primary.UnitId
+                : comparer.Equals(Path.GetFullPath(item.OriginalPath), primaryPath) ||
+                  comparer.Equals(CompanionFileMatcher.FindOwningPrimary(item.OriginalPath, allPaths), primaryPath))
+            .Select(item => item.OriginalPath)
+            .ToHashSet(comparer);
+        var retained = plan.Items.ToList();
+        var index = retained.FindIndex(item => resetPaths.Contains(item.OriginalPath));
+        if (index < 0)
+            throw new InvalidOperationException("The reviewed unit is no longer in the plan.");
+        retained.RemoveAll(item => resetPaths.Contains(item.OriginalPath));
+        retained.Insert(index, exactPreview);
+
+        var expanded = Expand(plan with { Items = retained }, includeSubtitles: true, includeSidecars: true);
+        resetPaths.Add(exactPreview.OriginalPath);
+        var replacement = expanded.Items.First(item => comparer.Equals(item.OriginalPath, exactPreview.OriginalPath));
+        if (replacement.UnitId != Guid.Empty)
+        {
+            resetPaths.UnionWith(expanded.Items
+                .Where(item => item.UnitId == replacement.UnitId)
+                .Select(item => item.OriginalPath));
+        }
+        return (expanded, resetPaths);
+    }
+
     /// <summary>
     /// Adds adjacent companion operations whose destinations preserve language,
     /// forced flags, and artwork suffixes from each reviewed source.

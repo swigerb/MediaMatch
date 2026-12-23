@@ -535,8 +535,8 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         }
 
         var batch = selected
-            .Select(result => new SubtitleDownloadItem(
-                result,
+            .Select(result => new SubtitleDownloadRequest(
+                result.Descriptor,
                 TryGetDestinationFolder(result, out var destination)
                     ? destination
                     : string.Empty))
@@ -562,24 +562,19 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         using var failureScope = _failureDiagnostics?.BeginScope();
         try
         {
-            foreach (var item in batch)
+            await foreach (var item in SubtitleDownloadBatch.DownloadAsync(_downloadService, batch, cancellationToken))
             {
-                var sub = item.Result;
-                try
+                if (!IsCurrentOperation(operationId, cancellationToken))
+                    return;
+                var sub = selected[item.Index];
+                if (item.OutputPath is not null)
                 {
-                    sub.OutputPath = await _downloadService.DownloadAndSaveAsync(
-                        sub.Descriptor,
-                        item.DestinationFolder,
-                        cancellationToken);
+                    sub.OutputPath = item.OutputPath;
                     sub.DownloadState = SubtitleDownloadState.Success;
                 }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                else
                 {
-                    return;
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Subtitle download failed for {Subtitle}", sub.Title);
+                    _logger.LogWarning(item.Error, "Subtitle download failed for {Subtitle}", sub.Title);
                     sub.OutputPath = "Download failed. Check the destination and try again.";
                     sub.DownloadState = SubtitleDownloadState.Error;
                 }
@@ -613,6 +608,10 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
                 var count when count == selected.Count => SubtitleDownloadSummary.Success,
                 _ => SubtitleDownloadSummary.Warning
             };
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
         }
         finally
         {
@@ -748,7 +747,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
     }
 
     private static string FormatDownloadSuccess(
-        IReadOnlyList<SubtitleDownloadItem> batch,
+        IReadOnlyList<SubtitleDownloadRequest> batch,
         int succeeded)
     {
         var destinationFolders = batch
@@ -767,9 +766,6 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         string Query,
         string? SourceVideoPath);
 
-    private sealed record SubtitleDownloadItem(
-        SubtitleResultViewModel Result,
-        string DestinationFolder);
 }
 
 /// <summary>

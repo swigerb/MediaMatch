@@ -2513,7 +2513,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 return;
             }
 
-            var (updatedPlan, resetPaths) = ReplaceReviewedUnit(
+            var (updatedPlan, resetPaths) = CompanionPlanBuilder.ReplaceReviewedUnit(
                 review.Plan,
                 primary,
                 exactPreview);
@@ -2608,70 +2608,6 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
         primary = target;
         return true;
-    }
-
-    private static (
-        FileOrganizationPlan Plan,
-        IReadOnlySet<string> ResetPaths) ReplaceReviewedUnit(
-            FileOrganizationPlan plan,
-            FileOrganizationResult primary,
-            FileOrganizationResult exactPreview)
-    {
-        var comparer = OperatingSystem.IsWindows()
-            ? StringComparer.OrdinalIgnoreCase
-            : StringComparer.Ordinal;
-        var primaryPath = Path.GetFullPath(primary.OriginalPath);
-        var resetPaths = plan.Items
-            .Where(item =>
-                primary.UnitId != Guid.Empty
-                    ? item.UnitId == primary.UnitId
-                    : comparer.Equals(
-                          Path.GetFullPath(item.OriginalPath),
-                          primaryPath) ||
-                      comparer.Equals(
-                          Path.GetFullPath(
-                              CompanionFileMatcher.FindOwningPrimary(
-                                  item.OriginalPath,
-                                  new[] { primary.OriginalPath }) ??
-                              string.Empty),
-                          primaryPath))
-            .Select(item => item.OriginalPath)
-            .ToHashSet(comparer);
-        var firstRemovedIndex = plan.Items
-            .Select((item, index) => (item, index))
-            .Where(entry => resetPaths.Contains(entry.item.OriginalPath))
-            .Select(entry => entry.index)
-            .DefaultIfEmpty(plan.Items.Count)
-            .Min();
-        var retained = plan.Items
-            .Where(item => !resetPaths.Contains(item.OriginalPath))
-            .ToList();
-        retained.Insert(
-            Math.Min(firstRemovedIndex, retained.Count),
-            exactPreview);
-        resetPaths.Add(exactPreview.OriginalPath);
-
-        var expanded = CompanionPlanBuilder.Expand(
-            plan with { Items = retained },
-            includeSubtitles: true,
-            includeSidecars: true);
-        foreach (var item in expanded.Items)
-        {
-            if (item.UnitId != Guid.Empty &&
-                (resetPaths.Contains(item.OriginalPath) ||
-                 comparer.Equals(
-                     Path.GetFullPath(
-                         CompanionFileMatcher.FindOwningPrimary(
-                             item.OriginalPath,
-                             new[] { exactPreview.OriginalPath }) ??
-                         string.Empty),
-                     Path.GetFullPath(exactPreview.OriginalPath))))
-            {
-                resetPaths.Add(item.OriginalPath);
-            }
-        }
-
-        return (expanded, resetPaths);
     }
 
     private void RefreshPreviewRows(
@@ -2892,7 +2828,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             ExistingDestinationSha256 = null,
             ReviewedSourceSha256 = null
         };
-        var (updatedPlan, resetPaths) = ReplaceReviewedUnit(
+        var (updatedPlan, resetPaths) = CompanionPlanBuilder.ReplaceReviewedUnit(
             review.Plan,
             primary,
             replacement);

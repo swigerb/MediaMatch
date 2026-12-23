@@ -35,13 +35,14 @@ public sealed record RenameRequestOptions(
 public sealed record RenameTarget(
     MediaType MediaType, string Pattern, string OutputRoot, bool InPlace, bool ExplicitOutput);
 
-public sealed record RenameRequestPlan(IReadOnlyDictionary<string, RenameTarget> Targets)
+public sealed record RenameRequestPlan(IReadOnlyDictionary<string, RenameTarget> Targets, string WorkingDirectory)
 {
     // Independent previews may have different roots; a reviewed mutation must never widen its authority.
     public (string OutputRoot, bool InPlace) RequireSingleDestination()
     {
         if (Targets.Values.All(target => target.InPlace))
-            return (RenamePlanDestinationNormalizer.GetCommonSourceRoot(Targets.Keys), true);
+            return (RenamePlanDestinationNormalizer.GetCommonSourceRoot(
+                Targets.Keys.Select(path => Path.GetFullPath(path, WorkingDirectory))), true);
 
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var first = Targets.Values.First();
