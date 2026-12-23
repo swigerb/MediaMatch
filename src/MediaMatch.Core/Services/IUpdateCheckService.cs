@@ -1,7 +1,7 @@
 namespace MediaMatch.Core.Services;
 
 /// <summary>
-/// Checks for application updates and applies them.
+/// Checks for application updates without installing them.
 /// </summary>
 public interface IUpdateCheckService
 {
@@ -23,12 +23,6 @@ public interface IUpdateCheckService
     /// <param name="ct">A cancellation token.</param>
     /// <returns>The explicit outcome of the update check.</returns>
     Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken ct = default);
-
-    /// <summary>
-    /// Downloads and applies the available update, then restarts the application.
-    /// </summary>
-    /// <param name="ct">A cancellation token.</param>
-    Task DownloadAndApplyAsync(CancellationToken ct = default);
 }
 
 /// <summary>The explicit outcome of an application update check.</summary>

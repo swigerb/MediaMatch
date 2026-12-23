@@ -46,7 +46,7 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates current
 | CLI contract | **Planned for 1.0** — shared System.CommandLine commands, structured JSON, exit codes, keyless TVMaze/Wikidata fallbacks and reviewed plans form the cross-platform CLI scope |
 | Hosted cross-platform proof | **CI preview** — Linux/macOS Uno builds and cross-platform smoke jobs are implemented; Candidate V packages native Windows x64 and ARM64, Linux ARM64 remains cross-publish-only, and the macOS x64 CLI leg uses `macos-26-intel` with native smoke |
 | Native UX human gate | **BLOCKED** — master CI is green, but the latest checked UX audit run 49799128922 failed and native Windows 11 keyboard, Narrator, High Contrast and macOS shortcut acceptance remain unverified ([#138](https://github.com/swigerb/MediaMatch/issues/138)) |
-| Automatic updates | **Not implemented for GitHub Velopack builds** — upgrade by running the new Setup.exe; in-app checks remain unsupported and are not part of 1.0. Store installations will be updated by the Microsoft Store once the listing is available |
+| Automatic updates | The Microsoft Store manages Store updates. GitHub builds require manual installation. Unlike the published 1.0 build, the development version can check GitHub Releases from Settings on request. |
 | Microsoft Store | **Submitted for certification** — the official Windows channel, published by MightyB. Publication is not yet verified ([#38](https://github.com/swigerb/MediaMatch/issues/38)). |
 
 ---
@@ -166,7 +166,7 @@ The sample files are fictional and were matched offline from local NFO files. Th
 | Channel | Status | Signing and updates |
 |---|---|---|
 | **Microsoft Store (MSIX)** — official | **1.0.0.0 submitted for certification.** The [Store workflow](docs/distribution/store-submission.md) built the upload package and listing folder. Follow [#38](https://github.com/swigerb/MediaMatch/issues/38) for availability. | Microsoft signs Store packages after certification, and the Microsoft Store manages updates. |
-| **GitHub Releases (Velopack)** — alternative | Unsigned per-user Setup.exe installers and portable ZIPs for Windows 11 x64 and native ARM64, published with each release. | Unsigned; verify the SHA-256 checksum before installing or extracting. Updates are manual: download and run the new Setup.exe or extract the new ZIP. The app doesn't check for updates. |
+| **GitHub Releases (Velopack)** — alternative | Unsigned per-user Setup.exe installers and portable ZIPs for Windows 11 x64 and native ARM64, published with each release. | Unsigned; verify the SHA-256 checksum before installing or extracting. Updates are manual: download and run the new Setup.exe or extract the new ZIP. No automatic checks, downloads or restarts. |
 
 Neither channel updates the other, and moving between them hasn't been tested yet. Don't run a GitHub Setup.exe to update a Store installation. Store preparation is documented in [Microsoft Store preparation](docs/distribution/store-readiness.md), including the [listing](docs/distribution/store-listing.md) and [privacy policy](https://swigerb.github.io/MediaMatch/privacy.html).
 

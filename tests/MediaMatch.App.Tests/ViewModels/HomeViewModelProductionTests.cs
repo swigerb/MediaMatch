@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using System.Text.Json;
 using FluentAssertions;
 using MediaMatch.Application.Expressions;
 using MediaMatch.Application.Matching;
@@ -3218,7 +3219,8 @@ public sealed class HomeViewModelProductionTests
                     Action: RenameAction.Copy)],
                 sessionA);
             var plan = CreatePlan(root, RenameAction.Copy, [sourceB], [destinationB]);
-            var (vm, _) = CreateViewModel(root, plan, undoService: undo);
+            var audit = new RenameAuditLog(root);
+            var (vm, _) = CreateViewModel(root, plan, undoService: undo, auditLog: audit);
             var confirmedSession = Guid.Empty;
             vm.ConfirmUndoSessionOverride = session =>
             {
@@ -3229,6 +3231,8 @@ public sealed class HomeViewModelProductionTests
             vm.AddFiles([sourceA, sourceB]);
             await vm.MatchCommand.ExecuteAsync(null);
             vm.MatchedFiles.Single(row => row.FilePath == sourceB).IsSelected = true;
+            await vm.TestPlanCommand.ExecuteAsync(null);
+            File.Exists(audit.FilePath).Should().BeFalse();
             await vm.RenameCommand.ExecuteAsync(null);
             vm.CompletedBatchId.Should().NotBeNull();
             var completedBatchId = vm.CompletedBatchId!.Value;
@@ -3246,6 +3250,21 @@ public sealed class HomeViewModelProductionTests
             confirmedSession.Should().NotBeEmpty();
             confirmedSession.Should().Be(completedBatchId);
             vm.StatusMessage.Should().Be("Reverted 1 file.");
+            var records = (await File.ReadAllLinesAsync(audit.FilePath))
+                .Select(line => JsonSerializer.Deserialize<JsonElement>(line)).ToArray();
+            records.Select(record => record.GetProperty("event").GetString()).Should().Equal("apply", "undo");
+            records.Select(record => record.GetProperty("items")[0].GetProperty("result").GetString())
+                .Should().Equal("applied", "undone");
+            records.Select(record => record.GetProperty("items")[0].GetProperty("from").GetString())
+                .Should().Equal("source-b.mkv", "destination-b.mkv");
+            foreach (var record in records)
+            {
+                record.GetProperty("host").GetString().Should().Be("gui");
+                record.GetProperty("batchId").GetGuid().Should().Be(completedBatchId);
+                record.GetProperty("exitCode").GetInt32().Should().Be(0);
+                record.GetProperty("items").GetArrayLength().Should().Be(1);
+                record.GetProperty("items")[0].GetProperty("action").GetString().Should().Be("copy");
+            }
         }
         finally
         {
@@ -3930,7 +3949,8 @@ public sealed class HomeViewModelProductionTests
         FileOrganizationPlan plan,
         IBatchOperationService? batchService = null,
         IUndoService? undoService = null,
-        IChecksumService? checksumService = null)
+        IChecksumService? checksumService = null,
+        IRenameAuditLog? auditLog = null)
     {
         var preview = new Mock<IRenamePreviewService>();
         preview
@@ -3973,7 +3993,8 @@ public sealed class HomeViewModelProductionTests
             NullLogger<HomeViewModel>.Instance,
             settings.Object,
             preview.Object,
-            checksumService: checksumService);
+            checksumService: checksumService,
+            auditLog: auditLog);
 
         return (vm, preview);
     }

@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MediaMatch.Application.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
@@ -136,6 +137,36 @@ public sealed class HistoryViewModelTests
         vm.SelectedSession = vm.Sessions.Last();
         vm.RevertSelectedCommand.CanExecute(null).Should().BeTrue();
         vm.StatusMessage.Should().Be("2 sessions, 2 total operations");
+    }
+
+    [Fact]
+    public async Task RevertCheckedFiles_AuditWriteDenied_PreservesSuccessfulResultAndReportsLogFailure()
+    {
+        var sessionId = Guid.NewGuid();
+        var entry = CreateEntry(DateTimeOffset.UtcNow, "checked", sessionId);
+        _undoServiceMock.SetupSequence(service => service.GetJournalAsync())
+            .ReturnsAsync([entry])
+            .ReturnsAsync([]);
+        _undoServiceMock.Setup(service => service.UndoSessionAsync(sessionId,
+                It.Is<IReadOnlyCollection<Guid>>(ids => ids.Single() == entry.EntryId), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UndoSessionResult(
+                [new UndoEntryResult(entry.EntryId, entry.OriginalPath, entry.NewPath, true, "Restored.")]));
+        var audit = new Mock<IRenameAuditLog>();
+        audit.Setup(log => log.AppendAsync(It.IsAny<RenameAuditRecord>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new UnauthorizedAccessException());
+        var vm = new HistoryViewModel(_undoServiceMock.Object,
+            confirmRevertCheckedFiles: (_, _) => Task.FromResult(true), auditLog: audit.Object);
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+        vm.SelectedSessionEntries.Single().IsChecked = true;
+
+        await vm.RevertCheckedFilesCommand.ExecuteAsync(null);
+
+        audit.Verify(log => log.AppendAsync(It.Is<RenameAuditRecord>(record =>
+            record.BatchId == sessionId && record.Host == "gui" && record.Event == "undo" &&
+            record.Items.Count == 1 && record.ExitCode == 0), It.IsAny<CancellationToken>()), Times.Once);
+        vm.LastRevertSucceeded.Should().BeTrue();
+        vm.RevertResultSeverity.Should().Be(InfoBarSeverity.Warning);
+        vm.LastUndoSummary.Should().Contain("Reverted 1 file").And.Contain("audit log");
     }
 
     [Fact]

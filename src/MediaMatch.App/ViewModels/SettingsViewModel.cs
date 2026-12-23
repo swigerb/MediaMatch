@@ -379,7 +379,7 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>Gets the reason update checks are unavailable.</summary>
     public string UpdateAvailabilityText =>
         CanCheckForUpdates
-            ? "Check for an application update."
+            ? "Check GitHub Releases for a newer version. Installation is manual."
             : "Unavailable in portable/preview build";
 #endif
 
@@ -917,6 +917,8 @@ public partial class SettingsViewModel : ViewModelBase
             return;
         }
 
+        IsUpdateAvailable = false;
+        UpdateMessage = string.Empty;
         try
         {
             var result = await _updateCheckService.CheckForUpdatesAsync();
@@ -925,7 +927,7 @@ public partial class SettingsViewModel : ViewModelBase
             if (result.Status == UpdateCheckStatus.UpdateAvailable)
             {
                 var version = result.LatestVersion ?? "unknown";
-                UpdateMessage = $"Version {version} is available. Download and restart to update.";
+                UpdateMessage = $"Version {version} is available. Download and verify the installer or portable ZIP from Media Match on GitHub Releases.";
                 SetStatus($"Update v{version} available!", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
             }
             else if (result.Status == UpdateCheckStatus.UpToDate)

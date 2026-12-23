@@ -105,10 +105,6 @@ public partial class App : Microsoft.UI.Xaml.Application
             };
             SettingsViewModel.UpdateTitleBarColors(rootElement.ActualTheme);
         }
-
-#if !MEDIAMATCH_STORE
-        _ = CheckForUpdatesAsync();
-#endif
     }
 
     private static void OnThemeSettingsChanged(ThemeSettings sender, object args) =>
@@ -165,26 +161,6 @@ public partial class App : Microsoft.UI.Xaml.Application
         SettingsViewModel.ApplyTheme(settings.ThemeMode);
         SettingsViewModel.ApplyFontScale(settings.FontScale);
     }
-
-#if !MEDIAMATCH_STORE
-    private static async Task CheckForUpdatesAsync()
-    {
-        try
-        {
-            var updateService = _serviceProvider.GetRequiredService<IUpdateCheckService>();
-            await updateService.CheckForUpdatesAsync();
-
-            if (updateService.IsUpdateAvailable)
-            {
-                Log.Information("Update available: v{Version}", updateService.LatestVersion);
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Warning(ex, "Background update check failed");
-        }
-    }
-#endif
 
     private static IServiceProvider ConfigureServices()
     {
@@ -259,7 +235,9 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton(startupSettings);
 
 #if !MEDIAMATCH_STORE
-        services.AddSingleton<IUpdateCheckService, UpdateCheckService>();
+        services.AddHttpClient("GitHubReleases", client => client.Timeout = TimeSpan.FromSeconds(15))
+            .AddTypedClient<IReleaseFeed>(client => new GitHubReleaseFeed(client, userAgentProduct: "MediaMatch-GUI"));
+        services.AddTransient<IUpdateCheckService, UpdateCheckService>();
         services.AddTransient<UpdateViewModel>();
 #endif
 

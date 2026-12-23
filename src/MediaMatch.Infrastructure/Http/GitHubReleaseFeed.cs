@@ -39,7 +39,7 @@ public sealed class GitHubReleaseFeed : IReleaseFeed
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue(_userAgentProduct, "1.0"));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         using var response = await _httpClient
-            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct)
+            .SendAsync(request, ct)
             .ConfigureAwait(false);
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
             return null;
@@ -50,8 +50,11 @@ public sealed class GitHubReleaseFeed : IReleaseFeed
             .ConfigureAwait(false);
         if (release?.TagName is not { Length: > 0 } tag || release.Draft || release.Prerelease)
             return null;
+        var version = tag.StartsWith('v') || tag.StartsWith('V') ? tag[1..] : tag;
+        if (!Version.TryParse(version, out var parsed) || parsed.Build < 0 || parsed.Revision >= 0)
+            return null;
         return new PublishedRelease(
-            tag.TrimStart('v', 'V'),
+            version,
             tag,
             release.HtmlUrl,
             release.PublishedAt);

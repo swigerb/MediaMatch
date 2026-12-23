@@ -31,6 +31,8 @@ public sealed class GitHubReleaseFeedTests
 
     [Theory]
     [InlineData("""{"tag_name":"v2.0.0-rc.1","prerelease":true}""")]
+    [InlineData("""{"tag_name":"v2.0.0-rc.1","prerelease":false}""")]
+    [InlineData("""{"tag_name":"nightly"}""")]
     [InlineData("""{"tag_name":"v2.0.0","draft":true}""")]
     [InlineData("""{"tag_name":""}""")]
     public async Task GetLatestAsync_NonStableOrMissingTag_ReturnsNull(string body)

@@ -290,6 +290,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 {
     private readonly IBatchOperationService? _batchService;
     private readonly IUndoService? _undoService;
+    private readonly IRenameAuditLog? _auditLog;
     private readonly IMatchingPipeline? _matchingPipeline;
     private readonly IRenamePreviewService? _previewService;
     private readonly ISettingsRepository? _settingsRepository;
@@ -1174,13 +1175,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         ISettingsRepository? settingsRepository = null,
         IRenamePreviewService? previewService = null,
         MediaFileDiscovery? mediaFileDiscovery = null,
-        ProductionWorkflowSettings? workflowSettings = null,
+        IRenameRequestPlanner? workflowSettings = null,
         Func<HistorySessionViewModel, Task<bool>>? confirmUndoSession = null,
         IMediaProviderRegistry? providerRegistry = null,
         INavigationService? navigationService = null,
         IChecksumService? checksumService = null,
         IMediaInfoService? mediaInfoService = null,
-        Func<int, Task<bool>>? confirmReplace = null
+        Func<int, Task<bool>>? confirmReplace = null,
+        IRenameAuditLog? auditLog = null
 #if !MEDIAMATH_TESTS
         , IDialogService? dialogService = null
 #endif
@@ -1188,6 +1190,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     {
         _batchService = batchService;
         _undoService = undoService;
+        _auditLog = auditLog;
         _matchingPipeline = matchingPipeline;
         _settingsRepository = settingsRepository;
         _navigationService = navigationService;
@@ -3357,12 +3360,12 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         var completedApplication = false;
         var failedApplication = false;
         var dispatched = false;
+        BatchJob? job = null;
         try
         {
             BatchProgress.IsRunning = true;
             if (!StillApproved(operation.Token)) return;
 
-            BatchJob job;
             try
             {
                 dispatched = true;
@@ -3533,6 +3536,12 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         }
         finally
         {
+            if (dispatched && approvedPlan.Action != RenameAction.Test && _auditLog is not null &&
+                !await GuiRenameAudit.AppendApplyAsync(_auditLog, _logger, approvedPlan, job))
+            {
+                StatusMessage += " " + GuiRenameAudit.Warning;
+                _notificationService?.ShowWarning(GuiRenameAudit.Warning);
+            }
             BatchProgress.IsRunning = false;
             if ((!dispatched || testPlan) && !failedApplication)
             {
@@ -3673,6 +3682,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         try
         {
             var result = await _undoService.UndoSessionAsync(completedBatchId);
+            var auditFailed = _auditLog is not null &&
+                !await GuiRenameAudit.AppendUndoAsync(_auditLog, _logger, session, result);
             LastUndoResults.Clear();
             foreach (var entry in result.Entries)
             {
@@ -3688,7 +3699,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             StatusMessage = result.NotUndoneCount == 0
                 ? $"Reverted {result.SucceededCount} file{(result.SucceededCount == 1 ? string.Empty : "s")}."
                 : $"Reverted {result.SucceededCount} file{(result.SucceededCount == 1 ? string.Empty : "s")}; {result.NotUndoneCount} not undone.";
-            if (result.NotUndoneCount == 0)
+            if (auditFailed)
+                StatusMessage += " " + GuiRenameAudit.Warning;
+            if (result.NotUndoneCount == 0 && !auditFailed)
                 _notificationService?.ShowSuccess(StatusMessage);
             else
                 _notificationService?.ShowWarning(StatusMessage);

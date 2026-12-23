@@ -1,18 +1,18 @@
+using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Services;
-using Microsoft.Extensions.Logging;
 
 namespace MediaMatch.App.Services;
 
 /// <summary>
-/// Checks for application updates using Velopack.
-/// Returns an explicit unsupported result until a real updater is integrated.
+/// Checks the stable GitHub release feed on request. Installation remains manual.
 /// </summary>
 public sealed class UpdateCheckService : IUpdateCheckService
 {
-    private readonly ILogger<UpdateCheckService> _logger;
+    private readonly IReleaseFeed _feed;
+    private readonly string _currentVersion;
 
     /// <inheritdoc />
-    public bool SupportsUpdateChecks => false;
+    public bool SupportsUpdateChecks => true;
 
     /// <inheritdoc />
     public bool IsUpdateAvailable { get; private set; }
@@ -21,44 +21,27 @@ public sealed class UpdateCheckService : IUpdateCheckService
     public string? LatestVersion { get; private set; }
 
     /// <inheritdoc />
-    public string? ReleaseNotes { get; private set; }
+    public string? ReleaseNotes => null;
 
-    public UpdateCheckService(ILogger<UpdateCheckService> logger)
+    public UpdateCheckService(IReleaseFeed feed, string? currentVersion = null)
     {
-        _logger = logger;
+        _feed = feed;
+        _currentVersion = currentVersion ?? AppVersionFormatter.GetInformationalVersion(typeof(UpdateCheckService).Assembly);
     }
 
     /// <inheritdoc />
-    public Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken ct = default)
+    public async Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken ct = default)
     {
-        ct.ThrowIfCancellationRequested();
         IsUpdateAvailable = false;
         LatestVersion = null;
-        ReleaseNotes = null;
-        _logger.LogInformation("Application update checks are not supported by this build");
-        return Task.FromResult(new UpdateCheckResult(UpdateCheckStatus.Unsupported));
-    }
+        ct.ThrowIfCancellationRequested();
+        var release = await _feed.GetLatestAsync(ct).ConfigureAwait(false);
+        if (release is null)
+            return new UpdateCheckResult(UpdateCheckStatus.Unknown);
 
-    /// <inheritdoc />
-    public async Task DownloadAndApplyAsync(CancellationToken ct = default)
-    {
-        if (!IsUpdateAvailable)
-        {
-            _logger.LogWarning("No update available to apply");
-            return;
-        }
-
-        try
-        {
-            _logger.LogInformation("Downloading and applying update to v{Version}...", LatestVersion);
-
-            await Task.CompletedTask;
-            _logger.LogWarning("Velopack not yet integrated — update download is a no-op");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to download and apply update");
-            throw;
-        }
+        IsUpdateAvailable = ReleaseVersion.Compare(release.Version, _currentVersion) > 0;
+        LatestVersion = release.Version;
+        return new UpdateCheckResult(
+            IsUpdateAvailable ? UpdateCheckStatus.UpdateAvailable : UpdateCheckStatus.UpToDate, LatestVersion);
     }
 }

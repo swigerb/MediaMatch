@@ -1,8 +1,8 @@
 using System.Collections.ObjectModel;
-using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.App.Services;
+using MediaMatch.Application.Services;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
@@ -20,15 +20,9 @@ namespace MediaMatch.App.ViewModels;
 /// </summary>
 public partial class HistoryViewModel : ViewModelBase
 {
-    private static readonly TimeSpan SessionGap = TimeSpan.FromSeconds(60);
-
-    private static readonly JsonSerializerOptions ExportJsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-    };
-
     private readonly IUndoService _undoService;
+    private readonly IRenameHistoryService _history;
+    private readonly IRenameAuditLog? _auditLog;
     private readonly ILogger<HistoryViewModel> _logger;
     private readonly Func<Task<bool>> _confirmClearHistory;
     private readonly Func<HistorySessionViewModel, IReadOnlyList<HistoryEntryViewModel>, Task<bool>>
@@ -180,7 +174,9 @@ public partial class HistoryViewModel : ViewModelBase
         Func<HistoryEntryViewModel, Task<bool>>? revealEntry = null,
         Func<HistorySessionViewModel, IReadOnlyList<HistoryEntryViewModel>, Task<bool>>?
             confirmRevertCheckedFiles = null,
-        ILogger<HistoryViewModel>? logger = null
+        ILogger<HistoryViewModel>? logger = null,
+        IRenameHistoryService? history = null,
+        IRenameAuditLog? auditLog = null
 #if !MEDIAMATH_TESTS
         , IDialogService? dialogService = null
 #endif
@@ -188,6 +184,8 @@ public partial class HistoryViewModel : ViewModelBase
     {
         ArgumentNullException.ThrowIfNull(undoService);
         _undoService = undoService;
+        _history = history ?? new RenameHistoryService(undoService);
+        _auditLog = auditLog;
         _logger = logger ?? NullLogger<HistoryViewModel>.Instance;
 #if !MEDIAMATH_TESTS
         _dialogService = dialogService;
@@ -283,8 +281,7 @@ public partial class HistoryViewModel : ViewModelBase
     {
         try
         {
-            var journal = await _undoService.GetJournalAsync();
-            var sessions = GroupIntoSessions(journal);
+            var sessions = ToSessions(await _history.GetBatchesAsync());
             var checkedIds = Sessions.Where(session => session.HasStableIdentities)
                 .SelectMany(session => session.CheckedEntries.Select(entry => (session.SessionId, entry.EntryId)))
                 .ToHashSet();
@@ -357,8 +354,10 @@ public partial class HistoryViewModel : ViewModelBase
             }
 
             var result = await _undoService.UndoSessionAsync(session.SessionId, entryIds);
+            var auditFailed = _auditLog is not null &&
+                !await GuiRenameAudit.AppendUndoAsync(_auditLog, _logger, session, result);
             var refreshed = await LoadHistoryCoreAsync();
-            PublishRevertResult(result, entryIds, refreshed);
+            PublishRevertResult(result, entryIds, refreshed, auditFailed);
         }
         catch (Exception ex)
         {
@@ -387,7 +386,7 @@ public partial class HistoryViewModel : ViewModelBase
         RevertCompleted?.Invoke(this, EventArgs.Empty);
     }
 
-    private void PublishRevertResult(UndoSessionResult result, Guid[] entryIds, bool refreshed)
+    private void PublishRevertResult(UndoSessionResult result, Guid[] entryIds, bool refreshed, bool auditFailed)
     {
         foreach (var entry in result.Entries)
         {
@@ -403,9 +402,11 @@ public partial class HistoryViewModel : ViewModelBase
             summary += " History may be out of date. Reopen History to verify the files.";
         else if (!complete && HasUndoResults)
             summary += " Reopen History to verify the remaining files.";
+        if (auditFailed)
+            summary += " " + GuiRenameAudit.Warning;
         LastUndoSummary = summary;
         SetRevertResult(
-            LastRevertSucceeded ? InfoBarSeverity.Success :
+            LastRevertSucceeded && !auditFailed ? InfoBarSeverity.Success :
                 result.NotUndoneCount > 0 ? InfoBarSeverity.Error : InfoBarSeverity.Warning,
             LastRevertSucceeded ? "Revert complete" : "Revert incomplete",
             LastUndoResults.Count == 1 ? $"{summary}{Environment.NewLine}{LastUndoResults[0]}" : summary);
@@ -420,6 +421,7 @@ public partial class HistoryViewModel : ViewModelBase
             var picker = new FileSavePicker();
             picker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
             picker.FileTypeChoices.Add("JSON", [".json"]);
+            picker.FileTypeChoices.Add("CSV", [".csv"]);
             picker.SuggestedFileName = $"MediaMatch_History_{DateTime.Now:yyyyMMdd_HHmmss}";
 
             var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
@@ -428,9 +430,9 @@ public partial class HistoryViewModel : ViewModelBase
             var file = await picker.PickSaveFileAsync();
             if (file is null) return;
 
-            var journal = await _undoService.GetJournalAsync();
-            var json = JsonSerializer.Serialize(journal, ExportJsonOptions);
-            await File.WriteAllTextAsync(file.Path, json);
+            var format = file.FileType.Equals(".csv", StringComparison.OrdinalIgnoreCase)
+                ? RenameHistoryExportFormat.Csv : RenameHistoryExportFormat.Json;
+            await File.WriteAllTextAsync(file.Path, await _history.ExportAsync(format));
 
             StatusMessage = $"History exported to {file.Name}";
         }
@@ -454,7 +456,7 @@ public partial class HistoryViewModel : ViewModelBase
             if (!await _confirmClearHistory()) return;
 
             ClearRevertResult();
-            await _undoService.ClearAsync();
+            await _history.ClearAsync();
 
             Sessions.Clear();
             FilteredSessions.Clear();
@@ -503,7 +505,7 @@ public partial class HistoryViewModel : ViewModelBase
         var dialog = new ContentDialog
         {
             Title = "Clear History",
-            Content = "This removes history records only. It will not undo, move, copy, delete, or otherwise change any files. This action cannot be undone.",
+            Content = "This removes history records only. It will not undo, move, copy, delete, or otherwise change any files. The separate local audit log is kept. This action cannot be undone.",
             SecondaryButtonText = "Clear",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close
@@ -576,19 +578,11 @@ public partial class HistoryViewModel : ViewModelBase
     /// Groups journal entries by stable session identity, with timestamp grouping only
     /// for legacy records that do not have an identity.
     /// </summary>
-    internal static IReadOnlyList<HistorySessionViewModel> GroupIntoSessions(IReadOnlyList<UndoEntry> entries)
-    {
-        if (entries.Count == 0) return [];
+    internal static IReadOnlyList<HistorySessionViewModel> GroupIntoSessions(IReadOnlyList<UndoEntry> entries) =>
+        ToSessions(RenameHistoryService.Group(entries));
 
-        var sessions = entries
-            .Where(entry => entry.SessionId != Guid.Empty)
-            .GroupBy(entry => entry.SessionId)
-            .Select(group => new HistorySessionViewModel(group.ToList()))
-            .ToList();
-
-        sessions.AddRange(GroupLegacyEntries(entries.Where(entry => entry.SessionId == Guid.Empty).ToList()));
-        return sessions.OrderByDescending(session => session.Timestamp).ToList();
-    }
+    private static IReadOnlyList<HistorySessionViewModel> ToSessions(IReadOnlyList<RenameHistoryBatch> batches) =>
+        batches.Select(batch => new HistorySessionViewModel(batch.Entries)).ToArray();
 
     internal static string FormatUndoSummary(UndoSessionResult result)
     {
@@ -722,33 +716,6 @@ public partial class HistoryViewModel : ViewModelBase
         return scroller;
     }
 #endif
-
-    private static IReadOnlyList<HistorySessionViewModel> GroupLegacyEntries(
-        IReadOnlyList<UndoEntry> entries)
-    {
-        if (entries.Count == 0) return [];
-
-        var sorted = entries.OrderByDescending(e => e.Timestamp).ToList();
-        var sessions = new List<HistorySessionViewModel>();
-        var currentGroup = new List<UndoEntry> { sorted[0] };
-
-        for (var i = 1; i < sorted.Count; i++)
-        {
-            var gap = currentGroup[^1].Timestamp - sorted[i].Timestamp;
-            if (gap <= SessionGap)
-            {
-                currentGroup.Add(sorted[i]);
-            }
-            else
-            {
-                sessions.Add(new HistorySessionViewModel(currentGroup));
-                currentGroup = [sorted[i]];
-            }
-        }
-
-        sessions.Add(new HistorySessionViewModel(currentGroup));
-        return sessions;
-    }
 }
 
 internal enum HistoryRevertScope

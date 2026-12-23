@@ -6,6 +6,7 @@ using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Expressions;
+using MediaMatch.Core.Paths;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Commands;
@@ -30,6 +31,10 @@ internal static class WorkflowServiceRegistration
         services.AddSingleton<UndoService>();
         services.AddSingleton<IUndoService>(sp => sp.GetRequiredService<UndoService>());
         services.AddSingleton<IUndoJournalService>(sp => sp.GetRequiredService<UndoService>());
+        services.TryAddSingleton<MediaMatchPaths>();
+        services.TryAddSingleton<IRenameHistoryService, RenameHistoryService>();
+        services.TryAddSingleton<IRenameAuditLog>(sp =>
+            new RenameAuditLog(sp.GetRequiredService<MediaMatchPaths>().SettingsDirectory));
         services.AddSingleton<MetadataProviderChain>();
         services.AddSingleton<MusicDetector>();
         services.AddSingleton<ISubtitleDownloadService, SubtitleDownloadService>();
@@ -52,11 +57,12 @@ internal static class WorkflowServiceRegistration
             sp.GetRequiredService<ISettingsRepository>(),
             sp.GetRequiredService<IRenamePreviewService>(),
             sp.GetRequiredService<MediaFileDiscovery>(),
-            sp.GetRequiredService<ProductionWorkflowSettings>(),
+            sp.GetRequiredService<IRenameRequestPlanner>(),
             providerRegistry: sp.GetRequiredService<IMediaProviderRegistry>(),
             navigationService: sp.GetService<INavigationService>(),
             checksumService: sp.GetRequiredService<IChecksumService>(),
-            mediaInfoService: sp.GetRequiredService<IMediaInfoService>()
+            mediaInfoService: sp.GetRequiredService<IMediaInfoService>(),
+            auditLog: sp.GetRequiredService<IRenameAuditLog>()
 #if !MEDIAMATH_TESTS
             , dialogService: sp.GetRequiredService<IDialogService>()
 #endif
@@ -71,6 +77,8 @@ internal static class WorkflowServiceRegistration
         services.AddTransient<HistoryViewModel>(sp => new HistoryViewModel(
             sp.GetRequiredService<IUndoService>(),
             logger: sp.GetRequiredService<ILogger<HistoryViewModel>>(),
+            history: sp.GetRequiredService<IRenameHistoryService>(),
+            auditLog: sp.GetRequiredService<IRenameAuditLog>(),
             dialogService: sp.GetRequiredService<IDialogService>()));
 #else
         services.AddTransient<HistoryViewModel>();

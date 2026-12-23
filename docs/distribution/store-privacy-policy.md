@@ -14,6 +14,12 @@ changes, and update the policy page and its effective date together.
 | Lookups send search terms to the selected provider; keyless TVmaze and Wikidata | README "Metadata providers"; provider implementations under `src\MediaMatch.Infrastructure`. A keyless lookup is not an offline lookup. |
 | Optional subtitle and AI endpoints send the query or prompt to the service you chose | `ISubtitleProvider` and `ILlmProvider` are optional and require configuration (`IsAvailable`). |
 
+For the next release, review the separate local `rename-audit.jsonl` files
+(filenames, not full paths; not removed by clearing undo history). In direct
+builds only, choosing **Check for updates** in Settings contacts GitHub's public
+Releases API, which receives the client's IP address and user agent. The request
+contains no library data. The Store app does not register that update service.
+
 The effective date and the contact route (the public issue tracker) are the
 owner's decisions. The policy deliberately states no retention period, no
 third-party disclosure promise and no contact address beyond what is verified.

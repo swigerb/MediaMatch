@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using MediaMatch.Core.Services;
 
 namespace MediaMatch.Application.Services;
 
@@ -41,7 +42,7 @@ public sealed record RenameAuditRecord(
     public int Schema { get; init; } = CurrentSchema;
 }
 
-/// <summary>Appends redaction-free rename audit records (paths and outcomes only, never credentials).</summary>
+/// <summary>Appends local audit records with redacted filenames, never full directory paths.</summary>
 public interface IRenameAuditLog
 {
     /// <summary>Gets the active audit file path.</summary>
@@ -103,11 +104,18 @@ public sealed class RenameAuditLog : IRenameAuditLog
                 @event = record.Event,
                 host = record.Host,
                 cliVersion = record.CliVersion,
-                items = record.Items,
+                items = record.Items.Select(item => item with
+                {
+                    From = AuditName(item.From),
+                    To = item.To is null ? null : AuditName(item.To)
+                }),
                 exitCode = record.ExitCode
             },
             Options);
     }
+
+    private static string AuditName(string path) =>
+        SensitiveText.RedactText(path[(path.LastIndexOfAny(['/', '\\']) + 1)..]);
 
     public async Task AppendAsync(RenameAuditRecord record, CancellationToken ct = default)
     {
@@ -117,32 +125,34 @@ public sealed class RenameAuditLog : IRenameAuditLog
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            for (var attempt = 0; ; attempt++)
-            {
-                try
-                {
-                    RotateIfNeeded(bytes.Length);
-                    await using var stream = new FileStream(
-                        FilePath,
-                        FileMode.Append,
-                        FileAccess.Write,
-                        FileShare.Read,
-                        bufferSize: 4096,
-                        FileOptions.WriteThrough);
-                    await stream.WriteAsync(bytes, ct).ConfigureAwait(false);
-                    await stream.FlushAsync(ct).ConfigureAwait(false);
-                    return;
-                }
-                catch (IOException) when (attempt < 10)
-                {
-                    // Another process may be appending or rotating; retry briefly.
-                    await Task.Delay(25 * (attempt + 1), ct).ConfigureAwait(false);
-                }
-            }
+            await using var processLock = await AcquireLockAsync(ct).ConfigureAwait(false);
+            RotateIfNeeded(bytes.Length);
+            await using var stream = new FileStream(
+                FilePath, FileMode.Append, FileAccess.Write, FileShare.Read,
+                bufferSize: 4096, FileOptions.WriteThrough);
+            // Retrying a write/flush can duplicate an already persisted operation.
+            await stream.WriteAsync(bytes, CancellationToken.None).ConfigureAwait(false);
+            await stream.FlushAsync(CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
             Gate.Release();
+        }
+    }
+
+    private async Task<FileStream> AcquireLockAsync(CancellationToken ct)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                return new FileStream(FilePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (attempt < 10)
+            {
+                await Task.Delay(25 * (attempt + 1), ct).ConfigureAwait(false);
+            }
         }
     }
 

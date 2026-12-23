@@ -385,27 +385,20 @@ entry, including `entryId`, `sessionId`, `original`, `newPath`, `state`,
 
 ### Shared-logic extraction
 
-Output-root and pattern resolution is implemented four times. The audit found
-these copies:
+In the development version, `RenameCommand`, `ApplicationCommandExecutor`,
+`HomeViewModel` and `PortableHomePageCoordinator` resolve targets through
+`IRenameRequestPlanner`. The command hosts share exact candidate selection.
+The desktop history page and terminal use `IRenameHistoryService` for grouping,
+JSON/CSV export and clearing. `IProviderCatalog` exposes capabilities from the
+existing registry; music and subtitles are not video `--db` choices. Application
+also owns reviewed-unit replacement and sequential subtitle downloads.
 
-- the terminal `RenameCommand`
-- the Uno `ApplicationCommandExecutor`
-- the WinUI `HomeViewModel`
-- the Uno `PortableHomePageCoordinator`
-
-The copies already disagree. The terminal CLI refuses mixed movie/TV roots,
-while the native executor groups previews by root and falls back to the file's
-folder. Undo-history batch grouping and the GUI provider vocabulary also live in
-App ViewModels. The proposal moves each concern into one shared service in
-`MediaMatch.Commands` or Application:
-
-- request planning (pattern, matching options, candidate, output root)
-- batch history
-- the provider catalog
-- reviewed-unit replacement
-- subtitle batch download
-
-Status: Proposed (#55).
+The local `rename-audit.jsonl` records the batch ID, event, host, version,
+filenames, actions and outcomes. It omits directories and masks credential
+assignments. Filenames can still be personal. The log rotates before a write
+would exceed 10 MiB and keeps five older generations. Clearing History removes
+undo entries, not the audit files. To delete those files, close all hosts and
+remove `rename-audit*.jsonl` beside `undo.json`.
 
 ### Command ergonomics (xbox/cli design bar)
 

@@ -78,6 +78,7 @@
     <Compile Include="..\..\src\MediaMatch.App\Services\SettingsPersistenceCoordinator.cs" Link="LinkedSources\SettingsPersistenceCoordinator.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\CoordinatedSettingsRepository.cs" Link="LinkedSources\CoordinatedSettingsRepository.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\WorkflowServiceRegistration.cs" Link="LinkedSources\WorkflowServiceRegistration.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\GuiRenameAudit.cs" Link="LinkedSources\GuiRenameAudit.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\VelopackStartup.cs" Link="LinkedSources\VelopackStartup.cs" />
     <Compile Include="..\..\src\Shared\Uno\ConsolePresentation.cs" Link="LinkedSources\ConsolePresentation.cs" />
     <Compile Include="..\..\src\Shared\Uno\ConsolePaneLayoutPolicy.cs" Link="LinkedSources\ConsolePaneLayoutPolicy.cs" />

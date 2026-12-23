@@ -6,8 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace MediaMatch.App.ViewModels;
 
 /// <summary>
-/// ViewModel for update notifications. Binds to UpdateCheckService
-/// and exposes commands for one-click update + restart.
+/// ViewModel for manual update checks on direct installations.
 /// </summary>
 public sealed partial class UpdateViewModel : ViewModelBase
 {
@@ -30,10 +29,6 @@ public sealed partial class UpdateViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool IsChecking { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether an update is being applied.</summary>
-    [ObservableProperty]
-    public partial bool IsApplying { get; set; }
-
     /// <summary>Gets or sets the status message for update operations.</summary>
     [ObservableProperty]
     public partial string? StatusMessage { get; set; }
@@ -50,8 +45,7 @@ public sealed partial class UpdateViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Checks for updates. Called automatically on app startup (fire-and-forget)
-    /// or manually from the UI.
+    /// Checks for updates on request.
     /// </summary>
     [RelayCommand]
     private async Task CheckForUpdatesAsync(CancellationToken ct)
@@ -59,6 +53,9 @@ public sealed partial class UpdateViewModel : ViewModelBase
         if (IsChecking) return;
 
         IsChecking = true;
+        IsUpdateAvailable = false;
+        LatestVersion = null;
+        ReleaseNotes = null;
         StatusMessage = "Checking for updates…";
 
         try
@@ -92,37 +89,6 @@ public sealed partial class UpdateViewModel : ViewModelBase
         finally
         {
             IsChecking = false;
-        }
-    }
-
-    /// <summary>
-    /// Downloads and applies the update, then restarts the application.
-    /// </summary>
-    [RelayCommand]
-    private async Task ApplyUpdateAsync(CancellationToken ct)
-    {
-        if (!IsUpdateAvailable || IsApplying) return;
-
-        IsApplying = true;
-        StatusMessage = $"Downloading v{LatestVersion}…";
-
-        try
-        {
-            await _updateService.DownloadAndApplyAsync(ct);
-            StatusMessage = "Update applied — restarting…";
-        }
-        catch (OperationCanceledException)
-        {
-            StatusMessage = "Update cancelled.";
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to apply update");
-            StatusMessage = "Update failed. Please try again later.";
-        }
-        finally
-        {
-            IsApplying = false;
         }
     }
 }

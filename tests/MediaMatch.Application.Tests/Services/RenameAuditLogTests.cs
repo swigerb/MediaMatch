@@ -34,6 +34,23 @@ public sealed class RenameAuditLogTests : IDisposable
     }
 
     [Fact]
+    public async Task AppendAsync_PrivateFoldersAndCredentialAssignments_AreNotPersisted()
+    {
+        var log = new RenameAuditLog(_directory);
+        await log.AppendAsync(Record(Guid.NewGuid(), RenameAuditEvents.Apply) with
+        {
+            Items = [new RenameAuditItem(@"C:\private\episode.mkv", "/private/token=sensitive.mkv", "move", "success")]
+        });
+
+        var line = await File.ReadAllTextAsync(log.FilePath);
+        line.Should().NotContain("private").And.NotContain("sensitive");
+        using var document = JsonDocument.Parse(line);
+        var item = document.RootElement.GetProperty("items")[0];
+        item.GetProperty("from").GetString().Should().Be("episode.mkv");
+        item.GetProperty("to").GetString().Should().Be("token=****");
+    }
+
+    [Fact]
     public async Task AppendAsync_ExceedingLimit_RotatesAndKeepsBoundedGenerations()
     {
         var sut = new RenameAuditLog(_directory, maxBytes: 1024, retainedGenerations: 2);
@@ -42,11 +59,11 @@ public sealed class RenameAuditLogTests : IDisposable
         foreach (var batch in batches)
             await sut.AppendAsync(Record(batch, RenameAuditEvents.Apply));
 
-        Directory.GetFiles(_directory).Select(Path.GetFileName).Should().BeEquivalentTo(
+        Directory.GetFiles(_directory, "*.jsonl").Select(Path.GetFileName).Should().BeEquivalentTo(
             "rename-audit.jsonl",
             "rename-audit.1.jsonl",
             "rename-audit.2.jsonl");
-        foreach (var file in Directory.GetFiles(_directory))
+        foreach (var file in Directory.GetFiles(_directory, "*.jsonl"))
         {
             new FileInfo(file).Length.Should().BeLessThanOrEqualTo(1024);
             foreach (var line in await File.ReadAllLinesAsync(file))
