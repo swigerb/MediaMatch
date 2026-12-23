@@ -159,6 +159,8 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
           tap="$(brew --repository)/Library/Taps/swigerb/homebrew-tap"
-          mkdir -p "$tap/Formula"
+          mkdir -p "$(dirname "$tap")"
+          mkdir "$tap" "$tap/Formula"
           cp distribution/Formula/mediamatch.rb "$tap/Formula/"
+          brew trust --formula swigerb/tap/mediamatch
           brew audit --strict --formula swigerb/tap/mediamatch

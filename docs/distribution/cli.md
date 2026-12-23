@@ -78,8 +78,10 @@ package-manager installation on the same PATH.
    [local measurements and AOT decision](cli-aot.md).
 3. Inspect `cli-distribution`: `assets/` contains four archives, `install.sh`
    and `SHA256SUMS`; the other directories contain WinGet manifests and the
-   updated Homebrew formula. CI validates WinGet and audits the staged formula
-   with `brew audit --strict`. Both Unix tests route the installer's HTTP
+   updated Homebrew formula. CI validates WinGet and runs `brew audit --strict`
+   in a fresh local tap on the disposable macOS runner. Homebrew 6 requires
+   [explicit trust](https://docs.brew.sh/Tap-Trust) for that staged formula
+   only, not for the whole tap. Both Unix tests route the installer's HTTP
    requests to the built assets, execute the installed command, and prove a
    corrupt download cannot replace an existing command.
 4. The SDK's macOS ad hoc signature is not a Developer ID signature. For
