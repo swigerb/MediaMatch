@@ -71,6 +71,10 @@ internal static class E2ECatalog
         new("rename-dry-run", "rename", ["rename", "{movie}", "--output-root", "{library}", "--dry-run"], 0),
         new("rename-invalid-action", "rename", ["rename", "{movie}", "--action", "teleport"], 2),
         new("undo-list", "undo", ["undo", "--list"], 0),
+        new("undo-last-unconfirmed", "undo", ["undo", "--last"], 2)
+        {
+            Arrange = host => host.WriteSettingsAsync(settings => settings.CommandDefaults.Batch = true)
+        },
         new("undo-unknown-session", "undo", ["undo", "{guid}", "--yes"], 1),
 
         // Configuration (#43) and providers.

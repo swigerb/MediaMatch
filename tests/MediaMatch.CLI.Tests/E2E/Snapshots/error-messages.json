@@ -44,6 +44,7 @@
   "subtitle-download-unconfirmed": "Choose --dry-run to check the request offline or --yes to download.",
   "subtitle-missing-path": "--path is required.",
   "template-test-invalid": "Invalid template: Unbalanced '{' at position 1; close the token with '}'.",
+  "undo-last-unconfirmed": "In batch mode, undo --last requires --yes (or --confirm). Use undo --list to inspect the journal.",
   "undo-unknown-session": "No undoable entries found for session '<guid>'.",
   "upgrade-check-blocked": "Could not check GitHub Releases (HttpRequestException). Check connectivity or proxy settings."
 }

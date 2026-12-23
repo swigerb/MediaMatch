@@ -107,6 +107,8 @@ public static class CommandRequestValidator
             errors.Add("Session ID cannot be empty.");
         if (request.List && request.Confirmed)
             errors.Add("--yes cannot be combined with --list.");
+        if (selectorCount == 1 && request.Last && request.Output.Batch && !request.Confirmed)
+            errors.Add("In batch mode, undo --last requires --yes (or --confirm). Use undo --list to inspect the journal.");
     }
 
     private static void ValidateRename(

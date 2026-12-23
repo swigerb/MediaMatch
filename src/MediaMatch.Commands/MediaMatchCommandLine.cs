@@ -521,7 +521,7 @@ public sealed partial class MediaMatchCommandLine
         };
         var last = new Option<bool>("--last")
         {
-            Description = "Select the most recent undoable operation."
+            Description = "Select the most recent undoable operation. In batch mode, requires --yes."
         };
         var yes = new Option<bool>("--yes", "-y", "--confirm")
         {

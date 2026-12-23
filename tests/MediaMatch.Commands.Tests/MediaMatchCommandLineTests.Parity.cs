@@ -127,6 +127,20 @@ public sealed partial class MediaMatchCommandLineTests
     }
 
     [Fact]
+    public async Task InvokeAsync_UnconfirmedBatchUndoLast_RefusesBeforeDispatchButAllowsList()
+    {
+        var (exitCode, executor, output) = await InvokeParityAsync(["undo", "--last", "--batch"]);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        executor.Request.Should().BeNull();
+        output.Result!.Errors.Should().ContainSingle().Which.Should().Contain("--yes");
+
+        var (listExit, listExecutor, _) = await InvokeParityAsync(["undo", "--list", "--batch"]);
+        listExit.Should().Be(MediaMatchExitCodes.Success);
+        listExecutor.Request.Should().BeOfType<UndoRequest>().Which.List.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task InvokeAsync_RootHelp_UsesMediamatchProgramName()
     {
         var (exitCode, _, output) = await InvokeParityAsync(["--help"]);

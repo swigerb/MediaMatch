@@ -364,7 +364,10 @@ or `--confirm`) with `--last` or a session ID to apply the selected undo.
 `--last` targets the newest undoable operation; a session ID targets all
 undoable entries in that session. `history list` shows the same session IDs as
 batch IDs. In the terminal CLI, an interactive preview offers to apply
-(default No).
+(default No). In batch mode (`--batch`, `--non-interactive`, `--no-input`
+or saved `batch=true`), `undo --last` requires confirmation and otherwise
+exits 2 before reading the journal. Use `undo --list` for read-only inspection.
+JSON or redirection alone still allows a preview with the default settings.
 Undoing a session that is already undone succeeds without changes.
 `--list` cannot be combined with `--yes`. Invalid or conflicting target
 selectors exit 2. Missing journal entries and unsafe or partial undo operations

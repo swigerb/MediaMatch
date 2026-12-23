@@ -33,7 +33,8 @@ Prefer JSON over parsing tables. Help, completion scripts, and this guide are te
    mediamatch undo <batch-id> -o json
    mediamatch undo <batch-id> --yes -o json
    ```
-   Without --yes, undo only previews. Undo refuses (exit 1) when a renamed file changed.
+   In batch mode, use `undo --list` to inspect; `undo --last` requires `--yes` (exit 2 otherwise).
+   Undo refuses (exit 1) when a renamed file changed.
    `undo --last` targets one operation. Use a batch ID for a repeatable undo.
 
 Use --dry-run for a quick preview. Never use --yes to rename without a reviewed plan.
@@ -146,8 +147,10 @@ reports each value's `source`: `environment`, `context`, or `default`.
 
 - `--yes`, `-y`, and `--confirm` are one flag on `rename --plan`, `undo`,
   `history clear`, `subtitle download`, and `index remove`.
-- `--batch` (alias `--no-input`) never prompts. Input or output redirection
-  also disables prompts.
+- `--batch` (aliases `--non-interactive` and `--no-input`) never prompts.
+  In batch mode `undo --last` requires confirmation even with default settings.
+  Use `undo --list` to inspect the journal. JSON output or redirection alone
+  disables prompts but keeps the 1.x preview unless strict confirmation is enabled.
 - Without prompts, `history clear` requires `--yes` (exit 2), and
   `index remove` without `--yes` is cancelled (exit 130). Declining the
   `rename --plan`, `history clear`, or `index remove` prompt exits 130;

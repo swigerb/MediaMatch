@@ -36,7 +36,8 @@ Prefer JSON over parsing tables. Help, completion scripts, and this guide are te
    mediamatch undo <batch-id> -o json
    mediamatch undo <batch-id> --yes -o json
    ```
-   Without --yes, undo only previews. Undo refuses (exit 1) when a renamed file changed.
+   In batch mode, use `undo --list` to inspect; `undo --last` requires `--yes` (exit 2 otherwise).
+   Undo refuses (exit 1) when a renamed file changed.
    `undo --last` targets one operation. Use a batch ID for a repeatable undo.
 
 Use --dry-run for a quick preview. Never use --yes to rename without a reviewed plan.

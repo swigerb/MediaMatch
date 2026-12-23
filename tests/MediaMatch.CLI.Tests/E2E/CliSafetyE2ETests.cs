@@ -356,6 +356,40 @@ public sealed class CliSafetyE2ETests
     }
 
     [Fact]
+    public async Task UndoLast_BatchModeRequiresConsent_WhileJsonAloneStillPreviews()
+    {
+        using var host = new CliE2EHost();
+        await host.SeedAsync();
+        await host.RecordBatchAsync();
+        var before = Trees(host);
+
+        var preview = await host.RunAsync("undo", "--last", "-o", "json");
+        preview.ExitCode.Should().Be(0, preview.ToString());
+        E2EContract.Envelope(preview, "undo preview").GetProperty("items")[0]
+            .GetProperty("preview").GetBoolean().Should().BeTrue();
+        foreach (var option in new[] { "--non-interactive", "--batch", "--no-input" })
+        {
+            var refused = await host.RunAsync("undo", "--last", option, "-o", "json");
+            refused.ExitCode.Should().Be(2, refused.ToString());
+            var envelope = E2EContract.Envelope(refused, $"undo --last {option}");
+            E2EContract.ShouldMatchErrorSnapshot("undo-last-unconfirmed", envelope.GetProperty("errors")[0].GetString()!);
+            Trees(host).Should().Be(before);
+            File.Exists(host.AuditLogPath).Should().BeFalse();
+        }
+
+        var applied = await host.RunAsync("undo", "--last", "--non-interactive", "--confirm", "-o", "json");
+        applied.ExitCode.Should().Be(0, applied.ToString());
+        E2EContract.Envelope(applied, "batch undo").GetProperty("items")[0]
+            .GetProperty("succeeded").GetBoolean().Should().BeTrue();
+        (await File.ReadAllTextAsync(Path.Combine(host.Media, "Recorded.2020.mkv"))).Should().Be("recorded");
+        var repeated = await host.RunAsync("undo", "--last", "--non-interactive", "--confirm", "-o", "json");
+        repeated.ExitCode.Should().Be(0, repeated.ToString());
+        E2EContract.Envelope(repeated, "repeat batch undo").GetProperty("items").GetArrayLength().Should().Be(0);
+        AuditLines(host).Should().ContainSingle();
+        host.NetworkAttempts.Should().Be(0);
+    }
+
+    [Fact]
     public async Task RequireConfirmNonInteractive_RefusesDirectApplyAndUnconfirmedUndo()
     {
         using var host = new CliE2EHost();
