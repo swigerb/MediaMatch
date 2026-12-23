@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Tests;
 
 namespace MediaMatch.CLI.Tests.E2E;
 
@@ -40,7 +41,9 @@ internal sealed partial class CliE2EHost : IDisposable
 
     public CliE2EHost()
     {
-        Root = Directory.CreateTempSubdirectory("MediaMatch_cli_e2e_").FullName;
+        // Reviewed operations deliberately reject linked ancestors, including macOS /var.
+        var fixture = Directory.CreateTempSubdirectory("MediaMatch_cli_e2e_");
+        Root = Path.Combine(TestProfileIsolation.ResolveLinkTarget(fixture.Parent!.FullName), fixture.Name);
         SettingsDirectory = Path.Combine(Root, "settings");
         LogDirectory = Path.Combine(Root, "logs");
         Media = Path.Combine(Root, "media");
@@ -186,9 +189,8 @@ internal sealed partial class CliE2EHost : IDisposable
     /// <summary>Replaces temp roots, GUIDs and separators so messages can be snapshotted.</summary>
     public string Normalize(string text)
     {
-        var normalized = text.Replace('\\', '/');
-        foreach (var root in RootSpellings())
-            normalized = normalized.Replace(root, "<root>", StringComparison.OrdinalIgnoreCase);
+        var normalized = text.Replace('\\', '/')
+            .Replace(Root.Replace('\\', '/'), "<root>", StringComparison.OrdinalIgnoreCase);
         return GuidPattern().Replace(normalized, "<guid>");
     }
 
@@ -212,18 +214,6 @@ internal sealed partial class CliE2EHost : IDisposable
         catch (IOException)
         {
         }
-    }
-
-    private IEnumerable<string> RootSpellings()
-    {
-        var forward = Root.Replace('\\', '/');
-        yield return forward;
-        // macOS resolves /var to /private/var.
-        if (forward.StartsWith("/var/", StringComparison.Ordinal))
-            yield return "/private" + forward;
-        var resolved = new DirectoryInfo(Root).ResolveLinkTarget(returnFinalTarget: true)?.FullName;
-        if (resolved is not null)
-            yield return resolved.Replace('\\', '/');
     }
 
     private async Task AcceptLoopAsync()

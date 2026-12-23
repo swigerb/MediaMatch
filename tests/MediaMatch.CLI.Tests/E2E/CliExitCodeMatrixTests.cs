@@ -87,6 +87,20 @@ public sealed class CliExitCodeMatrixTests
 
         var envelope = E2EContract.Envelope(run, name);
         envelope.GetProperty("command").GetString().Should().Be(testCase.EnvelopeCommand ?? testCase.Feature);
+        if (name is "lookup-series-cached" or "lookup-episodes-cached")
+        {
+            var row = envelope.GetProperty("items").EnumerateArray().Should().ContainSingle().Which;
+            if (name == "lookup-series-cached")
+            {
+                row.GetProperty("id").GetString().Should().Be("169");
+                row.GetProperty("title").GetString().Should().Be("Offline Show");
+            }
+            else
+            {
+                row.GetProperty("season").GetInt32().Should().Be(2);
+                row.GetProperty("title").GetString().Should().Be("Return");
+            }
+        }
         if (testCase.ItemsSchema is not null)
         {
             var items = envelope.GetProperty("items");

@@ -2,6 +2,10 @@ using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Paths;
+using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Sqlite;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace MediaMatch.CLI.Tests.E2E;
 
@@ -46,8 +50,6 @@ internal static class E2ECatalog
     {
         ["subtitle"] = "searches live subtitle providers",
         ["index update"] = "downloads the IMDb dataset",
-        ["lookup series"] = "searches a live series provider",
-        ["lookup episodes"] = "lists episodes from a live provider",
         ["upgrade"] = "reads GitHub Releases over HTTPS"
     };
 
@@ -153,11 +155,19 @@ internal static class E2ECatalog
                 settings.Presets = [new PresetDefinitionSettings { Name = "Movies", RenamePattern = "{n} ({y})" }])
         },
         new("preset-show-unknown", "preset show", ["preset", "show", "nosuch"], 2),
-        new("lookup-movie-local-nfo", "lookup movie", ["lookup", "movie", "Dune"], 0),
+        new("lookup-movie-local", "lookup movie", ["lookup", "movie", "Dune"], 0),
         new("lookup-movie-unknown-provider", "lookup movie", ["lookup", "movie", "Dune", "--provider", "nosuch"], 2),
+        new("lookup-series-cached", "lookup series", ["lookup", "series", "Offline Show", "--provider", "tvmaze"], 0)
+        {
+            Arrange = host => host.CacheSeriesAsync()
+        },
         new("lookup-series-blocked", "lookup series", ["lookup", "series", "Breaking Bad", "--provider", "tvmaze"], 1)
         {
             Network = true
+        },
+        new("lookup-episodes-cached", "lookup episodes", ["lookup", "episodes", "169", "--provider", "tvmaze", "--season", "2"], 0)
+        {
+            Arrange = host => host.CacheSeriesAsync()
         },
         new("lookup-episodes-missing-provider", "lookup episodes", ["lookup", "episodes", "169"], 2),
 
@@ -237,6 +247,21 @@ internal sealed partial class CliE2EHost
                 argument,
                 (current, pair) => current.Replace(pair.Key, pair.Value, StringComparison.Ordinal)))
             .ToArray();
+
+    public async Task CacheSeriesAsync()
+    {
+        var paths = new MediaMatchPaths(SettingsDirectory, LogDirectory);
+        using var store = new SqliteMetadataCacheStore(paths.CacheDirectory);
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = new MetadataCache(memory, store: store);
+        await cache.GetOrCreateAsync(
+            new MetadataCacheKey("tvmaze", "series-search", "Offline Show", "none", "1"),
+            _ => Task.FromResult<IReadOnlyList<SearchResult>>([new("Offline Show", 169)]));
+        await cache.GetOrCreateAsync(
+            new MetadataCacheKey("tvmaze", "episodes", "169", "none", "1"),
+            _ => Task.FromResult<IReadOnlyList<Episode>>(
+                [new("Offline Show", 1, 1, "First"), new("Offline Show", 2, 1, "Return")]));
+    }
 
     /// <summary>Moves a file and records it in the profile's undo journal as one batch.</summary>
     public async Task RecordBatchAsync()

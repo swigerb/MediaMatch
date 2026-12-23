@@ -11,6 +11,61 @@ namespace MediaMatch.CLI.Tests.E2E;
 public sealed class CliSafetyE2ETests
 {
     [Fact]
+    public async Task Context_OverridesAllKeysForOneInvocationAndResetsSavedValues()
+    {
+        using var host = new CliE2EHost();
+        var initial = await ReadContextAsync();
+        var set = await host.RunAsync("context", "set", "provider.episode", "tvmaze", "-o", "json");
+        set.ExitCode.Should().Be(0, set.ToString());
+        E2EContract.Envelope(set, "save episode provider");
+        var saved = E2EContract.Envelope(
+            await host.RunAsync("context", "get", "provider.episode", "-o", "json"), "saved episode provider")
+            .GetProperty("items");
+        E2EContract.ShouldMatchSchema(saved, "context-get", "provider.episode");
+        saved.GetProperty("value").GetString().Should().Be("tvmaze");
+
+        var overrides = new Dictionary<string, string>
+        {
+            ["MEDIAMATCH_PROVIDER_MOVIE"] = "wikidata",
+            ["MEDIAMATCH_PROVIDER_EPISODE"] = "tvdb",
+            ["MEDIAMATCH_FORMAT_MOVIE"] = "Movie {n}",
+            ["MEDIAMATCH_FORMAT_EPISODE"] = "Episode {n}",
+            ["MEDIAMATCH_ROOT_MOVIE"] = host.Library,
+            ["MEDIAMATCH_ROOT_EPISODE"] = host.Media,
+            ["MEDIAMATCH_MEDIA_DIR"] = host.Root,
+            ["MEDIAMATCH_ACTION"] = "copy",
+            ["MEDIAMATCH_LANGUAGE"] = "de"
+        };
+        var effective = await ReadContextAsync(overrides);
+        effective.EnumerateArray().Select(item => item.GetProperty("environmentVariable").GetString())
+            .Should().BeEquivalentTo(overrides.Keys);
+        foreach (var item in effective.EnumerateArray())
+        {
+            var variable = item.GetProperty("environmentVariable").GetString()!;
+            item.GetProperty("source").GetString().Should().Be("environment", variable);
+            item.GetProperty("value").GetString().Should().Be(overrides[variable], variable);
+        }
+
+        var persisted = await ReadContextAsync();
+        persisted.EnumerateArray().Single(item => item.GetProperty("key").GetString() == "provider.episode")
+            .GetProperty("value").GetString().Should().Be("tvmaze");
+        var unset = await host.RunAsync("context", "unset", "--all", "-o", "json");
+        unset.ExitCode.Should().Be(0, unset.ToString());
+        E2EContract.Envelope(unset, "reset context");
+        JsonElement.DeepEquals(initial, await ReadContextAsync()).Should().BeTrue();
+        host.NetworkAttempts.Should().Be(0);
+
+        async Task<JsonElement> ReadContextAsync(IReadOnlyDictionary<string, string>? environment = null)
+        {
+            var run = await host.RunAsync(["context", "get", "-o", "json"], environment);
+            run.ExitCode.Should().Be(0, run.ToString());
+            var items = E2EContract.Envelope(run, "context get").GetProperty("items");
+            E2EContract.ShouldMatchSchema(items, "context-get", "all context keys");
+            return items;
+        }
+    }
+
+    [Fact]
     public async Task Scan_OutputAliasesAndContext_PreserveOneJsonDocument()
     {
         using var host = new CliE2EHost();
@@ -163,8 +218,9 @@ public sealed class CliSafetyE2ETests
         await host.SeedAsync();
         var movie = host.Expand(["{movie}"])[0];
         var plan = Path.Combine(host.Root, "plan.json");
-        (await host.RunAsync(["rename", movie, "--output-root", host.Library, "--save-plan", plan, "-o", "json"], environment: null))
-            .ExitCode.Should().Be(0);
+        var saved = await host.RunAsync("rename", movie, "--output-root", host.Library, "--save-plan", plan, "-o", "json");
+        saved.ExitCode.Should().Be(0, saved.ToString());
+        E2EContract.Envelope(saved, "save before source change");
         await File.AppendAllTextAsync(movie, " replaced after review");
         var changed = Trees(host);
 
@@ -182,10 +238,12 @@ public sealed class CliSafetyE2ETests
         await host.SeedAsync();
         var movie = host.Expand(["{movie}"])[0];
         var plan = Path.Combine(host.Root, "plan.json");
-        (await host.RunAsync(["rename", movie, "--output-root", host.Library, "--save-plan", plan, "-o", "json"], environment: null))
-            .ExitCode.Should().Be(0);
-        (await host.RunAsync(["rename", "--plan", plan, "--yes", "-o", "json"], environment: null))
-            .ExitCode.Should().Be(0);
+        var saved = await host.RunAsync("rename", movie, "--output-root", host.Library, "--save-plan", plan, "-o", "json");
+        saved.ExitCode.Should().Be(0, saved.ToString());
+        E2EContract.Envelope(saved, "save before external modification");
+        var applied = await host.RunAsync("rename", "--plan", plan, "--confirm", "-o", "json");
+        applied.ExitCode.Should().Be(0, applied.ToString());
+        E2EContract.Envelope(applied, "rename --plan --confirm");
         var batchId = E2EContract.Envelope(
                 await host.RunAsync(["history", "list", "-o", "json"], environment: null),
                 "history list")
@@ -208,8 +266,9 @@ public sealed class CliSafetyE2ETests
         using var host = new CliE2EHost();
         await host.SeedAsync();
         await host.RecordBatchAsync();
-        (await host.RunAsync(["config", "set", "require_confirm_noninteractive", "true", "-o", "json"], environment: null))
-            .ExitCode.Should().Be(0);
+        var strict = await host.RunAsync("config", "set", "require_confirm_noninteractive", "true", "-o", "json");
+        strict.ExitCode.Should().Be(0, strict.ToString());
+        E2EContract.Envelope(strict, "configure strict consent");
         var movie = host.Expand(["{movie}"])[0];
         var before = Trees(host);
 
@@ -225,6 +284,27 @@ public sealed class CliSafetyE2ETests
             ["rename", movie, "--output-root", host.Library, "--dry-run", "-o", "json"],
             environment: null);
         preview.ExitCode.Should().Be(0, "previews stay available");
+        E2EContract.Envelope(preview, "strict rename preview");
+
+        var last = await host.RunAsync("undo", "--last", "-o", "json");
+        last.ExitCode.Should().Be(2, last.ToString());
+        E2EContract.Envelope(last, "unconfirmed last undo");
+        Trees(host).Should().Be(before);
+        var applied = await host.RunAsync("undo", "--last", "--yes", "-o", "json");
+        applied.ExitCode.Should().Be(0, applied.ToString());
+        E2EContract.Envelope(applied, "confirmed last undo");
+        (await File.ReadAllTextAsync(Path.Combine(host.Media, "Recorded.2020.mkv"))).Should().Be("recorded");
+        Directory.EnumerateFileSystemEntries(host.Library).Should().BeEmpty();
+        var restored = Trees(host);
+        var repeated = await host.RunAsync("undo", "--last", "--yes", "-o", "json");
+        repeated.ExitCode.Should().Be(0, repeated.ToString());
+        E2EContract.Envelope(repeated, "repeat of the only undo").GetProperty("items").GetArrayLength().Should().Be(0);
+        Trees(host).Should().Be(restored);
+        var line = AuditLines(host).Should().ContainSingle().Which;
+        E2EContract.ShouldMatchSchema(line, "audit-line", "confirmed last undo");
+        line.GetProperty("event").GetString().Should().Be("undo");
+        line.GetProperty("batchId").GetString().Should().Be(host.Expand(["{batch}"])[0]);
+        host.NetworkAttempts.Should().Be(0);
     }
 
     [Fact]
@@ -241,7 +321,12 @@ public sealed class CliSafetyE2ETests
         table.StandardError.Should().Contain("'rename --output' is deprecated; use '--output-root'");
         table.StandardOutput.Should().NotContain("deprecated");
         json.ExitCode.Should().Be(0, json.ToString());
-        E2EContract.Envelope(json, "rename --output -o json");
+        var canonical = await host.RunAsync("rename", movie, "--output-root", host.Library, "--dry-run", "-o", "json");
+        canonical.ExitCode.Should().Be(0, canonical.ToString());
+        var expected = E2EContract.Envelope(canonical, "rename --output-root -o json").GetProperty("items");
+        var actual = E2EContract.Envelope(json, "rename --output -o json").GetProperty("items");
+        JsonElement.DeepEquals(expected, actual).Should().BeTrue("both spellings preview the same operations");
+        host.NetworkAttempts.Should().Be(0);
     }
 
     private static string Trees(CliE2EHost host) =>

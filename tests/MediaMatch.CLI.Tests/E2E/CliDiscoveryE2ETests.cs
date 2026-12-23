@@ -30,6 +30,28 @@ public sealed partial class CliDiscoveryE2ETests
     }
 
     [Fact]
+    public async Task InfoAndContext_WithSavedCredential_ReportOnlyPublicSettings()
+    {
+        using var host = new CliE2EHost();
+        const string marker = "SYNTHETIC-E2E-OMDB-MARKER";
+        var set = await host.RunAsync("config", "set", "omdb_api_key", marker, "-o", "json");
+        set.ExitCode.Should().Be(0, set.ToString());
+        E2EContract.Envelope(set, "seed synthetic credential");
+        set.StandardOutput.Should().NotContain(marker);
+
+        foreach (var command in new[] { "info", "context get" })
+        {
+            var run = await host.RunAsync([.. command.Split(' '), "-o", "json"], environment: null);
+            run.ExitCode.Should().Be(0, run.ToString());
+            run.StandardOutput.Should().NotContain(marker);
+            run.StandardError.Should().NotContain(marker);
+            var items = E2EContract.Envelope(run, command).GetProperty("items");
+            E2EContract.ShouldMatchSchema(items, command == "info" ? "info" : "context-get", command);
+        }
+        host.NetworkAttempts.Should().Be(0);
+    }
+
+    [Fact]
     public async Task CompletionProtocol_ReturnsCommandsAndValues()
     {
         using var host = new CliE2EHost();
@@ -97,7 +119,15 @@ public sealed partial class CliDiscoveryE2ETests
                 MediaMatchCommandLine.ParseConfiguration(arguments.Skip(1).ToArray(), host.Root).Errors.Count > 0)
             {
                 invalid.Add(example);
+                continue;
             }
+
+            var help = arguments.Skip(1).ToList();
+            if (!help.Contains("--help"))
+                help.Add("--help");
+            var invocation = await host.RunAsync(help, environment: null);
+            invocation.ExitCode.Should().Be(0, $"{example}: {invocation}");
+            invocation.StandardOutput.Should().Contain("mediamatch", example);
         }
 
         var facts = JsonSerializer.SerializeToElement(new
@@ -112,6 +142,7 @@ public sealed partial class CliDiscoveryE2ETests
 
         E2EContract.ShouldMatchSchema(facts, "skill", "--skill");
         FencedInvocations(skill).Should().HaveCountGreaterThan(10);
+        host.NetworkAttempts.Should().Be(0);
     }
 
     private static IEnumerable<string> FencedInvocations(string markdown)

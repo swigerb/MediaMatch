@@ -22,21 +22,24 @@ Prefer JSON over parsing tables. Help, completion scripts, and this guide are te
    ```
 3. Write a reviewed plan, read it, then apply exactly that plan:
    ```
+   mediamatch rename ./incoming --dry-run -o json
    mediamatch rename ./incoming --save-plan plan.json -o json
    mediamatch rename --plan plan.json --dry-run -o json
    mediamatch rename --plan plan.json --yes -o json
    ```
    Review the dry-run destinations before applying. Use only trusted plans.
    Changed sources are refused. The operation checksum is not a signature.
-4. Undo by batch:
+4. Preview the last operation or undo by batch:
    ```
    mediamatch history list -o json
+   mediamatch undo --last -o json
    mediamatch undo <batch-id> -o json
    mediamatch undo <batch-id> --yes -o json
    ```
    Without --yes, undo only previews. Undo refuses (exit 1) when a renamed file changed.
+   `undo --last` targets one operation. Use a batch ID for a repeatable undo.
 
-Use --dry-run for a quick preview. Never apply without a reviewed plan or --dry-run first.
+Use --dry-run for a quick preview. Never use --yes to rename without a reviewed plan.
 
 ## JSON envelope
 
@@ -60,18 +63,18 @@ on one line. `MEDIAMATCH_OUTPUT=json` sets the default; a flag wins.
 
 ## Non-interactive use
 
-Pass `--batch` (alias `--no-input`) so no prompt is shown. Set
-`mediamatch context set ...` defaults instead of repeating flags:
+Pass `--batch` (alias `--no-input`) so no prompt is shown. Set context defaults
+instead of repeating flags:
 
 ```
 mediamatch context key list -o json
 mediamatch context set provider.episode tvmaze
 mediamatch context get -o json
+mediamatch config set require_confirm_noninteractive true
 ```
 
 Precedence is flag, then `MEDIAMATCH_<KEY>` environment variable, then context, then the
-built-in default. With `require_confirm_noninteractive` enabled (`mediamatch config set
-require_confirm_noninteractive true`), direct non-interactive applies and undos without
+built-in default. With `require_confirm_noninteractive` enabled, direct non-interactive applies and undos without
 --yes exit 2.
 
 ## Discovery
@@ -86,4 +89,4 @@ mediamatch completion bash
 ```
 
 Saved plans, applies, and undo attempts are logged to `rename-audit.jsonl` beside
-`undo.json` (see `mediamatch info`). Previews do not log mutations.
+`undo.json` (see the paths in `info`). Previews do not log mutations.
