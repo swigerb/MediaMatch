@@ -28,7 +28,8 @@ internal static class CliComposition
         CancellationToken cancellationToken = default,
         string? configurationPath = null,
         string? workingDirectory = null,
-        string? homeDirectory = null)
+        string? homeDirectory = null,
+        Func<string, string?>? environment = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
 
@@ -74,6 +75,18 @@ internal static class CliComposition
                 homeDirectory)
             .ConfigureAwait(false);
         var settings = configuration.Settings;
+        if (environment is not null)
+        {
+            try
+            {
+                // Invocation-only MEDIAMATCH_<KEY> overrides; precedence is flag > environment > context.
+                CommandContextKeys.ApplyEnvironment(settings, environment);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new SettingsPersistenceException(ex.Message, ex);
+            }
+        }
 
         var services = new ServiceCollection();
         services.AddLogging(builder => builder.AddSerilog(dispose: true));
@@ -126,6 +139,11 @@ internal static class CliComposition
                 sp.GetService<IFileIdentityProvider>()));
         services.AddSingleton<IUndoService>(sp => sp.GetRequiredService<UndoService>());
         services.AddSingleton<IUndoJournalService>(sp => sp.GetRequiredService<UndoService>());
+        services.AddSingleton<IRenameHistoryService>(sp =>
+            new RenameHistoryService(sp.GetRequiredService<IUndoService>()));
+        services.AddSingleton<IRenameAuditLog>(new RenameAuditLog(paths.SettingsDirectory));
+        services.AddSingleton<IReleaseFeed>(_ => new MediaMatch.Infrastructure.Http.GitHubReleaseFeed(
+            new HttpClient { Timeout = TimeSpan.FromSeconds(15) }));
         services.AddSingleton<IFileOrganizationService>(sp => new FileOrganizationService(
             sp.GetRequiredService<IRenamePreviewService>(),
             sp.GetRequiredService<IFileSystem>(),

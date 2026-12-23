@@ -1709,7 +1709,7 @@ public sealed class ProductionEntrypointTests
         var result = await fixture.RunAsync("--help");
 
         result.ExitCode.Should().Be(0);
-        result.StandardOutput.Should().Contain("USAGE");
+        result.StandardOutput.Should().Contain("Usage:").And.Contain("mediamatch");
         File.Exists(Path.Combine(fixture.SettingsDirectory, "config.json")).Should().BeFalse();
         var settingsJson = await File.ReadAllTextAsync(
             Path.Combine(fixture.SettingsDirectory, "settings.json"));

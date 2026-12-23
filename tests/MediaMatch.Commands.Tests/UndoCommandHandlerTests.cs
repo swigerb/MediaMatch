@@ -190,6 +190,132 @@ public sealed class UndoCommandHandlerTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_RepeatedLastUndo_OnlyTreatsAnUndoneJournalAsSuccess()
+    {
+        using var fixture = new UndoFixture();
+        var request = new UndoRequest(null, Last: true, List: false, Confirmed: true,
+            new CommandOutputOptions(CommandOutputFormat.Json));
+        var empty = await fixture.Handler.ExecuteAsync(request, fixture.CreateContext());
+        empty.ExitCode.Should().Be(MediaMatchExitCodes.OperationalFailure);
+
+        var entry = fixture.RecordMove(Guid.NewGuid(), "Last.mkv");
+        await fixture.Service.RecordAsync([entry], entry.SessionId);
+        var first = await fixture.Handler.ExecuteAsync(request, fixture.CreateContext());
+        var second = await fixture.Handler.ExecuteAsync(request, fixture.CreateContext());
+        first.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+        second.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+        second.Items!.Value.GetArrayLength().Should().Be(0);
+        File.Exists(entry.OriginalPath).Should().BeTrue();
+        File.Exists(entry.NewPath).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_RepeatedSessionUndo_IsSuccessfulNoOp()
+    {
+        using var fixture = new UndoFixture();
+        var sessionId = Guid.NewGuid();
+        var entry = fixture.RecordMove(sessionId, "Original.mkv");
+        await fixture.Service.RecordAsync([entry], sessionId);
+        var request = new UndoRequest(
+            sessionId,
+            Last: false,
+            List: false,
+            Confirmed: true,
+            new CommandOutputOptions(CommandOutputFormat.Json));
+
+        var first = await fixture.Handler.ExecuteAsync(request, fixture.CreateContext());
+        var second = await fixture.Handler.ExecuteAsync(request, fixture.CreateContext());
+
+        first.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+        second.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+        second.Message.Should().Contain("already undone");
+        second.Items!.Value.GetArrayLength().Should().Be(0);
+        File.Exists(entry.OriginalPath).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(true, false, MediaMatchExitCodes.UsageOrConfiguration)]
+    [InlineData(true, true, MediaMatchExitCodes.Success)]
+    [InlineData(false, false, MediaMatchExitCodes.Success)]
+    public async Task ExecuteAsync_RequireConfirmNonInteractive_RefusesOnlyWhenOptedInAndUnattended(
+        bool requireConfirm,
+        bool canPrompt,
+        int expectedExitCode)
+    {
+        using var fixture = new UndoFixture();
+        var sessionId = Guid.NewGuid();
+        var entry = fixture.RecordMove(sessionId, "Original.mkv");
+        await fixture.Service.RecordAsync([entry], sessionId);
+        var handler = new UndoCommandHandler(fixture.Service)
+        {
+            RequireConfirmNonInteractive = requireConfirm
+        };
+
+        var result = await handler.ExecuteAsync(
+            new UndoRequest(
+                sessionId,
+                Last: false,
+                List: false,
+                Confirmed: false,
+                new CommandOutputOptions(CommandOutputFormat.Json)),
+            fixture.CreateContext(new ScriptedInteraction(canPrompt, confirm: false)));
+
+        result.ExitCode.Should().Be(expectedExitCode);
+        if (expectedExitCode != MediaMatchExitCodes.Success)
+            result.Message.Should().Contain("--yes");
+        File.Exists(entry.OriginalPath).Should().BeFalse("refusal and preview never mutate files");
+        File.Exists(entry.NewPath).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExecuteAsync_PromptToApply_AppliesAndAuditsOnlyWhenConfirmed(bool confirm)
+    {
+        using var fixture = new UndoFixture();
+        var sessionId = Guid.NewGuid();
+        var entry = fixture.RecordMove(sessionId, "Original.mkv");
+        await fixture.Service.RecordAsync([entry], sessionId);
+        var audit = new RenameAuditLog(fixture.CreateDirectory("audit"));
+        var interaction = new ScriptedInteraction(canPrompt: true, confirm);
+        var handler = new UndoCommandHandler(fixture.Service)
+        {
+            AuditLog = audit,
+            HostVersion = "1.2.3",
+            PromptToApply = true
+        };
+
+        var result = await handler.ExecuteAsync(
+            new UndoRequest(
+                sessionId,
+                Last: false,
+                List: false,
+                Confirmed: false,
+                new CommandOutputOptions(CommandOutputFormat.Json)),
+            fixture.CreateContext(interaction));
+
+        result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+        interaction.Prompts.Should().Be(1);
+        File.Exists(entry.OriginalPath).Should().Be(confirm);
+        if (!confirm)
+        {
+            File.Exists(audit.FilePath).Should().BeFalse("a declined preview is not audited");
+            return;
+        }
+
+        using var line = JsonDocument.Parse((await File.ReadAllLinesAsync(audit.FilePath)).Single());
+        line.RootElement.GetProperty("event").GetString().Should().Be("undo");
+        line.RootElement.GetProperty("host").GetString().Should().Be("cli");
+        line.RootElement.GetProperty("cliVersion").GetString().Should().Be("1.2.3");
+        line.RootElement.GetProperty("batchId").GetGuid().Should().Be(sessionId);
+        var item = line.RootElement.GetProperty("items").EnumerateArray().Single();
+        // Hosts may record full paths or file names only; both identify the same file.
+        Path.GetFileName(item.GetProperty("from").GetString()).Should().Be(Path.GetFileName(entry.NewPath));
+        Path.GetFileName(item.GetProperty("to").GetString()).Should().Be(Path.GetFileName(entry.OriginalPath));
+        item.GetProperty("result").GetString().Should().Be("undone");
+    }
+
+    [Fact]
     public async Task ExecuteAsync_UnknownSession_ReturnsOperationalFailureWithSpecificError()
     {
         using var fixture = new UndoFixture();
@@ -820,7 +946,9 @@ public sealed class UndoCommandHandlerTests
             return destination;
         }
 
-        public CommandExecutionContext CreateContext()
+        public CommandExecutionContext CreateContext() => CreateContext(new RejectingInteraction());
+
+        public CommandExecutionContext CreateContext(ICommandInteraction interaction)
         {
             var output = new CommandOutputOptions(CommandOutputFormat.Json);
             return new CommandExecutionContext(
@@ -828,7 +956,7 @@ public sealed class UndoCommandHandlerTests
                 _root,
                 output,
                 new NullOutput(),
-                new RejectingInteraction());
+                interaction);
         }
 
         public void Dispose()
@@ -844,6 +972,28 @@ public sealed class UndoCommandHandlerTests
             CommandOutputEvent outputEvent,
             CancellationToken cancellationToken = default) =>
             ValueTask.CompletedTask;
+    }
+
+    private sealed class ScriptedInteraction(bool canPrompt, bool confirm) : ICommandInteraction
+    {
+        public int Prompts { get; private set; }
+
+        public bool CanPrompt => canPrompt;
+
+        public Task<bool> ConfirmAsync(
+            string prompt,
+            bool defaultValue = false,
+            CancellationToken cancellationToken = default)
+        {
+            Prompts++;
+            return Task.FromResult(confirm);
+        }
+
+        public Task<string?> SelectAsync(
+            string prompt,
+            IReadOnlyList<CommandSelectionOption> options,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Undo commands must not select.");
     }
 
     private sealed class RejectingInteraction : ICommandInteraction

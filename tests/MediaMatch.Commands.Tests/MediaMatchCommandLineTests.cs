@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 
 namespace MediaMatch.Commands.Tests;
 
-public sealed class MediaMatchCommandLineTests
+public sealed partial class MediaMatchCommandLineTests
 {
     [Theory]
     [InlineData("help", "--help")]

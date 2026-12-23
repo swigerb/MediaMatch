@@ -23,6 +23,24 @@ public sealed class UndoCommandHandler
         _fileSystem = fileSystem ?? new PhysicalFileSystem();
     }
 
+    /// <summary>Gets the audit log that receives one <c>undo</c> line per applied undo, if any.</summary>
+    public IRenameAuditLog? AuditLog { get; init; }
+
+    /// <summary>Gets the host name recorded in audit lines.</summary>
+    public string AuditHost { get; init; } = RenameAuditHosts.Cli;
+
+    /// <summary>Gets the product version recorded in audit lines.</summary>
+    public string HostVersion { get; init; } = "unknown";
+
+    /// <summary>
+    /// Gets whether a non-interactive undo without <c>--yes</c> is refused with exit 2
+    /// (opt-in <c>require_confirm_noninteractive</c>) instead of previewing.
+    /// </summary>
+    public bool RequireConfirmNonInteractive { get; init; }
+
+    /// <summary>Gets whether an interactive host asks to apply after the preview.</summary>
+    public bool PromptToApply { get; init; }
+
     public async Task<CommandExecutionResult> ExecuteAsync(
         UndoRequest request,
         CommandExecutionContext context,
@@ -46,6 +64,22 @@ public sealed class UndoCommandHandler
         var selected = SelectEntries(request, journal);
         if (selected.Count == 0)
         {
+            if (request is { Last: true, Confirmed: true } &&
+                await _undoService.IsLastOperationUndoneAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return CommandExecutionResult.SuccessWithItems(
+                    request.Command, Array.Empty<CommandUndoItem>(), "Last operation is already undone; nothing to do.");
+            }
+
+            if (request.SessionId is { } sessionId &&
+                await _undoService.IsSessionUndoneAsync(sessionId, cancellationToken).ConfigureAwait(false))
+            {
+                return CommandExecutionResult.SuccessWithItems(
+                    request.Command,
+                    Array.Empty<CommandUndoItem>(),
+                    $"Session '{sessionId}' is already undone; nothing to do.");
+            }
+
             var message = request.SessionId.HasValue
                 ? $"No undoable entries found for session '{request.SessionId.Value}'."
                 : "No undoable operations are available.";
@@ -57,21 +91,94 @@ public sealed class UndoCommandHandler
 
         if (!request.Confirmed)
         {
+            if (RequireConfirmNonInteractive && !context.Interaction.CanPrompt)
+            {
+                return CommandExecutionResult.Failure(
+                    request.Command,
+                    "require_confirm_noninteractive is enabled: re-run with --yes (or --confirm) to apply this undo; nothing was changed.",
+                    MediaMatchExitCodes.UsageOrConfiguration);
+            }
+
             var previewItems = selected
                 .Select(CommandUndoItem.PreviewEntry)
                 .ToArray();
             await WriteDiffsAsync(previewItems, context, cancellationToken).ConfigureAwait(false);
-            return CommandExecutionResult.SuccessWithItems(
-                request.Command,
-                previewItems,
-                $"Previewed {previewItems.Length} undo operation(s). Re-run with --yes to apply.");
+            var apply = PromptToApply &&
+                context.Interaction.CanPrompt &&
+                await context.Interaction
+                    .ConfirmAsync(
+                        $"Apply {previewItems.Length} undo operation(s)?",
+                        defaultValue: false,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            if (!apply)
+            {
+                return CommandExecutionResult.SuccessWithItems(
+                    request.Command,
+                    previewItems,
+                    $"Previewed {previewItems.Length} undo operation(s). Re-run with --yes to apply.");
+            }
         }
 
-        return request.Last
+        var result = request.Last
             ? await ApplyLastAsync(request, selected[0], context, cancellationToken)
                 .ConfigureAwait(false)
             : await ApplySessionAsync(request, selected, context, cancellationToken)
                 .ConfigureAwait(false);
+        await AuditAsync(selected, result, context).ConfigureAwait(false);
+        return result;
+    }
+
+    private async Task AuditAsync(
+        IReadOnlyList<UndoEntry> selected,
+        CommandExecutionResult result,
+        CommandExecutionContext context)
+    {
+        if (AuditLog is null)
+            return;
+        var outcomes = (result.Items is { ValueKind: JsonValueKind.Array } items
+                ? items.Deserialize<CommandUndoItem[]>(ItemSerializerOptions) ?? []
+                : [])
+            .GroupBy(outcome => outcome.EntryId)
+            .ToDictionary(group => group.Key, group => group.First());
+        var auditItems = selected
+            .Select(entry =>
+            {
+                outcomes.TryGetValue(entry.EntryId, out var outcome);
+                var state = outcome switch
+                {
+                    { Succeeded: true } => "undone",
+                    { Applied: false } => "refused",
+                    _ => "failed"
+                };
+                return new RenameAuditItem(
+                    entry.NewPath,
+                    entry.OriginalPath,
+                    entry.Action.ToString().ToLowerInvariant(),
+                    state);
+            })
+            .ToArray();
+        try
+        {
+            await AuditLog
+                .AppendAsync(
+                    new RenameAuditRecord(
+                        DateTimeOffset.UtcNow,
+                        selected[0].SessionId,
+                        RenameAuditEvents.Undo,
+                        AuditHost,
+                        HostVersion,
+                        auditItems,
+                        result.ExitCode),
+                    CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
+        {
+            await new CommandEventWriter(context).WriteMessageAsync(
+                "Could not write the rename audit log. Check folder permissions.",
+                CommandMessageSeverity.Warning).ConfigureAwait(false);
+        }
     }
 
     private async Task<CommandExecutionResult> ApplyLastAsync(

@@ -68,6 +68,13 @@ internal sealed class CliConsoleOutput(bool json) : IConsoleOutput
             return;
         }
 
+        if (message.Severity == CommandMessageSeverity.Warning)
+        {
+            // Warnings never share stdout with tables or the single JSON document.
+            Console.Error.WriteLine(SensitiveDataRedactor.RedactText(message.Message));
+            return;
+        }
+
         if (json)
         {
             CliJsonOutput.Write(
@@ -86,10 +93,7 @@ internal sealed class CliConsoleOutput(bool json) : IConsoleOutput
         var destination = message.Severity == CommandMessageSeverity.Error
             ? Console.Error
             : Console.Out;
-        destination.WriteLine(
-            message.Message.Contains("\n", StringComparison.Ordinal)
-                ? message.Message.Replace("Usage:", "USAGE:", StringComparison.Ordinal)
-                : message.Message);
+        destination.WriteLine(message.Message);
     }
 
     private static void RenderDiff(CommandDiffEvent diff)

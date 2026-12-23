@@ -137,17 +137,18 @@ public static class CommandDefaultsMerger
     {
         presence ??= CommandOptionPresence.AllOptions;
         var format = output.Format;
+        var compact = output.Compact;
         if (!presence.Contains("format") &&
             !presence.Contains("json"))
         {
-            format = defaults.Format.Equals("json", StringComparison.OrdinalIgnoreCase)
-                ? CommandOutputFormat.Json
-                : CommandOutputFormat.Table;
+            if (!CommandOutputOptions.TryParseFormat(defaults.Format, out format, out compact))
+                (format, compact) = (CommandOutputFormat.Table, false);
         }
 
         return output with
         {
             Format = format,
+            Compact = format == CommandOutputFormat.Json && compact,
             Quiet = presence.Contains("quiet") ? output.Quiet : defaults.Quiet,
             Verbose = presence.Contains("verbose") ? output.Verbose : defaults.Verbose,
             NoStyle = presence.Contains("no_style") ? output.NoStyle : defaults.NoStyle,

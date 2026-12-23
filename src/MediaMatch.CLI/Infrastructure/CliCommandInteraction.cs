@@ -12,6 +12,8 @@ internal sealed class CliCommandInteraction : ICommandInteraction
             ? NonInteractiveCommandInteraction.Instance
             : interaction;
 
+    public bool CanPrompt => !Console.IsInputRedirected && !Console.IsOutputRedirected;
+
     public Task<bool> ConfirmAsync(
         string prompt,
         bool defaultValue = false,
@@ -45,6 +47,8 @@ internal sealed class CliCommandInteraction : ICommandInteraction
     private sealed class NonInteractiveCommandInteraction : ICommandInteraction
     {
         public static NonInteractiveCommandInteraction Instance { get; } = new();
+
+        public bool CanPrompt => false;
 
         public Task<bool> ConfirmAsync(
             string prompt,

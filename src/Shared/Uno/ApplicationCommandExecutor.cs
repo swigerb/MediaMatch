@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Reflection;
 using System.Text.Json;
 using MediaMatch.Application.Commands;
 using MediaMatch.Application.Detection;
@@ -9,7 +8,9 @@ using MediaMatch.Application.Services;
 using MediaMatch.Commands;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
+using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Paths;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Caching;
@@ -59,6 +60,10 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private readonly LocalImdbIndexCommandService? _localImdbCommands;
     private readonly IUndoService? _undoService;
     private readonly IRenameAuditLog? _auditLog;
+    private readonly IRenameHistoryService? _history;
+    private readonly CommandHostInfo _hostInfo;
+    private readonly IReleaseFeed? _releaseFeed;
+    private readonly IExpressionEngine? _expressionEngine;
 
     public ApplicationCommandExecutor(
         IMediaAnalysisService analysisService,
@@ -84,7 +89,11 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         ISecureCredentialStore? credentialStore = null,
         IProviderCacheStatistics? providerCacheStatistics = null,
         IUndoService? undoService = null,
-        IRenameAuditLog? auditLog = null)
+        IRenameAuditLog? auditLog = null,
+        IRenameHistoryService? history = null,
+        MediaMatchPaths? paths = null,
+        IReleaseFeed? releaseFeed = null,
+        IExpressionEngine? expressionEngine = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
@@ -110,6 +119,11 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         _localImdbCommands = localImdbCommands;
         _undoService = undoService;
         _auditLog = auditLog;
+        _history = history ?? (undoService is null ? null : new RenameHistoryService(undoService));
+        _hostInfo = CommandHostInfo.Create(
+            RenameAuditHosts.Console, typeof(ApplicationCommandExecutor).Assembly, paths ?? new MediaMatchPaths());
+        _releaseFeed = releaseFeed;
+        _expressionEngine = expressionEngine;
     }
 
     public async Task<CommandExecutionResult> ExecuteAsync(
@@ -143,12 +157,10 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             request = CommandDefaultsMerger.Apply(
                 request,
                 invocationSettings ?? new AppSettings());
+            var dataSources = new RegisteredDataSourceCatalog(_movieProviders, _episodeProviders, _providerRegistry);
             var validationErrors = CommandRequestValidator.Validate(
                 request,
-                new RegisteredDataSourceCatalog(
-                    _movieProviders,
-                    _episodeProviders,
-                    _providerRegistry),
+                dataSources,
                 context.WorkingDirectory,
                 settings: invocationSettings);
             if (validationErrors.Count > 0)
@@ -166,7 +178,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             var invocationContext =
                 _metadataRequestContext as IInvocationSettingsContext;
             var requiresInvocationScope = configuration?.RequiresInvocationScope == true &&
-                request is ScanRequest or MatchRequest or RenameRequest or
+                request is ScanRequest or MatchRequest or RenameRequest or LookupRequest or
                     SubtitleRequest or CacheClearRequest or CacheStatusRequest or ConfigCheckRequest;
             if (requiresInvocationScope &&
                 invocationContext is null &&
@@ -214,6 +226,24 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 return undoResult;
             var result = request switch
             {
+                HistoryListRequest or HistoryShowRequest or HistoryExportRequest or HistoryClearRequest =>
+                    _history is null
+                        ? CommandExecutionResult.Failure(request.Command, "Undo history is unavailable on this host.")
+                        : await new HistoryCommandHandler(_history).ExecuteAsync(request, context, cancellationToken),
+                ContextGetRequest or ContextSetRequest or ContextUnsetRequest or ContextKeyListRequest =>
+                    await new ContextCommandHandler(
+                        _settingsRepository, invocationSettings!, dataSources, afterSave: _liveSettings.ApplySavedAsync)
+                        .ExecuteAsync(request, context, cancellationToken),
+                TemplateTestRequest template => await new TemplateCommandHandler(_expressionEngine)
+                    .ExecuteAsync(template, context, cancellationToken),
+                PresetListRequest or PresetShowRequest =>
+                    await new PresetCommandHandler(invocationSettings!).ExecuteAsync(request, context, cancellationToken),
+                LookupRequest lookup when _providerRegistry is not null =>
+                    await new LookupCommandHandler(_providerRegistry, dataSources, invocationSettings!)
+                        .ExecuteAsync(lookup, context, cancellationToken),
+                InfoRequest info => await new InfoCommandHandler(_hostInfo).ExecuteAsync(info, context, cancellationToken),
+                UpgradeRequest upgrade => await new UpgradeCommandHandler(_hostInfo, _releaseFeed)
+                    .ExecuteAsync(upgrade, context, cancellationToken),
                 ScanRequest scan => await ExecuteScanAsync(
                     scan,
                     context,
@@ -318,6 +348,11 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         }
 
         return await new UndoCommandHandler(_undoService)
+            {
+                AuditLog = _auditLog,
+                AuditHost = RenameAuditHosts.Console,
+                HostVersion = _hostInfo.Version
+            }
             .ExecuteAsync(undo, context, cancellationToken)
             .ConfigureAwait(false);
     }
@@ -679,8 +714,6 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         if (_auditLog is null)
             return;
 
-        var version = typeof(ApplicationCommandExecutor).Assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
         var items = results.Select(result => new RenameAuditItem(
             result.OriginalPath, result.NewPath, action.ToString().ToLowerInvariant(),
             operation == RenameAuditEvents.Plan
@@ -689,7 +722,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         try
         {
             await _auditLog.AppendAsync(new RenameAuditRecord(
-                DateTimeOffset.UtcNow, batchId, operation, RenameAuditHosts.Console, version, items, exitCode),
+                DateTimeOffset.UtcNow, batchId, operation, RenameAuditHosts.Console, _hostInfo.Version, items, exitCode),
                 CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
@@ -1336,6 +1369,11 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
 
     private static CommandExecutionResult? ValidateNativeOptions(CommandRequest request)
     {
+#if MEDIAMATCH_STORE
+        if (request is UpgradeRequest)
+            return CommandExecutionResult.Failure(
+                request.Command, "Use Microsoft Store > Library to check for updates.", MediaMatchExitCodes.UsageOrConfiguration);
+#endif
         var configurationError = CommandConfigurationResolver.Validate(
             request.Output.ConfigurationPath,
             request.Output.IgnoreConfiguration,

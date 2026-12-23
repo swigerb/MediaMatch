@@ -79,4 +79,7 @@ public interface IUndoService
     /// <param name="ct">A cancellation token.</param>
     Task<bool> IsSessionUndoneAsync(Guid sessionId, CancellationToken ct = default) =>
         Task.FromResult(false);
+
+    /// <summary>Distinguishes an already reversed last operation from an empty journal.</summary>
+    Task<bool> IsLastOperationUndoneAsync(CancellationToken ct = default) => Task.FromResult(false);
 }

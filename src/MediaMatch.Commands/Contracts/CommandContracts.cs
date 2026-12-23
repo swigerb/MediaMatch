@@ -64,7 +64,38 @@ public sealed record CommandOutputOptions(
     bool NoStyle = false,
     bool Batch = false,
     bool IgnoreConfiguration = false,
-    string? ConfigurationPath = null);
+    string? ConfigurationPath = null,
+    bool Compact = false)
+{
+    /// <summary>Environment variable that selects the default output format.</summary>
+    public const string EnvironmentVariable = "MEDIAMATCH_OUTPUT";
+
+    /// <summary>The accepted output format names.</summary>
+    public static IReadOnlyList<string> FormatNames { get; } = ["table", "json", "json-compact"];
+
+    /// <summary>Parses an output format name; returns false for unsupported values.</summary>
+    public static bool TryParseFormat(
+        string? value,
+        out CommandOutputFormat format,
+        out bool compact)
+    {
+        switch (value?.Trim().ToLowerInvariant())
+        {
+            case "table":
+                (format, compact) = (CommandOutputFormat.Table, false);
+                return true;
+            case "json":
+                (format, compact) = (CommandOutputFormat.Json, false);
+                return true;
+            case "json-compact" or "json_compact":
+                (format, compact) = (CommandOutputFormat.Json, true);
+                return true;
+            default:
+                (format, compact) = (CommandOutputFormat.Table, false);
+                return false;
+        }
+    }
+}
 
 public interface IConsoleOutput
 {
@@ -73,6 +104,9 @@ public interface IConsoleOutput
 
 public interface ICommandInteraction
 {
+    /// <summary>Gets whether this host can ask the user a question (false for batch, JSON, or redirected I/O).</summary>
+    bool CanPrompt => true;
+
     Task<bool> ConfirmAsync(
         string prompt,
         bool defaultValue = false,

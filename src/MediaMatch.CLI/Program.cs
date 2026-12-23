@@ -12,8 +12,11 @@ using Spectre.Console;
 var workingDirectory = Directory.GetCurrentDirectory();
 var parsedCommand = MediaMatchCommandLine.ParseConfiguration(
     args,
-    workingDirectory);
+    workingDirectory,
+    Environment.GetEnvironmentVariable);
 var jsonRequested = parsedCommand.Output.Format == CommandOutputFormat.Json;
+var jsonInvocation = new CliJsonInvocation { Compact = parsedCommand.Output.Compact };
+CliJsonOutput.Invocation = jsonInvocation;
 if (parsedCommand.Errors.Count > 0)
 {
     return await MediaMatchCommandLine
@@ -46,17 +49,21 @@ try
         paths,
         parsedCommand.Configuration.IgnoreConfiguration,
         configurationPath: parsedCommand.Configuration.ConfigurationPath,
-        workingDirectory: workingDirectory)
+        workingDirectory: workingDirectory,
+        environment: Environment.GetEnvironmentVariable)
         .ConfigureAwait(false);
     services.AddSingleton(paths);
+    services.AddSingleton(CliCommandExecutor.CreateHostInfo(paths));
     await using var provider = services.BuildServiceProvider();
+    var configurationSnapshot = provider.GetRequiredService<CommandConfigurationSnapshot>();
     var effectiveOutput = CommandDefaultsMerger.ApplyOutput(
         parsedCommand.Output,
-        provider.GetRequiredService<CommandConfigurationSnapshot>()
+        configurationSnapshot
             .Settings
             .CommandDefaults,
         parsedCommand.ExplicitOptions);
     jsonRequested = effectiveOutput.Format == CommandOutputFormat.Json;
+    jsonInvocation.Compact = jsonRequested && effectiveOutput.Compact;
     if (effectiveOutput.NoStyle)
         AnsiConsole.Profile.Capabilities.Ansi = false;
     var dataSources = new RegisteredDataSourceCatalog(
@@ -64,9 +71,28 @@ try
         provider.GetServices<IEpisodeProvider>(),
         provider.GetRequiredService<IMediaProviderRegistry>());
     var commandLine = new MediaMatchCommandLine(
-        new CliCommandExecutor(provider, parsedCommand.Configuration),
+        new CliCommandExecutor(
+            provider,
+            parsedCommand.Configuration,
+            Environment.GetEnvironmentVariable),
         dataSources,
-        provider.GetRequiredService<ILogger<MediaMatchCommandLine>>());
+        provider.GetRequiredService<ILogger<MediaMatchCommandLine>>())
+    {
+        EnvironmentVariables = Environment.GetEnvironmentVariable,
+        PrepareRequest = request =>
+        {
+            var mediaDirectory = configurationSnapshot.Settings.CommandDefaults.MediaDirectory;
+            var prepared = CommandContextKeys.ApplyMediaDirectory(request, mediaDirectory, out var applied);
+            if (applied)
+            {
+                jsonInvocation.MediaDirectory = mediaDirectory;
+                if (prepared.Output.Format == CommandOutputFormat.Table && !prepared.Output.Quiet)
+                    Console.Error.WriteLine($"No path given; using media_dir from context: {mediaDirectory}");
+            }
+
+            return prepared;
+        }
+    };
     return await commandLine.InvokeAsync(
         args,
         new CliConsoleOutput(jsonRequested),

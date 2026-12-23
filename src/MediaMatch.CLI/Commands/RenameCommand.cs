@@ -275,6 +275,8 @@ internal sealed class RenameCommand
     private readonly AppSettings _appSettings;
     private readonly MetadataCache? _cache;
     private readonly IProviderFailureDiagnostics? _failureDiagnostics;
+    private readonly IRenameAuditLog? _auditLog;
+    private readonly CommandHostInfo? _hostInfo;
 
     /// <summary>Initializes the production rename command.</summary>
     public RenameCommand(
@@ -286,7 +288,9 @@ internal sealed class RenameCommand
         IEnumerable<IPostProcessAction> postActions,
         AppSettings appSettings,
         MetadataCache? cache = null,
-        IProviderFailureDiagnostics? failureDiagnostics = null)
+        IProviderFailureDiagnostics? failureDiagnostics = null,
+        IRenameAuditLog? auditLog = null,
+        CommandHostInfo? hostInfo = null)
     {
         _previewService = previewService;
         _organizationService = organizationService;
@@ -297,6 +301,8 @@ internal sealed class RenameCommand
         _appSettings = appSettings;
         _cache = cache;
         _failureDiagnostics = failureDiagnostics;
+        _auditLog = auditLog;
+        _hostInfo = hostInfo;
     }
 
     public async Task<int> ExecuteAsync(
@@ -308,6 +314,21 @@ internal sealed class RenameCommand
         var isJson = settings.Format.Equals("json", StringComparison.OrdinalIgnoreCase);
         if (settings.Plan is not null)
             return await ExecutePlanAsync(settings, isJson, cancellationToken).ConfigureAwait(false);
+
+        if (_appSettings.CommandDefaults.RequireConfirmNonInteractive &&
+            !settings.DryRun &&
+            settings.SavePlan is null &&
+            !string.Equals(settings.Action, "test", StringComparison.OrdinalIgnoreCase) &&
+            (isJson ||
+             settings.Batch ||
+             Console.IsInputRedirected ||
+             Console.IsOutputRedirected))
+        {
+            return WriteUsageError(
+                isJson,
+                "require_confirm_noninteractive is enabled: write a plan with --save-plan, review it, " +
+                "then apply it with --plan <file> --yes. Nothing was changed.");
+        }
 
         var patternErrors = CommandRenamePatternValidator.Validate(
             _appSettings,
@@ -431,9 +452,17 @@ internal sealed class RenameCommand
                 WriteProviderErrors(providerErrors);
             }
 
-            return providerErrors.Length > 0
+            var savedExitCode = providerErrors.Length > 0
                 ? CliExitCodes.UsageOrConfiguration
                 : CliExitCodes.Success;
+            await AuditAsync(
+                    plan.Id,
+                    RenameAuditEvents.Plan,
+                    plan.Action,
+                    plan.Items.Select(item => (item.OriginalPath, item.NewPath, item.Success ? "planned" : "unmatched")),
+                    savedExitCode)
+                .ConfigureAwait(false);
+            return savedExitCode;
         }
 
         var results = await ExecuteOperationAsync(
@@ -464,6 +493,19 @@ internal sealed class RenameCommand
             : failed > 0
                 ? CliExitCodes.Failure
                 : CliExitCodes.Success;
+        if (!isDryRun)
+        {
+            await AuditAsync(
+                    plan.Id,
+                    RenameAuditEvents.Apply,
+                    plan.Action,
+                    executionResults.Select(result => (
+                        result.Organization.OriginalPath,
+                        result.Organization.NewPath,
+                        result.OverallSuccess ? "applied" : "failed")),
+                    exitCode)
+                .ConfigureAwait(false);
+        }
 
         if (!isJson && !settings.Quiet)
         {
@@ -748,9 +790,57 @@ internal sealed class RenameCommand
         else
             RenderTable(executionResults, dryRun: false);
 
-        return executionResults.All(result => result.OverallSuccess)
+        var planExitCode = executionResults.All(result => result.OverallSuccess)
             ? CliExitCodes.Success
             : CliExitCodes.Failure;
+        await AuditAsync(
+                plan.Id,
+                RenameAuditEvents.Apply,
+                plan.Action,
+                executionResults.Select(result => (
+                    result.Organization.OriginalPath,
+                    result.Organization.NewPath,
+                    result.OverallSuccess ? "applied" : "failed")),
+                planExitCode)
+            .ConfigureAwait(false);
+        return planExitCode;
+    }
+
+    private async Task AuditAsync(
+        Guid batchId,
+        string auditEvent,
+        RenameAction action,
+        IEnumerable<(string From, string? To, string Result)> items,
+        int exitCode)
+    {
+        if (_auditLog is null)
+            return;
+        try
+        {
+            await _auditLog
+                .AppendAsync(
+                    new RenameAuditRecord(
+                        DateTimeOffset.UtcNow,
+                        batchId,
+                        auditEvent,
+                        RenameAuditHosts.Cli,
+                        _hostInfo?.Version ?? "unknown",
+                        items
+                            .Select(item => new RenameAuditItem(
+                                item.From,
+                                item.To,
+                                action.ToString().ToLowerInvariant(),
+                                item.Result))
+                            .ToArray(),
+                        exitCode),
+                    CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
+        {
+            // The rename outcome is authoritative; an unwritable audit file must not change it.
+            Console.Error.WriteLine($"Warning: could not append to the rename audit log ({ex.GetType().Name}).");
+        }
     }
 
     private static void RenderPlan(

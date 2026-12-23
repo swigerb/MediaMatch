@@ -45,6 +45,23 @@ public sealed partial class MediaMatchCommandLine
     public static IReadOnlyList<string> Split(string commandLine) =>
         CommandLineParser.SplitCommandLine(commandLine).ToArray();
 
+    private static string FirstCommandToken(IReadOnlyList<string> arguments) =>
+        arguments.FirstOrDefault(argument => !argument.StartsWith('-')) ?? "mediamatch";
+
+    /// <summary>The product command name shown in usage and help on every host.</summary>
+    public const string ProductCommandName = "mediamatch";
+
+    /// <summary>
+    /// Supplies process environment values such as <c>MEDIAMATCH_OUTPUT</c>. Hosts that should not
+    /// read the process environment (for example the native console) leave this unset.
+    /// </summary>
+    public Func<string, string?>? EnvironmentVariables { get; init; }
+
+    /// <summary>
+    /// Optional host hook that fills request defaults (for example <c>media_dir</c>) before shared validation.
+    /// </summary>
+    public Func<CommandRequest, CommandRequest>? PrepareRequest { get; init; }
+
     public async Task<int> InvokeAsync(
         IReadOnlyList<string> arguments,
         IConsoleOutput output,
@@ -71,9 +88,23 @@ public sealed partial class MediaMatchCommandLine
                     cancellationToken)
                 .ConfigureAwait(false);
         }
-        var parseResult = root.Parse(
-            arguments,
-            CreateParserConfiguration(invocationDirectory));
+        ParseResult parseResult;
+        try
+        {
+            parseResult = root.Parse(
+                arguments,
+                CreateParserConfiguration(invocationDirectory));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return await WriteParseErrorsAsync(
+                    FirstCommandToken(arguments),
+                    [ex.Message],
+                    output,
+                    operationId,
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
         var unrecognizedOptionErrors = FindUnrecognizedOptions(arguments, parseResult);
         if (parseResult.Errors.Count > 0 || unrecognizedOptionErrors.Count > 0)
         {
@@ -90,12 +121,23 @@ public sealed partial class MediaMatchCommandLine
         }
         var parsedFormat = parseResult.GetValue(common.Format);
         if (parsedFormat is not null &&
-            !string.Equals(parsedFormat, "table", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(parsedFormat, "json", StringComparison.OrdinalIgnoreCase))
+            !CommandOutputOptions.TryParseFormat(parsedFormat, out _, out _))
         {
             return await WriteParseErrorsAsync(
                 GetCommandName(parseResult),
-                ["--format must be either table or json."],
+                [FormatError],
+                output,
+                operationId,
+                cancellationToken).ConfigureAwait(false);
+        }
+        if (parsedFormat is null &&
+            !parseResult.GetValue(common.Json) &&
+            common.EnvironmentFormat is { } environmentFormat &&
+            !CommandOutputOptions.TryParseFormat(environmentFormat, out _, out _))
+        {
+            return await WriteParseErrorsAsync(
+                GetCommandName(parseResult),
+                [EnvironmentFormatError],
                 output,
                 operationId,
                 cancellationToken).ConfigureAwait(false);
@@ -145,7 +187,8 @@ public sealed partial class MediaMatchCommandLine
     /// <summary>Parses a complete invocation before configuration-dependent service construction.</summary>
     public static CommandLineConfigurationParseResult ParseConfiguration(
         IReadOnlyList<string> arguments,
-        string? workingDirectory = null)
+        string? workingDirectory = null,
+        Func<string, string?>? environmentVariables = null)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         var invocationDirectory = NormalizeWorkingDirectory(workingDirectory);
@@ -153,7 +196,10 @@ public sealed partial class MediaMatchCommandLine
             new BootstrapExecutor(),
             new RegisteredDataSourceCatalog([], []),
             logger: null,
-            validateProviderRegistration: false);
+            validateProviderRegistration: false)
+        {
+            EnvironmentVariables = environmentVariables
+        };
         var output = new BootstrapConsoleOutput();
         var interaction = new BootstrapInteraction();
         var root = parser.CreateRootCommand(
@@ -163,9 +209,27 @@ public sealed partial class MediaMatchCommandLine
             interaction,
             out var common);
         arguments = ResolveHelpAlias(root, arguments, out var helpError);
-        var parseResult = root.Parse(
-            arguments,
-            CreateParserConfiguration(invocationDirectory));
+        ParseResult parseResult;
+        try
+        {
+            parseResult = root.Parse(
+                arguments,
+                CreateParserConfiguration(invocationDirectory));
+        }
+        catch (InvalidOperationException ex)
+        {
+            // A validator read a value whose argument is missing (for example "rename --action").
+            var fallbackOutput = new CommandOutputOptions(
+                CommandJsonEnvelope.IsRequested(arguments)
+                    ? CommandOutputFormat.Json
+                    : CommandOutputFormat.Table);
+            return new(
+                new(null, false),
+                fallbackOutput,
+                FirstCommandToken(arguments),
+                [ex.Message],
+                CommandOptionPresence.Exact([]));
+        }
         var parsedOutput = CreateOutputOptions(parseResult, common);
         var command = helpError is null ? GetCommandName(parseResult) : "help";
         var errors = parseResult.Errors
@@ -174,6 +238,13 @@ public sealed partial class MediaMatchCommandLine
         if (helpError is not null)
             errors.Add(helpError);
         errors.AddRange(FindUnrecognizedOptions(arguments, parseResult));
+        if (parseResult.GetValue(common.Format) is null &&
+            !parseResult.GetValue(common.Json) &&
+            common.EnvironmentFormat is { } environmentFormat &&
+            !CommandOutputOptions.TryParseFormat(environmentFormat, out _, out _))
+        {
+            errors.Add(EnvironmentFormatError);
+        }
         var configurationError = CommandConfigurationResolver.Validate(
             parsedOutput.ConfigurationPath,
             parsedOutput.IgnoreConfiguration,
@@ -218,8 +289,13 @@ public sealed partial class MediaMatchCommandLine
         out CommonOptions parsedCommon)
     {
         var root = new RootCommand(
-            "Match, preview, and safely organize media files.");
-        var common = CreateCommonOptions(root);
+            "Match, preview, and safely organize media files.")
+        {
+            HelpName = ProductCommandName
+        };
+        var common = CreateCommonOptions(
+            root,
+            EnvironmentVariables?.Invoke(CommandOutputOptions.EnvironmentVariable));
 
         root.Add(CreateScanCommand("scan", common, operationId, workingDirectory, output, interaction));
         root.Add(CreateMatchCommand(common, operationId, workingDirectory, output, interaction));
@@ -230,10 +306,23 @@ public sealed partial class MediaMatchCommandLine
         root.Add(CreateCacheCommand(common, operationId, workingDirectory, output, interaction));
         root.Add(CreateIndexCommand(common, operationId, workingDirectory, output, interaction));
         root.Add(CreateProvidersCommand(common, operationId, workingDirectory, output, interaction));
+        AddParityCommands(root, common, operationId, workingDirectory, output, interaction);
+        var skill = AddDiscoveryCommands(root, common, operationId, output);
 
         root.SetAction(
             async (parseResult, cancellationToken) =>
             {
+                if (parseResult.GetValue(skill))
+                {
+                    return await WriteSkillAsync(
+                            parseResult,
+                            common,
+                            operationId,
+                            output,
+                            cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
                 if (parseResult.GetValue(common.ConfigDump))
                 {
                     return await ExecuteAsync(
@@ -432,7 +521,7 @@ public sealed partial class MediaMatchCommandLine
         {
             Description = "Select the most recent undoable operation."
         };
-        var yes = new Option<bool>("--yes", "-y")
+        var yes = new Option<bool>("--yes", "-y", "--confirm")
         {
             Description = "Apply the selected undo operation."
         };
@@ -474,7 +563,10 @@ public sealed partial class MediaMatchCommandLine
         var pattern = StringOption("--pattern", "Rename template for all selected media.");
         var movieFormat = StringOption("--movie-format", "Rename template for movies.");
         var episodeFormat = StringOption("--episode-format", "Rename template for episodes.");
-        var outputRoot = StringOption("--output", "Authorized output root.", "--output-root");
+        var outputRoot = StringOption(
+            "--output-root",
+            "Authorized output root. The --output spelling is deprecated.",
+            "--output");
         var movieRoot = StringOption("--movie-directory", "Authorized output root for movies.");
         var episodeRoot = StringOption("--episode-directory", "Authorized output root for episodes.");
         var dryRun = new Option<bool>("--dry-run", "--test")
@@ -488,10 +580,11 @@ public sealed partial class MediaMatchCommandLine
         var ignore = RepeatableStringOption("--ignore", "Regular expression or path pattern to ignore.");
         var media = StringOption("--media", "Override detected media type: auto, movie, episode, or music.");
         var action = StringOption("--action", "File action: move, copy, hardlink, clone, or test.");
+        action.CompletionSources.Add(RenameActionNames.ToArray());
         var apply = StringOption("--apply", "Comma-separated supported post-process actions.");
         var savePlan = StringOption("--save-plan", "Save an immutable reviewed-plan candidate after preview.");
         var plan = StringOption("--plan", "Load and validate an immutable reviewed plan.");
-        var yes = new Option<bool>("--yes", "-y")
+        var yes = new Option<bool>("--yes", "-y", "--confirm")
         {
             Description = "Authorize exact application of a validated reviewed plan."
         };
@@ -546,8 +639,7 @@ public sealed partial class MediaMatchCommandLine
 
             var actionValue = result.GetValue(action);
             if (actionValue is not null &&
-                !new[] { "move", "copy", "hardlink", "clone", "test" }
-                    .Contains(actionValue, StringComparer.OrdinalIgnoreCase))
+                !RenameActionNames.Contains(actionValue, StringComparer.OrdinalIgnoreCase))
             {
                 result.AddError(
                     $"Invalid action: {actionValue}. Valid options: move, copy, hardlink, clone, test.");
@@ -557,13 +649,25 @@ public sealed partial class MediaMatchCommandLine
             ValidateReplacementOptions(result.GetValue(replaceAfter), "--replace-after", result);
         });
         command.SetAction(
-            (parseResult, cancellationToken) =>
+            async (parseResult, cancellationToken) =>
             {
                 var actionValue = parseResult.GetValue(action);
                 var parsedAction = actionValue is null
                     ? RenameAction.Move
                     : Enum.Parse<RenameAction>(actionValue, ignoreCase: true);
-                return ExecuteAsync(
+                var requestOutput = CreateOutputOptions(parseResult, common);
+                if (requestOutput.Format == CommandOutputFormat.Table &&
+                    parseResult.GetResult(outputRoot)?.IdentifierToken?.Value == "--output")
+                {
+                    await output.WriteAsync(
+                        CommandOutputEvent.CreateMessage(
+                            operationId,
+                            0,
+                            "Warning: 'rename --output' is deprecated; use '--output-root'.",
+                            CommandMessageSeverity.Warning),
+                        cancellationToken).ConfigureAwait(false);
+                }
+                return await ExecuteAsync(
                     new RenameRequest(
                         CombinePaths(parseResult.GetValue(pathsArgument), parseResult.GetValue(path)),
                         parseResult.GetValue(pattern),
@@ -623,7 +727,7 @@ public sealed partial class MediaMatchCommandLine
                     workingDirectory,
                     output,
                     interaction,
-                    cancellationToken);
+                    cancellationToken).ConfigureAwait(false);
             });
         return command;
     }
@@ -882,7 +986,7 @@ public sealed partial class MediaMatchCommandLine
                     cancellationToken));
         command.Add(update);
 
-        var yes = new Option<bool>("--yes", "-y")
+        var yes = new Option<bool>("--yes", "-y", "--confirm")
         {
             Description = "Remove the local IMDb index without confirmation."
         };
@@ -911,6 +1015,8 @@ public sealed partial class MediaMatchCommandLine
         ICommandInteraction interaction,
         CancellationToken cancellationToken)
     {
+        if (PrepareRequest is not null)
+            request = PrepareRequest(request);
         var context = new CommandExecutionContext(
             operationId,
             workingDirectory,
@@ -978,17 +1084,22 @@ public sealed partial class MediaMatchCommandLine
         return executionResult.ExitCode;
     }
 
-    private static CommonOptions CreateCommonOptions(RootCommand root)
+    private static CommonOptions CreateCommonOptions(
+        RootCommand root,
+        string? environmentFormat)
     {
-        var format = new Option<string>("--format")
+        var format = new Option<string>("--output-format", "-o", "--format")
         {
-            Description = "Output format: table or json.",
-            DefaultValueFactory = _ => "table",
+            Description =
+                $"Output format: table, json, or json-compact (default: table; env {CommandOutputOptions.EnvironmentVariable}). " +
+                "--format is an alias.",
+            HelpName = "table|json|json-compact",
             Recursive = true
         };
+        format.CompletionSources.Add(CommandOutputOptions.FormatNames.ToArray());
         var json = new Option<bool>("--json")
         {
-            Description = "Emit the stable JSON envelope (equivalent to --format json).",
+            Description = "Emit the stable JSON envelope (alias of --output-format json).",
             Recursive = true
         };
         var quiet = new Option<bool>("--quiet", "-q")
@@ -1006,7 +1117,7 @@ public sealed partial class MediaMatchCommandLine
             Description = "Disable terminal styling; native structured output is already unstyled.",
             Recursive = true
         };
-        var batch = new Option<bool>("--batch", "--non-interactive")
+        var batch = new Option<bool>("--batch", "--non-interactive", "--no-input")
         {
             Description = "Never prompt for candidate choice or confirmation.",
             Recursive = true
@@ -1039,10 +1150,9 @@ public sealed partial class MediaMatchCommandLine
         {
             var value = result.GetValue(format);
             if (value is not null &&
-                !string.Equals(value, "table", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(value, "json", StringComparison.OrdinalIgnoreCase))
+                !CommandOutputOptions.TryParseFormat(value, out _, out _))
             {
-                result.AddError("--format must be either table or json.");
+                result.AddError(FormatError);
             }
 
             var configurationError = CommandConfigurationResolver.Validate(
@@ -1061,23 +1171,42 @@ public sealed partial class MediaMatchCommandLine
             batch,
             configIgnore,
             configPath,
-            configDump);
+            configDump,
+            string.IsNullOrWhiteSpace(environmentFormat) ? null : environmentFormat.Trim());
     }
+
+    private const string FormatError =
+        "--output-format must be table, json, or json-compact.";
+
+    private const string EnvironmentFormatError =
+        $"{CommandOutputOptions.EnvironmentVariable} must be table, json, or json-compact.";
+
+    private static readonly string[] RenameActionNames =
+        ["move", "copy", "hardlink", "clone", "test"];
 
     private static CommandOutputOptions CreateOutputOptions(
         ParseResult parseResult,
-        CommonOptions common) =>
-        new(
-            parseResult.GetValue(common.Json) ||
-            string.Equals(parseResult.GetValue(common.Format), "json", StringComparison.OrdinalIgnoreCase)
-                ? CommandOutputFormat.Json
-                : CommandOutputFormat.Table,
+        CommonOptions common)
+    {
+        var explicitFormat = parseResult.GetValue(common.Format);
+        var (format, compact) = parseResult.GetValue(common.Json)
+            ? (CommandOutputFormat.Json, false)
+            : CommandOutputOptions.TryParseFormat(
+                explicitFormat ?? common.EnvironmentFormat,
+                out var parsed,
+                out var parsedCompact)
+                ? (parsed, parsedCompact)
+                : (CommandOutputFormat.Table, false);
+        return new(
+            format,
             parseResult.GetValue(common.Quiet),
             parseResult.GetValue(common.Verbose),
             parseResult.GetValue(common.NoStyle),
             parseResult.GetValue(common.Batch),
             parseResult.GetValue(common.ConfigIgnore),
-            parseResult.GetValue(common.ConfigPath));
+            parseResult.GetValue(common.ConfigPath),
+            compact);
+    }
 
     private static Option<string[]> PathOption() =>
         new("--path", "-p")
@@ -1140,7 +1269,11 @@ public sealed partial class MediaMatchCommandLine
                     parseResult.GetResult(option) is { Implicit: false })
                 .Select(option =>
                     CommandConfigurationKeys.Normalize(
-                        option.Name.TrimStart('-'))));
+                        option.Name.TrimStart('-')))
+                .Concat(common.EnvironmentFormat is not null &&
+                        CommandOutputOptions.TryParseFormat(common.EnvironmentFormat, out _, out _)
+                    ? ["format"]
+                    : []));
 
     private ProviderSelectionOptionSet CreateProviderSelectionOptions()
     {
@@ -1310,17 +1443,20 @@ public sealed partial class MediaMatchCommandLine
         };
     }
 
-    private static string GetCommandName(ParseResult parseResult) =>
-        parseResult.CommandResult.Command.Name switch
+    private static string GetCommandName(ParseResult parseResult)
+    {
+        var names = new List<string>();
+        for (Command? command = parseResult.CommandResult.Command;
+             command is not null and not RootCommand;
+             command = command.Parents.OfType<Command>().FirstOrDefault())
         {
-            "set" => "config set",
-            "get" => "config get",
-            "list" => "config list",
-            "check" => "config check",
-            "dump" => "config dump",
-            "show" => "config recovery show",
-            var command => command
-        };
+            names.Insert(0, command.Name);
+        }
+
+        return names.Count == 0
+            ? parseResult.CommandResult.Command.Name
+            : string.Join(' ', names);
+    }
 
     private static IReadOnlyList<string> ResolveHelpAlias(
         Command root,
@@ -1509,7 +1645,8 @@ public sealed partial class MediaMatchCommandLine
         Option<bool> Batch,
         Option<bool> ConfigIgnore,
         Option<string> ConfigPath,
-        Option<bool> ConfigDump);
+        Option<bool> ConfigDump,
+        string? EnvironmentFormat = null);
 
     private sealed class ProviderSelectionOptionSet
     {

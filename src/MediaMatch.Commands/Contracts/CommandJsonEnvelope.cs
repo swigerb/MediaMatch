@@ -11,33 +11,55 @@ public static class CommandJsonEnvelope
         WriteIndented = true
     };
 
+    private static readonly JsonSerializerOptions CompactOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = false
+    };
+
+    /// <summary>Returns whether raw arguments explicitly request any JSON output format.</summary>
     public static bool IsRequested(IEnumerable<string> arguments)
     {
         var values = arguments.ToArray();
         for (var index = 0; index < values.Length; index++)
         {
-            if (values[index].Equals("--format", StringComparison.OrdinalIgnoreCase))
-                return index + 1 < values.Length &&
-                    values[index + 1].Equals("json", StringComparison.OrdinalIgnoreCase);
-
-            if (values[index].Equals("--format=json", StringComparison.OrdinalIgnoreCase) ||
-                values[index].Equals("--json", StringComparison.OrdinalIgnoreCase))
-            {
+            var value = values[index];
+            if (value == "--")
+                break;
+            if (value.Equals("--json", StringComparison.OrdinalIgnoreCase))
                 return true;
-            }
+            if (IsFormatOption(value))
+                return index + 1 < values.Length && IsJsonFormat(values[index + 1]);
+
+            var separator = value.IndexOfAny(['=', ':']);
+            if (separator > 0 && IsFormatOption(value[..separator]))
+                return IsJsonFormat(value[(separator + 1)..]);
         }
 
         return false;
     }
 
+    private static bool IsFormatOption(string value) =>
+        value.Equals("--format", StringComparison.OrdinalIgnoreCase) ||
+        value.Equals("--output-format", StringComparison.OrdinalIgnoreCase) ||
+        value.Equals("-o", StringComparison.Ordinal);
+
+    private static bool IsJsonFormat(string value) =>
+        CommandOutputOptions.TryParseFormat(value, out var format, out _) &&
+        format == CommandOutputFormat.Json;
+
     public static string Serialize(CommandExecutionResult result) =>
+        Serialize(result, compact: false);
+
+    public static string Serialize(CommandExecutionResult result, bool compact) =>
         Serialize(
             result.Command,
             result.Status,
             result.ExitCode,
             result.Items,
             result.EffectiveErrors,
-            result.Message);
+            result.Message,
+            compact);
 
     public static string Serialize(
         string command,
@@ -45,16 +67,31 @@ public static class CommandJsonEnvelope
         int exitCode,
         object? items = null,
         IReadOnlyList<string>? errors = null,
-        string? message = null) =>
-        JsonSerializer.Serialize(
-            new
-            {
-                command,
-                status,
-                exitCode,
-                items,
-                errors = errors ?? [],
-                message
-            },
-            Options);
+        string? message = null,
+        bool compact = false,
+        object? context = null) =>
+        context is null
+            ? JsonSerializer.Serialize(
+                new
+                {
+                    command,
+                    status,
+                    exitCode,
+                    items,
+                    errors = errors ?? [],
+                    message
+                },
+                compact ? CompactOptions : Options)
+            : JsonSerializer.Serialize(
+                new
+                {
+                    command,
+                    status,
+                    exitCode,
+                    items,
+                    errors = errors ?? [],
+                    message,
+                    context
+                },
+                compact ? CompactOptions : Options);
 }

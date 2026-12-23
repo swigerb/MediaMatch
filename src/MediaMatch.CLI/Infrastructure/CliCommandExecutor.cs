@@ -1,6 +1,10 @@
+using MediaMatch.Application.Services;
 using MediaMatch.CLI.Commands;
 using MediaMatch.Commands;
 using ISecureCredentialStore = MediaMatch.Core.Configuration.ISecureCredentialStore;
+using ISettingsRepository = MediaMatch.Core.Configuration.ISettingsRepository;
+using ILiveSettingsService = MediaMatch.Core.Configuration.ILiveSettingsService;
+using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,7 +13,8 @@ namespace MediaMatch.CLI.Infrastructure;
 
 internal sealed class CliCommandExecutor(
     IServiceProvider services,
-    CommandConfigurationArguments? parsedConfiguration = null) : ICommandExecutor
+    CommandConfigurationArguments? parsedConfiguration = null,
+    Func<string, string?>? environment = null) : ICommandExecutor
 {
     public async Task<CommandExecutionResult> ExecuteAsync(
         CommandRequest request,
@@ -91,6 +96,14 @@ internal sealed class CliCommandExecutor(
         using var settingsScope = configuration.RequiresInvocationScope
             ? invocationSettingsContext!.BeginSettings(configuration.Settings)
             : null;
+        var parityResult = await ExecuteParityAsync(
+                request,
+                context,
+                configuration,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (parityResult is not null)
+            return parityResult;
         var indexResult = await ExecuteIndexAsync(
                 request,
                 context,
@@ -273,9 +286,84 @@ internal sealed class CliCommandExecutor(
         }
 
         return await new UndoCommandHandler(service)
+            {
+                AuditLog = services.GetService<IRenameAuditLog>(),
+                AuditHost = RenameAuditHosts.Cli,
+                HostVersion = HostInfo().Version,
+                RequireConfirmNonInteractive = services
+                    .GetRequiredService<CommandConfigurationSnapshot>()
+                    .Settings
+                    .CommandDefaults
+                    .RequireConfirmNonInteractive,
+                PromptToApply = true
+            }
             .ExecuteAsync(undo, context, cancellationToken)
             .ConfigureAwait(false);
     }
+
+    private async Task<CommandExecutionResult?> ExecuteParityAsync(
+        CommandRequest request,
+        CommandExecutionContext context,
+        CommandConfigurationSnapshot configuration,
+        CancellationToken cancellationToken)
+    {
+        switch (request)
+        {
+            case HistoryListRequest or HistoryShowRequest or HistoryExportRequest or HistoryClearRequest:
+                return await new HistoryCommandHandler(
+                        services.GetRequiredService<IRenameHistoryService>())
+                    .ExecuteAsync(request, context, cancellationToken)
+                    .ConfigureAwait(false);
+            case ContextGetRequest or ContextSetRequest or ContextUnsetRequest or ContextKeyListRequest:
+                return await new ContextCommandHandler(
+                        services.GetRequiredService<ISettingsRepository>(),
+                        configuration.Settings,
+                        DataSources(),
+                        environment,
+                        services.GetService<ILiveSettingsService>() is { } live
+                            ? live.ApplySavedAsync
+                            : null)
+                    .ExecuteAsync(request, context, cancellationToken)
+                    .ConfigureAwait(false);
+            case TemplateTestRequest template:
+                return await new TemplateCommandHandler(services.GetService<IExpressionEngine>())
+                    .ExecuteAsync(template, context, cancellationToken)
+                    .ConfigureAwait(false);
+            case PresetListRequest or PresetShowRequest:
+                return await new PresetCommandHandler(configuration.Settings)
+                    .ExecuteAsync(request, context, cancellationToken)
+                    .ConfigureAwait(false);
+            case LookupRequest lookup:
+                return await new LookupCommandHandler(
+                        services.GetRequiredService<IMediaProviderRegistry>(),
+                        DataSources(),
+                        configuration.Settings)
+                    .ExecuteAsync(lookup, context, cancellationToken)
+                    .ConfigureAwait(false);
+            case InfoRequest info:
+                return await new InfoCommandHandler(HostInfo())
+                    .ExecuteAsync(info, context, cancellationToken)
+                    .ConfigureAwait(false);
+            case UpgradeRequest upgrade:
+                return await new UpgradeCommandHandler(HostInfo(), services.GetService<IReleaseFeed>())
+                    .ExecuteAsync(upgrade, context, cancellationToken)
+                    .ConfigureAwait(false);
+            default:
+                return null;
+        }
+    }
+
+    private RegisteredDataSourceCatalog DataSources() =>
+        new(
+            services.GetServices<IMovieProvider>(),
+            services.GetServices<IEpisodeProvider>(),
+            services.GetService<IMediaProviderRegistry>());
+
+    private CommandHostInfo HostInfo() =>
+        services.GetService<CommandHostInfo>() ?? CreateHostInfo(services.GetService<CliPaths>() ?? new CliPaths());
+
+    internal static CommandHostInfo CreateHostInfo(CliPaths paths) =>
+        CommandHostInfo.Create(RenameAuditHosts.Cli, typeof(CliCommandExecutor).Assembly, paths);
 
     private async Task<CommandExecutionResult?> ExecuteIndexAsync(
         CommandRequest request,

@@ -121,6 +121,12 @@ public sealed class CommandDefaultSettings
     public string? OutputRoot { get; set; }
     public List<ReplacementRule> ReplacementsBefore { get; set; } = [];
     public List<ReplacementRule> ReplacementsAfter { get; set; } = [];
+
+    /// <summary>Default media directory used when a path-taking command receives no path.</summary>
+    public string? MediaDirectory { get; set; }
+
+    /// <summary>Refuses unreviewed non-interactive mutations unless they are explicitly confirmed (opt-in).</summary>
+    public bool RequireConfirmNonInteractive { get; set; }
 }
 
 /// <summary>

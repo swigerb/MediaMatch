@@ -56,7 +56,9 @@ public static class CommandConfigurationKeys
         "post_actions",
         "output",
         "replace_before",
-        "replace_after"
+        "replace_after",
+        "media_dir",
+        "require_confirm_noninteractive"
     ];
 
     /// <summary>Gets the supported stable configuration keys.</summary>
@@ -100,6 +102,7 @@ public static class CommandConfigurationKeys
             "action" => "rename_action",
             "apply" => "post_actions",
             "output_root" => "output",
+            "output_format" => "format",
             var normalized => normalized
         };
 
@@ -159,6 +162,9 @@ public static class CommandConfigurationKeys
                 settings.CommandDefaults.ReplacementsBefore),
             "replace_after" => ReplacementRules(
                 settings.CommandDefaults.ReplacementsAfter),
+            "media_dir" => settings.CommandDefaults.MediaDirectory ?? string.Empty,
+            "require_confirm_noninteractive" => Boolean(
+                settings.CommandDefaults.RequireConfirmNonInteractive),
             _ => throw Unsupported(key)
         };
 
@@ -278,7 +284,8 @@ public static class CommandConfigurationKeys
                 {
                     "table" => "table",
                     "json" => "json",
-                    _ => throw new ArgumentException($"'{key}' must be either table or json.")
+                    "json-compact" or "json_compact" => "json-compact",
+                    _ => throw new ArgumentException($"'{key}' must be table, json, or json-compact.")
                 };
                 break;
             case "recursive":
@@ -363,6 +370,12 @@ public static class CommandConfigurationKeys
                     key,
                     ParseReplacementRules(key, value));
                 break;
+            case "media_dir":
+                settings.CommandDefaults.MediaDirectory = ParseOptionalText(key, value);
+                break;
+            case "require_confirm_noninteractive":
+                settings.CommandDefaults.RequireConfirmNonInteractive = ParseBoolean(key, value);
+                break;
             default:
                 throw Unsupported(key);
         }
@@ -379,7 +392,8 @@ public static class CommandConfigurationKeys
         switch (normalized)
         {
             case "batch" or "verbose" or "no_style" or "quiet" or "recursive" or
-                "lower" or "scene" or "no_guess" or "no_overwrite" or "dry_run":
+                "lower" or "scene" or "no_guess" or "no_overwrite" or "dry_run" or
+                "require_confirm_noninteractive":
                 RequireKind(normalized, value, JsonValueKind.True, JsonValueKind.False);
                 Set(settings, normalized, Boolean(value.GetBoolean()));
                 break;
@@ -413,7 +427,8 @@ public static class CommandConfigurationKeys
                 else
                     defaults.ReplacementsAfter = ValidateReplacements(normalized, rules);
                 break;
-            case "media" or "language" or "movie_api" or "episode_api" or "anime_api" or "output":
+            case "media" or "language" or "movie_api" or "episode_api" or "anime_api" or "output" or
+                "media_dir":
                 RequireKind(normalized, value, JsonValueKind.String, JsonValueKind.Null);
                 Set(settings, normalized, value.ValueKind is JsonValueKind.Null
                     ? string.Empty
@@ -733,12 +748,12 @@ public static class CommandConfigurationResolver
         if (configurationPath is not null && string.IsNullOrWhiteSpace(configurationPath))
             return "--config-path cannot be empty.";
         if (ignoreConfiguration &&
-            commandName is "config set" or "config recovery show")
+            commandName is "config set" or "config recovery show" or "context set" or "context unset")
         {
             return "--config-ignore cannot be combined with this configuration command.";
         }
         if (configurationPath is not null &&
-            commandName is "config set" or "config recovery show")
+            commandName is "config set" or "config recovery show" or "context set" or "context unset")
         {
             return "--config-path cannot be combined with this configuration command.";
         }

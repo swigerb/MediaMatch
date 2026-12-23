@@ -585,6 +585,15 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
     }
 
     /// <inheritdoc />
+    public Task<bool> IsLastOperationUndoneAsync(CancellationToken ct = default) =>
+        WithJournalLockAsync(async () =>
+        {
+            var journal = await LoadJournalAsync().ConfigureAwait(false);
+            return journal.LastOrDefault()?.State == UndoEntryState.Undone &&
+                journal.All(entry => entry.State is UndoEntryState.Undone or UndoEntryState.RolledBack);
+        }, ct);
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<UndoEntry>> GetJournalAsync()
     {
         return await WithJournalLockAsync(async () =>

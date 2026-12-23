@@ -573,10 +573,12 @@ public sealed class ApplicationCommandExecutorTests
         var settings = new Mock<ISettingsRepository>();
         settings.Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AppSettings());
+        var audit = new RenameAuditLog(root.FullName);
         var executor = CreateExecutor(
             settings.Object,
             Mock.Of<IFileOrganizationService>(),
-            undoService: undo);
+            undoService: undo,
+            auditLog: audit);
         var previewRequest = new UndoRequest(
             sessionId,
             Last: false,
@@ -596,6 +598,12 @@ public sealed class ApplicationCommandExecutorTests
             preview.ExitCode.Should().Be(MediaMatchExitCodes.Success);
             preview.Items!.Value.EnumerateArray().Single()
                 .GetProperty("preview").GetBoolean().Should().BeTrue();
+            File.Exists(audit.FilePath).Should().BeFalse();
+            var history = await executor.ExecuteAsync(
+                new HistoryListRequest(null, previewRequest.Output),
+                CreateContext(root.FullName, new RecordingConsoleOutput(), outputOptions: previewRequest.Output));
+            history.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+            history.Items!.Value.GetArrayLength().Should().Be(1);
             File.Exists(original).Should().BeFalse();
             File.Exists(destination).Should().BeTrue();
 
@@ -612,6 +620,11 @@ public sealed class ApplicationCommandExecutorTests
                 .GetProperty("succeeded").GetBoolean().Should().BeTrue();
             File.Exists(original).Should().BeTrue();
             File.Exists(destination).Should().BeFalse();
+            var record = JsonSerializer.Deserialize<JsonElement>((await File.ReadAllLinesAsync(audit.FilePath)).Single());
+            record.GetProperty("host").GetString().Should().Be("console");
+            record.GetProperty("batchId").GetGuid().Should().Be(sessionId);
+            record.GetProperty("event").GetString().Should().Be("undo");
+            record.GetProperty("items")[0].GetProperty("result").GetString().Should().Be("undone");
         }
         finally
         {
@@ -1370,8 +1383,11 @@ public sealed class ApplicationCommandExecutorTests
         }
     }
 
-    [Fact]
-    public async Task ExecuteAsync_ConfigIgnoreSet_IsRejectedBeforeSideEffects()
+    [Theory]
+    [InlineData("config set")]
+    [InlineData("context set")]
+    [InlineData("context unset")]
+    public async Task ExecuteAsync_ConfigIgnoreSet_IsRejectedBeforeSideEffects(string command)
     {
         var settings = new Mock<ISettingsRepository>(MockBehavior.Strict);
         var preview = new Mock<IRenamePreviewService>(MockBehavior.Strict);
@@ -1380,7 +1396,12 @@ public sealed class ApplicationCommandExecutorTests
             Mock.Of<IFileOrganizationService>(),
             previewService: preview.Object);
         var output = new CommandOutputOptions(IgnoreConfiguration: true);
-        CommandRequest request = new ConfigSetRequest("tmdb_api_key", "ignored", output);
+        CommandRequest request = command switch
+        {
+            "context set" => new ContextSetRequest("language", "es", output),
+            "context unset" => new ContextUnsetRequest([], true, output),
+            _ => new ConfigSetRequest("tmdb_api_key", "ignored", output)
+        };
 
         var result = await executor.ExecuteAsync(
             request,

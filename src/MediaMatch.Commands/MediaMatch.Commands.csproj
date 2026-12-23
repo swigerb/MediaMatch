@@ -9,6 +9,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="SKILL.md" LogicalName="MediaMatch.Commands.SKILL.md" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\MediaMatch.Application\MediaMatch.Application.csproj" />
   </ItemGroup>
 
