@@ -7,7 +7,7 @@ namespace MediaMatch.Application.Services;
 /// <summary>
 /// Resolves persisted workflow settings for production GUI and CLI hosts.
 /// </summary>
-public sealed class ProductionWorkflowSettings
+public sealed class ProductionWorkflowSettings : IRenameRequestPlanner
 {
     private readonly MediaDetector _detector;
 
@@ -16,6 +16,52 @@ public sealed class ProductionWorkflowSettings
     {
         ArgumentNullException.ThrowIfNull(detector);
         _detector = detector;
+    }
+
+    public RenameRequestPlan Plan(
+        AppSettings settings,
+        IReadOnlyList<string> files,
+        RenameRequestOptions options)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var targets = new Dictionary<string, RenameTarget>(comparer);
+        var directory = options.WorkingDirectory ?? Directory.GetCurrentDirectory();
+        foreach (var file in files)
+        {
+            var primary = CompanionFileMatcher.FindOwningPrimary(file, files) ?? file;
+            var type = options.MediaType ?? _detector.DetectMediaType(primary);
+            var movie = type == MediaType.Movie;
+            var format = movie ? options.MovieFormat : options.EpisodeFormat;
+            var pattern = SelectRenamePattern(
+                settings, primary,
+                !string.IsNullOrWhiteSpace(options.Pattern) ? options.Pattern :
+                !string.IsNullOrWhiteSpace(format) ? format : null,
+                options.Preset, type);
+            var root = options.OutputRoot ?? (movie ? options.MovieOutputRoot : options.EpisodeOutputRoot);
+            var explicitOutput = !string.IsNullOrWhiteSpace(root);
+            if (!explicitOutput)
+                root = options.Preset?.OutputFolder;
+            if (string.IsNullOrWhiteSpace(root) && options.Preset?.InPlace != true)
+                root = movie ? settings.OutputFolders.MoviesRoot : settings.OutputFolders.SeriesRoot;
+
+            var inPlace = string.IsNullOrWhiteSpace(root);
+            try
+            {
+                var output = inPlace
+                    ? Path.GetDirectoryName(Path.GetFullPath(file, directory))
+                        ?? throw new InvalidOperationException($"Cannot determine the source folder for {file}.")
+                    : Path.GetFullPath(root!, directory);
+                if (!inPlace && File.Exists(output))
+                    throw new InvalidOperationException($"Output path is a file: {output}");
+                targets[file] = new RenameTarget(type, pattern, Path.TrimEndingDirectorySeparator(output), inPlace, explicitOutput);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                throw new InvalidOperationException($"Output root is invalid: {ex.Message}", ex);
+            }
+        }
+
+        return new RenameRequestPlan(targets);
     }
 
     /// <summary>

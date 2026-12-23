@@ -296,7 +296,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private readonly INavigationService? _navigationService;
     private readonly DatasourceMenuCatalog _datasourceCatalog;
     private readonly MediaFileDiscovery _mediaFileDiscovery;
-    private readonly ProductionWorkflowSettings _workflowSettings;
+    private readonly IRenameRequestPlanner _workflowSettings;
     private readonly IChecksumService _checksumService;
     private readonly IMediaInfoService? _mediaInfoService;
     private readonly ILogger<HomeViewModel> _logger;
@@ -4293,58 +4293,12 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             ? new AppSettings()
             : await _settingsRepository.LoadAsync();
         ct.ThrowIfCancellationRequested();
-        var identityPaths = filePaths.ToDictionary(
-            path => path,
-            path => CompanionFileMatcher.FindOwningPrimary(path, filePaths) ?? path,
-            OperatingSystem.IsWindows()
-                ? StringComparer.OrdinalIgnoreCase
-                : StringComparer.Ordinal);
-        var patterns = filePaths.ToDictionary(
-            path => path,
-            path => _workflowSettings.SelectRenamePattern(
-                settings,
-                identityPaths[path],
-                preset: preset),
-            OperatingSystem.IsWindows()
-                ? StringComparer.OrdinalIgnoreCase
-                : StringComparer.Ordinal);
-        if (!string.IsNullOrWhiteSpace(preset?.OutputFolder))
-        {
-            return new PreviewConfiguration(
-                patterns,
-                Path.GetFullPath(preset.OutputFolder),
-                InPlace: false);
-        }
-
-        if (preset?.InPlace == true)
-        {
-            var sourceRoot = RenamePlanDestinationNormalizer.GetCommonSourceRoot(filePaths);
-            return new PreviewConfiguration(patterns, sourceRoot, InPlace: true);
-        }
-
-        var detector = new MediaDetector();
-        var outputRoots = filePaths
-            .Select(path =>
-                detector.DetectMediaType(identityPaths[path]) == MediaType.Movie
-                    ? settings.OutputFolders.MoviesRoot
-                    : settings.OutputFolders.SeriesRoot)
-            .Distinct(OperatingSystem.IsWindows()
-                ? StringComparer.OrdinalIgnoreCase
-                : StringComparer.Ordinal)
-            .ToList();
-
-        if (outputRoots.All(string.IsNullOrWhiteSpace))
-        {
-            var planRoot = RenamePlanDestinationNormalizer.GetCommonSourceRoot(filePaths);
-            return new PreviewConfiguration(patterns, planRoot, InPlace: true);
-        }
-        if (outputRoots.Count > 1)
-        {
-            throw new InvalidOperationException(
-                "Movies and TV files require different output roots. Select a preset output folder or process each media type separately.");
-        }
-
-        return new PreviewConfiguration(patterns, Path.GetFullPath(outputRoots[0]), InPlace: false);
+        var plan = _workflowSettings.Plan(settings, filePaths, new(preset));
+        var (root, inPlace) = plan.RequireSingleDestination();
+        var patterns = plan.Targets.ToDictionary(
+            pair => pair.Key, pair => pair.Value.Pattern,
+            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        return new PreviewConfiguration(patterns, root, inPlace);
     }
     private void UpdateStatusMessage()
     {

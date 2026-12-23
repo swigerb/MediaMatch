@@ -1,5 +1,6 @@
 using FluentAssertions;
 using MediaMatch.Application.Services;
+using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 
@@ -7,6 +8,35 @@ namespace MediaMatch.Application.Tests.Services;
 
 public sealed class RenamePlanDestinationNormalizerTests
 {
+    [Fact]
+    public void Plan_MixedMediaAndCompanions_PreservesPerFilePatternsButRequiresOneAuthorizedRoot()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var movie = Path.Combine(root, "Example.2020.mkv");
+        var subtitle = Path.Combine(root, "Example.2020.en.srt");
+        var episode = Path.Combine(root, "Example.S01E01.mkv");
+        string[] files = [movie, subtitle, episode];
+        var settings = new AppSettings
+        {
+            OutputFolders = new OutputFolderSettings { MoviesRoot = "movies", SeriesRoot = "series" }
+        };
+        IRenameRequestPlanner planner = new ProductionWorkflowSettings(new());
+        var options = new RenameRequestOptions(MovieFormat: "film", EpisodeFormat: "tv", WorkingDirectory: root);
+        var plan = planner.Plan(settings, files, options);
+
+        plan.Targets[subtitle].Should().Be(plan.Targets[movie]);
+        plan.Targets[movie].OutputRoot.Should().Be(Path.Combine(root, "movies"));
+        plan.Targets[episode].OutputRoot.Should().Be(Path.Combine(root, "series"));
+        plan.Invoking(p => p.RequireSingleDestination()).Should().Throw<InvalidOperationException>();
+        var partial = planner.Plan(settings, files, options with { MovieOutputRoot = "series" });
+        partial.Invoking(p => p.RequireSingleDestination()).Should().Throw<InvalidOperationException>();
+
+        var combined = planner.Plan(settings, files, options with { OutputRoot = "library" });
+        combined.RequireSingleDestination().Should().Be((Path.Combine(root, "library"), false));
+        combined.Targets[movie].Pattern.Should().Be("film");
+        combined.Targets[episode].Pattern.Should().Be("tv");
+    }
+
     [Fact]
     public void Normalize_InPlace_FlattensIntoEachSourceFolderWithinCommonRoot()
     {

@@ -41,6 +41,16 @@ source and is not release evidence.
 
 ## Scan and match migration
 
+The terminal, native console, Windows preview and portable preview share one
+rename planner. Companions use their primary file's media type. Explicit
+patterns and roots override per-media options, then the selected preset, then
+the saved defaults. Without a configured root, each file stays in its source
+folder. Independent previews can show separate destinations, but a single
+reviewed batch cannot mix roots, in-place and redirected files, or an explicit
+per-media destination with an implicit one. Choose one `--output-root` or split
+the batch. Symlink and reflink actions remain desktop-only; the CLI does not
+silently substitute a different operation.
+
 `scan` is the compatibility command for the pre-migration `match` behavior: it
 detects file media type without metadata lookup. `match` now performs metadata
 lookup and returns resolved provider, provider ID, year, confidence and

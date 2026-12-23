@@ -18,8 +18,7 @@ internal sealed class PortableHomePageCoordinator
 {
     private readonly IRenamePreviewService _previewService;
     private readonly ISettingsRepository _settingsRepository;
-    private readonly MediaDetector _mediaDetector;
-    private readonly ProductionWorkflowSettings _workflowSettings;
+    private readonly IRenameRequestPlanner _planner;
 
     public PortableHomePageCoordinator(
         IRenamePreviewService previewService,
@@ -28,8 +27,7 @@ internal sealed class PortableHomePageCoordinator
     {
         _previewService = previewService;
         _settingsRepository = settingsRepository;
-        _mediaDetector = new MediaDetector();
-        _workflowSettings = workflowSettings ?? new ProductionWorkflowSettings(_mediaDetector);
+        _planner = workflowSettings ?? new ProductionWorkflowSettings(new MediaDetector());
     }
 
     public async Task<IReadOnlyList<string>> PreviewAsync(
@@ -40,16 +38,16 @@ internal sealed class PortableHomePageCoordinator
             return [];
 
         var settings = await _settingsRepository.LoadAsync(cancellationToken);
+        var targets = _planner.Plan(settings, paths, new()).Targets;
         var previews = new List<string>(paths.Count);
         foreach (var path in paths)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var pattern = _workflowSettings.SelectRenamePattern(settings, path);
-            var outputRoot = GetOutputRoot(settings, path);
+            var target = targets[path];
             var plan = await _previewService.PreviewPlanAsync(
                 [path],
-                pattern,
-                outputRoot,
+                target.Pattern,
+                target.OutputRoot,
                 RenameAction.Test,
                 cancellationToken);
             var result = plan.Items.FirstOrDefault(
@@ -68,18 +66,6 @@ internal sealed class PortableHomePageCoordinator
         }
 
         return previews;
-    }
-
-    private string GetOutputRoot(AppSettings settings, string path)
-    {
-        var configuredRoot = _mediaDetector.DetectMediaType(path) == MediaType.Movie
-            ? settings.OutputFolders.MoviesRoot
-            : settings.OutputFolders.SeriesRoot;
-        var outputRoot = !string.IsNullOrWhiteSpace(configuredRoot)
-            ? configuredRoot
-            : Path.GetDirectoryName(Path.GetFullPath(path)) ?? Directory.GetCurrentDirectory();
-
-        return Path.GetFullPath(outputRoot);
     }
 
     public static bool IsRuntimeSmokeEnabled =>

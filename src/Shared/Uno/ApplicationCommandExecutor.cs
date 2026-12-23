@@ -39,7 +39,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private readonly ISettingsRepository _settingsRepository;
     private readonly ILiveSettingsService _liveSettings;
     private readonly MediaFileDiscovery _discovery;
-    private readonly ProductionWorkflowSettings _workflowSettings;
+    private readonly IRenameRequestPlanner _workflowSettings;
     private readonly MediaDetector _mediaDetector;
     private readonly IRenamePreviewService _previewService;
     private readonly IFileOrganizationService _organizationService;
@@ -469,8 +469,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 match.IsAmbiguous &&
                 !request.Output.Batch)
             {
-                var selectedCandidate = await SelectCandidateAsync(
-                    context,
+                var selectedCandidate = await CommandCandidatePresentation.SelectAsync(
+                    context.Interaction,
                     files[index],
                     match.Candidates!,
                     ct);
@@ -483,7 +483,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 match = await MatchAsync(
                         files[index],
                         request.MediaType,
-                        selectedCandidate.ToSelection(),
+                        selectedCandidate,
                         RequireExactPipeline(),
                         ct)
                     .ConfigureAwait(false);
@@ -983,23 +983,33 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         IReadOnlyList<string> files,
         CancellationToken ct)
     {
-        var groups = files
-            .GroupBy(
-                file =>
-                {
-                    var destination = GetOutputRoot(
-                        request,
-                        settings,
-                        file,
-                        context.WorkingDirectory);
-                    return new PreviewGroup(
-                        destination.OutputRoot,
-                        SelectPattern(request, settings, file),
-                        destination.InPlace);
-                })
-            .ToArray();
-        if (groups.Length == 0)
+        if (files.Count == 0)
             return Array.Empty<FileOrganizationPlan>();
+
+        var requestPlan = _workflowSettings.Plan(settings, files, new(
+            ProductionWorkflowSettings.FindPreset(settings, request.Preset),
+            TryParseMediaType(request.MediaType, out var requested) ? requested : null,
+            request.Pattern, request.MovieFormat, request.EpisodeFormat,
+            request.OutputRoot, request.MovieOutputRoot, request.EpisodeOutputRoot,
+            context.WorkingDirectory));
+        var groups = files.GroupBy(file =>
+        {
+            var target = requestPlan.Targets[file];
+            return new PreviewGroup(target.OutputRoot, target.Pattern, target.InPlace);
+        }).ToArray();
+        string? commonRoot = null;
+        if (request.SavePlanPath is not null || groups.All(group => group.Key.InPlace))
+        {
+            try
+            {
+                commonRoot = requestPlan.RequireSingleDestination().OutputRoot;
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new ReviewedPlanValidationException(
+                    $"{ex.Message} Saving one reviewed plan requires one output root.", ex);
+            }
+        }
 
         var plans = new List<FileOrganizationPlan>(groups.Length);
         foreach (var group in groups)
@@ -1011,7 +1021,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 var selection = ProviderSelectionConverter.Convert(
                     request.ProviderSelection,
                     request.MediaType,
-                    ResolveMediaType(request.MediaType, file));
+                    requestPlan.Targets[file].MediaType);
                 if (selection is not null)
                 {
                     if (_previewService is not IMatchSelectionPreviewService &&
@@ -1033,8 +1043,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                         selected.Candidates is { Count: >= 1 } &&
                         !request.Output.Batch)
                     {
-                        var candidate = await SelectCandidateAsync(
-                            context,
+                        var candidate = await CommandCandidatePresentation.SelectAsync(
+                            context.Interaction,
                             file,
                             selected.Candidates,
                             ct);
@@ -1046,9 +1056,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                                     file,
                                     group.Key.Pattern,
                                     group.Key.OutputRoot,
-                                    CreateMatchingOptions(
-                                        request,
-                                        candidate.ToSelection()),
+                                    CreateMatchingOptions(request, candidate),
                                     ct)
                                 .ConfigureAwait(false);
                         }
@@ -1083,8 +1091,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                             continue;
                         }
 
-                        var selectedCandidate = await SelectCandidateAsync(
-                            context,
+                        var selectedCandidate = await CommandCandidatePresentation.SelectAsync(
+                            context.Interaction,
                             item.OriginalPath,
                             item.Candidates,
                             ct);
@@ -1104,9 +1112,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                                 item.OriginalPath,
                                 group.Key.Pattern,
                                 group.Key.OutputRoot,
-                                CreateMatchingOptions(
-                                    request,
-                                    selectedCandidate.ToSelection()),
+                                CreateMatchingOptions(request, selectedCandidate),
                                 ct)
                             .ConfigureAwait(false));
                     }
@@ -1127,19 +1133,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 group.Key.InPlace));
         }
 
-        if (!groups.All(group => group.Key.InPlace))
+        if (commonRoot is null || plans.Count == 1)
             return plans;
 
-        string commonRoot;
-        try
-        {
-            commonRoot = RenamePlanDestinationNormalizer.GetCommonSourceRoot(files);
-        }
-        catch (InvalidOperationException ex)
-        {
-            throw new ReviewedPlanValidationException(
-                $"{ex.Message} Specify --output to authorize one explicit destination root.", ex);
-        }
         return new[]
         {
             new FileOrganizationPlan(
@@ -1147,82 +1143,12 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         };
     }
 
-    private string SelectPattern(
-        RenameRequest request,
-        AppSettings settings,
-        string file)
-    {
-        var mediaType = ResolveMediaType(request.MediaType, file);
-        var pattern = request.Pattern ??
-            (mediaType == MediaType.Movie
-                ? request.MovieFormat
-                : request.EpisodeFormat);
-        return _workflowSettings.SelectRenamePattern(
-            settings,
-            file,
-            pattern,
-            ProductionWorkflowSettings.FindPreset(settings, request.Preset),
-            mediaType);
-    }
-
     private static MatchingOptions CreateMatchingOptions(
         RenameRequest request,
         MatchSelection? selection = null)
     {
         TryParseMediaType(request.MediaType, out var requestedMediaType);
-        return new MatchingOptions(
-            requestedMediaType == MediaType.Unknown ? null : requestedMediaType,
-            selection,
-            parsedMetadata: new ParsedMetadataTransformOptions(
-                request.ReplacementsBefore),
-            maxCandidates: request.Hits) { DeferCompanionExpansion = true };
-    }
-
-    private PreviewRoot GetOutputRoot(
-        RenameRequest request,
-        AppSettings settings,
-        string file,
-        string workingDirectory)
-    {
-        var mediaType = ResolveMediaType(request.MediaType, file);
-        var preset = ProductionWorkflowSettings.FindPreset(settings, request.Preset);
-        var configured = mediaType == MediaType.Movie
-            ? request.MovieOutputRoot
-            : request.EpisodeOutputRoot;
-        var requestedRoot = request.OutputRoot ?? configured;
-        if (requestedRoot is not null)
-        {
-            return new PreviewRoot(
-                Resolve(workingDirectory, requestedRoot),
-                InPlace: false);
-        }
-        if (!string.IsNullOrWhiteSpace(preset?.OutputFolder))
-            return new PreviewRoot(
-                Resolve(workingDirectory, preset.OutputFolder),
-                InPlace: false);
-
-        if (preset?.InPlace == true)
-        {
-            return new PreviewRoot(
-                Resolve(
-                    workingDirectory,
-                    Path.GetDirectoryName(file) ?? workingDirectory),
-                InPlace: true);
-        }
-
-        var configuredRoot = mediaType == MediaType.Movie
-            ? settings.OutputFolders.MoviesRoot
-            : settings.OutputFolders.SeriesRoot;
-        if (string.IsNullOrWhiteSpace(configuredRoot))
-        {
-            return new PreviewRoot(
-                Resolve(
-                    workingDirectory,
-                    Path.GetDirectoryName(file) ?? workingDirectory),
-                InPlace: true);
-        }
-
-        return new PreviewRoot(Resolve(workingDirectory, configuredRoot), InPlace: false);
+        return RenameRequestOptions.Matching(requestedMediaType, selection, request.ReplacementsBefore, request.Hits);
     }
 
     private async Task WritePlanAsync(
@@ -1337,36 +1263,6 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 ? path
                 : Path.Combine(workingDirectory, path));
 
-    private async Task<SelectedCandidate?> SelectCandidateAsync(
-        CommandExecutionContext context,
-        string filePath,
-        IReadOnlyList<MatchIdentity> candidates,
-        CancellationToken ct)
-    {
-        if (candidates.Count == 0)
-            return null;
-
-        var selected = await context.Interaction
-            .SelectAsync(
-                $"Select the exact match for {Path.GetFileName(filePath)}.",
-                candidates
-                    .Select((candidate, index) =>
-                        CommandCandidatePresentation.Create(index, candidate))
-                    .ToArray(),
-                ct)
-            .ConfigureAwait(false);
-        return selected is not null &&
-            int.TryParse(
-                selected,
-                NumberStyles.None,
-                CultureInfo.InvariantCulture,
-                out var index) &&
-            index >= 0 &&
-            index < candidates.Count
-                ? new SelectedCandidate(candidates[index], index + 1)
-                : null;
-    }
-
     private MatchingPipeline RequireExactPipeline() =>
         _matchingPipeline as MatchingPipeline
             ?? throw new InvalidOperationException(
@@ -1464,17 +1360,6 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         string Pattern,
         bool InPlace);
 
-    private sealed record PreviewRoot(string OutputRoot, bool InPlace);
-
-    private sealed record SelectedCandidate(MatchIdentity Identity, int CandidateIndex)
-    {
-        public MatchSelection ToSelection() =>
-            string.IsNullOrWhiteSpace(Identity.ProviderId)
-                ? new MatchSelection(
-                    Identity.ProviderSource,
-                    candidateIndex: CandidateIndex)
-                : MatchSelection.FromIdentity(Identity);
-    }
 }
 
 internal static class ConsoleConfigurationKeys

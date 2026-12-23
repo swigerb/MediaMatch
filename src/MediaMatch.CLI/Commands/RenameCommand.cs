@@ -270,7 +270,7 @@ internal sealed class RenameCommand
     private readonly IFileOrganizationService _organizationService;
     private readonly PostProcessPipeline _postProcessPipeline;
     private readonly ReviewedPlanService _reviewedPlanService;
-    private readonly MediaDetector _mediaDetector;
+    private readonly IRenameRequestPlanner _planner;
     private readonly IReadOnlyList<IPostProcessAction> _postActions;
     private readonly AppSettings _appSettings;
     private readonly MetadataCache? _cache;
@@ -292,7 +292,7 @@ internal sealed class RenameCommand
         _organizationService = organizationService;
         _postProcessPipeline = postProcessPipeline;
         _reviewedPlanService = reviewedPlanService;
-        _mediaDetector = mediaDetector;
+        _planner = new ProductionWorkflowSettings(mediaDetector);
         _postActions = postActions.ToList();
         _appSettings = appSettings;
         _cache = cache;
@@ -375,25 +375,22 @@ internal sealed class RenameCommand
             return CliExitCodes.Success;
         }
 
-        if (!TryResolveOutputRoot(
-                settings,
-                preset,
-                files,
-                out var outputRoot,
-                out var inPlace,
-                out var outputError))
-            return WriteUsageError(
-                isJson,
-                outputError!);
-
         FileOrganizationPlan plan;
+        bool inPlace;
         try
         {
+            var mediaType = MatchCommand.TryParseMediaTypeOverride(settings.MediaTypeOverride, out var requested)
+                ? requested : (MediaType?)null;
+            var requestPlan = _planner.Plan(_appSettings, files, new(
+                preset, mediaType, settings.Pattern, settings.MovieFormat, settings.EpisodeFormat,
+                settings.Output, settings.MovieOutput, settings.EpisodeOutput));
+            var destination = requestPlan.RequireSingleDestination();
+            inPlace = destination.InPlace;
             plan = await BuildPreviewPlanAsync(
                 files,
                 settings,
-                preset,
-                outputRoot,
+                requestPlan,
+                destination.OutputRoot,
                 action,
                 cancellationToken).ConfigureAwait(false);
         }
@@ -483,7 +480,7 @@ internal sealed class RenameCommand
     private async Task<FileOrganizationPlan> BuildPreviewPlanAsync(
         IReadOnlyList<string> files,
         RenameSettings settings,
-        PresetDefinitionSettings? preset,
+        RenameRequestPlan requestPlan,
         string outputRoot,
         RenameAction action,
         CancellationToken cancellationToken)
@@ -497,15 +494,9 @@ internal sealed class RenameCommand
             var selectedResults = new List<FileOrganizationResult>(files.Count);
             foreach (var file in files)
             {
-                var selection = settings.CreateSelection(
-                    DetectMediaType(file, settings.MediaTypeOverride));
-                var pattern = SelectRenamePattern(
-                    file,
-                    settings.Pattern,
-                    settings.MovieFormat,
-                    settings.EpisodeFormat,
-                    settings.MediaTypeOverride,
-                    preset);
+                var target = requestPlan.Targets[file];
+                var selection = settings.CreateSelection(target.MediaType);
+                var pattern = target.Pattern;
                 if (selection is not null)
                 {
                     var selected = await ParsedMetadataRenamePreviewInvoker
@@ -524,7 +515,7 @@ internal sealed class RenameCommand
                         !settings.Batch &&
                         settings.Interaction is not null)
                     {
-                        var candidate = await SelectCandidateAsync(
+                        var candidate = await CommandCandidatePresentation.SelectAsync(
                             settings.Interaction,
                             file,
                             selected.Candidates,
@@ -537,9 +528,7 @@ internal sealed class RenameCommand
                                     file,
                                     pattern,
                                     outputRoot,
-                                    CreateMatchingOptions(
-                                        settings,
-                                        candidate.ToSelection()),
+                                    CreateMatchingOptions(settings, candidate),
                                     cancellationToken)
                                 .ConfigureAwait(false);
                         }
@@ -579,13 +568,7 @@ internal sealed class RenameCommand
 
         var plans = new List<FileOrganizationPlan>();
         foreach (var group in files.GroupBy(
-                     file => SelectRenamePattern(
-                         file,
-                         settings.Pattern,
-                         settings.MovieFormat,
-                         settings.EpisodeFormat,
-                         settings.MediaTypeOverride,
-                         preset),
+                     file => requestPlan.Targets[file].Pattern,
                      StringComparer.Ordinal))
         {
             var previewPlan = await ParsedMetadataRenamePreviewInvoker.PreviewPlanAsync(
@@ -611,7 +594,7 @@ internal sealed class RenameCommand
                     continue;
                 }
 
-                var candidate = await SelectCandidateAsync(
+                var candidate = await CommandCandidatePresentation.SelectAsync(
                     settings.Interaction,
                     item.OriginalPath,
                     item.Candidates,
@@ -624,9 +607,7 @@ internal sealed class RenameCommand
                             item.OriginalPath,
                             group.Key,
                             outputRoot,
-                            CreateMatchingOptions(
-                                settings,
-                                candidate.ToSelection()),
+                            CreateMatchingOptions(settings, candidate),
                             cancellationToken)
                         .ConfigureAwait(false));
             }
@@ -866,48 +847,6 @@ internal sealed class RenameCommand
             errors: errors);
     }
 
-    private string SelectRenamePattern(
-        string filePath,
-        string? explicitPattern,
-        string? movieFormat,
-        string? episodeFormat,
-        string? mediaTypeOverride,
-        PresetDefinitionSettings? preset)
-    {
-        var mediaType = MatchCommand.TryParseMediaTypeOverride(
-            mediaTypeOverride,
-            out var overrideType)
-            ? overrideType
-            : _mediaDetector.DetectMediaType(filePath);
-        var mediaSpecificFormat = mediaType == MediaType.Movie
-            ? movieFormat
-            : episodeFormat;
-        var overrideValue = !string.IsNullOrWhiteSpace(explicitPattern)
-            ? explicitPattern
-            : !string.IsNullOrWhiteSpace(mediaSpecificFormat)
-                ? mediaSpecificFormat
-                : string.IsNullOrWhiteSpace(preset?.RenamePattern)
-                    ? null
-                    : preset.RenamePattern;
-        var overrides = overrideValue is null
-            ? null
-            : new RenamePatternOverrides(
-                overrideValue,
-                overrideValue,
-                overrideValue,
-                overrideValue);
-        if (mediaType is not MediaType.Movie
-            and not MediaType.TvSeries
-            and not MediaType.Anime
-            and not MediaType.Music)
-        {
-            mediaType = MediaType.TvSeries;
-        }
-
-        var selected = RenamePatternSelector.Select(_appSettings, mediaType, overrides);
-        return selected;
-    }
-
     private static MatchingOptions CreateMatchingOptions(
         RenameSettings settings,
         MatchSelection? selection = null)
@@ -915,176 +854,7 @@ internal sealed class RenameCommand
         MatchCommand.TryParseMediaTypeOverride(
             settings.MediaTypeOverride,
             out var requestedMediaType);
-        return new MatchingOptions(
-            requestedMediaType == MediaType.Unknown ? null : requestedMediaType,
-            selection,
-            parsedMetadata: new ParsedMetadataTransformOptions(
-                settings.ReplacementsBefore),
-            maxCandidates: settings.Hits) { DeferCompanionExpansion = true };
-    }
-
-    private static async Task<SelectedCandidate?> SelectCandidateAsync(
-        ICommandInteraction interaction,
-        string file,
-        IReadOnlyList<MatchIdentity> candidates,
-        CancellationToken cancellationToken)
-    {
-        var selected = await interaction
-            .SelectAsync(
-                $"Select the exact match for {Path.GetFileName(file)}.",
-                candidates
-                    .Select((candidate, index) =>
-                        CommandCandidatePresentation.Create(index, candidate))
-                    .ToArray(),
-                cancellationToken)
-            .ConfigureAwait(false);
-        return selected is not null &&
-            int.TryParse(
-                selected,
-                System.Globalization.NumberStyles.None,
-                System.Globalization.CultureInfo.InvariantCulture,
-                out var index) &&
-            index >= 0 &&
-            index < candidates.Count
-                ? new SelectedCandidate(candidates[index], index + 1)
-                : null;
-    }
-
-    private bool TryResolveOutputRoot(
-        RenameSettings settings,
-        PresetDefinitionSettings? preset,
-        IReadOnlyList<string> files,
-        out string outputRoot,
-        out bool inPlace,
-        out string? error)
-    {
-        if (settings.Output is not null)
-        {
-            inPlace = false;
-            return TryNormalizeOutputRoot(settings.Output, out outputRoot, out error);
-        }
-
-        var explicitRoots = files
-            .Select(file => DetectMediaType(file, settings.MediaTypeOverride) == MediaType.Movie
-                ? settings.MovieOutput
-                : settings.EpisodeOutput)
-            .ToArray();
-        if (explicitRoots.Any(root => !string.IsNullOrWhiteSpace(root)))
-        {
-            var distinctExplicitRoots = explicitRoots
-                .Distinct(OperatingSystem.IsWindows()
-                    ? StringComparer.OrdinalIgnoreCase
-                    : StringComparer.Ordinal)
-                .ToArray();
-            inPlace = false;
-            if (explicitRoots.Any(string.IsNullOrWhiteSpace) ||
-                distinctExplicitRoots.Length != 1)
-            {
-                outputRoot = string.Empty;
-                error =
-                    "Movies and TV files require different output roots. Specify --output or process each media type separately.";
-                return false;
-            }
-
-            return TryNormalizeOutputRoot(
-                distinctExplicitRoots[0]!,
-                out outputRoot,
-                out error);
-        }
-
-        if (!string.IsNullOrWhiteSpace(preset?.OutputFolder))
-        {
-            inPlace = false;
-            return TryNormalizeOutputRoot(preset.OutputFolder, out outputRoot, out error);
-        }
-
-        if (preset?.InPlace == true)
-        {
-            try
-            {
-                outputRoot = RenamePlanDestinationNormalizer.GetCommonSourceRoot(files);
-                inPlace = true;
-                error = null;
-                return true;
-            }
-            catch (InvalidOperationException ex)
-            {
-                outputRoot = string.Empty;
-                inPlace = false;
-                error = $"{ex.Message} Specify --output to authorize one explicit destination root.";
-                return false;
-            }
-        }
-
-        var configuredRoots = files
-            .Select(file => DetectMediaType(file, settings.MediaTypeOverride) == MediaType.Movie
-                ? settings.MovieOutput ?? _appSettings.OutputFolders.MoviesRoot
-                : settings.EpisodeOutput ?? _appSettings.OutputFolders.SeriesRoot)
-            .Distinct(OperatingSystem.IsWindows()
-                ? StringComparer.OrdinalIgnoreCase
-                : StringComparer.Ordinal)
-            .ToArray();
-        if (configuredRoots.All(string.IsNullOrWhiteSpace))
-        {
-            try
-            {
-                outputRoot = RenamePlanDestinationNormalizer.GetCommonSourceRoot(files);
-                inPlace = true;
-                error = null;
-                return true;
-            }
-            catch (InvalidOperationException ex)
-            {
-                outputRoot = string.Empty;
-                inPlace = false;
-                error = $"{ex.Message} Specify --output to authorize one explicit destination root.";
-                return false;
-            }
-        }
-
-        inPlace = false;
-        if (configuredRoots.Any(string.IsNullOrWhiteSpace) || configuredRoots.Length > 1)
-        {
-            outputRoot = string.Empty;
-            error =
-                "Movies and TV files require different output roots. Specify --output or process each media type separately.";
-            return false;
-        }
-
-        return TryNormalizeOutputRoot(configuredRoots[0], out outputRoot, out error);
-    }
-
-    private MediaType DetectMediaType(
-        string filePath,
-        string? mediaTypeOverride) =>
-        MatchCommand.TryParseMediaTypeOverride(mediaTypeOverride, out var overrideType)
-            ? overrideType
-            : _mediaDetector.DetectMediaType(filePath);
-
-    private static bool TryNormalizeOutputRoot(
-        string path,
-        out string outputRoot,
-        out string? error)
-    {
-        try
-        {
-            outputRoot = Path.GetFullPath(path);
-            if (File.Exists(outputRoot))
-            {
-                error = $"Output path is a file: {outputRoot}";
-                return false;
-            }
-
-            error = null;
-            return true;
-        }
-        catch (Exception ex) when (
-            ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            outputRoot = string.Empty;
-            error = $"Output root is invalid: {ex.Message}";
-            return false;
-        }
+        return RenameRequestOptions.Matching(requestedMediaType, selection, settings.ReplacementsBefore, settings.Hits);
     }
 
     private static int WritePresetError(bool isJson, string presetName)
@@ -1095,16 +865,6 @@ internal sealed class RenameCommand
         else
             Console.Error.WriteLine($"Error: {message}");
         return CliExitCodes.UsageOrConfiguration;
-    }
-
-    private sealed record SelectedCandidate(MatchIdentity Identity, int CandidateIndex)
-    {
-        public MatchSelection ToSelection() =>
-            string.IsNullOrWhiteSpace(Identity.ProviderId)
-                ? new MatchSelection(
-                    Identity.ProviderSource,
-                    candidateIndex: CandidateIndex)
-                : MatchSelection.FromIdentity(Identity);
     }
 
     private static int WriteUsageError(bool json, string message)
