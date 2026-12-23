@@ -43,22 +43,82 @@ Set-VMVideo -VMName 'MediaMatch-UX-Review' `
 
 ### 2. Prepare the golden guest
 
-Start the VM, log in to `uxrunner`, and run PowerShell as an administrator. Copy the repository's
-`infra\ux-runner\hyperv\` directory into the guest, or otherwise expose only those trusted scripts.
-Run:
+Use a **fresh x64 Windows 11 guest**, not a previously used runner. Copy only the trusted
+`infra\ux-runner\hyperv\` scripts from the reviewed revision to an administrator-owned local
+directory readable by `uxrunner`. Use 64-bit Windows PowerShell 5.1 with `-NoProfile` in that
+directory. Keep automatic logon disabled and `uxrunner` enabled and outside Administrators for
+both phases. Neither phase registers a runner or needs a GitHub token.
+
+1. Sign in with a **separate administrator** and start an elevated shell:
+
+   ```powershell
+   .\Initialize-UxReviewVmGuest.ps1 -Phase Machine -UserName uxrunner
+   ```
+
+   This installs machine-wide PowerShell, Git, the .NET 11 SDK and Windows App Runtime, stages
+   the unregistered runner and wrapper, grants the standard account modify access to the runner
+   and JIT directories, sets machine markers, and configures AC power settings.
+2. Sign out completely. Sign in at the guest console as **`uxrunner`**. From a normal,
+   **non-elevated** shell:
+
+   ```powershell
+   .\Initialize-UxReviewVmGuest.ps1 -Phase User -UserName uxrunner
+   ```
+
+   This checks the signed-in SID and machine prerequisites, installs Copilot CLI and WinApp CLI
+   for this account, sets HKCU scaling and screen-saver preferences, and installs the two
+   Copilot plugins. Do not accept an elevation prompt for this phase.
+
+#### Pre-staged alternative when WinGet or downloads are unavailable
+
+Online setup uses exact IDs and versions from the `winget` source, pinned runtime and runner
+downloads, and the `awesome-copilot` marketplace. Failures stop setup; there is **no automatic
+fallback**. To run either phase offline, prepare a dedicated administrator-controlled directory
+on a fixed local guest disk, for example `C:\UxPackages`. Do not use shares, redirected drives,
+links or junctions. Give `uxrunner` read-only access. Use only these sources:
+
+- Use the x64 `InstallerUrl` and `InstallerSha256` matching the script's package ID, version
+  and filename in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/tree/master/manifests).
+  Use the MSI for PowerShell and Copilot, the EXEs for Git, .NET and Windows App Runtime, and
+  the MSIX for WinApp CLI. The guest must trust the EXE/MSI Authenticode signatures and the
+  MSIX publisher. Do not disable certificate checks.
+- Use the [official runner release](https://github.com/actions/runner/releases/tag/v2.339.0)
+  Windows x64 ZIP. Use the [WinApp CLI plugin source ZIP](https://codeload.github.com/microsoft/WinAppCli/zip/696222f72e80c669671845bd6c7b0286eefab987)
+  at the pinned marketplace commit for both plugins. Keep the exact archive bytes and name
+  each file as specified by the catalog. If local plugin installs are prohibited by policy,
+  stop rather than bypassing that policy.
+
+Generate the phase manifests **from the trusted script, not from downloaded files**. This
+example only loads definitions and writes the two manifests to the existing staging directory:
 
 ```powershell
-.\Initialize-UxReviewVmGuest.ps1 -UserName 'uxrunner'
+& {
+    . .\Initialize-UxReviewVmGuest.ps1 -Phase Machine
+    foreach ($name in 'Machine', 'User') {
+        Get-UxPackageCatalog -Phase $name | ForEach-Object {
+            "$($_.Id) $($_.Version) $($_.File) $($_.Sha256)"
+        } | Set-Content -Encoding Ascii -LiteralPath "C:\UxPackages\$name.sha256"
+    }
+}
 ```
 
-The script validates Windows 11 Workstation (`ProductType 1`, build 22000 or newer), verifies the
-winget package IDs, sets 100% scaling and machine target markers, installs Copilot/WinUI plugins,
-keeps power and screen-lock behavior compatible with an interactive review, and pre-stages an
-unconfigured Actions runner. The runner version and SHA-256 are pinned; a download mismatch stops
-preparation.
+Append `-OfflineManifest C:\UxPackages\Machine.sha256` to the **Machine** command and
+`-OfflineManifest C:\UxPackages\User.sha256` to the **User** command, still using separate
+accounts. Each line is `ID version filename SHA256` separated by single spaces. Each phase
+requires exactly its own catalog and checks all staged bytes against the script's independent
+pins before installing anything. `-WhatIf` verifies the selected offline inputs without
+installing them. A missing, duplicate, altered or untrusted package stops the phase. Re-stage
+from the approved source or restart on a clean guest after a partial installation. Never
+change a pin merely to make a local file pass. Remove the staging directory before sealing.
 
-The installed runner must have no `.runner` or credential files. The initialization script never
-receives a GitHub token and never registers the runner.
+#### Verify and seal
+
+Do not promote a guest after a failed phase. Record the exact reviewed commit, both phase
+results, package versions and source mode. Confirm `pwsh`, `git`, `dotnet --list-sdks`,
+`winapp --version`, `copilot --version` and `copilot plugin list` work as `uxrunner`. Check for
+both `winui` and `winappcli` and verify that no `.runner`, `.credentials`, `.credentials_rsaparams`
+or `jitconfig.txt` is present. Keep evidence free of credentials. Mocked tests or a checkpoint
+prepared on another commit are not evidence of fresh provisioning on this revision.
 
 Configure auto-logon for `uxrunner` with Sysinternals Autologon. Do not put a plaintext password in
 the Winlogon registry or in this repository. Sign out and back in until `uxrunner` owns an active
