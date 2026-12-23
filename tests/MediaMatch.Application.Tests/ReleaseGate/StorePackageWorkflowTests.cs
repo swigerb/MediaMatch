@@ -53,12 +53,12 @@ public sealed class StorePackageWorkflowTests
         var workflow = ReadWorkflow();
         var runBlocks = Regex.Matches(
                 workflow,
-                @"(?m)^        run: \|[ \t]*$\n(?<run>(?:^[ \t]{10}.*(?:\n|$))*)",
+                @"(?ms)^        run: \|[ \t]*\n(?<run>.*?)(?=^ {0,9}\S|\z)",
                 RegexOptions.CultureInvariant)
             .Select(match => match.Groups["run"].Value)
             .ToArray();
 
-        runBlocks.Should().HaveCount(4);
+        runBlocks.Should().HaveCount(5, "the packaged Explorer smoke is a separate run step");
         runBlocks.Should().OnlyContain(block =>
             !block.Contains("${{", StringComparison.Ordinal));
         GetJobBlock(workflow, "attach").Should().Contain(
