@@ -10,6 +10,7 @@ public sealed class SubtitleDownloadCommandHandler(
     public async Task<CommandExecutionResult> ExecuteAsync(
         SubtitleDownloadCommandRequest request, CommandExecutionContext context, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var destination = Path.GetFullPath(request.Destination, context.WorkingDirectory);
         if (request.DryRun)
             return CommandExecutionResult.SuccessWithItems(request.Command,
@@ -29,14 +30,15 @@ public sealed class SubtitleDownloadCommandHandler(
         {
             var results = await provider.SearchAsync(
                 Path.GetFileNameWithoutExtension(request.Path), request.Language, ct).ConfigureAwait(false);
-            var selected = results.FirstOrDefault(item =>
+            var matches = results.Where(item =>
                 CommandSubtitleItem.OpenSubtitlesFileId(item) == request.FileId &&
-                string.Equals(item.Language, request.Language, StringComparison.OrdinalIgnoreCase));
-            if (selected is null)
+                string.Equals(item.Language, request.Language, StringComparison.OrdinalIgnoreCase))
+                .Take(2).ToArray();
+            if (matches.Length != 1)
                 return CommandExecutionResult.Failure(request.Command,
-                    "The selected file ID was not returned for this media and language. Run subtitle search again.");
+                    "The file ID did not identify a unique subtitle for this media and language. Run subtitle search again.");
 
-            var path = await downloads.DownloadAndSaveAsync(selected, destination, ct).ConfigureAwait(false);
+            var path = await downloads.DownloadAndSaveAsync(matches[0], destination, ct).ConfigureAwait(false);
             return CommandExecutionResult.SuccessWithItems(request.Command,
                 new { request.FileId, request.Language, path, dryRun = false }, $"Saved subtitle to {path}.");
         }

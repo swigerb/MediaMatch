@@ -91,18 +91,23 @@ public static class InstallMethodDetector
         };
 
     /// <summary>Returns the command a user runs to upgrade, or null when only instructions apply.</summary>
-    public static string? UpgradeCommand(InstallMethod method) =>
+    public static string? UpgradeCommand(InstallMethod method, string? version = null) =>
         method switch
         {
             InstallMethod.WinGet => "winget upgrade --id swigerb.MediaMatch --exact",
             InstallMethod.Homebrew => "brew upgrade swigerb/tap/mediamatch",
+            InstallMethod.Script when Version.TryParse(version, out var parsed) &&
+                parsed.Build >= 0 && parsed.Revision < 0 && parsed.ToString() == version =>
+                $"sh install.sh v{parsed}",
             _ => null
         };
 
-    public static string UpgradeInstructions(InstallMethod method, string? releaseUrl) =>
+    public static string UpgradeInstructions(InstallMethod method, string? releaseUrl, string? version = null) =>
         method switch
         {
             InstallMethod.WinGet or InstallMethod.Homebrew => $"Run: {UpgradeCommand(method)}",
+            InstallMethod.Script when UpgradeCommand(method, version) is { } command =>
+                $"Download and review install.sh from {releaseUrl ?? CommandHostInfo.ReleasesUrl}, then run: {command}",
             InstallMethod.MicrosoftStore =>
                 "This copy is managed by the Microsoft Store; update it from the Store app (Library > Get updates).",
             InstallMethod.Development => "This is a development build; pull and rebuild from source.",
@@ -233,7 +238,7 @@ public sealed class UpgradeCommandHandler
         var updateAvailable = latest is not null &&
             ReleaseVersion.Compare(latest.Version, _host.Version) > 0;
         var instructions = updateAvailable
-            ? InstallMethodDetector.UpgradeInstructions(method, latest!.Url)
+            ? InstallMethodDetector.UpgradeInstructions(method, latest!.Url, latest.Version)
             : null;
         var item = new
         {
@@ -241,7 +246,7 @@ public sealed class UpgradeCommandHandler
             latestVersion = latest?.Version,
             updateAvailable,
             installMethod = InstallMethodDetector.Name(method),
-            command = updateAvailable ? InstallMethodDetector.UpgradeCommand(method) : null,
+            command = updateAvailable ? InstallMethodDetector.UpgradeCommand(method, latest!.Version) : null,
             instructions,
             releaseUrl = latest?.Url
         };

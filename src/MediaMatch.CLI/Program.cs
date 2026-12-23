@@ -79,6 +79,10 @@ try
         provider.GetRequiredService<ILogger<MediaMatchCommandLine>>())
     {
         EnvironmentVariables = Environment.GetEnvironmentVariable,
+        PresetNames = configurationSnapshot.Settings.Presets
+            .Select(preset => preset.Name)
+            .Where(name => !string.IsNullOrWhiteSpace(name) && !name.Any(char.IsControl))
+            .ToArray(),
         PrepareRequest = request =>
         {
             var mediaDirectory = configurationSnapshot.Settings.CommandDefaults.MediaDirectory;
@@ -86,11 +90,11 @@ try
             if (applied)
             {
                 jsonInvocation.MediaDirectory = mediaDirectory;
-                if (prepared.Output.Format == CommandOutputFormat.Table && !prepared.Output.Quiet)
+                if (effectiveOutput.Format == CommandOutputFormat.Table && !effectiveOutput.Quiet)
                     Console.Error.WriteLine($"No path given; using media_dir from context: {mediaDirectory}");
             }
 
-            return prepared;
+            return prepared with { Output = effectiveOutput };
         }
     };
     return await commandLine.InvokeAsync(

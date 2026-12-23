@@ -36,6 +36,7 @@ internal sealed class CliCommandExecutor(
         request = CommandDefaultsMerger.Apply(request, configuration.Settings);
         context = context with
         {
+            OutputOptions = request.Output,
             Interaction = CliCommandInteraction.ForRequest(
                 request.Output,
                 context.Interaction)
@@ -323,6 +324,9 @@ internal sealed class CliCommandExecutor(
                         services.GetService<ILiveSettingsService>() is { } live
                             ? live.ApplySavedAsync
                             : null)
+                    {
+                        DiscoveredFileMutationWarning = configuration.DiscoveredFileMutationWarning
+                    }
                     .ExecuteAsync(request, context, cancellationToken)
                     .ConfigureAwait(false);
             case SubtitleDownloadCommandRequest download:

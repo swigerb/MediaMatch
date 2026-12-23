@@ -1387,6 +1387,7 @@ public sealed class ApplicationCommandExecutorTests
     [InlineData("config set")]
     [InlineData("context set")]
     [InlineData("context unset")]
+    [InlineData("context clear")]
     public async Task ExecuteAsync_ConfigIgnoreSet_IsRejectedBeforeSideEffects(string command)
     {
         var settings = new Mock<ISettingsRepository>(MockBehavior.Strict);
@@ -1400,6 +1401,7 @@ public sealed class ApplicationCommandExecutorTests
         {
             "context set" => new ContextSetRequest("language", "es", output),
             "context unset" => new ContextUnsetRequest([], true, output),
+            "context clear" => new ContextUnsetRequest([], true, output) { Command = "context clear" },
             _ => new ConfigSetRequest("tmdb_api_key", "ignored", output)
         };
 

@@ -22,8 +22,9 @@ public sealed class ParityCommandHandlerTests : IDisposable
     [InlineData(123, "en", true)]
     [InlineData(456, "en", false)]
     [InlineData(123, "de", false)]
+    [InlineData(123, "en", false, true)]
     public async Task SubtitleDownload_OnlySavesTheExactSearchResultAndPreservesExistingFiles(
-        int id, string language, bool expected)
+        int id, string language, bool expected, bool duplicate = false)
     {
         var selected = new SubtitleDescriptor("Film", "en", SubtitleFormat.SubRip,
             "OpenSubtitles", "123", FileName: "Film.srt");
@@ -31,7 +32,7 @@ public sealed class ParityCommandHandlerTests : IDisposable
         provider.SetupGet(p => p.Name).Returns("OpenSubtitles");
         provider.SetupGet(p => p.IsAvailable).Returns(true);
         provider.Setup(p => p.SearchAsync("Film", language, It.IsAny<CancellationToken>()))
-            .ReturnsAsync([selected]);
+            .ReturnsAsync(duplicate ? [selected, selected with { FileName = "Other.srt" }] : [selected]);
         provider.Setup(p => p.DownloadAsync(selected, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => new MemoryStream("new subtitle"u8.ToArray()));
         var downloads = new SubtitleDownloadService([provider.Object], NullLogger<SubtitleDownloadService>.Instance);
@@ -363,6 +364,18 @@ public sealed class ParityCommandHandlerTests : IDisposable
             item.GetProperty("command").GetString().Should().Be("winget upgrade --id swigerb.MediaMatch --exact");
         else
             item.GetProperty("command").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Upgrade_ScriptInstall_PrintsTheReviewedVersionWithoutRunningIt()
+    {
+        var feed = new Mock<IReleaseFeed>();
+        feed.Setup(candidate => candidate.GetLatestAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PublishedRelease("1.1.0", "v1.1.0", "https://example.test/r", null));
+        var result = await new UpgradeCommandHandler(Host("/home/me/.local/bin/mediamatch"), feed.Object)
+            .ExecuteAsync(new UpgradeRequest(CheckOnly: false, Json), Context());
+        result.Items!.Value.GetProperty("command").GetString().Should().Be("sh install.sh v1.1.0");
+        result.Message.Should().Contain("review install.sh").And.Contain("https://example.test/r");
     }
 
     [Fact]

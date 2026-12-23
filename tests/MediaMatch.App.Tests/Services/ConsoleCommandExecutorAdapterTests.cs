@@ -474,6 +474,19 @@ public sealed class ConsoleCommandExecutorAdapterTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_CompactSensitiveJson_RedactsAndPreservesSingleLine()
+    {
+        var sut = new ConsoleCommandExecutorAdapter(
+            CreateCommandLine(new SensitiveCommandExecutor()), new RejectingInteraction(), Path.GetTempPath());
+        var entries = await ReadAsync(sut.ExecuteAsync("config get tmdb_api_key --reveal -o json-compact"));
+        entries.Should().HaveCount(2);
+        entries[0].Text.Should().NotContainAny("\n", "\r", "raw-value");
+        using var document = JsonDocument.Parse(entries[0].Text);
+        document.RootElement.GetProperty("items").ValueKind.Should().Be(JsonValueKind.Null);
+        document.RootElement.GetProperty("message").GetString().Should().Be("[redacted sensitive output]");
+    }
+
+    [Fact]
     public async Task ExecuteAsync_JsonSensitiveResult_RedactsSecretWithoutBreakingEnvelope()
     {
         var commandLine = CreateCommandLine(new SensitiveCommandExecutor());

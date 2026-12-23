@@ -174,6 +174,25 @@ public sealed partial class MediaMatchCommandLineTests
     }
 
     [Fact]
+    public async Task InvokeAsync_ScanHelp_ShowsOnlyCurrentOutputSpelling()
+    {
+        var (exitCode, _, output) = await InvokeParityAsync(["scan", "--help"]);
+        exitCode.Should().Be(0);
+        Messages(output).Should().Contain("mediamatch scan").And.Contain("--output-format")
+            .And.NotContain("--format").And.NotContain("--json");
+    }
+
+    [Theory]
+    [InlineData("mediamatch rename --preset ")]
+    [InlineData("mediamatch preset show ")]
+    public async Task InvokeAsync_PresetCompletion_OffersSavedNames(string line)
+    {
+        var (_, _, output) = await InvokeParityAsync(
+            [MediaMatchCommandLine.CompletionRequestCommand, line], presets: ["Movies", "Series"]);
+        Messages(output).Split('\n').Should().BeEquivalentTo(["Movies", "Series"]);
+    }
+
+    [Fact]
     public async Task InvokeAsync_ContextKeyCompletion_ListsEveryKey()
     {
         var (_, _, output) = await InvokeParityAsync(
@@ -250,14 +269,16 @@ public sealed partial class MediaMatchCommandLineTests
     private static async Task<(int ExitCode, RecordingExecutor Executor, RecordingOutput Output)> InvokeParityAsync(
         IReadOnlyList<string> arguments,
         Func<string, string?>? environment = null,
-        string? directory = null)
+        string? directory = null,
+        IReadOnlyList<string>? presets = null)
     {
         using var temp = directory is null ? TempDirectory.Create() : null;
         var executor = new RecordingExecutor();
         var output = new RecordingOutput();
         var runner = new MediaMatchCommandLine(executor, Catalog("tmdb", episodeProviders: ["tvmaze"]))
         {
-            EnvironmentVariables = environment ?? (_ => null)
+            EnvironmentVariables = environment ?? (_ => null),
+            PresetNames = presets ?? []
         };
         var exitCode = await runner.InvokeAsync(
             arguments,

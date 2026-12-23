@@ -747,13 +747,13 @@ public static class CommandConfigurationResolver
             return "--config-ignore cannot be combined with --config-path.";
         if (configurationPath is not null && string.IsNullOrWhiteSpace(configurationPath))
             return "--config-path cannot be empty.";
-        if (ignoreConfiguration &&
-            commandName is "config set" or "config recovery show" or "context set" or "context unset")
+        var requiresSharedSettings = commandName is
+            "config set" or "config recovery show" or "context set" or "context unset" or "context clear";
+        if (ignoreConfiguration && requiresSharedSettings)
         {
             return "--config-ignore cannot be combined with this configuration command.";
         }
-        if (configurationPath is not null &&
-            commandName is "config set" or "config recovery show" or "context set" or "context unset")
+        if (configurationPath is not null && requiresSharedSettings)
         {
             return "--config-path cannot be combined with this configuration command.";
         }

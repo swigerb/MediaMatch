@@ -57,6 +57,8 @@ public sealed partial class MediaMatchCommandLine
     /// </summary>
     public Func<string, string?>? EnvironmentVariables { get; init; }
 
+    public IReadOnlyList<string> PresetNames { get; init; } = [];
+
     /// <summary>
     /// Optional host hook that fills request defaults (for example <c>media_dir</c>) before shared validation.
     /// </summary>
@@ -119,7 +121,7 @@ public sealed partial class MediaMatchCommandLine
                 operationId,
                 cancellationToken).ConfigureAwait(false);
         }
-        var parsedFormat = parseResult.GetValue(common.Format);
+        var parsedFormat = common.GetFormat(parseResult);
         if (parsedFormat is not null &&
             !CommandOutputOptions.TryParseFormat(parsedFormat, out _, out _))
         {
@@ -238,7 +240,7 @@ public sealed partial class MediaMatchCommandLine
         if (helpError is not null)
             errors.Add(helpError);
         errors.AddRange(FindUnrecognizedOptions(arguments, parseResult));
-        if (parseResult.GetValue(common.Format) is null &&
+        if (common.GetFormat(parseResult) is null &&
             !parseResult.GetValue(common.Json) &&
             common.EnvironmentFormat is { } environmentFormat &&
             !CommandOutputOptions.TryParseFormat(environmentFormat, out _, out _))
@@ -1114,18 +1116,18 @@ public sealed partial class MediaMatchCommandLine
         RootCommand root,
         string? environmentFormat)
     {
-        var format = new Option<string>("--output-format", "-o", "--format")
+        var format = new Option<string>("--output-format", "-o")
         {
             Description =
-                $"Output format: table, json, or json-compact (default: table; env {CommandOutputOptions.EnvironmentVariable}). " +
-                "--format is an alias.",
+                $"Output format: table, json, or json-compact (default: table; env {CommandOutputOptions.EnvironmentVariable}).",
             HelpName = "table|json|json-compact",
             Recursive = true
         };
         format.CompletionSources.Add(CommandOutputOptions.FormatNames.ToArray());
+        var legacyFormat = new Option<string>("--format") { Hidden = true, Recursive = true };
         var json = new Option<bool>("--json")
         {
-            Description = "Emit the stable JSON envelope (alias of --output-format json).",
+            Hidden = true,
             Recursive = true
         };
         var quiet = new Option<bool>("--quiet", "-q")
@@ -1164,6 +1166,7 @@ public sealed partial class MediaMatchCommandLine
             Recursive = true
         };
         root.Add(format);
+        root.Add(legacyFormat);
         root.Add(json);
         root.Add(quiet);
         root.Add(verbose);
@@ -1174,7 +1177,9 @@ public sealed partial class MediaMatchCommandLine
         root.Add(configDump);
         root.Validators.Add(result =>
         {
-            var value = result.GetValue(format);
+            var value = result.GetValue(format) ?? result.GetValue(legacyFormat);
+            if (result.GetResult(format) is not null && result.GetResult(legacyFormat) is not null)
+                result.AddError("Use only one of --output-format and --format.");
             if (value is not null &&
                 !CommandOutputOptions.TryParseFormat(value, out _, out _))
             {
@@ -1190,6 +1195,7 @@ public sealed partial class MediaMatchCommandLine
         });
         return new CommonOptions(
             format,
+            legacyFormat,
             json,
             quiet,
             verbose,
@@ -1214,7 +1220,7 @@ public sealed partial class MediaMatchCommandLine
         ParseResult parseResult,
         CommonOptions common)
     {
-        var explicitFormat = parseResult.GetValue(common.Format);
+        var explicitFormat = common.GetFormat(parseResult);
         var (format, compact) = parseResult.GetValue(common.Json)
             ? (CommandOutputFormat.Json, false)
             : CommandOutputOptions.TryParseFormat(
@@ -1282,6 +1288,7 @@ public sealed partial class MediaMatchCommandLine
             new Option[]
                 {
                     common.Format,
+                    common.LegacyFormat,
                     common.Json,
                     common.Quiet,
                     common.Verbose,
@@ -1639,7 +1646,7 @@ public sealed partial class MediaMatchCommandLine
             ScanRequest scan => scan.Paths.Count,
             MatchRequest match => match.Paths.Count,
             RenameRequest rename => rename.Paths.Count,
-            SubtitleRequest => 1,
+            SubtitleRequest or SubtitleDownloadCommandRequest => 1,
             _ => 0
         };
         return string.Join(
@@ -1664,6 +1671,7 @@ public sealed partial class MediaMatchCommandLine
 
     internal sealed record CommonOptions(
         Option<string> Format,
+        Option<string> LegacyFormat,
         Option<bool> Json,
         Option<bool> Quiet,
         Option<bool> Verbose,
@@ -1672,7 +1680,10 @@ public sealed partial class MediaMatchCommandLine
         Option<bool> ConfigIgnore,
         Option<string> ConfigPath,
         Option<bool> ConfigDump,
-        string? EnvironmentFormat = null);
+        string? EnvironmentFormat = null)
+    {
+        public string? GetFormat(ParseResult result) => result.GetValue(Format) ?? result.GetValue(LegacyFormat);
+    }
 
     private sealed class ProviderSelectionOptionSet
     {

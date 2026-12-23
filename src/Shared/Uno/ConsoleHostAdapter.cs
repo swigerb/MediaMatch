@@ -46,7 +46,7 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var arguments = MediaMatchCommandLine.Split(commandLine);
-        var jsonRequested = CommandJsonEnvelope.IsRequested(arguments);
+        var jsonRequested = CommandJsonEnvelope.IsRequested(arguments, out var compact);
         var consoleInvocation = ResolveInvocation(arguments);
         var sensitive = IsSensitiveInvocation(commandLine);
         var channel = Channel.CreateBounded<CommandOutputEvent>(
@@ -89,6 +89,7 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
                     outputEvent,
                     consoleInvocation,
                     jsonRequested,
+                    compact,
                     sensitive))
                 {
                     yield return entry;
@@ -118,6 +119,7 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
                         result),
                     consoleInvocation,
                     jsonRequested,
+                    compact,
                     isSensitive: false))
                 {
                     yield return entry;
@@ -173,6 +175,7 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
         CommandOutputEvent outputEvent,
         ConsoleInvocation invocation,
         bool jsonRequested,
+        bool compact,
         bool isSensitive)
     {
         if (jsonRequested)
@@ -189,8 +192,8 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
                     Errors: result.Result.EffectiveErrors
                         .Select(SensitiveDataRedactor.RedactText)
                         .ToArray(),
-                    Message: "[redacted sensitive output]"))
-                : CommandJsonEnvelope.Serialize(result.Result);
+                    Message: "[redacted sensitive output]"), compact)
+                : CommandJsonEnvelope.Serialize(result.Result, compact);
             yield return new ConsoleEntry(
                 result.Result.ExitCode == MediaMatchExitCodes.Success
                     ? ConsoleEntryKind.Success

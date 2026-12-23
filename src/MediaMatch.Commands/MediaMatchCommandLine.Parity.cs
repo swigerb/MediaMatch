@@ -236,7 +236,7 @@ public sealed partial class MediaMatchCommandLine
         return template;
     }
 
-    private static Command CreatePresetCommand(
+    private Command CreatePresetCommand(
         CommonOptions common,
         Func<CommandRequest, CancellationToken, Task<int>> run)
     {
@@ -245,6 +245,7 @@ public sealed partial class MediaMatchCommandLine
         list.SetAction((parseResult, cancellationToken) =>
             run(new PresetListRequest(CreateOutputOptions(parseResult, common)), cancellationToken));
         var name = new Argument<string>("name") { Description = "Preset name." };
+        name.CompletionSources.Add(PresetNames.ToArray());
         var show = new Command("show", "Show one saved preset.");
         show.Add(name);
         show.SetAction((parseResult, cancellationToken) =>

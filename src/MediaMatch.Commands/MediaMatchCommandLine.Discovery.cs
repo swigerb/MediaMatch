@@ -233,6 +233,9 @@ public sealed partial class MediaMatchCommandLine
         {
             switch (option.Name)
             {
+                case "--preset":
+                    option.CompletionSources.Add(PresetNames.ToArray());
+                    break;
                 case "--media":
                     option.CompletionSources.Add(MediaTypeNames);
                     break;

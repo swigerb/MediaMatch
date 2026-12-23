@@ -11,6 +11,8 @@ public sealed class ContextCommandHandler
     private readonly Func<string, string?> _environment;
     private readonly Func<CancellationToken, Task>? _afterSave;
 
+    public string? DiscoveredFileMutationWarning { get; init; }
+
     /// <param name="repository">The persisted settings store; the only place context writes go.</param>
     /// <param name="effective">This invocation's effective settings (saved, file, and environment layers).</param>
     /// <param name="dataSources">Registered providers used to validate provider keys.</param>
@@ -166,7 +168,7 @@ public sealed class ContextCommandHandler
         return CommandExecutionResult.SuccessWithItems(
             request.Command,
             new { key = key.Name, value, source = "context" },
-            OverrideNote(key, $"Saved {key.Name} = {value}."));
+            WithOverrideNote([key], $"Saved {key.Name} = {value}."));
     }
 
     private async Task<CommandExecutionResult> UnsetAsync(
@@ -211,7 +213,7 @@ public sealed class ContextCommandHandler
         return CommandExecutionResult.SuccessWithItems(
             request.Command,
             keys.Select(key => new { key = key.Name, source = "default" }).ToArray(),
-            $"Reset {keys.Count} context key(s) to built-in defaults.");
+            WithOverrideNote(keys, $"Reset {keys.Count} context key(s) to built-in defaults."));
     }
 
     private static async Task<CommandExecutionResult> ListKeysAsync(
@@ -241,10 +243,17 @@ public sealed class ContextCommandHandler
         return CommandExecutionResult.SuccessWithItems(request.Command, items);
     }
 
-    private string? OverrideNote(CommandContextKey key, string message) =>
-        string.IsNullOrWhiteSpace(_environment(key.EnvironmentVariable))
-            ? message
-            : $"{message} {key.EnvironmentVariable} is set and overrides it for invocations with that environment.";
+    private string WithOverrideNote(IEnumerable<CommandContextKey> keys, string message)
+    {
+        if (DiscoveredFileMutationWarning is not null)
+            message += $" {DiscoveredFileMutationWarning}";
+        foreach (var key in keys)
+        {
+            if (!string.IsNullOrWhiteSpace(_environment(key.EnvironmentVariable)))
+                message += $" {key.EnvironmentVariable} is set and overrides it for invocations with that environment.";
+        }
+        return message;
+    }
 
     private static string StripKey(string message, CommandContextKey key) =>
         message.Replace($"'{key.ConfigurationKey}'", $"'{key.Name}'", StringComparison.Ordinal);

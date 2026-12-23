@@ -18,8 +18,11 @@ public static class CommandJsonEnvelope
     };
 
     /// <summary>Returns whether raw arguments explicitly request any JSON output format.</summary>
-    public static bool IsRequested(IEnumerable<string> arguments)
+    public static bool IsRequested(IEnumerable<string> arguments) => IsRequested(arguments, out _);
+
+    public static bool IsRequested(IEnumerable<string> arguments, out bool compact)
     {
+        compact = false;
         var values = arguments.ToArray();
         for (var index = 0; index < values.Length; index++)
         {
@@ -29,11 +32,11 @@ public static class CommandJsonEnvelope
             if (value.Equals("--json", StringComparison.OrdinalIgnoreCase))
                 return true;
             if (IsFormatOption(value))
-                return index + 1 < values.Length && IsJsonFormat(values[index + 1]);
+                return index + 1 < values.Length && IsJsonFormat(values[index + 1], out compact);
 
             var separator = value.IndexOfAny(['=', ':']);
             if (separator > 0 && IsFormatOption(value[..separator]))
-                return IsJsonFormat(value[(separator + 1)..]);
+                return IsJsonFormat(value[(separator + 1)..], out compact);
         }
 
         return false;
@@ -44,8 +47,8 @@ public static class CommandJsonEnvelope
         value.Equals("--output-format", StringComparison.OrdinalIgnoreCase) ||
         value.Equals("-o", StringComparison.Ordinal);
 
-    private static bool IsJsonFormat(string value) =>
-        CommandOutputOptions.TryParseFormat(value, out var format, out _) &&
+    private static bool IsJsonFormat(string value, out bool compact) =>
+        CommandOutputOptions.TryParseFormat(value, out var format, out compact) &&
         format == CommandOutputFormat.Json;
 
     public static string Serialize(CommandExecutionResult result) =>

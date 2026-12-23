@@ -236,6 +236,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 ContextGetRequest or ContextSetRequest or ContextUnsetRequest or ContextKeyListRequest =>
                     await new ContextCommandHandler(
                         _settingsRepository, invocationSettings!, dataSources, afterSave: _liveSettings.ApplySavedAsync)
+                    {
+                        DiscoveredFileMutationWarning = configuration?.DiscoveredFileMutationWarning
+                    }
                         .ExecuteAsync(request, context, cancellationToken),
                 TemplateTestRequest template => await new TemplateCommandHandler(_expressionEngine)
                     .ExecuteAsync(template, context, cancellationToken),

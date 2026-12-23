@@ -9,6 +9,7 @@ using MediaMatch.Core.Paths;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure;
+using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Sqlite;
 using MediaMatch.Infrastructure.Persistence;
 using MediaMatch.Infrastructure.Unix;
@@ -195,6 +196,8 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IMediaInfoService, MediaInfoService>();
         services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();
         services.AddSingleton<ISubtitleDownloadService, SubtitleDownloadService>();
+        services.AddHttpClient("GitHubReleases", client => client.Timeout = TimeSpan.FromSeconds(15))
+            .AddTypedClient<IReleaseFeed>(client => new GitHubReleaseFeed(client, userAgentProduct: "MediaMatch-GUI"));
         services.AddSingleton<IDataSourceCatalog, RegisteredDataSourceCatalog>();
         services.AddSingleton<LocalImdbIndexCommandService>();
         services.AddSingleton<ICommandExecutor, ApplicationCommandExecutor>();

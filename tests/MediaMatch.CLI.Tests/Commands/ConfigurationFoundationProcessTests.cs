@@ -564,6 +564,30 @@ public sealed class ConfigurationFoundationProcessTests
     }
 
     [Fact]
+    public async Task ContextChanges_WithDiscoveredFile_PreserveAndExplainEffectiveValues()
+    {
+        using var fixture = new ConfigurationProcessFixture();
+        var file = Path.Combine(fixture.Root, ".mediamatch.json");
+        await File.WriteAllTextAsync(file, """{"language":"de","format":"json-compact"}""");
+        var before = await Sha256Async(file);
+
+        var save = await fixture.RunAsync(fixture.Root, "context", "set", "language", "en");
+        var reset = await fixture.RunAsync(fixture.Root, "context", "unset", "language");
+        foreach (var result in new[] { save, reset })
+        {
+            result.ExitCode.Should().Be(0, result.StandardError);
+            using var response = JsonDocument.Parse(result.StandardOutput);
+            response.RootElement.GetProperty("message").GetString().Should().Contain("discovered .mediamatch.json");
+        }
+
+        var get = await fixture.RunAsync(fixture.Root, "context", "get", "language");
+        get.StandardOutput.TrimEnd().Should().NotContainAny("\r", "\n");
+        using var document = JsonDocument.Parse(get.StandardOutput);
+        document.RootElement.GetProperty("items").GetProperty("value").GetString().Should().Be("de");
+        (await Sha256Async(file)).Should().Be(before);
+    }
+
+    [Fact]
     public async Task DiscoveredFileConfigSet_WritesPersistedOnlyAndWarnsAboutShadowing()
     {
         using var fixture = new ConfigurationProcessFixture();
