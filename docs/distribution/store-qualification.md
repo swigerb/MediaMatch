@@ -7,6 +7,30 @@ If you are moving validation to a different machine, start with the
 [portable x64 and ARM64 operator guide](validate-on-another-pc.md). It distinguishes
 a diagnostic in a separate test account from the protected native VM jobs below.
 
+## December 2026 installed diagnostics
+
+The [submitted 1.0.0.0](https://github.com/swigerb/MediaMatch/actions/runs/51211826765)
+and the [separate 1.0.1.0 experiment](https://github.com/swigerb/MediaMatch/actions/runs/51240554904)
+both returned **WARNING**, not a clean pass. These were full, 24-test runs of
+WACK 10.0.26100.7705 on Windows 11 Enterprise ARM64 (native ARM64 and emulated x64).
+The experiment used unchanged inputs from [31f191ec](https://github.com/swigerb/MediaMatch/actions/runs/51239386487);
+it was not submitted and does not replace 1.0.0.0.
+
+| WACK check | 1.0.0.0 | 1.0.1.0 | Interpretation on both architectures |
+|---|---|---|---|
+| 58 General metadata correctness (optional) | FAIL | PASS | The signed Microsoft framework dependency avoids bundling conflicting Windows App Runtime WinMD files. |
+| 88 Blocked executables (optional) | FAIL | FAIL | The GUI DLL no longer reports `Process.Start`. Media inspection, thumbnail generation and configured scripts still have external launch paths. The .NET apphost, core runtime and third-party libraries also contain flagged API or string references. These are static findings, not an execution trace. |
+| 92 DPI awareness | WARNING | WARNING | WACK reported it could not process `MediaMatch.App.exe`. Windows reported **PerMonitorV2** for all four running windows. |
+
+The [window comparison](https://github.com/swigerb/MediaMatch/actions/runs/51242509991)
+verified the unsigned package hashes before test-signing copies, checked the installed
+identity and executable path, queried `GetWindowDpiAwarenessContext`, compared it with
+`AreDpiAwarenessContextsEqual`, and confirmed exit code 0. This does not establish
+why WACK could not process the file or certify rendering on every display.
+[Microsoft distinguishes optional Desktop Bridge tests from onboarding requirements](https://learn.microsoft.com/windows/uwp/debug-test-perf/windows-desktop-bridge-app-tests).
+The strict repository check still rejects either report, even with `appcert` exit 0.
+Neither these diagnostics nor a test signature establish Store certification.
+
 ## Release gate
 
 1. Merge all intended application, UX and packaging changes to `master`. Record its full SHA.
