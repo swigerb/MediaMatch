@@ -218,7 +218,8 @@ public sealed class MatchingPipeline :
         var mediaType = detection.MediaType;
         var selectionService = new ProviderSelectionService(
             movieProviders,
-            episodeProviders);
+            episodeProviders,
+            _providerRegistry);
         var query = episodeHint.SeriesTitle ?? releaseInfo.CleanTitle;
         if (string.IsNullOrWhiteSpace(query))
             query = selection.Title ?? Path.GetFileNameWithoutExtension(filePath);

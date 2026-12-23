@@ -1,6 +1,8 @@
 using MediaMatch.Application.Metadata;
+using MediaMatch.Application.Services;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
+using MediaMatch.Core.Services;
 
 namespace MediaMatch.Application.Matching;
 
@@ -11,16 +13,19 @@ public sealed class ProviderSelectionService
 {
     private readonly IReadOnlyList<IMovieProvider> _movieProviders;
     private readonly IReadOnlyList<IEpisodeProvider> _episodeProviders;
+    private readonly IMediaProviderRegistry? _providerRegistry;
 
     /// <summary>Initializes the exact selection service.</summary>
     public ProviderSelectionService(
         IEnumerable<IMovieProvider> movieProviders,
-        IEnumerable<IEpisodeProvider> episodeProviders)
+        IEnumerable<IEpisodeProvider> episodeProviders,
+        IMediaProviderRegistry? providerRegistry = null)
     {
         ArgumentNullException.ThrowIfNull(movieProviders);
         ArgumentNullException.ThrowIfNull(episodeProviders);
         _movieProviders = movieProviders.ToList();
         _episodeProviders = episodeProviders.ToList();
+        _providerRegistry = providerRegistry;
     }
 
     /// <summary>
@@ -37,7 +42,23 @@ public sealed class ProviderSelectionService
         var provider = _movieProviders.FirstOrDefault(candidate =>
             MatchesProvider(candidate, selection.ProviderName));
         if (provider is null)
-            return null;
+        {
+            // Local IMDb participates in title searches through the unified registry only.
+            if (selection.ProviderId is not { } id ||
+                _providerRegistry?.Find(selection.ProviderName) is not { Id: "imdb-local", IsConfigured: true } index)
+                return null;
+
+            var candidate = await index.LookupByExternalIdAsync(ExternalIdType.Imdb, id, ct)
+                .ConfigureAwait(false);
+            if (candidate is not { Kind: MediaKinds.Movie } || candidate.ProviderId != id)
+                return null;
+
+            return new SelectedMovie(
+                index.DisplayName,
+                MetadataProviderChain.CreateMovie(candidate),
+                MetadataProviderChain.CreateMovieInfo(candidate, candidate.ExternalIds),
+                index.Id);
+        }
 
         Movie selected;
         if (selection.ProviderId is not null)

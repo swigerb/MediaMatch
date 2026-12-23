@@ -640,7 +640,7 @@ public sealed class MetadataProviderChain
         result.Tier == MetadataResolutionTier.Sidecar ||
         IsLocalProvider(candidate.ProviderSource ?? result.ProviderId ?? string.Empty);
 
-    private static Movie CreateMovie(MediaCandidate candidate)
+    internal static Movie CreateMovie(MediaCandidate candidate)
     {
         var tmdbId = int.TryParse(
             candidate.ExternalIds.TmdbId,
@@ -658,7 +658,7 @@ public sealed class MetadataProviderChain
             ExternalIds: candidate.ExternalIds);
     }
 
-    private static MovieInfo CreateMovieInfo(
+    internal static MovieInfo CreateMovieInfo(
         MediaCandidate candidate,
         ExternalIds ids)
     {

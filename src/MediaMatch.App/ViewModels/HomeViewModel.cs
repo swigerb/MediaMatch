@@ -5087,7 +5087,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             var dialog = new MatchSelectionDialog(vm);
 
             var result = await GetDialogService().ShowAsync(dialog);
-            return (result == ContentDialogResult.Primary || dialog.WasConfirmedByDoubleTap) &&
+            return (result == ContentDialogResult.Primary || dialog.WasConfirmedFromList) &&
                    vm.SelectedSelection is { } selection
                 ? new ReviewedMatchSelection(selection, vm.ApplySeriesChoice)
                 : null;

@@ -85,6 +85,7 @@
             MaxHeight="260"
             ItemsSource="{x:Bind ViewModel.Suggestions, Mode=OneWay}"
             SelectionChanged="SuggestionsList_SelectionChanged"
+            PreviewKeyDown="SuggestionsList_PreviewKeyDown"
             DoubleTapped="SuggestionsList_DoubleTapped"
             SelectionMode="Single">
             <ListView.ItemTemplate>

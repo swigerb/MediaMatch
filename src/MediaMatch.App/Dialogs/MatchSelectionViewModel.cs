@@ -236,8 +236,8 @@ public partial class MatchSelectionViewModel : ObservableObject
 
         RebuildProviderNames(GetEffectiveMediaType());
         var candidateProviders = Suggestions
-            .Select(item => item.ProviderName)
-            .Where(name => ProviderNames.Contains(name, StringComparer.OrdinalIgnoreCase))
+            .Select(item => FindOverrideProvider(item.Suggestion))
+            .OfType<string>()
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
         SelectedProviderName = candidateProviders.Length == 1
@@ -339,13 +339,21 @@ public partial class MatchSelectionViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(suggestion);
         SelectedMatch = suggestion;
-        SelectedProviderName = suggestion.ProviderName;
+        // The two-way override ComboBox can clear a selection if given a display
+        // name or a provider (such as Local IMDb) outside its ItemsSource.
+        if (FindOverrideProvider(suggestion) is { } provider)
+            SelectedProviderName = provider;
         ProviderId = string.Empty;
         ValidationMessage = string.IsNullOrWhiteSpace(suggestion.ProviderId)
             ? $"The selected {suggestion.ProviderName} candidate has no provider ID. Enter an ID instead."
             : string.Empty;
         SelectedSelection = null;
     }
+
+    private string? FindOverrideProvider(MatchSuggestion suggestion) =>
+        ProviderNames.FirstOrDefault(name => name.Equals(
+            suggestion.ProviderKey ?? suggestion.ProviderName,
+            StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Validates and creates the exact selection represented by this dialog.</summary>
     public bool TryCreateSelection(out MatchSelection? selection)
@@ -517,7 +525,7 @@ public partial class MatchSelectionViewModel : ObservableObject
         OnPropertyChanged(nameof(CanUsePrimaryButton));
         if (SelectedMatch is not null &&
             !string.Equals(
-                SelectedMatch.ProviderName,
+                SelectedMatch.ProviderKey ?? SelectedMatch.ProviderName,
                 value,
                 StringComparison.OrdinalIgnoreCase))
         {

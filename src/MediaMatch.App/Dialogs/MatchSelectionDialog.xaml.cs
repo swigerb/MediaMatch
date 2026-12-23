@@ -13,7 +13,7 @@ namespace MediaMatch.App.Dialogs;
 public sealed partial class MatchSelectionDialog : ContentDialog
 {
     public MatchSelectionViewModel ViewModel { get; }
-    public bool WasConfirmedByDoubleTap { get; private set; }
+    public bool WasConfirmedFromList { get; private set; }
 
     public MatchSelectionDialog(MatchSelectionViewModel viewModel)
     {
@@ -87,8 +87,10 @@ public sealed partial class MatchSelectionDialog : ContentDialog
         object sender,
         SelectionChangedEventArgs args)
     {
-        if (SuggestionsList.SelectedItem is MatchSuggestionItem item)
+        if (args.AddedItems.Count > 0 && args.AddedItems[0] is MatchSuggestionItem item)
             ViewModel.SelectCandidate(item.Suggestion);
+        else
+            ViewModel.SelectedMatch = null;
     }
 
     private void ProviderIdTextBox_TextChanged(object sender, TextChangedEventArgs args)
@@ -140,6 +142,16 @@ public sealed partial class MatchSelectionDialog : ContentDialog
             ManualSearchInput.Focus(FocusState.Programmatic);
     }
 
+    private void SuggestionsList_PreviewKeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        if (args.Key != Windows.System.VirtualKey.Enter ||
+            SuggestionsList.SelectedItem is not MatchSuggestionItem item)
+            return;
+
+        args.Handled = true;
+        ConfirmCandidate(item);
+    }
+
     private void SuggestionsList_DoubleTapped(
         object sender,
         DoubleTappedRoutedEventArgs args)
@@ -149,10 +161,19 @@ public sealed partial class MatchSelectionDialog : ContentDialog
                 out var item))
             return;
 
+        args.Handled = true;
+        ConfirmCandidate(item);
+    }
+
+    private void ConfirmCandidate(MatchSuggestionItem item)
+    {
+        if (WasConfirmedFromList)
+            return;
+
         ViewModel.SelectCandidate(item.Suggestion);
         if (ViewModel.TryCreateSelection(out _))
         {
-            WasConfirmedByDoubleTap = true;
+            WasConfirmedFromList = true;
             Hide();
         }
     }

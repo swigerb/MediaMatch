@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- Fix **Use selection** and Enter in **Review match** so you can preview the exact Local IMDb movie you chose, even when two movies share a title.
+
 ## [1.1.0](docs/releases/windows-1.1.0.md)
 
 - Open files and folders from the Windows 11 File Explorer menu in the Microsoft Store edition.

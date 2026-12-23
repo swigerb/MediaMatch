@@ -1,17 +1,22 @@
 using System.Collections.Specialized;
 using System.Net;
 using FluentAssertions;
+using MediaMatch.Application.Expressions;
+using MediaMatch.Application.Matching;
 using MediaMatch.Application.Metadata;
 using MediaMatch.Application.Pipeline;
+using MediaMatch.Application.Services;
 using MediaMatch.App.Dialogs;
 using MediaMatch.Commands;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
+using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Providers;
+using MediaMatch.Infrastructure.Sqlite;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -225,6 +230,113 @@ public sealed class MatchSelectionViewModelTests
         result.HasArtwork.Should().BeTrue();
         result.AccessibleName.Should().ContainAll("Pilot", "Ended", "TVmaze ID 526");
         sut.SearchStatus.Should().Contain("Found 1 match");
+    }
+
+    [Fact]
+    public void SelectCandidate_RankedResultWithDisplayLabel_UsesConfiguredProviderKey()
+    {
+        var vm = new MatchSelectionViewModel();
+        var candidate = new MatchSuggestion("The Movie Database", 0.9, "Clockwork Vale", 2024,
+            null, "42", ProviderKey: "tmdb");
+        vm.LoadSuggestions("Clockwork.Vale.mkv", [candidate], MediaType.Movie,
+            new Dictionary<MediaType, IReadOnlyList<string>> { [MediaType.Movie] = ["TMDb", "Wikidata"] });
+        vm.SelectedProviderName.Should().Be("TMDb");
+        vm.SelectedProviderName = "Wikidata";
+        vm.ProviderId = "Q83495";
+
+        vm.SelectCandidate(candidate);
+
+        vm.SelectedProviderName.Should().Be("TMDb");
+        vm.TryCreateSelection(out var selection).Should().BeTrue();
+        selection!.ProviderName.Should().Be("tmdb");
+        selection.ProviderId.Should().Be("42");
+    }
+
+    [Fact]
+    public async Task ManualSearch_LocalImdbResults_StaySelectableOutsideOverrideProviderList()
+    {
+        var films = new[]
+        {
+            new LocalImdbTitle("tt9002018", "movie", "Clockwork Vale", "Clockwork Vale", 2018, 110),
+            new LocalImdbTitle("tt9002024", "movie", "Clockwork Vale", "Clockwork Vale", 2024, 110)
+        };
+        var index = new Mock<ILocalImdbIndexService>(MockBehavior.Strict);
+        index.SetupGet(service => service.IsInstalled).Returns(true);
+        index.Setup(service => service.SearchAsync("Clockwork Vale", null, 10, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(films);
+        foreach (var film in films)
+            index.Setup(service => service.LookupAsync(film.ImdbId, It.IsAny<CancellationToken>())).ReturnsAsync(film);
+        var pipeline = CreateLocalImdbPipeline(index.Object);
+        var preview = new RenamePreviewService(pipeline, new ScribanExpressionEngine());
+        var vm = new MatchSelectionViewModel();
+        vm.LoadSuggestions("Clockwork.Vale.mkv", [], MediaType.Movie,
+            new Dictionary<MediaType, IReadOnlyList<string>> { [MediaType.Movie] = ["wikidata"] });
+        vm.ConfigureManualSearch(pipeline.SearchByTitleAsync);
+        var primaryEnabled = false;
+        vm.PropertyChanged += (_, args) =>
+        {
+            // The two-way ComboBox cannot retain a SelectedItem outside ItemsSource.
+            if (args.PropertyName == nameof(vm.SelectedProviderName) &&
+                vm.SelectedProviderName is { } name && !vm.ProviderNames.Contains(name))
+                vm.SelectedProviderName = null;
+            if (args.PropertyName == nameof(vm.CanUsePrimaryButton))
+                primaryEnabled = vm.CanUsePrimaryButton;
+        };
+        vm.ManualSearchQuery = "Clockwork Vale";
+        (await vm.SearchAsync()).Should().BeTrue();
+        primaryEnabled.Should().BeFalse();
+
+        foreach (var film in films.Reverse())
+        {
+            var card = vm.Suggestions.Single(item => item.Suggestion.Year == film.StartYear);
+            vm.SelectCandidate(card.Suggestion);
+
+            primaryEnabled.Should().BeTrue();
+            vm.TryCreateSelection(out var selected).Should().BeTrue();
+            var result = await preview.PreviewSelectedAsync(
+                vm.FileName, selected!, "{n} ({y})", Path.GetTempPath());
+            result.Success.Should().BeTrue(string.Join("; ", result.Warnings));
+            Path.GetFileName(result.NewPath).Should().Be($"Clockwork Vale ({film.StartYear}).mkv");
+            result.Identity!.ProviderKey.Should().Be("imdb-local");
+            result.Identity.ProviderId.Should().Be(film.ImdbId);
+            result.Identity.ExternalIds!.ImdbId.Should().Be(film.ImdbId);
+            index.Verify(service => service.LookupAsync(film.ImdbId, It.IsAny<CancellationToken>()), Times.Once);
+        }
+        index.Verify(service => service.SearchAsync("Clockwork Vale", null, 10, It.IsAny<CancellationToken>()), Times.Once);
+
+        vm.SelectedProviderName = "wikidata";
+        vm.ProviderId = "Q83495";
+        vm.SelectedMatch.Should().BeNull();
+        vm.TryCreateSelection(out var exact).Should().BeTrue();
+        exact!.ProviderName.Should().Be("wikidata");
+        exact.ProviderId.Should().Be("Q83495");
+    }
+
+    [Theory]
+    [InlineData("tt9002018", "movie")]
+    [InlineData("tt9002024", "tvSeries")]
+    public async Task ProcessAsync_LocalImdbReturnsDifferentMovieOrSeries_RejectsSubstitution(
+        string returnedId, string type)
+    {
+        var index = new Mock<ILocalImdbIndexService>(MockBehavior.Strict);
+        index.SetupGet(service => service.IsInstalled).Returns(true);
+        index.Setup(service => service.LookupAsync("tt9002024", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LocalImdbTitle(returnedId, type, "Clockwork Vale", "Clockwork Vale", 2018, 110));
+        var pipeline = CreateLocalImdbPipeline(index.Object);
+        var selection = new MatchSelection("imdb-local", "tt9002024", mediaType: MediaType.Movie);
+
+        var result = await pipeline.ProcessAsync("Clockwork.Vale.mkv", selection);
+
+        result.IsMatch.Should().BeFalse();
+        index.Verify(service => service.LookupAsync("tt9002024", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    private static MatchingPipeline CreateLocalImdbPipeline(ILocalImdbIndexService index)
+    {
+        var settings = new ProviderConfiguration(new(), new(), new() { Enabled = true, IncludeTv = true });
+        var provider = new LocalImdbMetadataProvider(index,
+            Mock.Of<ILiveProviderConfiguration>(configuration => configuration.Current == settings));
+        return new MatchingPipeline([], [], providerRegistry: new MediaProviderRegistry([provider]));
     }
 
     [Fact]
