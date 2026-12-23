@@ -242,8 +242,9 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IFolderPickerService, FolderPickerService>();
         services.AddTransient<AboutViewModel>();
 
-        // Thumbnail service
+#if !MEDIAMATCH_STORE
         services.AddSingleton<ThumbnailService>();
+#endif
 
         // Notification service
         services.AddSingleton<NotificationService>();

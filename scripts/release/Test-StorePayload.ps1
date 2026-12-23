@@ -108,9 +108,23 @@ try {
     if ($properties.DisplayName -cne $ExpectedDisplayName) {
         throw "The package display name must be '$ExpectedDisplayName'."
     }
-    if ($dependencies.Count -ne 1 -or $families.Count -ne 1 -or
+    if ($families.Count -ne 1 -or
         $families[0].GetAttribute('Name') -cne 'Windows.Desktop') {
         throw 'Store package must declare exactly one Windows.Desktop target family.'
+    }
+    $frameworks = @($dependencies | Where-Object LocalName -eq 'PackageDependency')
+    if ($dependencies.Count -ne 2 -or $frameworks.Count -ne 1 -or
+        $frameworks[0].NamespaceURI -cne $manifest.DocumentElement.NamespaceURI -or
+        $frameworks[0].GetAttribute('Name') -cne 'Microsoft.WindowsAppRuntime.2' -or
+        $frameworks[0].GetAttribute('MinVersion') -cne '2.7.2.0' -or
+        $frameworks[0].GetAttribute('Publisher') -cne 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US') {
+        throw 'Store package must depend only on the pinned Microsoft Windows App Runtime framework.'
+    }
+    foreach ($entry in $zip.Entries) {
+        if ($entry.Name -in @('Microsoft.UI.winmd', 'Microsoft.UI.Xaml.winmd', 'Microsoft.Windows.Internal.AI.Generative.winmd',
+            'Microsoft.WindowsAppRuntime.dll', 'RestartAgent.exe') -or $entry.Name -like '*.msix') {
+            throw "App-local Windows App Runtime content found in Store payload: $($entry.FullName)"
+        }
     }
     if ($families[0].GetAttribute('MinVersion') -cne '10.0.22000.0') {
         throw 'Store package must target Windows 11 build 22000 or newer.'

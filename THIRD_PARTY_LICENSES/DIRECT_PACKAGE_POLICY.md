@@ -20,11 +20,8 @@ dependencies without claiming that they are redistributed.
 - **W2**: The Windows App SDK 2.x servicing line is current. Microsoft's
   [release channels](https://learn.microsoft.com/windows/apps/windows-app-sdk/release-channels)
   list 2.7.2 as the latest patch and April 29, 2027 as the line's end of
-  servicing. The reviewed 2.7.0 package is not the latest servicing patch;
-  the approved corporate NuGet feed did not contain 2.7.2 on December 13,
-  2026, so the package remains at 2.7.0 without claiming current servicing.
-  Upgrade to 2.7.2, refresh the inventory and rerun package smokes when the
-  approved feed publishes it; do not substitute an unapproved source.
+  servicing. The approved corporate NuGet feed now lists 2.7.2. The eleven
+  Windows App SDK packages use the same license and NOTICE bytes as 2.7.0.
 - **MTOOL**: A Microsoft build, test or command-line package with no separately published
   package-level end-of-support date. Keep an exact version, audit direct and
   transitive advisories, and update as one tested tooling family; this is a
@@ -64,7 +61,7 @@ the policy file is first-party documentation and has no upstream hash.
 | Microsoft.NET.Test.Sdk | 18.13.0 | MIT expression | MTOOL; test-only |
 | Microsoft.Windows.SDK.BuildTools | 10.0.28000.3231 | Microsoft Windows SDK license terms; no SPDX expression | MTOOL; build-only |
 | Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer | 0.8.0 | MIT expression | MTOOL; analyzer-only |
-| Microsoft.WindowsAppSDK | 2.7.0 | Microsoft Software License Terms file; no SPDX expression | W2 |
+| Microsoft.WindowsAppSDK | 2.7.2 | Microsoft Software License Terms file; no SPDX expression | W2 |
 | Moq | 4.21.0 | BSD-3-Clause expression | MTOOL; test-only |
 | OpenTelemetry | 1.21.0 | Apache-2.0 expression | UP |
 | OpenTelemetry.Api | 1.21.0 | Apache-2.0 expression | UP |

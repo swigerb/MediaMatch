@@ -8,10 +8,11 @@ in [#38](https://github.com/swigerb/MediaMatch/issues/38) and has reserved the
 app name in Partner Center under `MightyB`. Do not reserve or create another
 product.
 
-A name reservation is not a listing. Media Match is **not available in the
-Microsoft Store yet**: no package has been submitted or certified, and there is
-no public Store link. Until the owner verifies a live listing, describe this
-channel as **Microsoft Store — planned, name reserved**.
+The owner submitted **1.0.0.0** on December 22, 2026 (Eastern). Partner Center
+showed **In certification / Pre-processing**, with automatic publication
+after approval. This is not a certification result. Do not advertise a Store
+link until the [live listing and installations](https://github.com/swigerb/MediaMatch/issues/38)
+have been verified.
 
 MediaMatch's Store upload is built by
 [`store-package.yml`](../../.github/workflows/store-package.yml), and the Partner
@@ -33,7 +34,7 @@ and approves the submission.
 
 | Channel | Role and availability | Signing | Updates |
 | --- | --- | --- | --- |
-| Microsoft Store MSIX (`MightyB`) | Official; planned, name reserved, not yet available | Microsoft signs the package after certification | Managed by the Microsoft Store |
+| Microsoft Store MSIX (`MightyB`) | Official; submitted, publication not yet verified | Microsoft signs the package after certification | Managed by the Microsoft Store |
 | GitHub Releases Velopack (`MediaMatch.Desktop`) | Direct-download alternative for x64 and native ARM64 | Unsigned | Manual: download and run the new `Setup.exe` |
 
 Neither channel updates the other. Store guidance must never tell users to run
@@ -73,12 +74,12 @@ page. Supply only these non-secret values, never credentials or certificates:
 
 | Required value | Current state |
 | --- | --- |
-| Exact reserved display name | Pending owner confirmation |
-| Store product ID | Pending owner confirmation |
-| `Identity/Name` | Pending owner confirmation |
-| `Identity/Publisher` | Pending owner confirmation |
-| `Properties/PublisherDisplayName` | Pending owner confirmation |
-| Package family name (PFN) | Pending owner confirmation |
+| Exact reserved display name | `Media Match` |
+| Store product ID | `9PCSMGZFZ92Q` |
+| `Identity/Name` | `MightyB.MediaMatch` |
+| `Identity/Publisher` | `CN=6B570D4D-EF69-4FE4-A790-CF092F7A9166` |
+| `Properties/PublisherDisplayName` | `MightyB` |
+| Package family name (PFN) | `MightyB.MediaMatch_d0y5j9g26c5nc` |
 
 Do not derive an identity from the display name. The display name can be
 `Media Match` while Partner Center assigns a distinct package identity.
@@ -89,7 +90,7 @@ These are separate from the Product identity values.
 
 | Item | Current state |
 | --- | --- |
-| Package version for first submission | `1.0.0.0`. The owner must confirm it is higher than any previous submission in Partner Center. |
+| Package version for first submission | `1.0.0.0`. Use a higher approved version with revision zero for subsequent submissions. |
 | Store architectures | x64 and native ARM64 in one bundle; native installed validation is not part of the hosted build ([#246](https://github.com/swigerb/MediaMatch/issues/246), [#247](https://github.com/swigerb/MediaMatch/issues/247)) |
 | Privacy policy URL | `https://swigerb.github.io/MediaMatch/privacy.html`, published with the project site from `site/privacy.html` (the [draft notes](store-privacy-policy.md) record the verification basis) |
 | Listing text, screenshots and captions | Committed under `store-submission/listing-imports` and described in the [listing field map](store-listing.md). Category, price and age rating remain owner decisions in Partner Center. |
@@ -99,7 +100,9 @@ These are separate from the Product identity values.
 
 The Store property group in `src\MediaMatch.App\MediaMatch.App.csproj`:
 
-- builds a self-contained WinUI 3 MSIX for `win-x64` or `win-arm64`;
+- builds an MSIX for `win-x64` or `win-arm64` with a self-contained .NET runtime;
+- for builds after 1.0.0.0, declares the Microsoft Windows App Runtime framework
+  instead of copying its WinMD files and executables into the app package;
 - generates release packaging without signing;
 - creates unsigned architecture packages;
 - excludes the Velopack package and startup hook;

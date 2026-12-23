@@ -495,17 +495,8 @@ public partial class HistoryViewModel : ViewModelBase
     }
 
 #if !MEDIAMATH_TESTS
-    private static Task<bool> RevealEntryAsync(HistoryEntryViewModel entry)
-    {
-        var startInfo = new System.Diagnostics.ProcessStartInfo
-        {
-            FileName = "explorer.exe",
-            UseShellExecute = true
-        };
-        startInfo.ArgumentList.Add($"/select,{entry.NewPath}");
-        using var process = System.Diagnostics.Process.Start(startInfo);
-        return Task.FromResult(process is not null);
-    }
+    private static Task<bool> RevealEntryAsync(HistoryEntryViewModel entry) =>
+        FileExplorerService.RevealAsync(entry.NewPath);
 
     private async Task<bool> ConfirmClearHistoryAsync()
     {

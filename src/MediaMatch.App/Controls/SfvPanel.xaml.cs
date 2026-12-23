@@ -3,8 +3,6 @@ using MediaMatch.App.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Storage;
-using Windows.System;
 
 namespace MediaMatch.App.Controls;
 
@@ -61,41 +59,19 @@ public sealed partial class SfvPanel : UserControl
 
     private void CopyHash_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not MenuFlyoutItem { Tag: SfvFileItemViewModel { CanCopyHash: true } file })
-            return;
-
-        try
-        {
-            var package = new DataPackage();
-            package.SetText(file.HashValue);
-            Clipboard.SetContent(package);
-            ViewModel.StatusMessage = $"Copied hash for {file.FileName}.";
-        }
-        catch (System.Runtime.InteropServices.COMException)
-        {
-            ViewModel.StatusMessage = "Could not copy the hash. Check the clipboard and try again.";
-        }
+        if (sender is MenuFlyoutItem { Tag: SfvFileItemViewModel file })
+            ViewModel.CopyHash(file, hash =>
+            {
+                var package = new DataPackage();
+                package.SetText(hash);
+                Clipboard.SetContent(package);
+            });
     }
 
     private async void RevealFile_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not MenuFlyoutItem { Tag: SfvFileItemViewModel file })
-            return;
-
-        try
-        {
-            var item = await StorageFile.GetFileFromPathAsync(file.FilePath);
-            var folder = await item.GetParentAsync();
-            var options = new FolderLauncherOptions();
-            options.ItemsToSelect.Add(item);
-            if (folder is null || !await Launcher.LaunchFolderAsync(folder, options))
-                ViewModel.StatusMessage = "Could not open the file location in File Explorer.";
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException
-            or System.Runtime.InteropServices.COMException or ArgumentException)
-        {
-            ViewModel.StatusMessage = $"Cannot reveal {file.FileName}. Check that the file is accessible.";
-        }
+        if (sender is MenuFlyoutItem { Tag: SfvFileItemViewModel file })
+            await ViewModel.RevealFileAsync(file, FileExplorerService.RevealAsync);
     }
 
     private void RemoveFile_Click(object sender, RoutedEventArgs e)

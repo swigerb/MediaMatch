@@ -157,10 +157,25 @@ public sealed class StorePackagingTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Microsoft.WindowsAppRuntime.2", "2.7.0.0")]
+    [InlineData("ThirdParty.Framework", "2.7.2.0")]
+    public async Task ValidatePayload_UnapprovedFramework_Rejects(string framework, string version)
+    {
+        var package = CreatePayloadFixture("MediaMatch.StoreIdentityPending", "CN=AppPublisher", "1.0.0.0",
+            framework: framework, frameworkVersion: version);
+        var result = await ValidateAsync(package, "-AllowUnreservedIdentity");
+
+        result.ExitCode.Should().NotBe(0);
+        result.Output.Should().Contain("pinned Microsoft Windows App Runtime");
+    }
+
+    [Theory]
+    [InlineData("Microsoft.UI.Xaml.winmd", "App-local Windows App Runtime")]
+    [InlineData("Dependencies/x64/Microsoft.WindowsAppRuntime.2.msix", "App-local Windows App Runtime")]
     [InlineData("Velopack.dll", "Direct updater content")]
     [InlineData("nested/Update.exe", "Direct updater content")]
     [InlineData("AppxSignature.p7x", "Expected an unsigned Store package")]
-    public async Task ValidatePayload_UpdaterOrSignature_Rejects(string extraEntry, string error)
+    public async Task ValidatePayload_BundledFrameworkUpdaterOrSignature_Rejects(string extraEntry, string error)
     {
         var package = CreatePayloadFixture(
             "MediaMatch.StoreIdentityPending", "CN=AppPublisher", "0.3.0.0", extraEntry);
@@ -218,7 +233,8 @@ public sealed class StorePackagingTests : IDisposable
 
     private string CreatePayloadFixture(
         string name, string publisher, string version, string? extraEntry = null,
-        string minVersion = "10.0.22000.0", string entryPoint = "Windows.FullTrustApplication")
+        string minVersion = "10.0.22000.0", string entryPoint = "Windows.FullTrustApplication",
+        string framework = "Microsoft.WindowsAppRuntime.2", string frameworkVersion = "2.7.2.0")
     {
         var path = Path.Combine(_tempDirectory, "payload.msix");
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
@@ -228,7 +244,10 @@ public sealed class StorePackagingTests : IDisposable
                      xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities">
               <Identity Name="{name}" Publisher="{publisher}" Version="{version}" ProcessorArchitecture="x64" />
               <Properties><DisplayName>Media Match</DisplayName><PublisherDisplayName>MightyB</PublisherDisplayName></Properties>
-              <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="{minVersion}" /></Dependencies>
+              <Dependencies>
+                <TargetDeviceFamily Name="Windows.Desktop" MinVersion="{minVersion}" />
+                <PackageDependency Name="{framework}" MinVersion="{frameworkVersion}" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
+              </Dependencies>
               <Applications><Application Id="App" Executable="MediaMatch.App.exe" EntryPoint="{entryPoint}"><uap:VisualElements DisplayName="Media Match" /></Application></Applications>
               <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
             </Package>

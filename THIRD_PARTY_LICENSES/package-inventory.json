@@ -653,7 +653,7 @@
   },
   {
     "id": "Microsoft.WindowsAppSDK",
-    "version": "2.7.0",
+    "version": "2.7.2",
     "license": "license.txt",
     "licenseType": "file",
     "copyright": "© Microsoft Corporation. All rights reserved.",
@@ -663,19 +663,19 @@
     "files": [
       {
         "sourceFile": "license.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.2-license.txt",
         "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
       },
       {
         "sourceFile": "NOTICE.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.0-NOTICE.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.2-NOTICE.txt",
         "sha256": "572B43D41DEA717DAE7DC5DE69ACB20A74DF025E8F5A3C0AA6F7BCA02615E23C"
       }
     ]
   },
   {
     "id": "Microsoft.WindowsAppSDK.AI",
-    "version": "2.7.0",
+    "version": "2.7.2",
     "license": "license.txt",
     "licenseType": "file",
     "copyright": "© Microsoft Corporation. All rights reserved.",
@@ -685,14 +685,14 @@
     "files": [
       {
         "sourceFile": "license.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.2-license.txt",
         "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
       }
     ]
   },
   {
     "id": "Microsoft.WindowsAppSDK.Base",
-    "version": "2.7.0",
+    "version": "2.7.2",
     "license": "license.txt",
     "licenseType": "file",
     "copyright": "© Microsoft Corporation. All rights reserved.",
@@ -702,19 +702,19 @@
     "files": [
       {
         "sourceFile": "license.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.2-license.txt",
         "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
       },
       {
         "sourceFile": "NOTICE.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.0-NOTICE.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.2-NOTICE.txt",
         "sha256": "572B43D41DEA717DAE7DC5DE69ACB20A74DF025E8F5A3C0AA6F7BCA02615E23C"
       }
     ]
   },
   {
     "id": "Microsoft.WindowsAppSDK.DWrite",
-    "version": "2.7.0",
+    "version": "2.7.2",
     "license": "license.txt",
     "licenseType": "file",
     "copyright": "© Microsoft Corporation. All rights reserved.",
@@ -724,14 +724,14 @@
     "files": [
       {
         "sourceFile": "license.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.2-license.txt",
         "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
       }
     ]
   },
   {
     "id": "Microsoft.WindowsAppSDK.Foundation",
-    "version": "2.7.0",
+    "version": "2.7.2",
     "license": "license.txt",
     "licenseType": "file",
     "copyright": "© Microsoft Corporation. All rights reserved.",
@@ -741,14 +741,14 @@
     "files": [
       {
         "sourceFile": "license.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.2-license.txt",
         "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
       }
     ]
   },
   {
     "id": "Microsoft.WindowsAppSDK.InteractiveExperiences",
-    "version": "2.7.0",
+    "version": "2.7.2",
     "license": "license.txt",
     "licenseType": "file",
     "copyright": "© Microsoft Corporation. All rights reserved.",
@@ -758,14 +758,14 @@
     "files": [
       {
         "sourceFile": "license.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.2-license.txt",
         "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
       }
     ]
   },
   {
     "id": "Microsoft.WindowsAppSDK.ML",
-    "version": "2.7.0",
+    "version": "2.7.2",
     "license": "license.txt",
     "licenseType": "file",
     "copyright": "© Microsoft Corporation. All rights reserved.",
@@ -775,14 +775,14 @@
     "files": [
       {
         "sourceFile": "license.txt",
-        "file": "Microsoft.WindowsAppSDK.ML-2.7.0-license.txt",
+        "file": "Microsoft.WindowsAppSDK.ML-2.7.2-license.txt",
         "sha256": "E668E3CA605878AAE4201AF330D3447D1DCD4303EA3F18AA108249416C4C4419"
       }
     ]
   },
   {
     "id": "Microsoft.WindowsAppSDK.Runtime",
-    "version": "2.7.0",
+    "version": "2.7.2",
     "license": "license.txt",
     "licenseType": "file",
     "copyright": "© Microsoft Corporation. All rights reserved.",
@@ -792,19 +792,19 @@
     "files": [
       {
         "sourceFile": "license.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.2-license.txt",
         "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
       },
       {
         "sourceFile": "NOTICE.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.0-NOTICE.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.2-NOTICE.txt",
         "sha256": "572B43D41DEA717DAE7DC5DE69ACB20A74DF025E8F5A3C0AA6F7BCA02615E23C"
       }
     ]
   },
   {
     "id": "Microsoft.WindowsAppSDK.Search",
-    "version": "2.7.0",
+    "version": "2.7.2",
     "license": "license.txt",
     "licenseType": "file",
     "copyright": "© Microsoft Corporation. All rights reserved.",
@@ -814,14 +814,14 @@
     "files": [
       {
         "sourceFile": "license.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.2-license.txt",
         "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
       }
     ]
   },
   {
     "id": "Microsoft.WindowsAppSDK.Widgets",
-    "version": "2.7.0",
+    "version": "2.7.2",
     "license": "license.txt",
     "licenseType": "file",
     "copyright": "© Microsoft Corporation. All rights reserved.",
@@ -831,14 +831,14 @@
     "files": [
       {
         "sourceFile": "license.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.2-license.txt",
         "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
       }
     ]
   },
   {
     "id": "Microsoft.WindowsAppSDK.WinUI",
-    "version": "2.7.0",
+    "version": "2.7.2",
     "license": "license.txt",
     "licenseType": "file",
     "copyright": "© Microsoft Corporation. All rights reserved.",
@@ -848,12 +848,12 @@
     "files": [
       {
         "sourceFile": "license.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.2-license.txt",
         "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
       },
       {
         "sourceFile": "NOTICE.txt",
-        "file": "Microsoft.WindowsAppSDK.WinUI-2.7.0-NOTICE.txt",
+        "file": "Microsoft.WindowsAppSDK.WinUI-2.7.2-NOTICE.txt",
         "sha256": "E25393C0D340A1821827B093FA4DBBFCCCD8FEB7BF769E7FA773E3955CD5314B"
       }
     ]

@@ -105,6 +105,39 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
 
     public bool CanChangeAlgorithm => !IsVerifying && !Files.Any(file => file.FromManifest);
 
+    internal void CopyHash(SfvFileItemViewModel file, Action<string> copy)
+    {
+        if (!file.CanCopyHash || !Files.Contains(file))
+            return;
+
+        try
+        {
+            copy(file.HashValue);
+            StatusMessage = $"Copied hash for {file.FileName}.";
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            StatusMessage = "Could not copy the hash. Check the clipboard and try again.";
+        }
+    }
+
+    internal async Task RevealFileAsync(SfvFileItemViewModel file, Func<string, Task<bool>> reveal)
+    {
+        if (!Files.Contains(file))
+            return;
+
+        try
+        {
+            if (!await reveal(file.FilePath))
+                StatusMessage = "Could not open the file location in File Explorer.";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException
+            or System.Runtime.InteropServices.COMException or ArgumentException)
+        {
+            StatusMessage = $"Cannot reveal {file.FileName}. Check that the file is accessible.";
+        }
+    }
+
     /// <summary>
     /// Initializes a new instance of the <see cref="SfvPanelViewModel"/> class for design-time use.
     /// </summary>

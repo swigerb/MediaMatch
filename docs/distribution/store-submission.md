@@ -49,11 +49,14 @@ straight from a checkout.
 1. Download the `.msixupload` and the listing zip from the release (or the run artifact), check them
    against `SHA256SUMS.store.txt`, and unzip the listing folder.
 2. In Partner Center create or open the submission for Media Match.
-3. **Packages:** upload `MediaMatch-1.0.0.0.msixupload`. Confirm that x64 and ARM64 are both listed.
+3. **Packages:** upload `MediaMatch-<version>.msixupload`. Confirm that x64 and ARM64 are both listed.
+   The first submission used `1.0.0.0`; never overwrite it with a diagnostic build.
 4. **Store listings > English (United States) > Import listings > Import folder:** choose the
    unzipped `MediaMatch-1.0.0-store-listing` folder. Fix anything the import reports; nothing is
    saved until every error is resolved. Check the description, screenshots and captions once.
-5. **Properties:** category **Utilities & tools** (no subcategory needed), privacy policy URL
+5. **Properties:** category **Utilities & tools** (no subcategory needed). Select **Yes** for access
+   to personal information: paths can contain names and online lookup providers see the IP address.
+   Privacy policy URL
    `https://swigerb.github.io/MediaMatch/privacy.html`, website `https://github.com/swigerb/MediaMatch`,
    support contact `https://github.com/swigerb/MediaMatch/issues`. System requirements: Windows 11,
    x64 or ARM64; leave hardware minimums at their defaults. Do not tick "tested to meet accessibility

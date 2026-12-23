@@ -31,7 +31,7 @@ graph. It identifies the .NET 11 STS end date and the support limitations of
 third-party, tooling and file-licensed packages. It is a review record, not a
 claim that every package is redistributed or independently supported.
 
-The inventory covers Windows App SDK 2.7.0, .NET runtime 11.0.1,
+The inventory covers Windows App SDK 2.7.2, .NET runtime 11.0.1,
 Microsoft.Extensions 11.0.1/11.1.0, Microsoft.Data.Sqlite 11.0.1,
 Polly 8.7.0, SQLite 3.53.4, SQLitePCLRaw 3.0.5,
 OpenTelemetry 1.21.0, Serilog 4.4.2,
@@ -52,7 +52,7 @@ inventory captured at `02cd5ee50173e589516a5de4cb6cb50a931a1dad`.
 
 WinUIAnalyzer 0.8.0 reports WUI2003 for the existing
 `MediaInfoInspectorDialog` `Pivot` and `PivotItem` controls. The restored
-`Microsoft.WindowsAppSDK.WinUI` 2.7.0 reference confirms that both controls
+`Microsoft.WindowsAppSDK.WinUI` 2.7.2 reference confirms that both controls
 are present in the supported WinUI API surface. The analyzer's XAML
 `AdditionalFiles` diagnostics do not honor a file-scoped EditorConfig
 exception in this build. WUI2003 therefore remains visible as a warning but is

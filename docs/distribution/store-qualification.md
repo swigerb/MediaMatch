@@ -16,7 +16,12 @@ a diagnostic in a separate test account from the protected native VM jobs below.
    (use the actual approved next version). The controller builds the unsigned upload **once**.
    It records the upload and build-ledger SHA-256 digests as Actions job outputs. The run key
    is `<source-sha>-<run-id>-<attempt>`; a retry uses **Re-run all jobs** and a fresh key.
-3. Before authorizing the native jobs, have the approved test-signing process stage signed
+3. For builds after 1.0.0.0, provision the Microsoft-signed `Microsoft.WindowsAppRuntime.2`
+   framework (2.7.2.0 or newer, matching the target architecture) on each disposable
+   Windows 11 target. Use the official runtime distribution or the matching SDK-generated
+   `Dependencies\<architecture>` package. The Store resolves this dependency for customers;
+   never bundle the framework into the upload or test-sign it.
+   Before authorizing the native jobs, have the approved test-signing process stage signed
    **copies** of this run's `bundle-input` packages under `<staging>\<run-key>\signed\x64.msix`
    and `signed\arm64.msix`. Do not replace the unsigned originals. The workflow never signs
    anything or changes a trust store. Each native job checks the pinned upload, ledger and

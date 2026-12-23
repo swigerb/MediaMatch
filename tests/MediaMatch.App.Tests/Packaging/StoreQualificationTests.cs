@@ -655,7 +655,10 @@ public sealed class StoreQualificationTests : IDisposable
                          xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities">
                   <Identity Name="{PackageName}" Publisher="{Publisher}" Version="{Version}" ProcessorArchitecture="{architecture}" />
                   <Properties><DisplayName>Media Match</DisplayName><PublisherDisplayName>{PublisherDisplayName}</PublisherDisplayName></Properties>
-                  <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" /></Dependencies>
+                  <Dependencies>
+                    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" />
+                    <PackageDependency Name="Microsoft.WindowsAppRuntime.2" MinVersion="2.7.2.0" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
+                  </Dependencies>
                   <Applications>
                     <Application Id="App" Executable="MediaMatch.App.exe" EntryPoint="Windows.FullTrustApplication">
                       <uap:VisualElements DisplayName="Media Match" />

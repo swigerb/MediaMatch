@@ -47,7 +47,7 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates current
 | Hosted cross-platform proof | **CI preview** — Linux/macOS Uno builds and cross-platform smoke jobs are implemented; Candidate V packages native Windows x64 and ARM64, Linux ARM64 remains cross-publish-only, and the macOS x64 CLI leg uses `macos-26-intel` with native smoke |
 | Native UX human gate | **BLOCKED** — master CI is green, but the latest checked UX audit run 49799128922 failed and native Windows 11 keyboard, Narrator, High Contrast and macOS shortcut acceptance remain unverified ([#138](https://github.com/swigerb/MediaMatch/issues/138)) |
 | Automatic updates | **Not implemented for GitHub Velopack builds** — upgrade by running the new Setup.exe; in-app checks remain unsupported and are not part of 1.0. Store installations will be updated by the Microsoft Store once the listing is available |
-| Microsoft Store | **Submission package prepared — name reserved** — the official Windows channel, published by MightyB. The Store upload and Partner Center listing folder are built by `store-package.yml`; the owner submits them, and there is no live Store link until Microsoft certifies the listing ([#38](https://github.com/swigerb/MediaMatch/issues/38)). |
+| Microsoft Store | **Submitted for certification** — the official Windows channel, published by MightyB. Publication is not yet verified ([#38](https://github.com/swigerb/MediaMatch/issues/38)). |
 
 ---
 
@@ -165,7 +165,7 @@ The sample files are fictional and were matched offline from local NFO files. Th
 
 | Channel | Status | Signing and updates |
 |---|---|---|
-| **Microsoft Store (MSIX)** — official | **Submission package prepared — name reserved.** The Media Match reservation under **MightyB** is confirmed and the upload package and listing folder are built by the [Store workflow](docs/distribution/store-submission.md). There is no live Store link until Microsoft certifies the listing ([#38](https://github.com/swigerb/MediaMatch/issues/38)). | Microsoft signs Store packages after certification, and the Microsoft Store manages updates. |
+| **Microsoft Store (MSIX)** — official | **1.0.0.0 submitted for certification.** The [Store workflow](docs/distribution/store-submission.md) built the upload package and listing folder. Follow [#38](https://github.com/swigerb/MediaMatch/issues/38) for availability. | Microsoft signs Store packages after certification, and the Microsoft Store manages updates. |
 | **GitHub Releases (Velopack)** — alternative | Unsigned per-user Setup.exe installers and portable ZIPs for Windows 11 x64 and native ARM64, published with each release. | Unsigned; verify the SHA-256 checksum before installing or extracting. Updates are manual: download and run the new Setup.exe or extract the new ZIP. The app doesn't check for updates. |
 
 Neither channel updates the other, and moving between them hasn't been tested yet. Don't run a GitHub Setup.exe to update a Store installation. Store preparation is documented in [Microsoft Store preparation](docs/distribution/store-readiness.md), including the [listing](docs/distribution/store-listing.md) and [privacy policy](https://swigerb.github.io/MediaMatch/privacy.html).
@@ -187,7 +187,7 @@ Neither channel updates the other, and moving between them hasn't been tested ye
 | **CLI win-arm64 / linux-arm64** | Build-only | Cross-published builds exist, but no runtime-support claim is made. |
 | **macOS/Linux GUI heads** | Preview | Uno Platform preview heads; Home Rename is disabled. |
 | **Web GUI head** | Preview | Build/use support is not included in the supported matrix. |
-| **Microsoft Store MSIX** | Submission package prepared | x64 and native ARM64 in one bundle, built by the Store workflow. The [official Windows channel](#windows-channels) is not available until Microsoft certifies the listing. |
+| **Microsoft Store MSIX** | Submitted for certification | x64 and native ARM64 in one bundle. Publication on the [official Windows channel](#windows-channels) is not yet verified. |
 | **Shell extension** | Not included | Deferred separately ([#20](https://github.com/swigerb/MediaMatch/issues/20)); no package claim is made. |
 
 Historical distribution: v0.2.0 published a [Windows CLI ZIP](https://github.com/swigerb/MediaMatch/releases/download/v0.2.0/MediaMatch-CLI-0.2.0-win-x64.zip) and [Synology SPK/QNAP QPKG assets](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0). Those assets are historical and are not 1.0 distribution commitments.

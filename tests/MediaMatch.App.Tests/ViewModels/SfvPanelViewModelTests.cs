@@ -10,6 +10,53 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class SfvPanelViewModelTests
 {
     [Fact]
+    public async Task RowActions_TargetOnlyTheSelectedFileAndNeverCopyErrorText()
+    {
+        var vm = new SfvPanelViewModel();
+        var row = new SfvFileItemViewModel
+        {
+            FileName = "two.mkv", FilePath = Path.GetFullPath("two.mkv"),
+            State = SfvState.Mismatch, ExpectedHash = "AAAAAAAA", HashValue = "BB000003"
+        };
+        vm.Files.Add(new() { FileName = "one.mkv" });
+        vm.Files.Add(row);
+        var copied = new List<string>();
+        var opened = new List<string>();
+        Task<bool> Reveal(string path)
+        {
+            opened.Add(path);
+            return Task.FromResult(true);
+        }
+
+        vm.CopyHash(row, copied.Add);
+        vm.StatusMessage.Should().Be("Copied hash for two.mkv.");
+        await vm.RevealFileAsync(row, Reveal);
+        row.State = SfvState.Failed;
+        row.HashValue = "ERROR";
+        vm.CopyHash(row, copied.Add);
+        vm.RemoveFile(row);
+        await vm.RevealFileAsync(row, Reveal);
+
+        copied.Should().Equal("BB000003");
+        opened.Should().Equal(row.FilePath);
+    }
+
+    [Fact]
+    public async Task RowActions_ClipboardAndExplorerFailures_ReportRecoverableStatus()
+    {
+        var vm = new SfvPanelViewModel();
+        var row = new SfvFileItemViewModel { FileName = "two.mkv", State = SfvState.Match, HashValue = "BB000003" };
+        vm.Files.Add(row);
+
+        vm.CopyHash(row, _ => throw new System.Runtime.InteropServices.COMException());
+        vm.StatusMessage.Should().Contain("Check the clipboard");
+        await vm.RevealFileAsync(row, _ => Task.FromResult(false));
+        vm.StatusMessage.Should().Contain("Could not open");
+        await vm.RevealFileAsync(row, _ => throw new FileNotFoundException());
+        vm.StatusMessage.Should().Contain("Cannot reveal two.mkv");
+    }
+
+    [Fact]
     public async Task VerifyAll_EmbeddedChecksums_VerifiesOnlyValidCrc32AndResetsOnAlgorithmChange()
     {
         var directory = Directory.CreateTempSubdirectory();

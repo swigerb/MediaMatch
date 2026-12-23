@@ -151,7 +151,8 @@ if (-not [string]::IsNullOrWhiteSpace($PdbCmfPath)) {
 }
 Invoke-DotNet -Arguments $buildArguments
 
-$packages = @(Get-ChildItem -LiteralPath $packageDirectory -Recurse -File -Filter '*.msix')
+# MSBuild also stages signed framework packages under <app>_Test\Dependencies\<arch>.
+$packages = @(Get-ChildItem -LiteralPath $packageDirectory -Depth 1 -File -Filter '*.msix')
 if ($packages.Count -ne 1) {
     throw "Expected exactly one unsigned Store package, found $($packages.Count)."
 }

@@ -140,7 +140,7 @@ $bundleInput = Join-Path $root 'bundle-input'
 New-Item -ItemType Directory -Path $bundleInput | Out-Null
 $packageFiles = @()
 foreach ($rid in @('win-x64', 'win-arm64')) {
-    $packages = @(Get-ChildItem -LiteralPath (Join-Path $root $rid) -Recurse -File -Filter '*.msix')
+    $packages = @(Get-ChildItem -LiteralPath (Join-Path $root $rid) -Depth 1 -File -Filter '*.msix')
     if ($packages.Count -ne 1) {
         throw "Expected exactly one $rid package; found $($packages.Count)."
     }

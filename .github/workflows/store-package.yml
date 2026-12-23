@@ -25,6 +25,8 @@ on:
       - scripts/release/pack-store*.ps1
       - scripts/release/Test-Store*.ps1
       - src/MediaMatch.App/Package.appxmanifest
+      - src/MediaMatch.App/app.manifest
+      - src/MediaMatch.App/MediaMatch.App.csproj
 
 permissions:
   contents: read

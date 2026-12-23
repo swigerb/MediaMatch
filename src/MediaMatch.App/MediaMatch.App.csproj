@@ -12,7 +12,7 @@
     <EnableMsixTooling>true</EnableMsixTooling>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
-    <!-- WinUIAnalyzer 0.8.0 WUI2003 falsely rejects Pivot/PivotItem present in WinAppSDK 2.7.0.
+    <!-- WinUIAnalyzer 0.8.0 WUI2003 falsely rejects Pivot/PivotItem present in WinAppSDK 2.7.2.
          Keep the warning visible, but do not let TreatWarningsAsErrors turn it into a build failure. -->
     <WarningsNotAsErrors>$(WarningsNotAsErrors);WUI2003</WarningsNotAsErrors>
     <AssemblyTitle>Media Match</AssemblyTitle>
@@ -32,7 +32,8 @@
   <PropertyGroup Condition="'$(MediaMatchStore)' == 'true'">
     <WindowsPackageType>MSIX</WindowsPackageType>
     <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
-    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <!-- The Store deploys the signed Windows App Runtime framework; .NET remains app-local. -->
+    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
     <Platform Condition="'$(RuntimeIdentifier)' == 'win-x64'">x64</Platform>
@@ -49,6 +50,7 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(MediaMatchStore)' == 'true'">
+    <Compile Remove="Services\ThumbnailService.cs" />
     <Compile Remove="Services\VelopackStartup.cs" />
     <Compile Remove="Services\UpdateCheckService.cs" />
     <Compile Remove="ViewModels\UpdateViewModel.cs" />
@@ -114,7 +116,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
