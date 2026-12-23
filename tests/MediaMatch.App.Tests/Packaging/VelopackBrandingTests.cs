@@ -17,9 +17,14 @@ public sealed class VelopackBrandingTests
             Path.Combine(RepositoryRoot, "src", "MediaMatch.App", "MediaMatch.App.csproj"));
         var properties = project.Root!.Element("PropertyGroup")!;
 
-        versionProperties.Element("Version")!.Value.Should().Be("1.0.0");
-        versionProperties.Element("AssemblyVersion")!.Value.Should().Be("1.0.0.0");
-        versionProperties.Element("FileVersion")!.Value.Should().Be("1.0.0.0");
+        var version = versionProperties.Element("Version")!.Value;
+        version.Should().MatchRegex(@"^[1-9]\d*\.(0|[1-9]\d*)\.(0|[1-9]\d*)$");
+        versionProperties.Element("AssemblyVersion")!.Value.Should().Be($"{version}.0");
+        versionProperties.Element("FileVersion")!.Value.Should().Be($"{version}.0");
+        var manifest = XDocument.Load(
+            Path.Combine(RepositoryRoot, "src", "MediaMatch.App", "Package.appxmanifest"));
+        manifest.Root!.Element(manifest.Root.Name.Namespace + "Identity")!
+            .Attribute("Version")!.Value.Should().Be($"{version}.0");
         properties.Element("Version").Should().BeNull();
         properties.Element("AssemblyVersion").Should().BeNull();
         properties.Element("FileVersion").Should().BeNull();

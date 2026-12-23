@@ -7,7 +7,7 @@
 > performs every Partner Center step ([runbook](store-submission.md)).
 
 The source of truth for the English (United States) listing is
-`store-submission/listing-imports/1.0.0/MediaMatch-1.0.0-store-listing/`: one CSV
+`store-submission/listing-imports/1.1.0/MediaMatch-1.1.0-store-listing/`: one CSV
 with the exported `Field,ID,Type (Type),default,en-us` columns plus the PNG
 screenshots under `screenshots/`. In Partner Center choose **Store listings >
 English (United States) > Import listings > Import folder** and select that folder
@@ -26,8 +26,8 @@ claims.
 | Product name | Media Match — Partner Center takes the name from the package; the CSV repeats it as the title. |
 | Publisher display name | MightyB — confirm against Product identity before the first upload. |
 | Package identity, Store ID, PFN and version | Supplied by the owner as repository variables; see [Submit Media Match to the Microsoft Store](store-submission.md#one-time-setup). Do not infer values. |
-| Short description, description, features, search terms | In the CSV. Plain text, no URLs or HTML. Every claim is limited to behavior in the 1.0 build; subtitles, checksums, music, AI and post-processing are deliberately not advertised because their native acceptance is still open. |
-| What's new | Left blank for the first submission, as Partner Center advises. |
+| Short description, description, features, search terms | In the CSV. Plain text, no URLs or HTML. |
+| What's new | The 1.1 CSV includes `ReleaseNotes` for File Explorer, match selection and row editing. Confirm these on the installed package before submission. |
 | Category | Suggested: Utilities and tools, if available in Partner Center; owner to confirm the exact category and any subcategory. |
 | Listing language | English (United States) only. No other localization is claimed. |
 | Windows requirement | Windows 11 x64 or ARM64. The Store manifest declares `Windows.Desktop` minimum `10.0.22000.0`. |
@@ -65,7 +65,9 @@ architectures. No account or API key should be needed for the keyless flow.
 
 1. Use a disposable folder containing a synthetic, empty file named
    `Breaking.Bad.S01E01.1080p.mkv`; do not use personal media.
-2. Launch Media Match, add the file and match as a TV episode using TVMaze
+2. Right-click the file in Windows 11 File Explorer and select **Open in Media Match**.
+   Confirm the file appears once in **Rename** without any automatic matching or changes.
+   Choose **Match** to match as a TV episode using TVmaze
    with network access. The result depends on provider availability.
 3. Review the proposed name. Confirm the file is unchanged before applying,
    then explicitly apply the rename.

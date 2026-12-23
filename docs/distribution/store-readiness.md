@@ -48,7 +48,7 @@ and native `win-arm64`. It uses the `<RID>-preview` channel for prerelease
 versions and the `<RID>` channel (`win-x64` or `win-arm64`) for label-less
 stable versions, and writes `SHA256SUMS.txt` (x64) or
 `SHA256SUMS.win-arm64.txt` (ARM64) next to the release files. Follow the
-[PowerShell examples for each architecture](../../README.md#windows-11-package-status).
+[download verification instructions](../../README.md#downloads).
 If the installer's entry is missing or the hashes don't match, stop and don't
 run the installer. A matching checksum is not a code signature. SmartScreen
 may warn you, and Smart App Control may block the unsigned installer.

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [1.1.0](docs/releases/windows-1.1.0.md)
+
+- Open files and folders from the Windows 11 File Explorer menu in the Microsoft Store edition.
+- Search for a match by title, apply a series choice across episodes, and edit or reorder individual rows.
+- Check saved rename plans for changes and export history as JSON or CSV.
+- Add CLI context, shell completion, compact JSON, subtitle downloads and update checks.
+
 ## [1.0.0]
 
 This entry records the prepared 1.0.0 source identity and remains neutral to
