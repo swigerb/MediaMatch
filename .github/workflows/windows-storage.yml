@@ -1,0 +1,77 @@
+name: Windows storage validation
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/windows-storage.yml
+      - src/MediaMatch.Infrastructure/FileSystem/**
+      - tests/MediaMatch.Infrastructure.Tests/FileSystem/WindowsNativeInteropTests.cs
+
+permissions:
+  contents: read
+
+jobs:
+  native-storage:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: global.json
+      - name: Build native interop tests
+        run: dotnet build tests\MediaMatch.Infrastructure.Tests -c Release
+      - name: Exercise ReFS and a mapped loopback SMB share
+        shell: pwsh
+        env:
+          HOST_KIND: ${{ runner.environment }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:HOST_KIND -ne 'github-hosted') { throw 'Requires a disposable GitHub-hosted runner.' }
+          $name = "MediaMatch-$([guid]::NewGuid().ToString('N'))"
+          $path = Join-Path $env:RUNNER_TEMP "$name.vhdx"
+          $share = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP $name)
+          $script = Join-Path $env:RUNNER_TEMP "$name.txt"
+          $mapped = $shared = $false
+          try {
+            if (Test-Path -LiteralPath $path) { throw 'Refusing to reuse an existing image.' }
+            @("create vdisk file=`"$path`" maximum=8192 type=expandable", 'attach vdisk') | Set-Content $script -Encoding ascii
+            diskpart /s $script
+            if ($LASTEXITCODE -ne 0) { throw 'Could not create a temporary VHDX.' }
+            $disk = @(Get-DiskImage -ImagePath $path | Get-Disk)
+            if ($disk.Count -ne 1 -or $disk[0].IsBoot -or $disk[0].IsSystem -or
+                $disk[0].PartitionStyle -ne 'RAW' -or $disk[0].Size -ne 8GB -or
+                $disk[0].BusType -ne 'File Backed Virtual') {
+              throw 'Expected a single blank file-backed disk from the new image.'
+            }
+            $partition = $disk[0] | Initialize-Disk -PartitionStyle GPT -PassThru |
+              New-Partition -AssignDriveLetter -UseMaximumSize
+            if ($partition.DiskNumber -ne $disk[0].Number) { throw 'Unexpected partition owner.' }
+            $volume = $partition | Format-Volume -FileSystem ReFS -Confirm:$false
+            $env:MEDIAMATCH_REFS_TEST_ROOT = "$($volume.DriveLetter):\"
+            $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+            New-SmbShare -Name $name -Path $share.FullName -ReadAccess $user -Temporary
+            $shared = $true
+            New-PSDrive -Name Z -PSProvider FileSystem -Root "\\localhost\$name" -Persist -Scope Global
+            $mapped = $true
+            $env:MEDIAMATCH_MAPPED_TEST_ROOT = 'Z:\'
+            dotnet test tests\MediaMatch.Infrastructure.Tests -c Release --no-build `
+              --filter 'FullyQualifiedName~OnConfiguredReFs|FullyQualifiedName~OnConfiguredMappedDrive' `
+              --results-directory $env:RUNNER_TEMP --logger 'trx;LogFileName=storage.trx' --logger 'console;verbosity=normal'
+            if ($LASTEXITCODE -ne 0) { throw 'Native storage validation failed.' }
+            [xml]$trx = Get-Content (Join-Path $env:RUNNER_TEMP 'storage.trx') -Raw
+            foreach ($scenario in 'OnConfiguredReFs', 'OnConfiguredMappedDrive') {
+              $passed = @($trx.TestRun.Results.UnitTestResult | Where-Object { $_.testName -like "*$scenario*" -and $_.outcome -eq 'Passed' })
+              if ($passed.Count -ne 1) { throw "Missing pass for $scenario." }
+            }
+          } finally {
+            if ($mapped) { Remove-PSDrive -Name Z -Scope Global }
+            if ($shared) { Remove-SmbShare -Name $name -Force }
+            if (Test-Path -LiteralPath $path) {
+              Dismount-DiskImage -ImagePath $path
+              Remove-Item -LiteralPath $path
+            }
+          }

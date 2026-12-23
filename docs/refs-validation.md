@@ -17,6 +17,19 @@ dotnet test tests\MediaMatch.Infrastructure.Tests\MediaMatch.Infrastructure.Test
     --filter "FullyQualifiedName~FileCloneService_OnConfiguredReFs"
 ```
 
+## Automated Windows storage validation
+
+[Windows storage validation](../.github/workflows/windows-storage.yml) runs on
+a disposable GitHub-hosted Windows Server runner. It formats only the partition
+on its newly created blank VHDX and maps a read-only loopback SMB share. The
+workflow checks the test report for both named passes; skips do not qualify.
+This is a real ReFS volume, not a Windows 11 Dev Drive or a remote NAS.
+
+For an existing mapped drive, set `MEDIAMATCH_MAPPED_TEST_ROOT` to an accessible
+drive-letter directory such as `Z:\` and run the filter
+`FullyQualifiedName~NetworkPathDetector_OnConfiguredMappedDrive`. A UNC string or
+a local drive is not a valid substitute. The test writes nothing to the share.
+
 ## Maintainer-created temporary Dev Drive gate
 
 This sequence requires an elevated PowerShell session, Windows 11 build
@@ -76,5 +89,5 @@ finally {
 
 Microsoft's [Dev Drive guidance](https://learn.microsoft.com/windows/dev-drive/)
 defines a Dev Drive as ReFS and documents VHDX-backed creation plus the
-`Format-Volume -DevDrive` gate. A successful maintainer run is required before
-closing the ReFS acceptance criterion.
+`Format-Volume -DevDrive` gate. Use this route for Windows 11 Dev Drive-specific
+validation; the hosted workflow covers the ReFS block-cloning contract.

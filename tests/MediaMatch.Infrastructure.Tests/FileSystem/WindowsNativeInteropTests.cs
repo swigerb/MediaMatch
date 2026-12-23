@@ -163,14 +163,31 @@ public sealed class WindowsNativeInteropTests
         }
     }
 
-    [ReFsFact]
+    private const string ReFsRoot = "MEDIAMATCH_REFS_TEST_ROOT";
+    private const string MappedDriveRoot = "MEDIAMATCH_MAPPED_TEST_ROOT";
+
+    [WindowsVolumeFact(MappedDriveRoot)]
+    public void NetworkPathDetector_OnConfiguredMappedDrive_RecognizesRemoteDriveLetter()
+    {
+        var path = Environment.GetEnvironmentVariable(MappedDriveRoot)!;
+        Path.IsPathFullyQualified(path).Should().BeTrue();
+        path.Should().MatchRegex(@"^[a-zA-Z]:\\", "a UNC path bypasses GetDriveTypeW");
+        Directory.Exists(path).Should().BeTrue();
+        var drive = new DriveInfo(Path.GetPathRoot(path)!);
+        drive.DriveType.Should().Be(DriveType.Network);
+
+        var detector = new NetworkPathDetector();
+        detector.IsNetworkPath(Path.Combine(path, "MediaMatch.mkv")).Should().BeTrue();
+        detector.IsNetworkPath(Environment.SystemDirectory).Should().BeFalse();
+    }
+
+    [WindowsVolumeFact(ReFsRoot)]
     public void FileCloneService_OnConfiguredReFs_UsesBlockCloneWithIndependentWrites()
     {
-        var configuredRoot = Environment.GetEnvironmentVariable(
-            ReFsFactAttribute.TestRootEnvironmentVariable);
+        var configuredRoot = Environment.GetEnvironmentVariable(ReFsRoot);
         configuredRoot.Should().NotBeNullOrWhiteSpace();
         Directory.Exists(configuredRoot).Should().BeTrue(
-            $"{ReFsFactAttribute.TestRootEnvironmentVariable} must name an existing directory");
+            $"{ReFsRoot} must name an existing directory");
 
         var directory = Directory.CreateDirectory(
             Path.Combine(configuredRoot!, $"MediaMatch-refs-{Guid.NewGuid():N}"));
@@ -241,21 +258,17 @@ public sealed class WindowsNativeInteropTests
         stream.Flush(flushToDisk: true);
     }
 
-    public sealed class ReFsFactAttribute : FactAttribute
+    public sealed class WindowsVolumeFactAttribute : FactAttribute
     {
-        internal const string TestRootEnvironmentVariable = "MEDIAMATCH_REFS_TEST_ROOT";
-
-        public ReFsFactAttribute()
+        public WindowsVolumeFactAttribute(string variable)
         {
             if (!OperatingSystem.IsWindows())
             {
-                Skip = "Requires Windows and a configured ReFS validation volume.";
+                Skip = "Requires Windows and a configured validation volume.";
             }
-            else if (string.IsNullOrWhiteSpace(
-                Environment.GetEnvironmentVariable(TestRootEnvironmentVariable)))
+            else if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(variable)))
             {
-                Skip =
-                    $"Set {TestRootEnvironmentVariable} to an existing ReFS directory.";
+                Skip = $"Set {variable} to an existing validation directory.";
             }
         }
     }
