@@ -22,13 +22,20 @@ it was not submitted and does not replace 1.0.0.0.
 | 88 Blocked executables (optional) | FAIL | FAIL | The GUI DLL no longer reports `Process.Start`. Media inspection, thumbnail generation and configured scripts still have external launch paths. The .NET apphost, core runtime and third-party libraries also contain flagged API or string references. These are static findings, not an execution trace. |
 | 92 DPI awareness | WARNING | WARNING | WACK reported it could not process `MediaMatch.App.exe`. Windows reported **PerMonitorV2** for all four running windows. |
 
+The [WACK 10.0.28000.3231 comparison](https://github.com/swigerb/MediaMatch/actions/runs/51252314352)
+verified the same unsigned 1.0.1.0 package hashes against the build ledger before
+test-signing fresh copies. For each architecture, all 24 test results and all
+non-passing messages matched 10.0.26100.7705: **22 PASS, one optional FAIL and
+one WARNING**. Both full reports returned `WARNING` and failed the repository
+check. Updating the kit alone did not clear either finding.
+
 The [window comparison](https://github.com/swigerb/MediaMatch/actions/runs/51242509991)
 verified the unsigned package hashes before test-signing copies, checked the installed
 identity and executable path, queried `GetWindowDpiAwarenessContext`, compared it with
 `AreDpiAwarenessContextsEqual`, and confirmed exit code 0. This does not establish
 why WACK could not process the file or certify rendering on every display.
 [Microsoft distinguishes optional Desktop Bridge tests from onboarding requirements](https://learn.microsoft.com/windows/uwp/debug-test-perf/windows-desktop-bridge-app-tests).
-The strict repository check still rejects either report, even with `appcert` exit 0.
+The strict repository check still rejects these reports, even with `appcert` exit 0.
 Neither these diagnostics nor a test signature establish Store certification.
 
 ## Release gate
