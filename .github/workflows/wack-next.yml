@@ -97,9 +97,11 @@ jobs:
               Select-Object -First 1
           } until ($process -or [DateTime]::UtcNow -ge $until)
           if (-not $process) { throw 'No responsive installed window.' }
+          $null = $process.Handle
           $context = & .\scripts\release\Test-StoreWindowDpi.ps1 -Process $process -ExecutablePath $exe
-          if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
-            throw 'Installed application did not exit normally.'
-          }
           "$($pkg.PackageFullName): $context | unsigned SHA256 $hash | source $source" |
             Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY
+          if (-not $process.CloseMainWindow()) { throw 'CloseMainWindow was rejected.' }
+          if (-not $process.WaitForExit(15000)) { throw 'Timed out closing the application.' }
+          "ExitCode: [$($process.ExitCode)]"
+          if ($process.ExitCode -ne 0) { throw 'Installed application did not exit normally.' }
