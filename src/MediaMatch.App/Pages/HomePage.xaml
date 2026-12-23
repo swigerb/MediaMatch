@@ -111,6 +111,8 @@
             <VisualStateGroup x:Name="PageLayoutStates">
                 <VisualState x:Name="NarrowPageLayout">
                     <VisualState.Setters>
+                        <Setter Target="AddFilesIcon.Visibility" Value="Collapsed" />
+                        <Setter Target="AddFolderIcon.Visibility" Value="Collapsed" />
                         <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalAlignment" Value="Left" />
                         <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
@@ -121,6 +123,8 @@
                 </VisualState>
                 <VisualState x:Name="MinimumPageLayout">
                     <VisualState.Setters>
+                        <Setter Target="AddFilesIcon.Visibility" Value="Collapsed" />
+                        <Setter Target="AddFolderIcon.Visibility" Value="Collapsed" />
                         <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalAlignment" Value="Left" />
                         <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
@@ -311,7 +315,7 @@
                     AutomationProperties.AcceleratorKey="Control+O"
                     AutomationProperties.AutomationId="AddFilesButton">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <SymbolIcon Symbol="Add" />
+                        <SymbolIcon x:Name="AddFilesIcon" Symbol="Add" />
                         <TextBlock Text="Add files" />
                     </StackPanel>
                 </Button>
@@ -323,7 +327,7 @@
                     AutomationProperties.Name="Add folder"
                     AutomationProperties.AutomationId="AddFolderButton">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <FontIcon Glyph="&#xE8B7;" />
+                        <FontIcon x:Name="AddFolderIcon" Glyph="&#xE8B7;" />
                         <TextBlock Text="Add folder" />
                     </StackPanel>
                 </Button>

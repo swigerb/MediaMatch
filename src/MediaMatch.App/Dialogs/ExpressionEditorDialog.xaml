@@ -51,6 +51,28 @@
                 TextWrapping="Wrap"
                 AutomationProperties.AutomationId="ExpressionSaveDestination" />
 
+            <StackPanel Spacing="4">
+                <TextBlock
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="Category" />
+                <SelectorBar
+                    x:Name="CategorySelector"
+                    SelectionChanged="CategorySelector_SelectionChanged"
+                    AutomationProperties.Name="Category"
+                    AutomationProperties.AutomationId="ExpressionCategorySelector">
+                    <SelectorBarItem x:Name="CategoryTv" Text="TV Episodes" Tag="TV Episodes" IsSelected="True"
+                                     AutomationProperties.Name="TV Episodes"
+                                     AutomationProperties.AutomationId="ExpressionCategoryTv" />
+                    <SelectorBarItem x:Name="CategoryMovies" Text="Movies" Tag="Movies"
+                                     AutomationProperties.Name="Movies"
+                                     AutomationProperties.AutomationId="ExpressionCategoryMovies" />
+                    <SelectorBarItem x:Name="CategoryAnime" Text="Anime" Tag="Anime"
+                                     AutomationProperties.Name="Anime"
+                                     AutomationProperties.AutomationId="ExpressionCategoryAnime" />
+                </SelectorBar>
+            </StackPanel>
+
             <StackPanel
                 Spacing="4"
                 Visibility="{x:Bind BoolToVisibility(ViewModel.HasInvokingFile), Mode=OneWay}">
@@ -177,28 +199,6 @@
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Tokens: {n} name, {s00} season, {s00e00} episode, {t} title, {extension} file extension. Select a token below to insert it."
                     TextWrapping="Wrap" />
-            </StackPanel>
-
-            <StackPanel Spacing="4">
-                <TextBlock
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="Category" />
-                <SelectorBar
-                    x:Name="CategorySelector"
-                    SelectionChanged="CategorySelector_SelectionChanged"
-                    AutomationProperties.Name="Category"
-                    AutomationProperties.AutomationId="ExpressionCategorySelector">
-                    <SelectorBarItem x:Name="CategoryTv" Text="TV Episodes" Tag="TV Episodes" IsSelected="True"
-                                     AutomationProperties.Name="TV Episodes"
-                                     AutomationProperties.AutomationId="ExpressionCategoryTv" />
-                    <SelectorBarItem x:Name="CategoryMovies" Text="Movies" Tag="Movies"
-                                     AutomationProperties.Name="Movies"
-                                     AutomationProperties.AutomationId="ExpressionCategoryMovies" />
-                    <SelectorBarItem x:Name="CategoryAnime" Text="Anime" Tag="Anime"
-                                     AutomationProperties.Name="Anime"
-                                     AutomationProperties.AutomationId="ExpressionCategoryAnime" />
-                </SelectorBar>
             </StackPanel>
 
             <StackPanel Spacing="4">
