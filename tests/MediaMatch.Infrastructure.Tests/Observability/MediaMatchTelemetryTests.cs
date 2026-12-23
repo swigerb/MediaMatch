@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using FluentAssertions;
@@ -144,9 +145,10 @@ public sealed class MediaMatchTelemetryTests
         captured.Single(activity =>
                 activity.OperationName == MediaMatchTelemetry.RateLimitWait)
             .Tags.Should().ContainKeys("provider.id", "ratelimit.wait_ms");
-        captured.Select(activity => activity.SourceVersion)
-            .Distinct()
-            .Should().ContainSingle(version => version == "1.0.0");
+        var productVersion = typeof(MediaMatchTelemetry).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
+            .InformationalVersion.Split('+')[0];
+        captured.Should().OnlyContain(activity => activity.SourceVersion == productVersion);
         captured.SelectMany(activity => activity.Tags.Keys)
             .Should().OnlyContain(tag => AllowedTags.Contains(tag));
         var exportedValues = captured
