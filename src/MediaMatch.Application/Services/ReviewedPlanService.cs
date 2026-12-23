@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Enums;
@@ -11,7 +12,7 @@ namespace MediaMatch.Application.Services;
 /// </summary>
 public sealed class ReviewedPlanService
 {
-    private const int _currentSchemaVersion = 1;
+    private const int _currentSchemaVersion = 2;
     private static readonly JsonSerializerOptions _jsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -99,6 +100,7 @@ public sealed class ReviewedPlanService
             reviewedPlan.OutputRoot,
             reviewedPlan.Action,
             items);
+        document = document with { OperationsSha256 = ComputeOperationsHash(document) };
         var tempPath = Path.Combine(planDirectory, $"{Guid.NewGuid():N}.reviewed-plan.tmp");
         try
         {
@@ -193,10 +195,16 @@ public sealed class ReviewedPlanService
                 ex);
         }
 
-        if (document.SchemaVersion != _currentSchemaVersion)
+        if (document.SchemaVersion is not (1 or _currentSchemaVersion))
         {
             throw new ReviewedPlanValidationException(
                 $"Unsupported reviewed plan schema version {document.SchemaVersion}.");
+        }
+        if (document.SchemaVersion == _currentSchemaVersion &&
+            !string.Equals(document.OperationsSha256, ComputeOperationsHash(document), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ReviewedPlanValidationException(
+                "The reviewed operations changed after the plan was saved. Generate and review a new plan.");
         }
 
         FileOrganizationPlan plan;
@@ -277,6 +285,30 @@ public sealed class ReviewedPlanService
                 ? StringComparer.OrdinalIgnoreCase
                 : StringComparer.Ordinal);
         return new ValidatedReviewedPlan(plan, sourceHashes);
+    }
+
+    // Bind ordered operations, not display-only metadata or the JSON file's whitespace.
+    private static string ComputeOperationsHash(ReviewedPlanDocument document)
+    {
+        var operations = new
+        {
+            document.SchemaVersion,
+            document.PlanId,
+            document.OutputRoot,
+            document.Action,
+            Items = document.Items.Select(item => new
+            {
+                item.Result.OriginalPath,
+                item.Result.NewPath,
+                item.SourceSha256,
+                item.Result.MediaType,
+                item.Result.UnitId,
+                item.Result.ConflictResolution,
+                item.Result.ExistingDestinationSha256,
+                item.Result.ReviewedSourceSha256
+            })
+        };
+        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(operations)));
     }
 
     private static FileOrganizationPlan FreezePlan(FileOrganizationPlan plan)
@@ -478,13 +510,18 @@ public sealed class ReviewedPlanService
         var document = ValidateObject(
             root,
             "$",
-            ["schemaVersion", "planId", "outputRoot", "action", "items"]);
+            ["schemaVersion", "planId", "outputRoot", "action", "items"],
+            ["operationsSha256"]);
 
         RequireNonNull(document, "$", "schemaVersion");
         RequireNonNull(document, "$", "planId");
         RequireNonNull(document, "$", "outputRoot");
         RequireNonNull(document, "$", "action");
         RequireNonNull(document, "$", "items");
+        if (document["schemaVersion"].ValueKind == JsonValueKind.Number &&
+            document["schemaVersion"].TryGetInt32(out var version) && version == 1 &&
+            document.ContainsKey("operationsSha256"))
+            throw InvalidSchema("$", "legacy plans cannot contain operationsSha256");
 
         if (document["items"].ValueKind != JsonValueKind.Array)
             throw InvalidSchema("$.items", "must be an array");
@@ -642,7 +679,8 @@ public sealed class ReviewedPlanService
         Guid PlanId,
         string OutputRoot,
         RenameAction Action,
-        IReadOnlyList<ReviewedPlanItem> Items);
+        IReadOnlyList<ReviewedPlanItem> Items,
+        string? OperationsSha256 = null);
 
     private sealed record ReviewedPlanItem(
         FileOrganizationResult Result,

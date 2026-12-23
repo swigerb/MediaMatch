@@ -11,6 +11,41 @@ namespace MediaMatch.CLI.Tests.E2E;
 public sealed class CliSafetyE2ETests
 {
     [Fact]
+    public async Task Scan_OutputAliasesAndContext_PreserveOneJsonDocument()
+    {
+        using var host = new CliE2EHost();
+        await host.SeedAsync();
+        var canonical = await host.RunAsync("scan", host.Media, "-o", "json");
+        canonical.ExitCode.Should().Be(0, canonical.ToString());
+        var expected = E2EContract.Envelope(canonical, "scan -o json");
+        foreach (var run in new[]
+                 {
+                     await host.RunAsync("scan", host.Media, "--format", "json"),
+                     await host.RunAsync("scan", host.Media, "--json"),
+                     await host.RunAsync(["scan", host.Media], new Dictionary<string, string> { ["MEDIAMATCH_OUTPUT"] = "json" })
+                 })
+        {
+            run.StandardOutput.Should().Be(canonical.StandardOutput);
+            E2EContract.Envelope(run, "JSON alias");
+        }
+
+        var compact = await host.RunAsync("scan", host.Media, "-o", "json-compact");
+        compact.StandardOutput.TrimEnd().Should().NotContainAny("\r", "\n");
+        JsonElement.DeepEquals(expected, E2EContract.Envelope(compact, "compact scan")).Should().BeTrue();
+
+        var set = await host.RunAsync("context", "set", "media_dir", host.Media, "-o", "json");
+        set.ExitCode.Should().Be(0, set.ToString());
+        E2EContract.Envelope(set, "context set media_dir");
+        var inferred = E2EContract.Envelope(await host.RunAsync("scan", "-o", "json"), "pathless scan");
+        inferred.GetProperty("context").GetProperty("mediaDir").GetString().Should().Be(host.Media);
+        JsonElement.DeepEquals(inferred.GetProperty("items"), expected.GetProperty("items")).Should().BeTrue();
+        var explicitPath = E2EContract.Envelope(await host.RunAsync("scan", host.Library, "-o", "json"), "explicit scan");
+        explicitPath.TryGetProperty("context", out _).Should().BeFalse();
+        explicitPath.GetProperty("items").GetArrayLength().Should().Be(0);
+        host.NetworkAttempts.Should().Be(0);
+    }
+
+    [Fact]
     public async Task ReadOnlyCommands_LeaveMediaAndLibraryTreesUnchanged()
     {
         using var host = new CliE2EHost();
@@ -69,6 +104,12 @@ public sealed class CliSafetyE2ETests
         E2EContract.Envelope(refused, "plan destination outside the output root");
         Trees(host).Should().Be(original, "an edited plan that escapes the output root is refused before any mutation");
         File.Exists(Path.Combine(host.Root, "escaped.mkv")).Should().BeFalse();
+
+        await File.WriteAllTextAsync(tampered, RedirectFirstDestination(await File.ReadAllTextAsync(plan), host.Library));
+        var redirected = await host.RunAsync("rename", "--plan", tampered, "--yes", "-o", "json");
+        redirected.ExitCode.Should().Be(2, redirected.ToString());
+        E2EContract.Envelope(redirected, "edited destination inside the output root");
+        Trees(host).Should().Be(original, "a different in-root file was not reviewed");
 
         var applied = await host.RunAsync(["rename", "--plan", plan, "--yes", "-o", "json"], environment: null);
         applied.ExitCode.Should().Be(0, applied.ToString());
@@ -206,7 +247,7 @@ public sealed class CliSafetyE2ETests
     private static string Trees(CliE2EHost host) =>
         "media:\n" + CliE2EHost.TreeHash(host.Media) + "library:\n" + CliE2EHost.TreeHash(host.Library);
 
-    /// <summary>Points the first planned destination outside the authorized output root.</summary>
+    /// <summary>Substitutes a different destination without changing the reviewed source.</summary>
     private static string RedirectFirstDestination(string planJson, string root)
     {
         var document = JsonNode.Parse(planJson)!;

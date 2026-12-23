@@ -368,6 +368,13 @@ dotnet run --project src\MediaMatch.CLI -- rename --plan ".\plan.json" --yes --f
 dotnet run --project src\MediaMatch.CLI -- match --path ".\The.Matrix.1999.mkv" --provider Wikidata --provider-id Q83495
 ```
 
+Development builds save schema 2 plans. A checksum detects changes to the ordered
+file operations, including a different filename inside the same output folder.
+This is not a signature: only use plans from a trusted source, inspect the exact
+destinations, and regenerate rather than edit them. The new CLI still reads
+schema 1 plans from 1.0 with their original source and destination checks.
+The 1.0 CLI cannot read schema 2.
+
 Production-entry-point tests cover these command shapes with nonempty disposable media and NFO
 fixtures: detection, exact preview destinations, configuration fields, saved-plan inspection and
 authorized application. Those offline tests do not certify credentials or live provider availability.

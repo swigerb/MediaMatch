@@ -53,6 +53,8 @@ public sealed class ReviewedPlanServiceTests : IDisposable
         var planPath = GetPlanPath();
         await _sut.SaveAsync(plan, planPath);
         var document = JsonNode.Parse(await File.ReadAllTextAsync(planPath))!.AsObject();
+        document["schemaVersion"] = 1;
+        document.Remove("operationsSha256");
         document["items"]![0]!["result"]!["identity"]!
             .AsObject()
             .Remove("externalIds");
@@ -250,13 +252,28 @@ public sealed class ReviewedPlanServiceTests : IDisposable
         var planPath = GetPlanPath();
         await _sut.SaveAsync(CreatePlan(), planPath);
         var document = JsonNode.Parse(await File.ReadAllTextAsync(planPath))!.AsObject();
-        document["schemaVersion"] = 2;
+        document["schemaVersion"] = 3;
         await File.WriteAllTextAsync(planPath, document.ToJsonString());
 
         var act = () => _sut.LoadAsync(planPath);
 
         await act.Should().ThrowAsync<ReviewedPlanValidationException>()
-            .WithMessage("*schema version 2*");
+            .WithMessage("*schema version 3*");
+    }
+
+    [Theory]
+    [InlineData("action", "Copy")]
+    [InlineData("schemaVersion", "1")]
+    public async Task ApplyAsync_ReviewedActionOrVersionChanged_RefusesBeforeMutation(string property, string value)
+    {
+        var plan = CreatePlan();
+        var planPath = GetPlanPath();
+        await _sut.SaveAsync(plan, planPath);
+        var document = JsonNode.Parse(await File.ReadAllTextAsync(planPath))!.AsObject();
+        document[property] = property == "schemaVersion" ? JsonValue.Create(int.Parse(value)) : JsonValue.Create(value);
+        await File.WriteAllTextAsync(planPath, document.ToJsonString());
+
+        await AssertRefusedWithoutMutationAsync(plan, planPath);
     }
 
     [Fact]
@@ -668,6 +685,7 @@ public sealed class ReviewedPlanServiceTests : IDisposable
     public static IEnumerable<object[]> SchemaProperties()
     {
         yield return ["$", "schemaVersion"];
+        yield return ["$", "operationsSha256"];
         yield return ["$", "planId"];
         yield return ["$", "outputRoot"];
         yield return ["$", "action"];
