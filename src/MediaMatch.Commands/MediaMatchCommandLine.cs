@@ -881,8 +881,34 @@ public sealed partial class MediaMatchCommandLine
         var command = new Command("subtitle", "Search configured providers for subtitles.");
         var path = StringOption("--path", "Media file to search subtitles for.");
         var language = StringOption("--language", "Subtitle language code.", "--lang");
+        path.Recursive = true;
+        language.Recursive = true;
         command.Add(path);
         command.Add(language);
+        var download = new Command("download", "Save one OpenSubtitles search result without overwriting files.");
+        var fileId = new Option<int>("--file-id") { Description = "File ID from subtitle search.", Required = true };
+        var destination = StringOption("--to", "Existing destination folder.");
+        destination.Required = true;
+        var dryRun = new Option<bool>("--dry-run") { Description = "Check the request offline without using quota." };
+        var yes = new Option<bool>("--yes", "-y", "--confirm") { Description = "Fetch and save the selected file." };
+        download.Add(fileId);
+        download.Add(destination);
+        download.Add(dryRun);
+        download.Add(yes);
+        download.SetAction((parseResult, ct) => ExecuteAsync(
+            new SubtitleDownloadCommandRequest(
+                parseResult.GetValue(path) ?? string.Empty,
+                parseResult.GetValue(language) ?? "en",
+                parseResult.GetValue(fileId),
+                parseResult.GetValue(destination)!,
+                parseResult.GetValue(dryRun),
+                parseResult.GetValue(yes),
+                CreateOutputOptions(parseResult, common))
+            {
+                ExplicitOptions = ExplicitOptions(parseResult, common, language)
+            },
+            operationId, workingDirectory, output, interaction, ct));
+        command.Add(download);
         command.Validators.Add(result =>
         {
             if (string.IsNullOrWhiteSpace(result.GetValue(path)))

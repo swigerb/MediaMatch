@@ -214,6 +214,7 @@ internal sealed class SubtitleCommand
             .AddColumn("[bold]Language[/]")
             .AddColumn("[bold]Format[/]")
             .AddColumn("[bold]Provider[/]")
+            .AddColumn("[bold]File ID[/]")
             .AddColumn("[bold]Downloads[/]");
 
         foreach (var subtitle in subtitles.OrderByDescending(item => item.Downloads ?? 0))
@@ -223,6 +224,7 @@ internal sealed class SubtitleCommand
                 Markup.Escape(subtitle.Language),
                 subtitle.Format.ToString(),
                 Markup.Escape(subtitle.ProviderName ?? "-"),
+                CommandSubtitleItem.Create(subtitle).FileId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-",
                 subtitle.Downloads?.ToString("N0") ?? "-");
         }
 

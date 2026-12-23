@@ -34,7 +34,7 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates current
 | Native Windows GUI | **Preview source; 1.0 packaging prepared** — Windows 11 x64 and native ARM64 packages; native acceptance pending |
 | Automatic matching | **Preview** — validated title/year and episode identity, including bounded date/folder hints; ambiguous matches require explicit selection and GUI rows require review |
 | Local NFO/XML and offline metadata | **Preview** — recognized, identity-complete sidecars are checked locally before online providers; incomplete or unrelated XML produces no match |
-| Subtitles | **Preview/gated** — language/extension mapping and destination checks have source coverage; native panel acceptance remains open ([#23](https://github.com/swigerb/MediaMatch/issues/23)) |
+| Subtitles | **Preview** — search and safe destination handling are implemented. The development CLI adds explicit download by file ID; authorized live quota validation is tracked in [#132](https://github.com/swigerb/MediaMatch/issues/132). |
 | Checksums | **Preview/gated** — calculation, verification and cancellation have source coverage; native panel acceptance remains open ([#28](https://github.com/swigerb/MediaMatch/issues/28)) |
 | Templates/output roots | **Preview** — plans use the configured per-media template and an explicit output root; contained paths and second-run no-ops are covered by tests |
 | Provider selection/retries | **Preview** — the GUI and CLI share kind-scoped provider routing and canonical provider IDs. AniDB title search remains disabled without a verified title index, unconfigured AniDB makes no requests, and provider-only rename defaults require an exact ID or reviewed candidate before mutation |
@@ -43,7 +43,7 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates current
 | Collision preflight | **Preview** — whole-plan collisions are checked before file changes ([#30](https://github.com/swigerb/MediaMatch/issues/30)) |
 | Shell extension | **Excluded** — deferred from this package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
 | macOS/Linux/Uno and WebAssembly | **GUI preview** — macOS/Linux GUI builds are not the stable desktop target, and Home **Rename** remains disabled there; WebAssembly is not included in 1.0 |
-| CLI contract | **Planned for 1.0** — shared System.CommandLine commands, structured JSON, exit codes, keyless TVMaze/Wikidata fallbacks and reviewed plans form the cross-platform CLI scope |
+| CLI contract | **1.0** — shared System.CommandLine commands, structured JSON, exit codes, keyless TVMaze/Wikidata fallbacks and reviewed plans. See [CLI distribution](docs/distribution/cli.md) for the upcoming self-contained builds. |
 | Hosted cross-platform proof | **CI preview** — Linux/macOS Uno builds and cross-platform smoke jobs are implemented; Candidate V packages native Windows x64 and ARM64, Linux ARM64 remains cross-publish-only, and the macOS x64 CLI leg uses `macos-26-intel` with native smoke |
 | Native UX human gate | **BLOCKED** — master CI is green, but the latest checked UX audit run 49799128922 failed and native Windows 11 keyboard, Narrator, High Contrast and macOS shortcut acceptance remain unverified ([#138](https://github.com/swigerb/MediaMatch/issues/138)) |
 | Automatic updates | The Microsoft Store manages Store updates. GitHub builds require manual installation. Unlike the published 1.0 build, the development version can check GitHub Releases from Settings on request. |
@@ -113,7 +113,7 @@ The following local and registered providers also expose attribution metadata:
 - Windows 11 panel acceptance remains open ([#230](https://github.com/swigerb/MediaMatch/issues/230)).
 
 ### File Handling
-- **File Operations** — The Windows source build offers **Move**, **Copy**, **Hardlink** and **Symlink**. **Test Plan** checks the reviewed plan without changing files. The CLI supports hard links and independent clone copies: native NTFS hard-link and copy-fallback behavior is verified, but ReFS copy-on-write remains unverified ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Clone fallback creates an independent copy, never a hard link.
+- **File Operations** — The Windows source build offers **Move**, **Copy**, **Hardlink** and **Symlink**. **Test Plan** checks the reviewed plan without changing files. The CLI supports hard links and independent clone copies. [Storage validation](docs/refs-validation.md) covers ReFS copy-on-write and mapped SMB detection. Clone fallback creates an independent copy, never a hard link.
 - **Music components** — ID3v2/Vorbis tag parsing and naming helpers; not a complete desktop-mode signoff
 - **Subtitle support (gated)** — Discovery, language mapping and companion naming have source coverage; native panel acceptance remains open ([#23](https://github.com/swigerb/MediaMatch/issues/23))
 

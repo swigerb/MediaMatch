@@ -65,6 +65,18 @@ public static class CommandRequestValidator
                     deferProviderDefaults,
                     settings);
                 break;
+            case SubtitleDownloadCommandRequest download:
+                ValidateSinglePath(download.Path, workingDirectory, mustBeFile: true, errors);
+                if (download.FileId <= 0)
+                    errors.Add("--file-id must be a positive OpenSubtitles file ID.");
+                if (!SubtitleDownloadService.IsValidLanguage(download.Language))
+                    errors.Add("--lang must be a subtitle language code.");
+                if (string.IsNullOrWhiteSpace(download.Destination) ||
+                    !Directory.Exists(Resolve(download.Destination, workingDirectory)))
+                    errors.Add("--to must be an existing destination directory.");
+                if (download.Confirmed == download.DryRun)
+                    errors.Add("Choose --dry-run to check the request offline or --yes to download.");
+                break;
             case SubtitleRequest subtitle:
                 ValidateSinglePath(subtitle.Path, workingDirectory, mustBeFile: true, errors);
                 if (string.IsNullOrWhiteSpace(subtitle.Language))

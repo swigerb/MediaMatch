@@ -64,6 +64,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private readonly CommandHostInfo _hostInfo;
     private readonly IReleaseFeed? _releaseFeed;
     private readonly IExpressionEngine? _expressionEngine;
+    private readonly ISubtitleDownloadService? _subtitleDownloads;
 
     public ApplicationCommandExecutor(
         IMediaAnalysisService analysisService,
@@ -93,7 +94,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         IRenameHistoryService? history = null,
         MediaMatchPaths? paths = null,
         IReleaseFeed? releaseFeed = null,
-        IExpressionEngine? expressionEngine = null)
+        IExpressionEngine? expressionEngine = null,
+        ISubtitleDownloadService? subtitleDownloads = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
@@ -124,6 +126,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             RenameAuditHosts.Console, typeof(ApplicationCommandExecutor).Assembly, paths ?? new MediaMatchPaths());
         _releaseFeed = releaseFeed;
         _expressionEngine = expressionEngine;
+        _subtitleDownloads = subtitleDownloads;
     }
 
     public async Task<CommandExecutionResult> ExecuteAsync(
@@ -179,7 +182,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 _metadataRequestContext as IInvocationSettingsContext;
             var requiresInvocationScope = configuration?.RequiresInvocationScope == true &&
                 request is ScanRequest or MatchRequest or RenameRequest or LookupRequest or
-                    SubtitleRequest or CacheClearRequest or CacheStatusRequest or ConfigCheckRequest;
+                    SubtitleRequest or SubtitleDownloadCommandRequest or CacheClearRequest or CacheStatusRequest or ConfigCheckRequest;
             if (requiresInvocationScope &&
                 invocationContext is null &&
                 invocationSettings is not null)
@@ -262,6 +265,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                     writer,
                     invocationSettings,
                     cancellationToken),
+                SubtitleDownloadCommandRequest download when _subtitleDownloads is not null =>
+                    await new SubtitleDownloadCommandHandler(_subtitleProviders, _subtitleDownloads)
+                        .ExecuteAsync(download, context, cancellationToken),
                 SubtitleRequest subtitle => await ExecuteSubtitleAsync(subtitle, context, writer, cancellationToken),
                 CacheClearRequest cache => await ExecuteCacheClearAsync(cache, writer, cancellationToken),
                 CacheStatusRequest cache => await ExecuteCacheStatusAsync(cache, writer, cancellationToken),

@@ -325,6 +325,11 @@ internal sealed class CliCommandExecutor(
                             : null)
                     .ExecuteAsync(request, context, cancellationToken)
                     .ConfigureAwait(false);
+            case SubtitleDownloadCommandRequest download:
+                return await new SubtitleDownloadCommandHandler(
+                        services.GetServices<ISubtitleProvider>(),
+                        services.GetRequiredService<ISubtitleDownloadService>())
+                    .ExecuteAsync(download, context, cancellationToken).ConfigureAwait(false);
             case TemplateTestRequest template:
                 return await new TemplateCommandHandler(services.GetService<IExpressionEngine>())
                     .ExecuteAsync(template, context, cancellationToken)

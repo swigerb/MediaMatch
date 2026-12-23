@@ -8,6 +8,7 @@ using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace MediaMatch.Commands.Tests;
@@ -16,6 +17,43 @@ public sealed class ParityCommandHandlerTests : IDisposable
 {
     private const string Secret = "tmdb-secret-value-0123456789";
     private readonly string _root = Directory.CreateTempSubdirectory("MediaMatch-parity-handlers-").FullName;
+
+    [Theory]
+    [InlineData(123, "en", true)]
+    [InlineData(456, "en", false)]
+    [InlineData(123, "de", false)]
+    public async Task SubtitleDownload_OnlySavesTheExactSearchResultAndPreservesExistingFiles(
+        int id, string language, bool expected)
+    {
+        var selected = new SubtitleDescriptor("Film", "en", SubtitleFormat.SubRip,
+            "OpenSubtitles", "123", FileName: "Film.srt");
+        var provider = new Mock<ISubtitleProvider>(MockBehavior.Strict);
+        provider.SetupGet(p => p.Name).Returns("OpenSubtitles");
+        provider.SetupGet(p => p.IsAvailable).Returns(true);
+        provider.Setup(p => p.SearchAsync("Film", language, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([selected]);
+        provider.Setup(p => p.DownloadAsync(selected, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => new MemoryStream("new subtitle"u8.ToArray()));
+        var downloads = new SubtitleDownloadService([provider.Object], NullLogger<SubtitleDownloadService>.Instance);
+        var handler = new SubtitleDownloadCommandHandler([provider.Object], downloads);
+        var existing = Path.Combine(_root, "Film.en.srt");
+        await File.WriteAllTextAsync(existing, "mine");
+
+        var result = await handler.ExecuteAsync(
+            new SubtitleDownloadCommandRequest("Film.mkv", language, id, ".", false, true, Json),
+            Context(), CancellationToken.None);
+
+        result.ExitCode.Should().Be(expected ? MediaMatchExitCodes.Success : MediaMatchExitCodes.OperationalFailure);
+        (await File.ReadAllTextAsync(existing)).Should().Be("mine");
+        provider.Verify(p => p.DownloadAsync(selected, It.IsAny<CancellationToken>()),
+            expected ? Times.Once() : Times.Never());
+        if (expected)
+        {
+            var output = result.Items!.Value.GetProperty("path").GetString()!;
+            output.Should().Be(Path.Combine(_root, "Film.en (2).srt"));
+            (await File.ReadAllTextAsync(output)).Should().Be("new subtitle");
+        }
+    }
 
     [Fact]
     public async Task ContextSet_ValidProvider_NormalizesAndPersistsThroughRepository()

@@ -59,13 +59,21 @@ public sealed record CommandSubtitleItem(
     string? Provider,
     long? Downloads)
 {
+    public int? FileId { get; init; }
+
+    // The OpenSubtitles descriptor stores a numeric file ID, not a public download link.
+    internal static int? OpenSubtitlesFileId(SubtitleDescriptor subtitle) =>
+        string.Equals(subtitle.ProviderName, "OpenSubtitles", StringComparison.OrdinalIgnoreCase) &&
+        int.TryParse(subtitle.DownloadUrl, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var id) && id > 0 ? id : null;
+
     public static CommandSubtitleItem Create(SubtitleDescriptor subtitle) =>
         new(
             subtitle.Name,
             subtitle.Language,
             subtitle.Format.ToString(),
             subtitle.ProviderName,
-            subtitle.Downloads);
+            subtitle.Downloads) { FileId = OpenSubtitlesFileId(subtitle) };
 }
 
 public sealed record CommandUndoItem(

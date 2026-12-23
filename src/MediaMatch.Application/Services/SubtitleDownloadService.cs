@@ -163,6 +163,8 @@ public sealed class SubtitleDownloadService : ISubtitleDownloadService
         return outputPath;
     }
 
+    public static bool IsValidLanguage(string language) => ValidLanguageCode.IsMatch(language);
+
     private static string GetSafeFileName(SubtitleDescriptor subtitle)
     {
         var candidate = string.IsNullOrWhiteSpace(subtitle.FileName)
@@ -179,7 +181,7 @@ public sealed class SubtitleDownloadService : ISubtitleDownloadService
         var extension = GetExtension(subtitle.Format, sanitized);
         var baseName = Path.GetFileNameWithoutExtension(sanitized);
         var language = subtitle.Language.Trim();
-        if (!ValidLanguageCode.IsMatch(language))
+        if (!IsValidLanguage(language))
             throw new InvalidDataException("Subtitle language is not a valid language code.");
 
         var isForced = baseName.EndsWith(".forced", StringComparison.OrdinalIgnoreCase);

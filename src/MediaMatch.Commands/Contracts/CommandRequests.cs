@@ -77,6 +77,16 @@ public sealed record SubtitleRequest(
     CommandOutputOptions Output)
     : CommandRequest("subtitle", Output);
 
+public sealed record SubtitleDownloadCommandRequest(
+    string Path,
+    string Language,
+    int FileId,
+    string Destination,
+    bool DryRun,
+    bool Confirmed,
+    CommandOutputOptions Output)
+    : CommandRequest("subtitle download", Output);
+
 public sealed record UndoRequest(
     Guid? SessionId,
     bool Last,

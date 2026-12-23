@@ -114,6 +114,11 @@ public static class CommandDefaultsMerger
                     defaults.ReplacementsAfter),
                 Output = output
             },
+            SubtitleDownloadCommandRequest download => download with
+            {
+                Language = Select(download, "language", download.Language, defaults.Language ?? "en"),
+                Output = output
+            },
             SubtitleRequest subtitle => subtitle with
             {
                 Language = Select(

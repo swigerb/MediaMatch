@@ -1285,6 +1285,31 @@ public sealed class ProductionEntrypointTests
             .Should().Be("Available.Movie.2020.en");
         items[0].GetProperty("provider").GetString()
             .Should().Be("OpenSubtitles");
+        items[0].GetProperty("fileId").GetInt32().Should().Be(123);
+    }
+
+    [Fact]
+    public async Task SubtitleDownload_RequiresConsentAndAllowsOfflinePreviewWithoutAKey()
+    {
+        using var fixture = new CliProcessFixture();
+        var media = Path.Combine(fixture.Root, "Film.mkv");
+        await File.WriteAllTextAsync(media, "synthetic");
+        string[] args = ["subtitle", "download", "--path", media, "--file-id", "123", "--to", fixture.Root, "-o", "json"];
+
+        var refused = await fixture.RunAsync(args);
+        refused.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        var preview = await fixture.RunAsync([.. args, "--dry-run"]);
+        preview.ExitCode.Should().Be(CliExitCodes.Success);
+        using var response = JsonDocument.Parse(preview.StandardOutput);
+        response.RootElement.GetProperty("command").GetString().Should().Be("subtitle download");
+        var item = response.RootElement.GetProperty("items");
+        item.GetProperty("fileId").GetInt32().Should().Be(123);
+        item.GetProperty("destination").GetString().Should().Be(fixture.Root);
+        item.GetProperty("dryRun").GetBoolean().Should().BeTrue();
+        var unavailable = await fixture.RunAsync([.. args, "--confirm"]);
+        unavailable.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        unavailable.StandardOutput.Should().Contain("Configure OpenSubtitles");
+        Directory.EnumerateFiles(fixture.Root, "*.srt").Should().BeEmpty();
     }
 
     [Fact]
