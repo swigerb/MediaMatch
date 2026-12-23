@@ -1,0 +1,252 @@
+name: Store framework WACK diagnostic (temporary, never merged)
+
+on:
+  push:
+    branches:
+      - swigerb-media-match-1-0-0-0-release
+    paths:
+      - .github/workflows/wack-next.yml
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  CANDIDATE_SHA: 31f191ece225c6c85a9162e10b74d6ac5072349d
+  STORE_VERSION: 1.0.1.0
+
+jobs:
+  wack:
+    name: WACK ${{ matrix.arch }} on ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-11-arm
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    steps:
+      - name: Checkout candidate scripts
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Download unchanged inputs from the first diagnostic build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: wack-input
+          run-id: 51239386487
+          github-token: ${{ github.token }}
+          path: wack-input
+
+      - name: Locate Windows SDK tools
+        shell: pwsh
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          "OS: $($os.Caption) build $($os.BuildNumber) | arch $($os.OSArchitecture) | ProductType $($os.ProductType)"
+          $hostArch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
+          function Find-KitTool([string]$Name) {
+            foreach ($root in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+              $kits = Join-Path $root 'Windows Kits\10'
+              if (-not (Test-Path -LiteralPath $kits)) { continue }
+              $hit = Get-ChildItem -LiteralPath $kits -Recurse -Filter $Name -File -ErrorAction SilentlyContinue |
+                Select-Object -First 1 -ExpandProperty FullName
+              if ($hit) { return $hit }
+            }
+          }
+          $diag = Join-Path $env:RUNNER_TEMP "wack-$env:ARCH"
+          New-Item -ItemType Directory -Force -Path $diag | Out-Null
+          $appcert = Find-KitTool 'appcert.exe'
+          if (-not $appcert) {
+            'appcert.exe is not on this image. Looking for anything App Certification Kit related:'
+            foreach ($root in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+              Get-ChildItem -LiteralPath (Join-Path $root 'Windows Kits\10') -Directory -Filter '*Certification*' -Recurse -ErrorAction SilentlyContinue |
+                ForEach-Object { "  dir: $($_.FullName)"; Get-ChildItem $_.FullName -Force | Select-Object -First 30 | ForEach-Object { "      $($_.Name)" } }
+            }
+            # Windows SDK 10.0.28000.3231 from the Microsoft SDK downloads page.
+            $setup = Join-Path $env:RUNNER_TEMP 'winsdksetup.exe'
+            Invoke-WebRequest -UseBasicParsing -Uri 'https://go.microsoft.com/fwlink/?linkid=2389013' -OutFile $setup
+            $sig = Get-AuthenticodeSignature -LiteralPath $setup
+            "winsdksetup SHA-256: $((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash) | signature: $($sig.Status) | $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+              throw 'The SDK installer is not validly signed by Microsoft.'
+            }
+
+            # Attempt 1 (x64 hosts only): install just the App Certification Kit feature. The installer accepts this
+            # on ARM64 but installs nothing there, so ARM64 hosts go straight to the offline layout.
+            if ($hostArch -eq 'x64') {
+              $log1 = Join-Path $diag 'winsdksetup-features.log'
+              $p = Start-Process -FilePath $setup -ArgumentList '/features', 'OptionId.WindowsSoftwareLogoToolkit', '/quiet', '/norestart', '/ceip', 'off', '/log', $log1 -Wait -PassThru
+              "features install exit code: $($p.ExitCode)"
+              $appcert = Find-KitTool 'appcert.exe'
+            }
+
+            # Attempt 2: download an offline layout and install the x64 Certification Kit set from it. The x86 set
+            # ships the same component IDs and file names into the same folder, so installing both mixes bitness.
+            if (-not $appcert) {
+              'Downloading an offline SDK layout and installing only the x64 App Certification Kit installers.'
+              $layout = Join-Path $env:RUNNER_TEMP 'sdk-layout'
+              $log2 = Join-Path $diag 'winsdksetup-layout.log'
+              $p = Start-Process -FilePath $setup -ArgumentList '/layout', $layout, '/quiet', '/norestart', '/ceip', 'off', '/log', $log2 -Wait -PassThru
+              "layout exit code: $($p.ExitCode)"
+              $msis = @(Get-ChildItem -LiteralPath $layout -Recurse -File -Filter '*.msi' -ErrorAction SilentlyContinue)
+              "layout MSI count: $($msis.Count)"
+              foreach ($pattern in @('Certification Kit Native Components-x64', 'Certification Kit x64-x86', 'Certification Kit x64 \(OnecoreUAP\)')) {
+                $m = $msis | Where-Object { $_.Name -match $pattern } | Select-Object -First 1
+                if (-not $m) { throw "No App Certification Kit installer matching '$pattern' in the SDK layout." }
+                $ml = Join-Path $diag ($m.BaseName + '.install.log')
+                $mp = Start-Process -FilePath msiexec.exe -ArgumentList '/i', "`"$($m.FullName)`"", '/qn', '/norestart', '/l*v', "`"$ml`"" -Wait -PassThru
+                "  msiexec $($m.Name) -> exit $($mp.ExitCode)"
+                if ($mp.ExitCode -notin 0, 3010) { throw "Installing $($m.Name) failed ($($mp.ExitCode))." }
+              }
+              $appcert = Find-KitTool 'appcert.exe'
+            }
+          }
+          $signtool = @(
+            foreach ($root in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+              Get-ChildItem (Join-Path $root 'Windows Kits\10\bin\10.0.*\*\signtool.exe') -File -ErrorAction SilentlyContinue
+            }
+          ) | Where-Object { $_.Directory.Name -in @($hostArch, 'x64') } |
+            Sort-Object @{ Expression = { [version]$_.Directory.Parent.Name }; Descending = $true },
+              @{ Expression = { $_.Directory.Name -eq $hostArch }; Descending = $true } |
+            Select-Object -First 1 -ExpandProperty FullName
+          "host arch: $hostArch"
+          "appcert : $appcert"
+          "signtool: $signtool"
+          if ($appcert) { "appcert version: $((Get-Item -LiteralPath $appcert).VersionInfo.FileVersion)" }
+          if (-not $signtool) { throw 'signtool.exe was not found.' }
+          "SIGNTOOL=$signtool" >> $env:GITHUB_ENV
+          if (-not $appcert) { throw 'appcert.exe (Windows App Certification Kit) could not be found or installed.' }
+          "APPCERT=$appcert" >> $env:GITHUB_ENV
+
+      - name: Sign a throwaway copy, install it and run WACK
+        shell: pwsh
+        env:
+          ARCH: ${{ matrix.arch }}
+          HOST_KIND: ${{ runner.environment }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:HOST_KIND -ne 'github-hosted') { throw 'Requires a disposable GitHub-hosted machine.' }
+          $ledger = Get-Content -LiteralPath wack-input\store-build-evidence.json -Raw | ConvertFrom-Json
+          $unsigned = @(Get-ChildItem wack-input\bundle-input -Filter *.msix | Where-Object { $_.Name -match $env:ARCH })
+          if ($unsigned.Count -ne 1) { throw "Expected one $env:ARCH package, found $($unsigned.Count)." }
+          $expected = @($ledger.Files | Where-Object Name -ceq $unsigned[0].Name)
+          if ($ledger.SourceSha -cne $env:CANDIDATE_SHA -or $ledger.Version -cne $env:STORE_VERSION -or
+              $expected.Count -ne 1 -or (Get-FileHash $unsigned[0].FullName).Hash -cne $expected[0].Sha256) {
+            throw 'Source, package version, or hash mismatch.'
+          }
+          "Package under test: $($unsigned[0].Name)"
+          "Identity: $($ledger.PackageName) | $($ledger.Publisher) | $($ledger.Version) | source $($ledger.SourceSha)"
+
+          $out = Join-Path $env:RUNNER_TEMP "wack-$env:ARCH"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $signed = Join-Path $out "$env:ARCH.msix"
+          Copy-Item -LiteralPath $unsigned[0].FullName -Destination $signed
+
+          $runtime = (Resolve-Path "wack-input\framework-$env:ARCH.msix").Path
+          & $env:SIGNTOOL verify /pa $runtime
+          if ($LASTEXITCODE -ne 0) { throw 'Framework signature verification failed.' }
+          $zip = [IO.Compression.ZipFile]::OpenRead($runtime)
+          try {
+            [xml]$manifest = [xml]::new()
+            $manifest.Load($zip.GetEntry('AppxManifest.xml').Open())
+            $id = $manifest.Package.Identity
+            if ($id.Name -cne 'Microsoft.WindowsAppRuntime.2' -or $id.Version -cne '2.7.2.0' -or
+                $id.ProcessorArchitecture -ine $env:ARCH -or
+                $id.Publisher -cne 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US') {
+              throw 'Wrong framework identity.'
+            }
+          } finally { $zip.Dispose() }
+
+          # Disposable runner: the throwaway certificate and its trust vanish with the machine.
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $ledger.Publisher -KeyUsage DigitalSignature `
+            -FriendlyName 'MediaMatch WACK diagnostic (throwaway)' -CertStoreLocation 'Cert:\CurrentUser\My' `
+            -NotAfter (Get-Date).AddDays(2) `
+            -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+          $cer = Join-Path $out 'throwaway.cer'
+          Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+          Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
+          Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\Root' | Out-Null
+          & $env:SIGNTOOL sign /fd SHA256 /sha1 $cert.Thumbprint /s My $signed
+          if ($LASTEXITCODE -ne 0) { throw "signtool sign failed ($LASTEXITCODE)" }
+          & $env:SIGNTOOL verify /pa $signed
+          if ($LASTEXITCODE -ne 0) { throw "signtool verify failed ($LASTEXITCODE)" }
+
+          # Windows Widgets on a new hosted image can hold an older version of this framework.
+          Add-AppxPackage -Path $signed -DependencyPath $runtime -ForceApplicationShutdown -ErrorAction Stop
+          $pkg = @(Get-AppxPackage -Name $ledger.PackageName)
+          if ($pkg.Count -ne 1) { throw "Expected one installed package, found $($pkg.Count)." }
+          $pkg = $pkg[0]
+          "Installed: $($pkg.PackageFullName) | arch $($pkg.Architecture) | family $($pkg.PackageFamilyName)"
+          if ($pkg.PackageFamilyName -cne $ledger.PackageFamilyNameOwnerSupplied) {
+            throw "Installed family '$($pkg.PackageFamilyName)' differs from the reserved '$($ledger.PackageFamilyNameOwnerSupplied)'."
+          }
+
+          $report = Join-Path $out "$env:ARCH-wack-report.xml"
+          & $env:APPCERT test -packagefullname $pkg.PackageFullName -reportoutputpath $report
+          $wackExit = $LASTEXITCODE
+          "WACK exit code: $wackExit"
+          if (-not (Test-Path -LiteralPath $report -PathType Leaf)) {
+            "No report produced; retrying once after 'appcert reset' (disposable runner only)."
+            & $env:APPCERT reset
+            & $env:APPCERT test -packagefullname $pkg.PackageFullName -reportoutputpath $report
+            $wackExit = $LASTEXITCODE
+            "WACK exit code after reset: $wackExit"
+          }
+          if (-not (Test-Path -LiteralPath $report -PathType Leaf)) { throw "WACK produced no XML (exit $wackExit)." }
+
+          [xml]$xml = Get-Content -LiteralPath $report -Raw
+          $lines = [Collections.Generic.List[string]]::new()
+          $lines.Add("### WACK $env:ARCH on ${env:RUNNER_OS} ($($pkg.PackageFullName))")
+          $lines.Add('')
+          $lines.Add("Overall result: **$($xml.REPORT.OVERALL_RESULT)** | partial run: $($xml.REPORT.PARTIAL_RUN) | WACK $($xml.REPORT.VERSION) | exit $wackExit")
+          $lines.Add('')
+          $lines.Add('| Test | Result |')
+          $lines.Add('|---|---|')
+          foreach ($t in $xml.SelectNodes('//TEST')) {
+            $r = $t.SelectSingleNode('RESULT')
+            $lines.Add("| $($t.GetAttribute('NAME')) | $(if ($r) { $r.InnerText } else { '?' }) |")
+          }
+          $lines -join "`n" | Tee-Object -FilePath (Join-Path $out "$env:ARCH-summary.md") >> $env:GITHUB_STEP_SUMMARY
+          $lines | ForEach-Object { $_ }
+          foreach ($t in $xml.SelectNodes('//TEST')) {
+            $r = $t.SelectSingleNode('RESULT')
+            if ($r -and $r.InnerText -ne 'PASS') {
+              "[$($r.InnerText)] $($t.GetAttribute('NAME')) (optional=$($t.GetAttribute('OPTIONAL')))"
+              foreach ($m in @($t.SelectNodes('.//MESSAGE')) | Select-Object -First 8) {
+                $txt = ($m.GetAttribute('TEXT') -replace '\s+', ' ')
+                if ($txt.Length -gt 300) { $txt = $txt.Substring(0, 300) + '...' }
+                "    - $txt"
+              }
+            }
+          }
+
+          $hash = (Get-FileHash -LiteralPath $report -Algorithm SHA256).Hash
+          $result = & .\scripts\release\Test-StoreWackReport.ps1 -Report $report -ExpectedArchitecture $env:ARCH `
+            -ExpectedPackageName $ledger.PackageName -ExpectedDisplayName $ledger.DisplayName `
+            -ExpectedPublisher $ledger.Publisher -ExpectedPublisherDisplayName $ledger.PublisherDisplayName `
+            -ExpectedPackageFullName $pkg.PackageFullName -ExpectedVersion $ledger.Version `
+            -ExpectedSha256 $hash -CreateEvidenceFromReport | ConvertFrom-Json
+          "Repo report verifier: Passing=$($result.Passing)"
+          if ($wackExit -ne 0 -or -not $result.Passing) { throw "WACK did not pass (exit $wackExit)." }
+
+      - name: Upload WACK evidence and install logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: wack-evidence-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}\wack-${{ matrix.arch }}\*.xml
+            ${{ runner.temp }}\wack-${{ matrix.arch }}\*.log
+            ${{ runner.temp }}\wack-${{ matrix.arch }}\*.md
+          if-no-files-found: warn
+          retention-days: 7
