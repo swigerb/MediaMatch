@@ -73,7 +73,16 @@ BeforeAll {
                     }
                 }
         )
-        [ordered]@{ schemaVersion = 1; artifact = 'ux-designer-signoff'; files = $entries } |
+        [ordered]@{
+            schemaVersion = 1
+            artifact = 'ux-designer-signoff'
+            review_diff = @{
+                base_sha = 'b' * 40
+                head_sha = 'a' * 40
+                sha256 = (Get-FileHash -LiteralPath (Join-Path $Bundle 'complete-diff.txt')).Hash
+            }
+            files = $entries
+        } |
             ConvertTo-Json -Depth 8 |
             Set-Content -LiteralPath (Join-Path $Bundle 'manifest.json') -Encoding utf8
     }
@@ -151,6 +160,8 @@ BeforeAll {
             Set-Content -LiteralPath (Join-Path $attestationRoot 'target-attestation.json') -Encoding utf8
         '{"verdict":"SIGNED_OFF","executed":true}' |
             Set-Content -LiteralPath (Join-Path $bundle 'reviewer-output.json') -Encoding utf8
+        'diff --git a/Main.xaml b/Main.xaml' |
+            Set-Content -LiteralPath (Join-Path $bundle 'complete-diff.txt') -Encoding utf8
         [ordered]@{
             verdict = 'NOT_SIGNED_OFF'
             blockedChecks = @()
@@ -532,6 +543,25 @@ BeforeAll {
         $result.code | Should -Be 'UNTRUSTED_PROVENANCE'
     }
 
+    It 'rejects a bundle with valid file hashes but <Problem> clean diff provenance' -ForEach @(
+        @{ Problem = 'no' }
+        @{ Problem = 'wrong head in' }
+        @{ Problem = 'wrong digest in' }
+    ) {
+        $fixture = New-UxSignoffFixture -Name 'diff-provenance'
+        $path = Join-Path $fixture.bundle 'manifest.json'
+        $manifest = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+        switch ($Problem) {
+            'no' { $manifest.PSObject.Properties.Remove('review_diff') }
+            'wrong head in' { $manifest.review_diff.head_sha = 'f' * 40 }
+            'wrong digest in' { $manifest.review_diff.sha256 = '0' * 64 }
+        }
+        $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $path
+        $result = Invoke-UxPositiveFixture -Fixture $fixture
+        $result.code | Should -Be 'INTEGRITY_FAILURE'
+        $result.failures[0].message | Should -Match 'clean review'
+    }
+
     It 'detects a manifest SHA-256 mismatch' {
         $fixture = New-UxSignoffFixture -Name 'integrity'
         [byte[]](9, 9, 9) | Set-Content `
@@ -674,10 +704,9 @@ Describe 'ux-audit-run-reviewer' {
     BeforeEach {
         $script:FakeBin = Join-Path $TestDrive 'bin'
         $script:TrustedRoot = Join-Path $TestDrive 'trusted'
-        $script:PrRoot = Join-Path $TestDrive 'pr'
         $script:ArtifactRoot = Join-Path $TestDrive 'artifacts'
         New-Item -ItemType Directory -Force -Path `
-            $script:FakeBin, $script:TrustedRoot, $script:PrRoot, $script:ArtifactRoot | Out-Null
+            $script:FakeBin, $script:TrustedRoot, $script:ArtifactRoot | Out-Null
         @'
 @echo off
 pwsh -NoProfile -NonInteractive -Command "[Console]::Out.Write([Environment]::GetEnvironmentVariable('FAKE_COPILOT_RESPONSE'))"
@@ -689,6 +718,7 @@ exit /b %ERRORLEVEL%
         $script:CapturePath = Join-Path $script:ArtifactRoot 'result.json'
         $script:ReviewerOutput = Join-Path $script:ArtifactRoot 'reviewer-output.json'
         'complete diff' | Set-Content -LiteralPath $script:DiffPath
+        $script:DiffHash = (Get-FileHash -LiteralPath $script:DiffPath).Hash
         '{"captures":[]}' | Set-Content -LiteralPath $script:CapturePath
     }
 
@@ -696,6 +726,17 @@ exit /b %ERRORLEVEL%
         $env:PATH = $script:OriginalPath
         $env:COPILOT_GITHUB_TOKEN = $script:OriginalReviewerToken
         $env:FAKE_COPILOT_RESPONSE = $script:OriginalFakeResponse
+    }
+
+    It 'blocks a replaced diff before invoking the reviewer' {
+        'other content' | Set-Content -LiteralPath $script:DiffPath
+        {
+            & $script:ReviewerHelper `
+                -TrustedRoot $script:TrustedRoot -DiffSha256 $script:DiffHash `
+                -ArtifactRoot $script:ArtifactRoot -DiffPath $script:DiffPath `
+                -CaptureResult $script:CapturePath -OutputJson $script:ReviewerOutput
+        } | Should -Throw '*clean review diff*'
+        Test-Path -LiteralPath $script:ReviewerOutput | Should -BeFalse
     }
 
     It 'accepts one valid final reviewer response' {
@@ -712,7 +753,7 @@ exit /b %ERRORLEVEL%
         } | ConvertTo-Json -Depth 8 -Compress
 
         & $script:ReviewerHelper `
-            -TrustedRoot $script:TrustedRoot -PrRoot $script:PrRoot `
+            -TrustedRoot $script:TrustedRoot -DiffSha256 $script:DiffHash `
             -ArtifactRoot $script:ArtifactRoot -DiffPath $script:DiffPath `
             -CaptureResult $script:CapturePath -OutputJson $script:ReviewerOutput
         $result = Get-Content -LiteralPath $script:ReviewerOutput -Raw | ConvertFrom-Json
@@ -742,7 +783,7 @@ exit /b %ERRORLEVEL%
         } | ConvertTo-Json -Depth 8 -Compress
 
         & $script:ReviewerHelper `
-            -TrustedRoot $script:TrustedRoot -PrRoot $script:PrRoot `
+            -TrustedRoot $script:TrustedRoot -DiffSha256 $script:DiffHash `
             -ArtifactRoot $script:ArtifactRoot -DiffPath $script:DiffPath `
             -CaptureResult $script:CapturePath -OutputJson $script:ReviewerOutput
         $result = Get-Content -LiteralPath $script:ReviewerOutput -Raw | ConvertFrom-Json
@@ -759,7 +800,7 @@ exit /b %ERRORLEVEL%
         $env:FAKE_COPILOT_RESPONSE = "$response`n$response"
 
         & $script:ReviewerHelper `
-            -TrustedRoot $script:TrustedRoot -PrRoot $script:PrRoot `
+            -TrustedRoot $script:TrustedRoot -DiffSha256 $script:DiffHash `
             -ArtifactRoot $script:ArtifactRoot -DiffPath $script:DiffPath `
             -CaptureResult $script:CapturePath -OutputJson $script:ReviewerOutput
         $result = Get-Content -LiteralPath $script:ReviewerOutput -Raw | ConvertFrom-Json
@@ -780,7 +821,7 @@ exit /b %ERRORLEVEL%
         } | ConvertTo-Json -Depth 8 -Compress
 
         & $script:ReviewerHelper `
-            -TrustedRoot $script:TrustedRoot -PrRoot $script:PrRoot `
+            -TrustedRoot $script:TrustedRoot -DiffSha256 $script:DiffHash `
             -ArtifactRoot $script:ArtifactRoot -DiffPath $script:DiffPath `
             -CaptureResult $script:CapturePath -OutputJson $script:ReviewerOutput
         $result = Get-Content -LiteralPath $script:ReviewerOutput -Raw | ConvertFrom-Json
@@ -866,14 +907,7 @@ exit /b 0
         $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
         $reviewerPath = Join-Path $repoRoot '.github/hooks/scripts/ux-audit-run-reviewer.ps1'
         $reviewer = Get-Content -LiteralPath $reviewerPath -Raw
-        $allowed = @(
-            [regex]::Matches(
-                $reviewer,
-                "--allow-tool', '(shell\(winapp[^']*\))'"
-            ) | ForEach-Object { $_.Groups[1].Value }
-        )
-
-        $allowed | Should -HaveCount 0
+        $reviewer | Should -Not -Match '(?i)--allow-tool(?:[''"],\s*[''"]|=)shell\b'
         $reviewer | Should -Not -Match 'shell\(winapp:\*\)'
         $reviewer | Should -Not -Match 'uno-app/'
         $reviewer | Should -Not -Match '--allow-all'

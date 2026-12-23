@@ -5,7 +5,9 @@
 param(
     [Parameter(Mandatory)][string]$Repository,
     [Parameter(Mandatory)][int]$PrNumber,
+    [Parameter(Mandatory)][ValidatePattern('\A[0-9a-f]{40}\z')][string]$BaseSha,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$HeadSha,
+    [Parameter(Mandatory)][ValidatePattern('\A[0-9a-f]{64}\z')][string]$DiffSha256,
     [Parameter(Mandatory)][long]$RunId,
     [Parameter(Mandatory)][string]$RunUrl,
     [Parameter(Mandatory)][string]$EvidenceRoot,
@@ -53,19 +55,16 @@ if ($outputBundlePath.StartsWith(
     throw 'The output bundle cannot be created inside the untrusted evidence root.'
 }
 
-$requiredCaptureFiles = foreach ($theme in @('Light', 'Dark')) {
-    foreach ($dimension in @('default', 'minimum', 'maximized')) {
-        "$theme/$dimension.png"
-        if ($dimension -eq 'default') {
-            "$theme/inspect.json"
-        } else {
-            "$theme/$dimension-inspect.json"
-        }
-    }
-}
-$requiredEvidence = @('result.json', 'complete-diff.txt') + @($requiredCaptureFiles)
+$requiredEvidence = @(
+    'complete-diff.txt'
+    & (Join-Path $PSScriptRoot 'ux-audit-capture-files.ps1')
+)
 foreach ($relative in $requiredEvidence) {
     Test-UxAssemblyFile -Path (Join-Path $EvidenceRoot $relative) -Label $relative
+}
+if ((Get-FileHash -LiteralPath (Join-Path $EvidenceRoot 'complete-diff.txt') `
+        -Algorithm SHA256).Hash -ne $DiffSha256) {
+    throw 'The clean review diff changed before sign-off assembly.'
 }
 Test-UxAssemblyFile -Path $ReviewerOutput -Label 'reviewer-output.json'
 Test-UxAssemblyFile -Path $AttestationPath -Label 'target-attestation.json'
@@ -125,7 +124,11 @@ $verdict = if (-not $executed) {
 
 Remove-Item -LiteralPath $OutputBundle -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $OutputBundle | Out-Null
-Copy-Item -Path (Join-Path $EvidenceRoot '*') -Destination $OutputBundle -Recurse -Force
+foreach ($relative in $requiredEvidence) {
+    $destination = Join-Path $OutputBundle $relative
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $EvidenceRoot $relative) -Destination $destination
+}
 Copy-Item -LiteralPath $ReviewerOutput -Destination (
     Join-Path $OutputBundle 'reviewer-output.json') -Force
 Copy-Item -LiteralPath $AttestationPath -Destination (
@@ -178,6 +181,11 @@ Get-ChildItem -LiteralPath $OutputBundle -File -Recurse |
 [ordered]@{
     schemaVersion = 1
     artifact = "ux-designer-signoff-$HeadSha"
+    review_diff = [ordered]@{
+        base_sha = $BaseSha
+        head_sha = $HeadSha
+        sha256 = $DiffSha256.ToLowerInvariant()
+    }
     source_artifacts = [ordered]@{
         vm_evidence = [ordered]@{
             id = $EvidenceArtifactId

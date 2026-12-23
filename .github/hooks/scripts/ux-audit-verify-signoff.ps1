@@ -269,9 +269,15 @@ function Get-UxRelativePath {
 function Test-UxManifest {
     param(
         [Parameter(Mandatory)][string]$BundleRoot,
-        [Parameter(Mandatory)][string]$ManifestPath
+        [Parameter(Mandatory)][string]$ManifestPath,
+        [Parameter(Mandatory)][string]$HeadSha
     )
     $manifest = Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json -ErrorAction Stop
+    $diff = Get-UxObjectProperty $manifest 'review_diff'
+    if ([string](Get-UxObjectProperty $diff 'base_sha') -cnotmatch '\A[0-9a-f]{40}\z' -or
+        [string](Get-UxObjectProperty $diff 'head_sha') -cne $HeadSha) {
+        throw 'The clean review diff is missing its authorized base or exact head binding.'
+    }
     $listed = @(Get-UxObjectProperty $manifest 'files')
     if ($listed.Count -eq 0) { throw 'The artifact manifest contains no files.' }
     $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -292,6 +298,14 @@ function Test-UxManifest {
         if ($actual -ne $hash) {
             throw "SHA-256 mismatch for '$path'."
         }
+        if ($path -eq 'complete-diff.txt' -and (
+                (Get-Item -LiteralPath $fullPath).Length -eq 0 -or
+                $actual -ne [string](Get-UxObjectProperty $diff 'sha256'))) {
+            throw 'The bundled complete-diff.txt is empty or does not match the clean review digest.'
+        }
+    }
+    if (-not $names.Contains('complete-diff.txt')) {
+        throw 'The manifest must include the clean complete-diff.txt.'
     }
     $actualFiles = @(
         Get-ChildItem -LiteralPath $BundleRoot -File -Recurse | ForEach-Object {
@@ -468,7 +482,7 @@ function Invoke-UxSignoffVerification {
                 $signoff = Get-Content -LiteralPath $signoffPath -Raw |
                     ConvertFrom-Json -ErrorAction Stop
                 $artifactHashEntries = Test-UxManifest -BundleRoot $bundleRoot `
-                    -ManifestPath $manifestPath
+                    -ManifestPath $manifestPath -HeadSha $HeadSha
             } catch {
                 Add-UxVerificationFailure $failures 'INTEGRITY_FAILURE' `
                     "Sign-off schema or evidence integrity validation failed: $($_.Exception.Message)"

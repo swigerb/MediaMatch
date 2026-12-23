@@ -248,9 +248,6 @@ jobs:
             -Root (Resolve-Path pr_under_test).Path `
             -FilesFrom artifacts/ux-audit/changed-files.txt `
             -OutputJson artifacts/ux-audit/static-result.json | Out-Null
-          git -C pr_under_test diff "$env:BASE_SHA...$env:HEAD_SHA" -- . `
-            > artifacts/ux-audit/complete-diff.txt
-          if ($LASTEXITCODE -ne 0) { throw 'Complete diff generation failed.' }
 
       - name: Restore and build untrusted pull request
         run: |
@@ -406,9 +403,14 @@ jobs:
           }
 
       - name: Download and digest VM artifacts
+        id: prepare
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          GIT_TERMINAL_PROMPT: '0'
+          PR_NUMBER: ${{ needs.authorize.outputs.pr_number }}
+          BASE_SHA: ${{ needs.authorize.outputs.base_sha }}
+          HEAD_SHA: ${{ needs.authorize.outputs.head_sha }}
           EVIDENCE_ARTIFACT_ID: ${{ needs.capture.outputs.evidence_artifact_id }}
           EVIDENCE_ARTIFACT_DIGEST: ${{ needs.capture.outputs.evidence_artifact_digest }}
           ATTESTATION_ARTIFACT_ID: ${{ needs.capture.outputs.attestation_artifact_id }}
@@ -421,13 +423,11 @@ jobs:
               Name = 'evidence'
               Id = [long]$env:EVIDENCE_ARTIFACT_ID
               Digest = $env:EVIDENCE_ARTIFACT_DIGEST
-              Destination = 'untrusted-vm-evidence'
             },
             [ordered]@{
               Name = 'attestation'
               Id = [long]$env:ATTESTATION_ARTIFACT_ID
               Digest = $env:ATTESTATION_ARTIFACT_DIGEST
-              Destination = 'prebuild-attestation'
             }
           )
           New-Item -ItemType Directory -Force -Path vm-downloads | Out-Null
@@ -444,8 +444,17 @@ jobs:
             if ($actual -ne $artifact.Digest) {
               throw "VM $($artifact.Name) artifact digest mismatch."
             }
-            Expand-Archive -LiteralPath $archive -DestinationPath $artifact.Destination -Force
           }
+          $diffHash = & _trusted_gate/.github/hooks/scripts/ux-audit-prepare-review.ps1 `
+            -RepositoryUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY.git" `
+            -PrNumber $env:PR_NUMBER -BaseSha $env:BASE_SHA -HeadSha $env:HEAD_SHA `
+            -EvidenceArchive vm-downloads/evidence.zip `
+            -AttestationArchive vm-downloads/attestation.zip `
+            -ReviewRoot review-input
+          if ($diffHash -isnot [string] -or $diffHash -cnotmatch '\A[0-9a-f]{64}\z') {
+            throw 'The clean review diff digest is unavailable.'
+          }
+          "diff_sha256=$diffHash" | Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
 
       - name: Install Copilot reviewer tooling
         shell: pwsh
@@ -473,15 +482,16 @@ jobs:
         shell: pwsh
         env:
           COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_REVIEWER_TOKEN }}
+          DIFF_SHA256: ${{ steps.prepare.outputs.diff_sha256 }}
         run: |
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
           & _trusted_gate/.github/hooks/scripts/ux-audit-run-reviewer.ps1 `
             -TrustedRoot (Resolve-Path _trusted_gate).Path `
-            -PrRoot (Resolve-Path untrusted-vm-evidence).Path `
-            -ArtifactRoot (Resolve-Path untrusted-vm-evidence).Path `
-            -DiffPath (Resolve-Path untrusted-vm-evidence/complete-diff.txt).Path `
-            -CaptureResult (Resolve-Path untrusted-vm-evidence/result.json).Path `
+            -ArtifactRoot (Resolve-Path review-input).Path `
+            -DiffPath (Resolve-Path review-input/complete-diff.txt).Path `
+            -DiffSha256 $env:DIFF_SHA256 `
+            -CaptureResult (Resolve-Path review-input/result.json).Path `
             -OutputJson (Join-Path $PWD.Path 'reviewer-output.json') `
             -CopilotPath $env:COPILOT_PATH
 
@@ -490,7 +500,9 @@ jobs:
         shell: pwsh
         env:
           PR_NUMBER: ${{ needs.authorize.outputs.pr_number }}
+          BASE_SHA: ${{ needs.authorize.outputs.base_sha }}
           HEAD_SHA: ${{ needs.authorize.outputs.head_sha }}
+          DIFF_SHA256: ${{ steps.prepare.outputs.diff_sha256 }}
           EVIDENCE_ARTIFACT_ID: ${{ needs.capture.outputs.evidence_artifact_id }}
           EVIDENCE_ARTIFACT_DIGEST: ${{ needs.capture.outputs.evidence_artifact_digest }}
           ATTESTATION_ARTIFACT_ID: ${{ needs.capture.outputs.attestation_artifact_id }}
@@ -501,12 +513,14 @@ jobs:
           $verdict = (& _trusted_gate/.github/hooks/scripts/ux-audit-assemble-signoff.ps1 `
             -Repository $env:GITHUB_REPOSITORY `
             -PrNumber ([int]$env:PR_NUMBER) `
+            -BaseSha $env:BASE_SHA `
             -HeadSha $env:HEAD_SHA `
+            -DiffSha256 $env:DIFF_SHA256 `
             -RunId ([long]$env:GITHUB_RUN_ID) `
             -RunUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID" `
-            -EvidenceRoot (Resolve-Path untrusted-vm-evidence).Path `
+            -EvidenceRoot (Resolve-Path review-input).Path `
             -ReviewerOutput (Resolve-Path reviewer-output.json).Path `
-            -AttestationPath (Resolve-Path prebuild-attestation/target-attestation.json).Path `
+            -AttestationPath (Resolve-Path review-input/target-attestation.json).Path `
             -EvidenceArtifactId ([long]$env:EVIDENCE_ARTIFACT_ID) `
             -EvidenceArtifactDigest $env:EVIDENCE_ARTIFACT_DIGEST `
             -AttestationArtifactId ([long]$env:ATTESTATION_ARTIFACT_ID) `

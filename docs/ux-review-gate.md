@@ -3,9 +3,10 @@
 MediaMatch keeps deterministic UX checks on hosted GitHub Actions runners and accepts interactive
 designer approval only from a protected, disposable Windows 11 Hyper-V target. The self-hosted VM
 job produces untrusted capture evidence. A separate, clean GitHub-hosted runner verifies the
-evidence artifact digest, runs the independent reviewer, assembles the sign-off, and is the only
-job with the reviewer token. A `windows-latest` capture is informational because that runner is
-Windows Server and cannot satisfy the native Windows 11 requirement.
+evidence artifact digest, computes the PR diff from Git, runs the independent reviewer, assembles
+the sign-off, and is the only job with the reviewer token. A `windows-latest` capture is
+informational because that runner is Windows Server and cannot satisfy the native Windows 11
+requirement.
 
 The trusted default branch is discovered at runtime. It is currently `master`; scripts and
 workflows do not hard-code `main` or `master`.
@@ -173,35 +174,45 @@ The self-hosted VM job captures target facts before checking out PR code. It the
 
 1. Checks out trusted `.github` tooling from the default-branch run SHA.
 2. Checks out the PR only as untrusted data under `pr_under_test`.
-3. Runs the trusted static audit and produces the complete diff.
+3. Runs the static audit over changed files. The VM does not supply the review diff.
 4. Restores and builds the PR with shared compilation disabled. The repository has no
    `packages.lock.json`, so `--locked-mode` is intentionally unavailable and is not claimed.
 5. Captures all six Light/Dark default, minimum, and maximized views plus UIA output.
 6. Fails the VM job if build-server, compiler, MediaMatch, or PR-rooted processes remain, then
    re-verifies the trusted capture tooling.
 7. Uploads the capture bundle as **untrusted evidence**, after the pre-build attestation was
-   already uploaded. The VM job holds no reviewer token and cannot upload a sign-off artifact.
+   already uploaded. The VM job holds no reviewer token and is not a sign-off authority.
 
 The clean job is the trust boundary. It:
 
 1. Checks out trusted `.github` tooling from the default-branch workflow run SHA.
-2. Downloads the VM evidence and attestation by artifact ID, verifies the upload-action SHA-256
-   digest for each ZIP, and extracts the untrusted data only after that check.
-3. Installs Copilot CLI and the `winui@awesome-copilot` and `winappcli@awesome-copilot` plugins.
-4. Runs `ux-designer-reviewer` over only the precomputed diff, screenshots, UIA output, capture
-   result, and pre-build target facts. The reviewer prompt treats all evidence as untrusted data.
-5. Re-derives `review.scope` from the files actually present: exactly six captured states, their
+2. Downloads the VM evidence and attestation by artifact ID and verifies the upload-action SHA-256
+   digest for each ZIP before reading any entry.
+3. Fetches the authorized base commit and `refs/pull/<N>/head` from the base repository into a
+   fresh bare Git repository. It checks both commit IDs against the authorization job's pins,
+   computes the complete three-dot diff from the unique merge base to that head, and removes the
+   bare repository. It never checks out or executes PR files. A moved head, missing revision,
+   ambiguous or missing merge base, Git failure, or empty diff stops review without a VM fallback.
+4. Creates a fresh review directory with that diff and only the required `result.json`, six PNGs,
+   six UIA inspections, and separate `target-attestation.json`. Missing, duplicate, or empty
+   required entries block review. A VM-supplied `complete-diff.txt` or other extra file is ignored.
+5. Installs Copilot CLI and the `winui@awesome-copilot` and `winappcli@awesome-copilot` plugins.
+   Runs `ux-designer-reviewer` with only the prepared directory added to its trusted tooling
+   workspace. All PR content, including the cleanly computed diff text, is untrusted data.
+6. Re-derives `review.scope` from the files actually present: exactly six captured states, their
    UIA output, and the complete diff must exist for `full`.
-6. Maps only the normalized reviewer verdict. A blocker or wrong scope cannot be hidden by
+7. Maps only the normalized reviewer verdict. A blocker or wrong scope cannot be hidden by
    `rawVerdict`; `raw_verdict` is audit data, never approval input.
-7. Writes and uploads a schema-valid sign-off plus a manifest. The manifest names the VM evidence
-   and attestation artifact IDs and digests. Sign-off and attestation artifacts are retained for
-   30 days.
+8. Checks the Git diff's SHA-256 before review and again at assembly. The sign-off manifest
+   records the authorized base, head and digest in `review_diff`, alongside the VM evidence and
+   attestation artifact IDs and digests. Sign-off and attestation artifacts are retained for 30 days.
 
 The verifier retrieves artifacts only from the GitHub Actions API. It checks run path, default-branch
 origin, event, repository, reachable SHA, actor authorization, exact PR/SHA binding, contract hash,
 artifact integrity, the pre-build target attestation, full review scope, and the independent verdict.
 The newest trusted run for the exact revision decides; an older approval cannot be selected later.
+The verifier requires the manifested `complete-diff.txt` to match the clean digest and head
+binding. Re-run reviews produced before `review_diff` was available; they fail `INTEGRITY_FAILURE`.
 
 Machine-readable codes, in precedence order:
 
@@ -231,12 +242,18 @@ After this PR is on the default branch, use an active UX PR such as #96:
 
 ## Residual risks
 
-- PR code runs as the same uxrunner user as the runner process, so it could read the job runtime token;
-  impact is bounded because capture job has contents:read, no secrets and no GH_TOKEN.
+- PR code and the Actions runner share the `uxrunner` guest account. PR code could read the job
+  runtime token or interfere with artifact uploads. The capture job has only `contents: read`,
+  no reviewer secret and no `GH_TOKEN`. A separate low-privilege build account is **not provisioned**.
+  That requires guest-side identity and ACL provisioning, isolation from the runner's processes,
+  token and files, and validation of the handoff to interactive capture. Do not pass additional
+  credentials to the workflow or assume that a checkpoint provides account isolation.
 - The review VM restores and builds untrusted PR code. Diff inspection remains a mandatory human
   precondition; the checkpoint is not a substitute for that review. The build runs without the
   reviewer token and the sign-off work occurs on a clean hosted runner, but PR code can still forge
-  screenshots and UIA output while it runs in the VM.
+  the `result.json` capture statuses, screenshots and UIA output while it runs in the VM. Archive
+  digests verify transport integrity, not the truth of those guest assertions. The independent
+  Git diff does not constitute native sign-off.
 - Screenshots remain PR-forgeable unless captured host-side. A future hardening option is to use
   Hyper-V video/thumbnail capture on the orchestrator host rather than guest-written images.
 - LLM prompt injection is possible through PR text, XAML, screenshots, and supporting files. The
@@ -263,9 +280,10 @@ With PowerShell 7, Pester 5.7.1+, and PSScriptAnalyzer:
 Import-Module Pester -MinimumVersion 5.7.1
 Invoke-Pester tests/ci -CI
 
-Invoke-ScriptAnalyzer `
-  -Path '.github/hooks/scripts/ux-audit-verify-signoff.ps1' `
-  -Severity Warning,Error
+Get-ChildItem .github/hooks/scripts/ux-audit-*.ps1 |
+  Where-Object Name -Match 'prepare-review|capture-files|run-reviewer|signoff' |
+  ForEach-Object { Invoke-ScriptAnalyzer -Path $_.FullName -Severity Warning,Error }
+actionlint .github/workflows/ux-designer-review.yml
 ```
 
-CI analyzes all new and modified UX PowerShell and runs `actionlint` against the workflows.
+The local sign-off tests use a bare Git fixture and synthetic ZIPs; they do not start a VM.
