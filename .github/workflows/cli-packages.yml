@@ -49,6 +49,16 @@ jobs:
           }
           ./scripts/release/Publish-Cli.ps1 -Rid $env:RID -Commit $env:SOURCE_SHA -Version $version `
             -WorkDirectory (Join-Path $env:RUNNER_TEMP 'cli-package')
+      - name: Run offline E2E against the extracted apphost
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $command = if ($IsWindows) { 'mediamatch.exe' } else { 'mediamatch' }
+          $env:MEDIAMATCH_E2E_EXECUTABLE = (Resolve-Path -LiteralPath (Join-Path $env:RUNNER_TEMP "cli-package/extracted/$command") -ErrorAction Stop).Path
+          $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $env:RUNNER_TEMP 'cli-package/bundle'
+          dotnet test tests/MediaMatch.CLI.Tests -c Release `
+            --filter 'FullyQualifiedName~MediaMatch.CLI.Tests.E2E' `
+            -- RunConfiguration.TreatNoTestsAsError=true
       - name: Run Linux payload without a .NET runtime
         if: matrix.rid == 'linux-x64'
         shell: bash

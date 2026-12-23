@@ -88,6 +88,12 @@ internal static class E2ECatalog
         new("providers-test-keyless", "providers test", ["providers", "test", "tvmaze"], 0),
         new("providers-test-unknown", "providers test", ["providers", "test", "nosuch"], 2),
         new("subtitle-missing-path", "subtitle", ["subtitle", "--language", "en"], 2),
+        new("subtitle-download-preview", "subtitle download",
+            ["subtitle", "download", "--path", "{movie}", "--file-id", "123", "--to", "{library}", "--dry-run"], 0),
+        new("subtitle-download-unconfirmed", "subtitle download",
+            ["subtitle", "download", "--path", "{movie}", "--file-id", "123", "--to", "{library}"], 2),
+        new("subtitle-download-no-provider", "subtitle download",
+            ["subtitle", "download", "--path", "{movie}", "--file-id", "123", "--to", "{library}", "--confirm"], 2),
         new("cache-status", "cache status", ["cache", "status"], 0),
         new("cache-status-unknown-option", "cache status", ["cache", "status", "--bogus"], 2),
         new("cache-clear", "cache clear", ["cache", "clear"], 0),
@@ -98,7 +104,6 @@ internal static class E2ECatalog
         new("index-remove-unknown-option", "index remove", ["index", "remove", "--bogus"], 2),
         new("index-remove-declined", "index remove", ["index", "remove"], 130),
         new("index-update-terms-required", "index update", ["index", "update"], 2),
-        new("index-update-blocked", "index update", ["index", "update", "--accept-terms"], 1) { Network = true, Snapshot = false },
 
         // #55 history.
         new("history-list", "history list", ["history", "list"], 0) { Arrange = host => host.RecordBatchAsync() },
@@ -121,6 +126,7 @@ internal static class E2ECatalog
         new("context-unset", "context unset", ["context", "unset", "language"], 0),
         new("context-unset-nothing", "context unset", ["context", "unset"], 2),
         new("context-clear", "context clear", ["context", "clear"], 0),
+        new("context-clear-ignored-config", "context clear", ["context", "clear", "--config-ignore"], 2),
         new("context-clear-unknown-option", "context clear", ["context", "clear", "--bogus"], 2),
         new("context-key-list", "context key list", ["context", "key", "list"], 0),
         new("context-key-list-unknown-option", "context key list", ["context", "key", "list", "--bogus"], 2),

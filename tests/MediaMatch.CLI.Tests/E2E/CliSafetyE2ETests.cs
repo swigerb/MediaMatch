@@ -23,6 +23,7 @@ public sealed class CliSafetyE2ETests
                  {
                      new[] { "scan", host.Media },
                      ["match", movie],
+                     ["subtitle", "download", "--path", movie, "--file-id", "123", "--to", host.Library, "--dry-run"],
                      ["rename", movie, "--output-root", host.Library, "--dry-run"],
                      ["rename", movie, "--output-root", host.Library, "--save-plan", Path.Combine(host.Root, "plan.json")],
                      ["undo", host.Expand(["{batch}"])[0]],
@@ -54,6 +55,7 @@ public sealed class CliSafetyE2ETests
             ["rename", movie, "--output-root", host.Library, "--save-plan", plan, "-o", "json"],
             environment: null);
         saved.ExitCode.Should().Be(0, saved.ToString());
+        E2EContract.Envelope(saved, "rename --save-plan");
 
         var unconfirmed = await host.RunAsync(["rename", "--plan", plan, "-o", "json"], environment: null);
         unconfirmed.ExitCode.Should().Be(2, unconfirmed.ToString());
@@ -85,23 +87,31 @@ public sealed class CliSafetyE2ETests
 
         var again = await host.RunAsync(["undo", batchId, "--yes", "-o", "json"], environment: null);
         again.ExitCode.Should().Be(0, "a repeated undo is a no-op");
+        E2EContract.Envelope(again, "repeated undo");
         Trees(host).Should().Be(original);
 
         var lines = AuditLines(host);
         lines.Select(line => line.GetProperty("event").GetString())
-            .Should().ContainInOrder("plan", "apply", "undo");
+            .Should().Equal("plan", "apply", "undo");
         foreach (var line in lines)
+        {
             E2EContract.ShouldMatchSchema(line, "audit-line", "rename-audit.jsonl");
-        lines.Where(line => line.GetProperty("event").GetString() is "apply" or "undo")
-            .Select(line => line.GetProperty("batchId").GetString())
+            line.GetProperty("host").GetString().Should().Be("cli");
+            foreach (var item in line.GetProperty("items").EnumerateArray())
+            {
+                item.GetProperty("from").GetString().Should().NotContainAny("/", "\\");
+                item.GetProperty("to").GetString().Should().NotContainAny("/", "\\");
+            }
+        }
+        lines.Select(line => line.GetProperty("batchId").GetString())
             .Should().AllBe(batchId, "the audit batch is the undo session");
         var undo = lines.Last(line => line.GetProperty("event").GetString() == "undo");
         var undoItems = undo.GetProperty("items").EnumerateArray().ToArray();
         undoItems.Select(item => item.GetProperty("result").GetString()).Should().AllBe("undone");
-        undoItems.Select(item => Path.GetFileName(item.GetProperty("to").GetString()))
+        undoItems.Select(item => item.GetProperty("to").GetString())
             .Should().BeEquivalentTo(
                 [Path.GetFileName(movie), Path.GetFileName(Path.ChangeExtension(movie, ".nfo"))],
-                "audit from/to may be file names only");
+                "audit from/to must be file names only");
         host.NetworkAttempts.Should().Be(0);
     }
 

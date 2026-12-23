@@ -66,6 +66,9 @@ package-manager installation on the same PATH.
    and no `dotnet` on PATH. Every archive must also return a successful
    `info -o json` envelope with the expected version, commit, native RID,
    self-contained runtime and absolute settings, logs, journal and audit paths.
+   Each native job sets `MEDIAMATCH_E2E_EXECUTABLE` to the extracted command
+   and runs the offline CLI process suite against that exact archive before
+   upload. The test harness uses the SDK, not the packaged application.
    Linux also runs in a runtime-dependencies-only
    container. Hosted Windows and macOS images have preinstalled runtimes:
    record separate clean-machine results without .NET before sign-off.

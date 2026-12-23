@@ -52,6 +52,7 @@ jobs:
         run: sudo apt-get install -y --no-install-recommends zsh fish
 
       - name: Run CLI end-to-end suite
+        timeout-minutes: 10
         run: >-
           dotnet test tests/MediaMatch.CLI.Tests -c Release
           --filter "FullyQualifiedName~MediaMatch.CLI.Tests.E2E"
