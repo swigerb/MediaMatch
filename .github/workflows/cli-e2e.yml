@@ -1,0 +1,59 @@
+name: CLI E2E
+
+# Runs the process-level mediamatch suite (tests/MediaMatch.CLI.Tests/E2E) from source on every OS.
+# Packaged binaries reuse the same suite: set MEDIAMATCH_E2E_EXECUTABLE to the absolute path of an
+# extracted mediamatch executable and run the same dotnet test filter (see docs/cli-for-agents.md).
+
+on:
+  push:
+    branches: [master, main, develop]
+    paths:
+      - 'global.json'
+      - 'Directory.Build.props'
+      - '.github/workflows/cli-e2e.yml'
+      - 'src/**'
+      - 'tests/**'
+  pull_request:
+    branches: [master, main, develop]
+    paths:
+      - 'global.json'
+      - 'Directory.Build.props'
+      - '.github/workflows/cli-e2e.yml'
+      - 'src/**'
+      - 'tests/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  cli-e2e:
+    name: CLI E2E (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 11.0.101
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.101'
+
+      - name: Install shells for completion syntax checks
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y --no-install-recommends zsh fish
+
+      - name: Run CLI end-to-end suite
+        run: >-
+          dotnet test tests/MediaMatch.CLI.Tests -c Release
+          --filter "FullyQualifiedName~MediaMatch.CLI.Tests.E2E"
+          --logger "console;verbosity=normal"
+          -- RunConfiguration.TreatNoTestsAsError=true

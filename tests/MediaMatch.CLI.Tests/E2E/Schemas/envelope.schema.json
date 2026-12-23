@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/swigerb/MediaMatch/tests/MediaMatch.CLI.Tests/E2E/Schemas/envelope.schema.json",
+  "title": "mediamatch -o json envelope",
+  "description": "The single JSON document every mediamatch command writes to stdout with -o json (or one line with -o json-compact).",
+  "type": "object",
+  "required": ["command", "status", "exitCode", "items", "errors", "message"],
+  "additionalProperties": false,
+  "properties": {
+    "command": { "type": "string", "minLength": 1 },
+    "status": { "enum": ["success", "error", "cancelled"] },
+    "exitCode": { "enum": [0, 1, 2, 130] },
+    "items": { "$comment": "Command-specific payload; see info, context-get and other item schemas." },
+    "errors": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "message": { "type": ["string", "null"] },
+    "context": {
+      "description": "Present only when a saved context default supplied part of the invocation.",
+      "type": "object",
+      "required": ["mediaDir", "source"],
+      "additionalProperties": false,
+      "properties": {
+        "mediaDir": { "type": "string", "minLength": 1 },
+        "source": { "const": "context" }
+      }
+    }
+  }
+}

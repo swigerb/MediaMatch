@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/swigerb/MediaMatch/tests/MediaMatch.CLI.Tests/E2E/Schemas/context-get.schema.json",
+  "title": "mediamatch context get -o json items",
+  "description": "All keys (array) or one key (object). Context keys never hold credentials.",
+  "anyOf": [
+    { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/entry" } },
+    { "$ref": "#/$defs/entry" }
+  ],
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "required": ["key", "value", "source", "environmentVariable"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "enum": [
+            "provider.movie", "provider.episode", "format.movie", "format.episode",
+            "root.movie", "root.episode", "media_dir", "action", "language"
+          ]
+        },
+        "value": { "type": ["string", "null"] },
+        "source": { "enum": ["default", "context", "environment"] },
+        "environmentVariable": { "type": "string", "pattern": "^MEDIAMATCH_[A-Z_]+$" }
+      }
+    }
+  }
+}

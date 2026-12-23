@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/swigerb/MediaMatch/tests/MediaMatch.CLI.Tests/E2E/Schemas/audit-line.schema.json",
+  "title": "rename-audit.jsonl line (schema 1)",
+  "description": "One append-only JSON line per plan, apply or undo. from/to identify files (hosts may record file names only); batchId equals the undo session.",
+  "type": "object",
+  "required": ["schema", "ts", "batchId", "event", "host", "cliVersion", "items", "exitCode"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": 1 },
+    "ts": { "type": "string", "format": "date-time" },
+    "batchId": { "type": "string", "format": "uuid" },
+    "event": { "enum": ["plan", "apply", "undo"] },
+    "host": { "enum": ["cli", "console", "gui"] },
+    "cliVersion": { "type": "string", "minLength": 1 },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "to", "action", "result"],
+        "additionalProperties": false,
+        "properties": {
+          "from": { "type": "string", "minLength": 1 },
+          "to": { "type": ["string", "null"] },
+          "action": { "enum": ["move", "copy", "hardlink", "symlink", "reflink", "test", "clone"] },
+          "result": { "enum": ["planned", "unmatched", "applied", "failed", "undone", "refused"] }
+        }
+      }
+    },
+    "exitCode": { "enum": [0, 1, 2, 130] }
+  }
+}

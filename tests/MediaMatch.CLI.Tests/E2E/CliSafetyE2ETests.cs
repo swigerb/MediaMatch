@@ -1,0 +1,225 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using FluentAssertions;
+
+namespace MediaMatch.CLI.Tests.E2E;
+
+/// <summary>
+/// End-to-end safety contract: read-only commands never touch the media tree, reviewed plans are the
+/// only non-interactive apply path, and undo restores the exact tree with a matching audit trail.
+/// </summary>
+public sealed class CliSafetyE2ETests
+{
+    [Fact]
+    public async Task ReadOnlyCommands_LeaveMediaAndLibraryTreesUnchanged()
+    {
+        using var host = new CliE2EHost();
+        await host.SeedAsync();
+        await host.RecordBatchAsync();
+        var movie = host.Expand(["{movie}"])[0];
+        var before = Trees(host);
+
+        foreach (var arguments in new[]
+                 {
+                     new[] { "scan", host.Media },
+                     ["match", movie],
+                     ["rename", movie, "--output-root", host.Library, "--dry-run"],
+                     ["rename", movie, "--output-root", host.Library, "--save-plan", Path.Combine(host.Root, "plan.json")],
+                     ["undo", host.Expand(["{batch}"])[0]],
+                     ["history", "list"],
+                     ["context", "get"],
+                     ["info"]
+                 })
+        {
+            var run = await host.RunAsync([.. arguments, "-o", "json"], environment: null);
+            run.ExitCode.Should().Be(0, run.ToString());
+            E2EContract.Envelope(run, string.Join(' ', arguments.Take(2)));
+            Trees(host).Should().Be(before, $"'{string.Join(' ', arguments.Take(2))}' is read-only");
+        }
+
+        host.NetworkAttempts.Should().Be(0);
+        File.Exists(Path.Combine(host.Root, "plan.json")).Should().BeTrue("--save-plan writes only the plan file");
+    }
+
+    [Fact]
+    public async Task ReviewedPlan_AppliesOnlyWithYes_RefusesTampering_AndUndoRestoresTheTree()
+    {
+        using var host = new CliE2EHost();
+        await host.SeedAsync();
+        var movie = host.Expand(["{movie}"])[0];
+        var plan = Path.Combine(host.Root, "plan.json");
+        var original = Trees(host);
+
+        var saved = await host.RunAsync(
+            ["rename", movie, "--output-root", host.Library, "--save-plan", plan, "-o", "json"],
+            environment: null);
+        saved.ExitCode.Should().Be(0, saved.ToString());
+
+        var unconfirmed = await host.RunAsync(["rename", "--plan", plan, "-o", "json"], environment: null);
+        unconfirmed.ExitCode.Should().Be(2, unconfirmed.ToString());
+        E2EContract.Envelope(unconfirmed, "rename --plan without --yes");
+        Trees(host).Should().Be(original, "a reviewed plan needs explicit --yes");
+
+        var tampered = Path.Combine(host.Root, "tampered.json");
+        await File.WriteAllTextAsync(tampered, RedirectFirstDestination(await File.ReadAllTextAsync(plan), host.Root));
+        var refused = await host.RunAsync(["rename", "--plan", tampered, "--yes", "-o", "json"], environment: null);
+        refused.ExitCode.Should().Be(2, refused.ToString());
+        E2EContract.Envelope(refused, "plan destination outside the output root");
+        Trees(host).Should().Be(original, "an edited plan that escapes the output root is refused before any mutation");
+        File.Exists(Path.Combine(host.Root, "escaped.mkv")).Should().BeFalse();
+
+        var applied = await host.RunAsync(["rename", "--plan", plan, "--yes", "-o", "json"], environment: null);
+        applied.ExitCode.Should().Be(0, applied.ToString());
+        E2EContract.Envelope(applied, "rename --plan --yes");
+        File.Exists(movie).Should().BeFalse("the reviewed move was applied");
+        Directory.EnumerateFiles(host.Library, "*.mkv", SearchOption.AllDirectories).Should().ContainSingle();
+
+        var history = E2EContract.Envelope(
+            await host.RunAsync(["history", "list", "-o", "json"], environment: null),
+            "history list");
+        var batchId = history.GetProperty("items")[0].GetProperty("batchId").GetString()!;
+        var undone = await host.RunAsync(["undo", batchId, "--yes", "-o", "json"], environment: null);
+        undone.ExitCode.Should().Be(0, undone.ToString());
+        E2EContract.Envelope(undone, "undo --yes");
+        Trees(host).Should().Be(original, "undo restores the exact media and library trees");
+
+        var again = await host.RunAsync(["undo", batchId, "--yes", "-o", "json"], environment: null);
+        again.ExitCode.Should().Be(0, "a repeated undo is a no-op");
+        Trees(host).Should().Be(original);
+
+        var lines = AuditLines(host);
+        lines.Select(line => line.GetProperty("event").GetString())
+            .Should().ContainInOrder("plan", "apply", "undo");
+        foreach (var line in lines)
+            E2EContract.ShouldMatchSchema(line, "audit-line", "rename-audit.jsonl");
+        lines.Where(line => line.GetProperty("event").GetString() is "apply" or "undo")
+            .Select(line => line.GetProperty("batchId").GetString())
+            .Should().AllBe(batchId, "the audit batch is the undo session");
+        var undo = lines.Last(line => line.GetProperty("event").GetString() == "undo");
+        var undoItems = undo.GetProperty("items").EnumerateArray().ToArray();
+        undoItems.Select(item => item.GetProperty("result").GetString()).Should().AllBe("undone");
+        undoItems.Select(item => Path.GetFileName(item.GetProperty("to").GetString()))
+            .Should().BeEquivalentTo(
+                [Path.GetFileName(movie), Path.GetFileName(Path.ChangeExtension(movie, ".nfo"))],
+                "audit from/to may be file names only");
+        host.NetworkAttempts.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ReviewedPlan_RefusesSourceChangedAfterReview()
+    {
+        using var host = new CliE2EHost();
+        await host.SeedAsync();
+        var movie = host.Expand(["{movie}"])[0];
+        var plan = Path.Combine(host.Root, "plan.json");
+        (await host.RunAsync(["rename", movie, "--output-root", host.Library, "--save-plan", plan, "-o", "json"], environment: null))
+            .ExitCode.Should().Be(0);
+        await File.AppendAllTextAsync(movie, " replaced after review");
+        var changed = Trees(host);
+
+        var run = await host.RunAsync(["rename", "--plan", plan, "--yes", "-o", "json"], environment: null);
+
+        run.ExitCode.Should().Be(2, run.ToString());
+        E2EContract.Envelope(run, "plan with a changed source");
+        Trees(host).Should().Be(changed, "a changed source invalidates the reviewed plan");
+    }
+
+    [Fact]
+    public async Task Undo_RefusesAfterExternalModification()
+    {
+        using var host = new CliE2EHost();
+        await host.SeedAsync();
+        var movie = host.Expand(["{movie}"])[0];
+        var plan = Path.Combine(host.Root, "plan.json");
+        (await host.RunAsync(["rename", movie, "--output-root", host.Library, "--save-plan", plan, "-o", "json"], environment: null))
+            .ExitCode.Should().Be(0);
+        (await host.RunAsync(["rename", "--plan", plan, "--yes", "-o", "json"], environment: null))
+            .ExitCode.Should().Be(0);
+        var batchId = E2EContract.Envelope(
+                await host.RunAsync(["history", "list", "-o", "json"], environment: null),
+                "history list")
+            .GetProperty("items")[0].GetProperty("batchId").GetString()!;
+        var destination = Directory.EnumerateFiles(host.Library, "*.mkv", SearchOption.AllDirectories).Single();
+        await File.AppendAllTextAsync(destination, " edited elsewhere");
+        var edited = await File.ReadAllBytesAsync(destination);
+
+        var run = await host.RunAsync(["undo", batchId, "--yes", "-o", "json"], environment: null);
+
+        run.ExitCode.Should().Be(1, run.ToString());
+        E2EContract.Envelope(run, "undo after external modification");
+        File.Exists(movie).Should().BeFalse("undo never moves a modified file back");
+        (await File.ReadAllBytesAsync(destination)).Should().Equal(edited, "undo never overwrites a modified file");
+    }
+
+    [Fact]
+    public async Task RequireConfirmNonInteractive_RefusesDirectApplyAndUnconfirmedUndo()
+    {
+        using var host = new CliE2EHost();
+        await host.SeedAsync();
+        await host.RecordBatchAsync();
+        (await host.RunAsync(["config", "set", "require_confirm_noninteractive", "true", "-o", "json"], environment: null))
+            .ExitCode.Should().Be(0);
+        var movie = host.Expand(["{movie}"])[0];
+        var before = Trees(host);
+
+        var rename = await host.RunAsync(["rename", movie, "--output-root", host.Library, "-o", "json"], environment: null);
+        var undo = await host.RunAsync(["undo", host.Expand(["{batch}"])[0], "-o", "json"], environment: null);
+
+        rename.ExitCode.Should().Be(2, rename.ToString());
+        E2EContract.Envelope(rename, "rename direct apply");
+        undo.ExitCode.Should().Be(2, undo.ToString());
+        E2EContract.Envelope(undo, "undo without --yes");
+        Trees(host).Should().Be(before, "nothing changes without a reviewed plan or --yes");
+        var preview = await host.RunAsync(
+            ["rename", movie, "--output-root", host.Library, "--dry-run", "-o", "json"],
+            environment: null);
+        preview.ExitCode.Should().Be(0, "previews stay available");
+    }
+
+    [Fact]
+    public async Task RenameOutputAlias_WarnsOnStderrAndKeepsStdoutClean()
+    {
+        using var host = new CliE2EHost();
+        await host.SeedAsync();
+        var movie = host.Expand(["{movie}"])[0];
+
+        var table = await host.RunAsync(["rename", movie, "--output", host.Library, "--dry-run"], environment: null);
+        var json = await host.RunAsync(["rename", movie, "--output", host.Library, "--dry-run", "-o", "json"], environment: null);
+
+        table.ExitCode.Should().Be(0, table.ToString());
+        table.StandardError.Should().Contain("'rename --output' is deprecated; use '--output-root'");
+        table.StandardOutput.Should().NotContain("deprecated");
+        json.ExitCode.Should().Be(0, json.ToString());
+        E2EContract.Envelope(json, "rename --output -o json");
+    }
+
+    private static string Trees(CliE2EHost host) =>
+        "media:\n" + CliE2EHost.TreeHash(host.Media) + "library:\n" + CliE2EHost.TreeHash(host.Library);
+
+    /// <summary>Points the first planned destination outside the authorized output root.</summary>
+    private static string RedirectFirstDestination(string planJson, string root)
+    {
+        var document = JsonNode.Parse(planJson)!;
+        var target = Find(document) ?? throw new InvalidOperationException("The plan has no newPath.");
+        target.Parent!["newPath"] = Path.Combine(root, "escaped.mkv");
+        return document.ToJsonString();
+
+        static JsonNode? Find(JsonNode? node) => node switch
+        {
+            JsonObject obj when obj.ContainsKey("newPath") => obj["newPath"],
+            JsonObject obj => obj.Select(pair => Find(pair.Value)).FirstOrDefault(found => found is not null),
+            JsonArray array => array.Select(Find).FirstOrDefault(found => found is not null),
+            _ => null
+        };
+    }
+
+    private static IReadOnlyList<JsonElement> AuditLines(CliE2EHost host) =>
+        File.ReadAllLines(host.AuditLogPath)
+            .Where(line => line.Length > 0)
+            .Select(line =>
+            {
+                using var document = JsonDocument.Parse(line);
+                return document.RootElement.Clone();
+            })
+            .ToArray();
+}

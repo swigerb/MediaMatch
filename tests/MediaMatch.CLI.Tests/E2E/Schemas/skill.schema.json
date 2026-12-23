@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/swigerb/MediaMatch/tests/MediaMatch.CLI.Tests/E2E/Schemas/skill.schema.json",
+  "title": "mediamatch --skill constraints",
+  "description": "Validated against facts measured from the --skill stdout: front matter, size, styling and documented exit codes.",
+  "type": "object",
+  "required": ["name", "description", "byteCount", "containsAnsi", "documentedExitCodes", "invalidExamples"],
+  "additionalProperties": false,
+  "properties": {
+    "name": { "const": "mediamatch" },
+    "description": { "type": "string", "minLength": 20, "maxLength": 200 },
+    "byteCount": { "type": "integer", "minimum": 512, "maximum": 4096 },
+    "containsAnsi": { "const": false },
+    "documentedExitCodes": { "const": [0, 1, 2, 130] },
+    "invalidExamples": {
+      "$comment": "Every fenced mediamatch invocation must parse.",
+      "type": "array",
+      "items": { "type": "string" },
+      "maxItems": 0
+    }
+  }
+}

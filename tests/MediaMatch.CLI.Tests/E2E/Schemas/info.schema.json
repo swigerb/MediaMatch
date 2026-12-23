@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/swigerb/MediaMatch/tests/MediaMatch.CLI.Tests/E2E/Schemas/info.schema.json",
+  "title": "mediamatch info -o json items",
+  "description": "Version, runtime, install method and data paths. Never contains credentials.",
+  "type": "object",
+  "required": [
+    "version", "commit", "host", "runtime", "runtimeIdentifier", "os", "architecture",
+    "selfContained", "installMethod", "executablePath", "paths", "links"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$" },
+    "commit": { "type": ["string", "null"] },
+    "host": { "enum": ["cli", "console", "gui"] },
+    "runtime": { "type": "string", "minLength": 1 },
+    "runtimeIdentifier": { "type": "string", "minLength": 1 },
+    "os": { "type": "string", "minLength": 1 },
+    "architecture": { "type": "string", "minLength": 1 },
+    "selfContained": { "type": "boolean" },
+    "installMethod": { "enum": ["winget", "homebrew", "microsoft-store", "script", "development", "unknown"] },
+    "executablePath": { "type": ["string", "null"] },
+    "paths": {
+      "type": "object",
+      "required": ["settings", "logs", "undoJournal", "auditLog"],
+      "additionalProperties": false,
+      "properties": {
+        "settings": { "type": "string", "minLength": 1 },
+        "logs": { "type": "string", "minLength": 1 },
+        "undoJournal": { "type": "string", "minLength": 1 },
+        "auditLog": { "type": "string", "pattern": "rename-audit\\.jsonl$" }
+      }
+    },
+    "links": {
+      "type": "object",
+      "required": ["documentation", "issues", "releases"],
+      "additionalProperties": false,
+      "properties": {
+        "documentation": { "type": "string", "format": "uri" },
+        "issues": { "type": "string", "format": "uri" },
+        "releases": { "type": "string", "format": "uri" }
+      }
+    }
+  }
+}
