@@ -166,7 +166,9 @@ Describe 'CLI distribution' {
                     $block | Should -Match $hash
                     $block | Should -Match 'RelativeFilePath: mediamatch\.exe\s+PortableCommandAlias: mediamatch'
                 } else {
-                    $brew | Should -Match ([regex]::Escape($target) + '"\s+sha256 "' + $hash + '"')
+                    $platform = if ($target -like 'osx-*') { 'OS.mac?' } else { 'OS.linux?' }
+                    $url = "https://github.com/swigerb/MediaMatch/releases/download/v1.1.0/$name"
+                    $brew | Should -Match ([regex]::Escape($platform) + '\s+url "' + [regex]::Escape($url) + '"\s+sha256 "' + $hash + '"')
                 }
             }
             $scriptHash = (Get-FileHash -LiteralPath (Join-Path $out 'assets/install.sh')).Hash.ToLowerInvariant()

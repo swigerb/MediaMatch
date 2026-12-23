@@ -78,7 +78,10 @@ package-manager installation on the same PATH.
    [local measurements and AOT decision](cli-aot.md).
 3. Inspect `cli-distribution`: `assets/` contains four archives, `install.sh`
    and `SHA256SUMS`; the other directories contain WinGet manifests and the
-   updated Homebrew formula. CI validates WinGet and runs `brew audit --strict`
+   updated Homebrew formula. The formula selects the native archive and its
+   pinned hash for macOS ARM64 or Linux x64. Homebrew derives the version
+   from the release URL.
+   CI validates WinGet and runs `brew audit --strict`
    in a fresh local tap on the disposable macOS runner. Homebrew 6 requires
    [explicit trust](https://docs.brew.sh/Tap-Trust) for that staged formula
    only, not for the whole tap. Both Unix tests route the installer's HTTP

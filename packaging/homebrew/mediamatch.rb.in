@@ -1,20 +1,22 @@
 class Mediamatch < Formula
-  desc "Match metadata and organize media files from the command line"
+  desc "Match metadata and organize media files"
   homepage "https://github.com/swigerb/MediaMatch"
-  version "${VERSION}"
+
+  if OS.mac?
+    url "https://github.com/swigerb/MediaMatch/releases/download/v${VERSION}/MediaMatch-CLI-${VERSION}-osx-arm64.tar.gz"
+    sha256 "${OSX_ARM64_SHA256}"
+  elsif OS.linux?
+    url "https://github.com/swigerb/MediaMatch/releases/download/v${VERSION}/MediaMatch-CLI-${VERSION}-linux-x64.tar.gz"
+    sha256 "${LINUX_X64_SHA256}"
+  end
+
   license "MIT"
 
   on_macos do
-    url "https://github.com/swigerb/MediaMatch/releases/download/v#{version}/MediaMatch-CLI-#{version}-osx-arm64.tar.gz"
-    sha256 "${OSX_ARM64_SHA256}"
-
     depends_on arch: :arm64
   end
 
   on_linux do
-    url "https://github.com/swigerb/MediaMatch/releases/download/v#{version}/MediaMatch-CLI-#{version}-linux-x64.tar.gz"
-    sha256 "${LINUX_X64_SHA256}"
-
     depends_on arch: :x86_64
   end
 
