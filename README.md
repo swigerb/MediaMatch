@@ -322,8 +322,11 @@ are required. The test creates synthetic bytes only and performs all mutation in
 
 The shared command contract, scan/match migration, mNamer option mapping,
 safety differences, and standalone publish commands are documented in
-[CLI command compatibility](docs/cli-command-parity.md). The CLI route for 1.0
-can be built from source (at the release tag once published) with the reproducible
+[CLI command compatibility](docs/cli-command-parity.md). Scripts and agents
+should start with [CLI for agents](docs/cli-for-agents.md) (the development
+CLI prints its quick start with `--skill`): the plan-then-apply workflow, exit codes,
+context defaults, history, the audit log, and shell completion. The CLI route for 1.0
+can be built from source at `v1.0.0` with the reproducible
 framework-dependent commands above. This route does not imply prebuilt archives
 or NAS/WinGet packages.
 

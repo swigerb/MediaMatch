@@ -251,6 +251,24 @@ public sealed partial class MediaMatchCommandLineTests
     }
 
     [Fact]
+    public void AgentDocumentation_MirrorsTheEmbeddedSkill()
+    {
+        var skill = MediaMatchCommandLine.ReadSkill();
+        var body = skill[(skill.IndexOf("\n---\n", 4, StringComparison.Ordinal) + 5)..].Trim('\n');
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "MediaMatch.slnx")))
+            directory = directory.Parent;
+        directory.Should().NotBeNull("the tests run inside the repository");
+
+        var documentation = File.ReadAllText(Path.Combine(directory!.FullName, "docs", "cli-for-agents.md"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+
+        documentation.Should().Contain(
+            body + "\n\n## Reference",
+            "docs/cli-for-agents.md starts with the exact guide printed by --skill");
+    }
+
+    [Fact]
     public async Task InvokeAsync_RootParseError_ReportsProductCommandName()
     {
         var (exitCode, _, output) = await InvokeParityAsync(["nosuch", "-o", "json"]);

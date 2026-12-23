@@ -274,6 +274,12 @@ differences do not waive the retained safety restrictions below.
   documented contracts, including
   [D6](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7737824158)
   `match` semantics.
+- Symlink and reflink rename actions are desktop-only. The shared command tree
+  (terminal CLI and native console) accepts `move`, `copy`, `hardlink`,
+  `clone`, and `test`. This difference comes from
+  [#54 E7](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7833540887),
+  adopted under the maintainer's direction to proceed with E1-E8, not from
+  D-Q1.
 
 ### Ongoing safety gates
 
@@ -319,10 +325,16 @@ behavior. Filename-only compatibility is opt-in through `--local-only` /
 
 ## Automation envelope and exit codes
 
-`--format json` and `--json` emit the same camelCase envelope:
-`command`, `status`, `exitCode`, `items`, `errors`, and `message`. Diagnostics go
-to standard error; redirected JSON output contains no ANSI control sequences.
-`--quiet` suppresses progress and routine status but not result data or failures.
+`-o json` (also `--output-format json`, `--format json`, and `--json`) emits a
+camelCase envelope: `command`, `status`, `exitCode`, `items`, `errors`, and
+`message`. `-o json-compact` prints the same envelope on one line, and
+`MEDIAMATCH_OUTPUT=table|json|json-compact` sets the default format; a flag
+wins. Diagnostics go to standard error; redirected JSON output contains no ANSI
+control sequences. `--quiet` suppresses progress and routine status but not
+result data or failures. `status` is `success` for exit 0, `cancelled` for exit
+130, and `error` otherwise. The envelope, `info`, `context get`, and audit-line
+JSON Schemas live in `tests/MediaMatch.CLI.Tests/E2E/Schemas`; see
+[CLI for agents](cli-for-agents.md) for the full reference.
 
 | Exit code | Meaning |
 |---:|---|
@@ -330,6 +342,9 @@ to standard error; redirected JSON output contains no ANSI control sequences.
 | `1` | Operational or partial/total execution failure |
 | `2` | Invalid command, provider/ID combination, configuration or unsupported option for the selected host |
 | `130` | Cancellation |
+
+Exit code 3 for a partial apply was considered for #56 and is not adopted;
+partial failure remains exit 1.
 
 ## Undo
 
@@ -342,46 +357,57 @@ undo --last
 undo <session-id>
 ```
 
-All forms preview by default and never mutate files. Add `--yes` with `--last`
-or a session ID to apply the selected undo. `--last` targets the newest
-undoable operation; a session ID targets all undoable entries in that session.
+All forms preview by default and never mutate files. Add `--yes` (alias `-y`
+or `--confirm`) with `--last` or a session ID to apply the selected undo.
+`--last` targets the newest undoable operation; a session ID targets all
+undoable entries in that session. `history list` shows the same session IDs as
+batch IDs. In the terminal CLI, an interactive preview offers to apply
+(default No).
+Undoing a session that is already undone succeeds without changes.
 `--list` cannot be combined with `--yes`. Invalid or conflicting target
 selectors exit 2. Missing journal entries and unsafe or partial undo operations
-exit 1; cancellation exits 130.
+exit 1; cancellation exits 130. With `require_confirm_noninteractive` enabled,
+`undo` without `--yes` exits 2 when it cannot prompt instead of previewing.
 
 `--format json` and `--json` return one camelCase item per selected journal
 entry, including `entryId`, `sessionId`, `original`, `newPath`, `state`,
-`preview`, `applied`, `succeeded`, and the operation `message`.
+`preview`, `applied`, `succeeded`, and the operation `message`. Each applied
+undo appends an `undo` line to `rename-audit.jsonl`.
 
-## Proposed: GUI capability parity and xbox/cli ergonomics
+## GUI capability parity and xbox/cli ergonomics
 
-> **Status: proposed, not implemented, and not approved.** Rows in this section
-> are audit findings for the "Media Match Cross-Platform CLI Parity & Polish"
-> epic (#54). They do not change the retained safety contract or automation
-> envelope. [D-Q1](https://github.com/swigerb/MediaMatch/issues/138#issuecomment-7830384890)
-> has approved only the differences and safety contracts documented in the
-> accepted/native tables and the ongoing safety-gate section.
+> **Status:** the rows marked Implemented are available in the terminal CLI
+> through the shared `MediaMatch.Commands` tree and are pinned by the
+> process-level suite in `tests/MediaMatch.CLI.Tests/E2E` (#60). They follow
+> the maintainer's direction to proceed with the
+> [#54 E1-E8](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7833540887)
+> recommendations. The native console shares the command handlers but not
+> the terminal's environment overrides or path inference. Rows marked Deferred are not
+> scheduled. None of these rows change the retained safety contract;
+> [D-Q1](https://github.com/swigerb/MediaMatch/issues/138#issuecomment-7830384890)
+> differences still apply.
 > The design reference is
 > [xbox/cli](https://github.com/xbox/cli) (`docs/commands.md`,
 > `docs/safety.md`, `docs/commands/context.md`, `docs/cli-for-agents.md`,
 > `docs/installation.md`). Where a convention conflicts with a MediaMatch
-> contract, the MediaMatch contract wins.
+> contract, the MediaMatch contract wins. The agent-facing reference is
+> [CLI for agents](cli-for-agents.md).
 
-### GUI capabilities without a CLI equivalent
+### GUI capabilities and their CLI equivalents
 
-| ID | GUI capability | CLI today | Proposed mapping | Status |
-|---|---|---|---|---|
-| CLI-1 | External-ID entry | `--id-imdb`, `--id-tmdb`, `--id-tvdb`, `--id-tvmaze` only | Optional `--imdb-id`/`--tmdb-id`/`--tvdb-id`/`--tvmaze-id` aliases, or keep the canonical spellings only | Proposed (#56) |
-| CLI-2 | Undo the last batch (Home) | Shared `undo --list`, `undo --last`, and `undo <session-id>` with preview-first `--yes` application | Implemented by [D6](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7737824158) using the existing `IUndoService` journal | Implemented (#54) |
-| CLI-3 | History: browse, export, revert, clear | None | `history list\|show <batch-id>\|export\|clear` over shared batch grouping | Proposed (#56) |
-| CLI-4 | Symlink and reflink rename actions | `--action` and `rename_action` reject `symlink`/`reflink` | Expose them with mandatory no-clobber, or record an approved difference | Proposed (#55) |
-| CLI-5 | Subtitle download | `subtitle` searches only | `subtitle download` | Proposed (#56) |
-| CLI-6 | Series and episode browser | None | Read-only `lookup series\|episodes\|movie` | Proposed (#56) |
-| CLI-7 | Format editor with live preview | `--pattern` with no validation-only path | Offline `template test <expression> --sample …` | Proposed (#56) |
-| CLI-8 | Preset editor | `--preset <name>` only | `preset list\|show` | Proposed (#56) |
-| CLI-9 | Checksum and SFV verification | None | `checksum verify` (P3) | Proposed (#54) |
-| CLI-10 | Media-info inspector | `scan` detection only | `scan --details` or `media info <file>` (P3) | Proposed (#54) |
-| CLI-11 | Product command name in help | The root command has no explicit name, so help shows the host process name (`Usage: MediaMatch.App scan …` in the native console; `MediaMatch.CLI` in the terminal) | Every host shows `mediamatch` in usage/help, including the CLI, the native console and single-file/AOT builds (P1) | Proposed (#56) |
+| ID | GUI capability | CLI | Status |
+|---|---|---|---|
+| CLI-1 | External-ID entry | Canonical `--id-imdb`, `--id-tmdb`, `--id-tvdb`, `--id-tvmaze` only; no `--imdb-id`-style aliases | Decided: canonical spellings only (#56) |
+| CLI-2 | Undo the last batch (Home) | `undo --list`, `undo --last`, and `undo <session-id>` with preview-first `--yes` application; `history list` shows the session IDs | Implemented ([D6](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7737824158), #56) |
+| CLI-3 | History: browse, export, revert, clear | `history list [--limit]`, `history show <batch-id>`, `history export [--export-format json\|csv] [--to <new-file>]`, `history clear [--yes]` over the shared `RenameHistoryService` batch grouping; revert is `undo <batch-id>` | Implemented (#56) |
+| CLI-4 | Symlink and reflink rename actions | `--action` and `rename_action` accept `move`, `copy`, `hardlink`, `clone`, and `test` | Host difference: symlink and reflink stay desktop-only ([#54 E7](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7833540887), #55) |
+| CLI-5 | Subtitle download | `subtitle` searches; `subtitle download --path <video> --lang <code> --file-id <id> --to <folder>` with `--dry-run` or `--yes` | Implemented (#56) |
+| CLI-6 | Series and episode browser | Read-only `lookup movie\|series\|episodes` | Implemented (#56) |
+| CLI-7 | Format editor with live preview | Offline `template test <expression> [--sample movie\|episode\|music\|<file-name>]` | Implemented (#56) |
+| CLI-8 | Preset editor | `preset list` and `preset show <name>` (read-only) | Implemented (#56) |
+| CLI-9 | Checksum and SFV verification | None | Deferred (P3, outside #55-#60) |
+| CLI-10 | Media-info inspector | `scan` detection only | Deferred (P3, outside #55-#60) |
+| CLI-11 | Product command name in help | Help, usage, and root-level JSON errors show `mediamatch` on every host | Implemented (#56) |
 
 ### Shared-logic extraction
 
@@ -400,24 +426,25 @@ would exceed 10 MiB and keeps five older generations. Clearing History removes
 undo entries, not the audit files. To delete those files, close all hosts and
 remove `rename-audit*.jsonl` beside `undo.json`.
 
+The CLI and direct desktop builds share `IReleaseFeed`, `ReleaseVersion`
+and `GitHubReleaseFeed`. Store builds use the Microsoft Store for updates.
+
 ### Command ergonomics (xbox/cli design bar)
 
-| Area | xbox/cli convention | Proposed MediaMatch design | Status |
+| Area | xbox/cli convention | MediaMatch design | Status |
 |---|---|---|---|
-| Output flag | `--output terminal\|json\|json-compact\|table`, `-o`, env var | `-o`/`--output-format table\|json\|json-compact` plus `MEDIAMATCH_OUTPUT`. `--format`/`--json` remain aliases. `rename --output` already means the output root, so it is deprecated in favor of `--output-root` before `--output` is reused (user decision) | Proposed (#56) |
-| Confirmation | `--confirm`/`--yes`/`-y` are one flag; non-terminal mutation refuses without it | Add `--confirm` as an alias of `--yes`. The reviewed-plan contract is unchanged. Proposed: a non-interactive direct `rename` without `--plan` requires `--yes`; opt-in in 1.x (user decision) | Proposed (#56) |
-| Exit codes | 0/1/130 plus command-specific codes; usage errors exit 1 | **Keep 0/1/2/130.** Optional new code 3 for a partial apply (user decision) | Proposed (#56) |
-| Agent skill | Root `--skill` prints an embedded SKILL.md of about 3 KB | `mediamatch --skill`: discovery, dry-run then save-plan then plan apply, JSON envelope, exit codes, `undo`. Every named command is test-checked | Proposed (#58) |
-| Context | `context get\|set\|unset\|key list`; flag > env > saved | `context` is a curated view over existing settings keys (provider, format, roots, action, language) plus a new default media directory. `clear` means `unset --all`. No profiles in 1.x | Proposed (#57) |
-| Audit log | Optional local audit log | Append-only `rename-audit.jsonl` beside `undo.json` (batch id, event, host, items) | Proposed (#57) |
-| Completion | `completion bash\|zsh\|fish\|powershell` | The same four shells, with value completion for actions, media, providers and context keys | Proposed (#58) |
-| Info and upgrade | `info`; `upgrade --check\|--install` via WinGet or Homebrew, detected from the install path | `info` (version, runtime, RID, install method, settings/log/journal paths, links; JSON allowed). `upgrade` uses WinGet `swigerb.MediaMatch`, Homebrew `swigerb/tap/mediamatch`, or prints install.sh/manual instructions | Proposed (#58) |
-| Distribution | Self-contained single-file for four RIDs, no .NET required, WinGet, Homebrew tap, `install.sh` | Executable named `mediamatch`. Self-contained single-file plus ReadyToRun for `win-x64`, `win-arm64`, `osx-arm64`, `linux-x64` with SHA256SUMS. WinGet arm64, `swigerb/homebrew-tap`, `install.sh` with checksum verification. Native AOT is a spike; Scriban and reflection-based provider JSON are the known blockers | Proposed (#59) |
+| Output flag | `--output terminal\|json\|json-compact\|table`, `-o`, env var | `-o`/`--output-format table\|json\|json-compact` plus `MEDIAMATCH_OUTPUT`; a flag wins. `--format`/`--json` remain aliases. `rename --output` stays an alias of `--output-root` and warns on standard error in table mode | Implemented (E1, #56) |
+| Confirmation | `--confirm`/`--yes`/`-y` are one flag; non-terminal mutation refuses without it | `--confirm` is an alias of `--yes`/`-y`. The reviewed-plan contract is unchanged. Opt-in `require_confirm_noninteractive` (default `false`) refuses a non-interactive direct `rename` apply and an unconfirmed `undo` with exit 2. `--no-input` is an alias of `--batch` | Implemented (E2, #56) |
+| Exit codes | 0/1/130 plus command-specific codes; usage errors exit 1 | **Keep 0/1/2/130.** Exit 130 always reports status `cancelled`. Code 3 for a partial apply is not adopted | Decided (E5) |
+| Agent skill | Root `--skill` prints an embedded SKILL.md of about 3 KB | `mediamatch --skill` prints the embedded guide (at most 4 KiB, no ANSI): dry-run, then save-plan, then plan apply, the JSON envelope, exit codes, and `undo`. Every example is parsed by tests; [CLI for agents](cli-for-agents.md) mirrors it | Implemented (#58) |
+| Context | `context get\|set\|unset\|key list`; flag > env > saved | `context` is a curated view over existing settings keys (provider, format, roots, action, language) plus `media_dir`. Precedence is flag, `MEDIAMATCH_<KEY>`, saved context, then default. `clear` means `unset --all`. No profiles in 1.x | Implemented (E3, #57) |
+| Audit log | Optional local audit log | Append-only `rename-audit.jsonl` beside `undo.json` (schema 1: batch ID, event, host, version, items, exit code), rotated at 10 MiB with five generations | Implemented (E4, #57) |
+| Completion | `completion bash\|zsh\|fish\|powershell` | The same four shells through a hidden `__complete` command, with value completion for actions, media, providers, shells, and context keys | Implemented (#58) |
+| Info and upgrade | `info`; `upgrade --check\|--install` via WinGet or Homebrew, detected from the install path | `info` (version, commit, runtime, RID, install method, settings/log/journal/audit paths, links; no secrets). `upgrade --check` reads GitHub Releases. `upgrade` prints the install-specific command (WinGet `swigerb.MediaMatch`, Homebrew `swigerb/tap/mediamatch`, Store, or manual download) and never installs itself | Implemented (#58); `--install` not adopted |
+| Distribution | Standalone binary and package managers | Self-contained ReadyToRun `mediamatch` for `win-x64`, `win-arm64`, `osx-arm64`, `linux-x64`, checksums, verified `install.sh`, WinGet manifests and Homebrew formula. See [CLI distribution](distribution/cli.md). | Build implemented; catalog publication pending (#59) |
 
-Until these rows are implemented and approved, the terminal executable is
-`MediaMatch.CLI`. It would be exposed as `mediamatch` through the WinGet alias
-once that route ships (D-Q3).
-Framework-dependent archives still require the .NET 11 runtime.
+The existing framework-dependent archives retain `MediaMatch.CLI` and
+require the .NET 11 runtime. Both forms show `mediamatch` in help and usage.
 
 ## Standalone publish
 

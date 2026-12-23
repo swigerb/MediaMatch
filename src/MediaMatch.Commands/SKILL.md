@@ -5,8 +5,8 @@ description: Identify, preview, rename, and undo media files safely with the med
 
 # mediamatch for agents
 
-mediamatch matches movie, TV, anime, and music files to metadata and renames them. Every
-command supports a stable JSON envelope; prefer it over parsing tables.
+mediamatch matches movie, TV, anime, and music files to metadata and renames them.
+Prefer JSON over parsing tables. Help, completion scripts, and this guide are text.
 
 ## Safe workflow
 
@@ -23,9 +23,11 @@ command supports a stable JSON envelope; prefer it over parsing tables.
 3. Write a reviewed plan, read it, then apply exactly that plan:
    ```
    mediamatch rename ./incoming --save-plan plan.json -o json
+   mediamatch rename --plan plan.json --dry-run -o json
    mediamatch rename --plan plan.json --yes -o json
    ```
-   A plan is refused if any source file changed after it was written.
+   Review the dry-run destinations before applying. Use only trusted plans.
+   Changed sources are refused. The operation checksum is not a signature.
 4. Undo by batch:
    ```
    mediamatch history list -o json
@@ -45,7 +47,7 @@ on one line. `MEDIAMATCH_OUTPUT=json` sets the default; a flag wins.
 {"command":"rename","status":"success","exitCode":0,"items":[...],"errors":[],"message":null}
 ```
 
-`status` is success, error, or cancelled. Read `items`; report `errors` verbatim.
+`status` is success, error, or cancelled. Read `items`; redact private paths in reports.
 
 ## Exit codes
 
@@ -83,5 +85,5 @@ mediamatch info -o json
 mediamatch completion bash
 ```
 
-Every rename and undo is appended to `rename-audit.jsonl` beside `undo.json`
-(see `mediamatch info` for the path). API keys are never printed.
+Saved plans, applies, and undo attempts are logged to `rename-audit.jsonl` beside
+`undo.json` (see `mediamatch info`). Previews do not log mutations.
