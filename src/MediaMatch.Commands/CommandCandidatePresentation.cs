@@ -40,15 +40,25 @@ public static class CommandCandidatePresentation
             : $"{candidate.ProviderSource} #{candidate.ProviderId}";
         if (!string.IsNullOrWhiteSpace(provider))
             details.Add(provider);
+        if (candidate.Year.HasValue)
+            details.Add(candidate.Year.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (!string.IsNullOrWhiteSpace(candidate.Network))
             details.Add(candidate.Network);
         if (!string.IsNullOrWhiteSpace(candidate.Country))
             details.Add(candidate.Country);
+        if (!string.IsNullOrWhiteSpace(candidate.Status))
+            details.Add(candidate.Status);
+        if (!string.IsNullOrWhiteSpace(candidate.EpisodeTitle))
+            details.Add(candidate.EpisodeTitle);
+        var detail = details.Count == 0 ? null : string.Join(" | ", details);
+        var label = $"{zeroBasedIndex + 1}. {candidate.DisplayText}";
 
         return new CommandSelectionOption(
             zeroBasedIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            $"{zeroBasedIndex + 1}. {candidate.DisplayText}",
-            details.Count == 0 ? null : string.Join(" | ", details));
+            label,
+            detail,
+            candidate.PosterUrl,
+            string.IsNullOrWhiteSpace(detail) ? label : $"{label}, {detail}");
     }
 
     public static string Display(CommandSelectionOption option)

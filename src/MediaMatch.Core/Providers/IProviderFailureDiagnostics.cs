@@ -54,6 +54,8 @@ public interface IProviderFailureDiagnostics
 {
     IProviderFailureScope BeginScope();
 
+    IProviderFailureScope BeginScope(bool captureUnavailable);
+
     IReadOnlyList<ProviderFailure> CurrentFailures { get; }
 
     void Record(ProviderFailure failure);
@@ -64,6 +66,10 @@ public interface IProviderFailureDiagnostics
         string configurationKey);
 
     void RecordRequestFailure(
+        string providerName,
+        HttpStatusCode? statusCode = null);
+
+    void RecordUnavailable(
         string providerName,
         HttpStatusCode? statusCode = null);
 }

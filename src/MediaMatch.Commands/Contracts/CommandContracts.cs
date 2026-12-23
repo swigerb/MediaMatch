@@ -87,7 +87,9 @@ public interface ICommandInteraction
 public sealed record CommandSelectionOption(
     string Value,
     string Label,
-    string? Detail = null);
+    string? Detail = null,
+    string? PosterUrl = null,
+    string? AccessibleName = null);
 
 public abstract record CommandOutputEvent(
     Guid OperationId,

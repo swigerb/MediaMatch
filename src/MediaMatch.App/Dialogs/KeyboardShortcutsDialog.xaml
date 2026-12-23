@@ -61,6 +61,9 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
                     <Border Grid.Row="0" Style="{StaticResource ShortcutKeycapStyle}">
@@ -117,6 +120,21 @@
                                VerticalAlignment="Center"
                                TextWrapping="Wrap"
                                AutomationProperties.AutomationId="ShortcutPresetRange" />
+
+                    <Border Grid.Row="10" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock Text="Shift + F10" />
+                    </Border>
+                    <TextBlock Grid.Row="10" Grid.Column="1" Text="Open actions for the focused file row" VerticalAlignment="Center" TextWrapping="Wrap" />
+
+                    <Border Grid.Row="11" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock Text="F2" />
+                    </Border>
+                    <TextBlock Grid.Row="11" Grid.Column="1" Text="Edit the focused row's destination filename" VerticalAlignment="Center" TextWrapping="Wrap" />
+
+                    <Border Grid.Row="12" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock Text="Alt + Up / Down" />
+                    </Border>
+                    <TextBlock Grid.Row="12" Grid.Column="1" Text="Move the focused file row up or down" VerticalAlignment="Center" TextWrapping="Wrap" />
                 </Grid>
             </StackPanel>
 

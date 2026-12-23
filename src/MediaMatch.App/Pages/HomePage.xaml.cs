@@ -2,6 +2,7 @@ using MediaMatch.App.ViewModels;
 #if !MEDIAMATH_TESTS
 using System.Collections.Specialized;
 using System.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Application.Metadata;
 using MediaMatch.App.Dialogs;
 using MediaMatch.App.Services;
@@ -1470,6 +1471,170 @@ public sealed partial class HomePage : Page
     {
         if (sender is FrameworkElement { Tag: string { Length: > 0 } filePath })
             await ShowMediaInfoInspectorAsync(filePath);
+    }
+
+    // Availability is read when the menu opens, from the same rules each command checks.
+    private void PairedReviewRowMenu_Opening(object? sender, object e)
+    {
+        if (sender is not MenuFlyout { Target: FrameworkElement { DataContext: PairedReviewItemViewModel pair } } menu)
+            return;
+
+        var actions = ViewModel.GetRowActionAvailability(pair);
+        foreach (var item in menu.Items.OfType<MenuFlyoutItem>())
+        {
+            var enabled = AutomationProperties.GetAutomationId(item) switch
+            {
+                "EditMatchRowMenuItem" => actions.EditMatch,
+                "EditDestinationFilenameRowMenuItem" => actions.EditDestination,
+                "RematchReviewRowMenuItem" => actions.Rematch,
+                "MoveReviewRowUpMenuItem" => actions.MoveUp,
+                "MoveReviewRowDownMenuItem" => actions.MoveDown,
+                "RevealReviewRowMenuItem" => actions.Reveal,
+                "RemovePairedFileMenuItem" => actions.Remove,
+                _ => item.IsEnabled
+            };
+            item.IsEnabled = enabled;
+        }
+    }
+
+    private async void EditMatch_Click(object sender, RoutedEventArgs args)
+    {
+        if (TryGetReviewPair(sender, out var pair))
+            await RunRowActionAsync(pair, pair.Review, ViewModel.EditMatchCommand);
+    }
+
+    private async void EditDestinationFilename_Click(object sender, RoutedEventArgs args)
+    {
+        if (TryGetReviewPair(sender, out var pair))
+            await RunRowActionAsync(pair, pair.Review, ViewModel.EditReviewDestinationCommand);
+    }
+
+    private async void RematchRow_Click(object sender, RoutedEventArgs args)
+    {
+        if (TryGetReviewPair(sender, out var pair))
+            await RunRowActionAsync(pair, pair.Review, ViewModel.RematchRowCommand);
+    }
+
+    private async void MoveRowUp_Click(object sender, RoutedEventArgs args)
+    {
+        if (TryGetReviewPair(sender, out var pair))
+            await RunRowActionAsync(pair, pair.Source, ViewModel.MoveReviewRowUpCommand);
+    }
+
+    private async void MoveRowDown_Click(object sender, RoutedEventArgs args)
+    {
+        if (TryGetReviewPair(sender, out var pair))
+            await RunRowActionAsync(pair, pair.Source, ViewModel.MoveReviewRowDownCommand);
+    }
+
+    private async void RevealInExplorer_Click(object sender, RoutedEventArgs args)
+    {
+        if (TryGetReviewPair(sender, out var pair))
+            await RunRowActionAsync(pair, pair.Source ?? pair.Review, ViewModel.RevealReviewRowCommand);
+    }
+
+    private void PairedReviewRowAccelerator_Invoked(
+        KeyboardAccelerator sender,
+        KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!IsRenameModeActive ||
+            IsTextEntryFocused() ||
+            App.MainWindow.IsCommandConsoleOpen ||
+            App.MainWindow.HasOpenModalDialog() ||
+            FindFocusedPair() is not { } pair)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        _ = sender.Key switch
+        {
+            VirtualKey.Up => RunRowActionAsync(pair, pair.Source, ViewModel.MoveReviewRowUpCommand),
+            VirtualKey.Down => RunRowActionAsync(pair, pair.Source, ViewModel.MoveReviewRowDownCommand),
+            VirtualKey.F2 => RunRowActionAsync(pair, pair.Review, ViewModel.EditReviewDestinationCommand),
+            _ => Task.CompletedTask
+        };
+    }
+
+    private PairedReviewItemViewModel? FindFocusedPair()
+    {
+        for (var element = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+             element is not null;
+             element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is ListViewItem { Content: PairedReviewItemViewModel pair })
+                return pair;
+        }
+
+        return null;
+    }
+
+    // Commands resolve their own target from the invoking row; unavailable actions explain why.
+    private async Task RunRowActionAsync(
+        PairedReviewItemViewModel pair,
+        FileItemViewModel? row,
+        IRelayCommand<FileItemViewModel?> command)
+    {
+        if (!ViewModel.PairedReviewRows.Contains(pair) || !command.CanExecute(row))
+        {
+            ViewModel.StatusMessage = ViewModel.ShellIsBusy
+                ? "Wait for the current operation to finish, then try again."
+                : $"That action is not available for {pair.CurrentFileName} right now.";
+            return;
+        }
+
+        // Dialogs restore focus to the invoking row, not to the transient menu item.
+        var key = pair.Key;
+        if (PairedReviewList.ContainerFromItem(pair) is ListViewItem container)
+            container.Focus(FocusState.Programmatic);
+        if (command is IAsyncRelayCommand<FileItemViewModel?> asyncCommand)
+            await asyncCommand.ExecuteAsync(row);
+        else
+            command.Execute(row);
+        FocusRowByKey(key);
+    }
+
+    private void FocusRowByKey(string key)
+    {
+        if (!DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!IsLoaded || !IsRenameModeActive || XamlRoot is null ||
+                    App.MainWindow.HasOpenModalDialog())
+                {
+                    return;
+                }
+
+                var row = ViewModel.PairedReviewRows.FirstOrDefault(pair =>
+                    string.Equals(pair.Key, key, StringComparison.OrdinalIgnoreCase));
+                if (row is not null)
+                {
+                    PairedReviewList.ScrollIntoView(row);
+                    PairedReviewList.UpdateLayout();
+                    if (PairedReviewList.ContainerFromItem(row) is ListViewItem item &&
+                        ReferenceEquals(item.Content, row) &&
+                        item.Focus(FocusState.Programmatic))
+                    {
+                        return;
+                    }
+                }
+
+                PairedReviewList.Focus(FocusState.Programmatic);
+            }))
+        {
+            PairedReviewList.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private bool TryGetReviewPair(
+        object sender,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)]
+        out PairedReviewItemViewModel? pair)
+    {
+        pair = sender is FrameworkElement { Tag: string { Length: > 0 } key }
+            ? ViewModel.PairedReviewRows.FirstOrDefault(row =>
+                string.Equals(row.Key, key, StringComparison.OrdinalIgnoreCase))
+            : null;
+        return pair is not null;
     }
 
     private async void Panel_InspectMediaInfoRequested(string filePath) =>

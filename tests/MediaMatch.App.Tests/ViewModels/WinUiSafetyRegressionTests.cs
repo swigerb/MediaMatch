@@ -1297,6 +1297,35 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void MatchSelection_ArtworkFailureKeepsFallbackAndCompactDetailsReachable()
+    {
+        var xaml = Read("src/MediaMatch.App/Dialogs/MatchSelectionDialog.xaml");
+        var console = Read("src/Shared/Uno/NativeConsoleInteraction.cs");
+
+        xaml.Should().Contain("ImageFailed=\"ArtworkImage_Failed\"")
+            .And.Contain("<ScrollViewer")
+            .And.NotContain("MinWidth=\"440\"");
+        console.Should().Contain("image.ImageFailed")
+            .And.NotContain("MinWidth = 440");
+        xaml.Should().NotContain("TextTrimming=\"CharacterEllipsis\"");
+    }
+
+    [Fact]
+    public void HomePage_SourceOnlyRowActionsKeepTheInvokingRowTarget()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+
+        // Availability comes from the commands' own rules when the menu opens.
+        xaml.Should().Contain("<MenuFlyout Opening=\"PairedReviewRowMenu_Opening\">")
+            .And.NotContain("IsEnabled=\"{x:Bind CanEditFormat, Mode=OneWay}\"");
+        codeBehind.Should().Contain("ViewModel.GetRowActionAvailability(pair)")
+            .And.Contain("pair.Source ?? pair.Review, ViewModel.RevealReviewRowCommand")
+            .And.Contain("pair.Source, ViewModel.MoveReviewRowUpCommand")
+            .And.Contain("pair.Review, ViewModel.EditReviewDestinationCommand");
+    }
+
+    [Fact]
     public void SfvPanel_UsesControlLocalVisibilityWithoutSwallowingBindingErrors()
     {
         var xaml = Read("src/MediaMatch.App/Controls/SfvPanel.xaml");
@@ -1712,6 +1741,59 @@ public sealed class WinUiSafetyRegressionTests
         var stateRootName = (string?)modeStates.Parent!.Parent!.Attribute(xamlNamespace + "Name");
         stateRootName.Should().Be("HomeLayoutRoot",
             "GoToState(Page, ...) resolves groups on the page's content root, not the Page");
+    }
+
+    [Fact]
+    public void HomePage_RowMenu_ExposesEveryIssue221ActionAndStableTarget()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var identifiers = document.Descendants()
+            .Where(element => element.Name.LocalName == "MenuFlyoutItem")
+            .Select(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
+
+        var expected = new[]
+        {
+            "EditMatchRowMenuItem",
+            "EditDestinationFilenameRowMenuItem",
+            "EditRenameFileFormat",
+            "RematchReviewRowMenuItem",
+            "MoveReviewRowUpMenuItem",
+            "MoveReviewRowDownMenuItem",
+            "RevealReviewRowMenuItem",
+            "InspectRenameFileMediaInfo",
+            "RemovePairedFileMenuItem"
+        };
+        identifiers.Should().Contain(expected);
+        var rowMenu = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "MenuFlyout" &&
+                (string?)element.Attribute("Opening") == "PairedReviewRowMenu_Opening")
+            .Elements()
+            .Where(element => element.Name.LocalName == "MenuFlyoutItem")
+            .ToArray();
+        rowMenu.Select(element => (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .Should().Equal(expected, "the row menu follows the issue #221 order");
+        rowMenu.Should().OnlyContain(element =>
+            element.Elements().Any(child => child.Name.LocalName == "MenuFlyoutItem.Icon") &&
+            !string.IsNullOrWhiteSpace((string?)element.Attribute("ToolTipService.ToolTip")));
+        // Row-scoped actions resolve by the opaque row key; never by a display path.
+        rowMenu.Where(element => (string?)element.Attribute("Click") is not
+                ("EditRenameFileFormat_Click" or "InspectMediaInfo_Click"))
+            .Should().OnlyContain(element =>
+                (string?)element.Attribute("Tag") == "{x:Bind Key, Mode=OneWay}");
+        ((string?)rowMenu[1].Attribute("KeyboardAcceleratorTextOverride")).Should().Be("F2");
+        ((string?)rowMenu[4].Attribute("KeyboardAcceleratorTextOverride")).Should().Be("Alt+Up");
+        ((string?)rowMenu[5].Attribute("KeyboardAcceleratorTextOverride")).Should().Be("Alt+Down");
+        ((string?)rowMenu[8].Attribute("KeyboardAcceleratorTextOverride")).Should().Be("Delete");
+        var list = document.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "PairedReviewList");
+        list.Descendants()
+            .Where(element => element.Name.LocalName == "KeyboardAccelerator")
+            .Select(element => ((string?)element.Attribute("Key"), (string?)element.Attribute("Modifiers")))
+            .Should().BeEquivalentTo(new (string?, string?)[] { ("F2", null), ("Up", "Menu"), ("Down", "Menu") });
     }
 
     [Fact]
@@ -2834,7 +2916,16 @@ public sealed class WinUiSafetyRegressionTests
         var menuItems = row.Descendants().Where(element => element.Name.LocalName == "MenuFlyoutItem").ToArray();
         menuItems.Should().OnlyContain(item => item.Ancestors().Contains(flyout!));
         menuItems.Select(element => (string?)element.Attribute("AutomationProperties.AutomationId"))
-            .Should().Equal("EditRenameFileFormat", "InspectRenameFileMediaInfo", "RemovePairedFileMenuItem");
+            .Should().Equal(
+                "EditMatchRowMenuItem",
+                "EditDestinationFilenameRowMenuItem",
+                "EditRenameFileFormat",
+                "RematchReviewRowMenuItem",
+                "MoveReviewRowUpMenuItem",
+                "MoveReviewRowDownMenuItem",
+                "RevealReviewRowMenuItem",
+                "InspectRenameFileMediaInfo",
+                "RemovePairedFileMenuItem");
         document.Descendants().Should().NotContain(element =>
             (string?)element.Attribute("AutomationProperties.AutomationId") ==
             "HomeStatusBar");
@@ -4051,7 +4142,7 @@ public sealed class WinUiSafetyRegressionTests
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
 
-        liveRegions.Should().HaveCount(30);
+        liveRegions.Should().HaveCount(31);
         liveRegions.Select(region =>
                 (string?)region.Attribute(xamlNamespace + "Name"))
             .Should().OnlyContain(name => name != null,

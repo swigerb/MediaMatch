@@ -289,6 +289,8 @@ public sealed class MetadataProviderChain
                             seriesInfo?.Country,
                             seriesInfo?.Overview,
                             seriesInfo?.PosterUrl,
+                            seriesInfo?.StartDate?.Year,
+                            seriesInfo?.Status,
                             ProviderKey: GetProviderKey(provider)),
                         confidence,
                         provider.Name,

@@ -3242,8 +3242,8 @@ public sealed class ApplicationCommandExecutorTests
             interaction.SelectionCount.Should().Be(1);
             interaction.Options.Select(option => option.Label).Should().OnlyHaveUniqueItems();
             interaction.Options.Select(option => option.Detail).Should().Equal(
-                "tmdb #100 | HBO | US",
-                "tmdb #200 | HBO | US");
+                "tmdb #100 | 2026 | HBO | US",
+                "tmdb #200 | 2026 | HBO | US");
             preview.ExactSelectionCount.Should().Be(1);
             File.Exists(source).Should().BeTrue();
         }

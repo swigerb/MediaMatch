@@ -27,6 +27,172 @@ public sealed class MatchingPipelineTests
             .Returns(providerId);
 
     [Fact]
+    public async Task SearchByTitleAsync_EpisodeQuery_PreservesFileIdentityAndEnrichesCandidate()
+    {
+        _episodeProvider.Setup(provider => provider.Name).Returns("TVmaze");
+        SetProviderId(_episodeProvider, "tvmaze");
+        _episodeProvider
+            .Setup(provider => provider.SearchAsync(
+                "office",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new SearchResult("The Office", 526)]);
+        _episodeProvider
+            .Setup(provider => provider.GetEpisodesAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new Episode("The Office", 1, 1, "Pilot", SeriesId: "526"),
+                new Episode("The Office", 1, 2, "Diversity Day", SeriesId: "526")
+            ]);
+        _episodeProvider
+            .Setup(provider => provider.GetSeriesInfoAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SeriesInfo(
+                "The Office",
+                "526",
+                "A workplace comedy.",
+                "NBC",
+                "Ended",
+                8.5,
+                22,
+                ["Comedy"],
+                "https://example.test/office.jpg",
+                StartDate: new SimpleDate(2005, 3, 24),
+                Country: "US"));
+
+        var candidates = await ((IManualMatchSearchPipeline)CreatePipeline())
+            .SearchByTitleAsync(
+                "The.Wrong.Title.S01E02.mkv",
+                "office");
+
+        var candidate = candidates.Should().ContainSingle().Which;
+        candidate.Title.Should().Be("The Office");
+        candidate.Season.Should().Be(1);
+        candidate.EpisodeNumber.Should().Be(2);
+        candidate.EpisodeTitle.Should().Be("Diversity Day");
+        candidate.Network.Should().Be("NBC");
+        candidate.Country.Should().Be("US");
+        candidate.Status.Should().Be("Ended");
+        candidate.PosterUrl.Should().Be("https://example.test/office.jpg");
+        candidate.ProviderKey.Should().Be("tvmaze");
+    }
+
+    [Fact]
+    public async Task SearchByTitleAsync_AllProvidersFail_ThrowsInsteadOfReportingNoMatches()
+    {
+        _movieProvider.SetupGet(provider => provider.Name).Returns("Broken");
+        SetProviderId(_movieProvider, "broken");
+        _movieProvider
+            .Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Provider unavailable"));
+
+        var act = () => ((IManualMatchSearchPipeline)CreatePipeline())
+            .SearchByTitleAsync("Movie.2020.mkv", "Movie");
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*providers*failed*");
+    }
+
+    [Fact]
+    public async Task SearchByTitleAsync_SuccessfulProviderWithNoHits_ReturnsEmpty()
+    {
+        _movieProvider.SetupGet(provider => provider.Name).Returns("Empty");
+        SetProviderId(_movieProvider, "empty");
+        _movieProvider
+            .Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        var candidates = await ((IManualMatchSearchPipeline)CreatePipeline())
+            .SearchByTitleAsync("Movie.2020.mkv", "Movie");
+
+        candidates.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SearchByTitleAsync_PartialProviderFailure_PreservesSuccessfulEmpty()
+    {
+        var failing = new Mock<IMovieProvider>();
+        failing.SetupGet(provider => provider.Name).Returns("Broken");
+        SetProviderId(failing, "broken");
+        failing
+            .Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Provider unavailable"));
+        _movieProvider.SetupGet(provider => provider.Name).Returns("Empty");
+        SetProviderId(_movieProvider, "empty");
+        _movieProvider
+            .Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        var pipeline = new MatchingPipeline([], [failing.Object, _movieProvider.Object]);
+
+        var candidates = await ((IManualMatchSearchPipeline)pipeline)
+            .SearchByTitleAsync("Movie.2020.mkv", "Movie");
+
+        candidates.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SearchByTitleAsync_OfflineIndexWithRemoteOutage_NeverCountsLocalAnswerAsSuccess(
+        bool localHit)
+    {
+        _movieProvider.SetupGet(provider => provider.Name).Returns("Broken");
+        SetProviderId(_movieProvider, "broken");
+        _movieProvider
+            .Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Provider unavailable"));
+        var localIndex = new Mock<IMediaMetadataProvider>();
+        localIndex.SetupGet(provider => provider.Id).Returns("imdb-local");
+        localIndex.SetupGet(provider => provider.DisplayName).Returns("IMDb (offline)");
+        localIndex.SetupGet(provider => provider.SupportedKinds).Returns(MediaKinds.Movie);
+        localIndex.SetupGet(provider => provider.AuthMode).Returns(ProviderAuthMode.LocalIndex);
+        localIndex.SetupGet(provider => provider.IsConfigured).Returns(true);
+        localIndex
+            .Setup(provider => provider.SearchAsync(
+                It.IsAny<MediaSearchQuery>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(localHit
+                ? [new MediaCandidate("tt0000001", "Movie", MediaKinds.Movie, PremiereYear: 2020)]
+                : []);
+        var pipeline = new MatchingPipeline(
+            [],
+            [_movieProvider.Object],
+            providerRegistry: new MediaProviderRegistry([localIndex.Object]));
+
+        var act = () => ((IManualMatchSearchPipeline)pipeline)
+            .SearchByTitleAsync("Movie.2020.mkv", "Movie");
+
+        if (localHit)
+        {
+            (await act()).Should().ContainSingle()
+                .Which.ProviderId.Should().Be("tt0000001");
+        }
+        else
+        {
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("*remote*providers*failed*");
+        }
+    }
+
+    [Fact]
     public async Task ProcessAsync_TvEpisode_MatchesViaEpisodeProvider()
     {
         var searchResults = new List<SearchResult>

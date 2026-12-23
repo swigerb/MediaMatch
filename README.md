@@ -90,7 +90,7 @@ The following local and registered providers also expose attribution metadata:
 - **Visual Expression Builder** — Construct rename patterns with syntax highlighting and token insertion
 - **Scriban Templates** — Flexible rename patterns (`{n} - {s00e00} - {t}`)
 - **Rich Binding Tokens** — `{jellyfin}` (Jellyfin-compatible naming), `{acf}` (audio channel format: 5.1/7.1), `{dovi}` (Dolby Vision), `{hdr}` (HDR format), `{resolution}` (4K/1080p), `{bitdepth}` (10-bit/8-bit)
-- **Live Preview** — On Windows, focus a Rename row and press **Shift+F10 > Edit format** to preview its current file, or open **Expression sandbox** from the toolbar for synthetic samples. Previewing never renames files. **Save to Settings** changes the pattern and requires a new review before Apply.
+- **Live Preview** — On Windows, focus a Rename row and press **Shift+F10 > Edit Format…** to preview its current file, or open **Expression sandbox** from the toolbar for synthetic samples. Previewing never renames files. **Save to Settings** changes the pattern and requires a new review before Apply.
 
 ### MediaInfo Inspector
 - **Full ffprobe Analysis** — Detailed per-stream media properties powered by `ffprobe`
@@ -126,7 +126,8 @@ The following local and registered providers also expose attribution metadata:
 - **Splash Screen** — Branded splash screen with MediaMatch logo on startup
 - **Version Display** — Current version shown in the status bar
 - **Dark Mode & HiDPI** — Windows 11 Immersive Dark Mode, 4K/HiDPI support, configurable font scaling
-- **Match choices** — If several matches are possible, the row shows **No proposed name yet** and the number of possible matches. Use **Choose match** on that row to preview a name. Previewing or cancelling does not rename files.
+- **Match choices** — If several matches are possible, the row shows **No proposed name yet** and the number of possible matches. Use **Choose match** on that row to preview a name. The chooser shows each candidate's year, network, country, status, episode title and poster when the provider supplies them. Use **Manual title search** when the right title is missing, or expand the provider ID override to enter an exact ID. For a TV episode, **Apply this series choice to all matching files in this batch** (off by default) applies the same series only to unresolved files with the same parsed series name and folder year. Previewing or cancelling does not rename files.
+- **Row actions** — Right-click a row or press **Shift+F10** for **Edit Match…**, **Edit Destination Filename…** (**F2**), **Edit Format…**, **Rematch Row**, **Move Up**/**Move Down** (**Alt+Up**/**Alt+Down**), **Reveal in File Explorer**, **Inspect MediaInfo** and **Remove from List**. Unavailable actions are disabled. Every edit updates the reviewed plan and rechecks conflicts; **Test Plan**, **Apply** and undo still use that reviewed plan. Removing a row requires a new match.
 - **Destination conflicts** — Use **Edit filename**, **Choose folder** or **Skip** on the affected row. For an occupied destination, you can also review **Auto-number** or **Replace**. Replacement requires confirmation.
 - **Accessibility** — Automation names, keyboard bindings and progress/notification controls are present; full keyboard, Narrator, theme and minimum-window acceptance is not yet certified
 - **Keyboard Shortcuts Dialog** — Press `F1` for a full shortcut reference
