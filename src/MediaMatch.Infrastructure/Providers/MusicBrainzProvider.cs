@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
+using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -13,7 +14,7 @@ namespace MediaMatch.Infrastructure.Providers;
 /// Music metadata provider backed by the MusicBrainz REST API.
 /// Rate limited to 1 request/second with User-Agent identification.
 /// </summary>
-public sealed class MusicBrainzProvider : IMusicProvider
+public sealed class MusicBrainzProvider : IMusicProvider, IProviderCapabilitySource
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -27,6 +28,8 @@ public sealed class MusicBrainzProvider : IMusicProvider
 
     /// <inheritdoc />
     public string Name => "MusicBrainz";
+
+    public ProviderCapability Capability => new("musicbrainz", Name, MediaKinds.Music, ProviderAuthMode.Keyless, true);
 
     /// <summary>Initializes a new instance of the <see cref="MusicBrainzProvider"/> class.</summary>
     /// <param name="http">The HTTP client used for MusicBrainz API requests.</param>

@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
+using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -14,7 +15,7 @@ namespace MediaMatch.Infrastructure.Providers;
 /// Music metadata provider backed by the AcoustID fingerprint lookup API.
 /// Takes a Chromaprint fingerprint + duration and returns MusicBrainz recording data.
 /// </summary>
-public sealed class AcoustIdProvider : IMusicProvider
+public sealed class AcoustIdProvider : IMusicProvider, IProviderCapabilitySource
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -28,6 +29,11 @@ public sealed class AcoustIdProvider : IMusicProvider
 
     /// <inheritdoc />
     public string Name => "AcoustID";
+
+    private string? ApiKey => _liveConfiguration?.Current.ApiKeys.AcoustIdApiKey ?? _apiKeys.AcoustIdApiKey;
+
+    public ProviderCapability Capability => new(
+        "acoustid", Name, MediaKinds.Music, ProviderAuthMode.ApiKey, !string.IsNullOrWhiteSpace(ApiKey));
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AcoustIdProvider"/> class.
@@ -51,7 +57,7 @@ public sealed class AcoustIdProvider : IMusicProvider
     /// <inheritdoc />
     public async Task<MusicTrack?> LookupAsync(string fingerprint, int duration, CancellationToken ct = default)
     {
-        var apiKey = _liveConfiguration?.Current.ApiKeys.AcoustIdApiKey ?? _apiKeys.AcoustIdApiKey;
+        var apiKey = ApiKey;
         if (string.IsNullOrWhiteSpace(apiKey))
         {
             _logger.LogDebug("AcoustID API key not configured, skipping lookup");

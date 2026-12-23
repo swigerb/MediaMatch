@@ -98,6 +98,7 @@ internal static class CliComposition
                 sp => sp.GetRequiredService<UnixFileIdentityProvider>());
         }
         services.AddSingleton<IMediaProviderRegistry, MediaProviderRegistry>();
+        services.AddSingleton<IProviderCatalog>(sp => sp.GetRequiredService<IMediaProviderRegistry>());
         services.AddSingleton<TieredMetadataResolver>();
         services.AddMediaMatchSqliteCache(
             paths.CacheDirectory);

@@ -208,7 +208,20 @@ public sealed class ProductionWorkflowWiringTests
             AssertCatalogMatches(registry, pipeline, catalog, MediaKinds.TvEpisode);
             AssertCatalogMatches(registry, pipeline, catalog, MediaKinds.Anime);
 
-            var sharedCatalog = new MediaProviderCatalog(registry);
+            var inventory = provider.GetRequiredService<IProviderCatalog>();
+            inventory.Should().BeSameAs(registry);
+            inventory.Capabilities.Where(item =>
+                    item.SupportedKinds is MediaKinds.Music or MediaKinds.Subtitle)
+                .Select(item => (item.Id, item.SupportedKinds, item.AuthMode, item.IsConfigured))
+                .Should().BeEquivalentTo(new[]
+                {
+                    ("musicbrainz", MediaKinds.Music, ProviderAuthMode.Keyless, true),
+                    ("acoustid", MediaKinds.Music, ProviderAuthMode.ApiKey, false),
+                    ("opensubtitles", MediaKinds.Subtitle, ProviderAuthMode.ApiKey, false)
+                });
+            catalog.TryResolveMovie("opensubtitles", out _).Should().BeFalse();
+            catalog.TryResolveEpisode("musicbrainz", out _).Should().BeFalse();
+            var sharedCatalog = new MediaProviderCatalog(inventory);
             var home = new HomeViewModel(
                 null,
                 null,

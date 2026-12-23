@@ -7,5 +7,7 @@ public enum MediaKinds
     None = 0,
     TvEpisode = 1,
     Movie = 2,
-    Anime = 4
+    Anime = 4,
+    Music = 8,
+    Subtitle = 16
 }

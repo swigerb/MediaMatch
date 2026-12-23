@@ -27,6 +27,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<Services.IRenameRequestPlanner>(sp => sp.GetRequiredService<Services.ProductionWorkflowSettings>());
         services.AddSingleton<Services.PostProcessPipeline>();
         services.AddSingleton<IMediaProviderRegistry, Metadata.MediaProviderRegistry>();
+        services.AddSingleton<IProviderCatalog>(sp => sp.GetRequiredService<IMediaProviderRegistry>());
         services.AddSingleton<Metadata.TieredMetadataResolver>();
         services.AddTransient<Metadata.AboutAttributionModel>();
 

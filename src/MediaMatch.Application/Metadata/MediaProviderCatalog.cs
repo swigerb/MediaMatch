@@ -31,7 +31,7 @@ public sealed class MediaProviderCatalog
             ["localimdb"] = "imdb-local"
         };
 
-    public MediaProviderCatalog(IMediaProviderRegistry registry)
+    public MediaProviderCatalog(IProviderCatalog registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
         Entries = registry.Providers

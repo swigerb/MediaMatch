@@ -7,10 +7,17 @@ namespace MediaMatch.Application.Metadata;
 public sealed class MediaProviderRegistry : IMediaProviderRegistry
 {
     private readonly IReadOnlyDictionary<string, IMediaMetadataProvider> _byId;
+    private readonly IReadOnlyList<IProviderCapabilitySource> _additional;
 
-    public MediaProviderRegistry(IEnumerable<IMediaMetadataProvider> providers)
+    public MediaProviderRegistry(
+        IEnumerable<IMediaMetadataProvider> providers,
+        IEnumerable<IMusicProvider>? music = null,
+        IEnumerable<ISubtitleProvider>? subtitles = null)
     {
         ArgumentNullException.ThrowIfNull(providers);
+        _additional = (music ?? []).OfType<IProviderCapabilitySource>()
+            .Concat((subtitles ?? []).OfType<IProviderCapabilitySource>())
+            .ToArray();
         Providers = providers
             .GroupBy(provider => provider.Id, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
@@ -22,6 +29,13 @@ public sealed class MediaProviderRegistry : IMediaProviderRegistry
     }
 
     public IReadOnlyList<IMediaMetadataProvider> Providers { get; }
+
+    public IReadOnlyList<ProviderCapability> Capabilities =>
+        Providers.Select(provider => new ProviderCapability(
+            provider.Id, provider.DisplayName, provider.SupportedKinds, provider.AuthMode, provider.IsConfigured))
+            .Concat(_additional.Select(provider => provider.Capability))
+            .OrderBy(entry => entry.Id, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
 
     public IReadOnlyList<IMediaMetadataProvider> GetProviders(MediaKinds kind) =>
         Providers

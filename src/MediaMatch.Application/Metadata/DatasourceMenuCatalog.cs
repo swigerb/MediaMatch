@@ -8,7 +8,7 @@ public sealed class DatasourceMenuCatalog
 {
     private readonly MediaProviderCatalog? _providerCatalog;
 
-    public DatasourceMenuCatalog(IMediaProviderRegistry? registry = null)
+    public DatasourceMenuCatalog(IProviderCatalog? registry = null)
     {
         _providerCatalog = registry is null ? null : new MediaProviderCatalog(registry);
         Automatic = new DatasourceMenuItem(

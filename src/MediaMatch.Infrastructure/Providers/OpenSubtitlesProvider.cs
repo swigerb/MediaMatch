@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
+using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Http;
 using Microsoft.Extensions.Logging;
 
@@ -15,6 +16,7 @@ namespace MediaMatch.Infrastructure.Providers;
 public sealed partial class OpenSubtitlesProvider :
     ISubtitleProvider,
     IProviderIdentity,
+    IProviderCapabilitySource,
     IConfiguredMetadataProvider
 {
     private const string BaseUrl = "https://api.opensubtitles.com/api/v1";
@@ -31,6 +33,9 @@ public sealed partial class OpenSubtitlesProvider :
 
     /// <inheritdoc />
     public string ProviderId => "opensubtitles";
+
+    public ProviderCapability Capability => new(
+        ProviderId, Name, MediaKinds.Subtitle, ProviderAuthMode.ApiKey, IsConfigured);
 
     /// <summary>Returns true if an OpenSubtitles API key has been configured.</summary>
     public bool IsConfigured => !string.IsNullOrWhiteSpace(GetApiKey());
