@@ -571,6 +571,20 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
     }
 
     /// <inheritdoc />
+    public async Task<bool> IsSessionUndoneAsync(Guid sessionId, CancellationToken ct = default)
+    {
+        if (sessionId == Guid.Empty)
+            return false;
+        return await WithJournalLockAsync(async () =>
+        {
+            var journal = await LoadJournalAsync().ConfigureAwait(false);
+            var session = journal.Where(entry => entry.SessionId == sessionId).ToArray();
+            return session.Length > 0 &&
+                session.All(entry => entry.State is UndoEntryState.Undone or UndoEntryState.RolledBack);
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<UndoEntry>> GetJournalAsync()
     {
         return await WithJournalLockAsync(async () =>

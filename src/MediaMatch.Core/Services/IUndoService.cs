@@ -70,4 +70,13 @@ public interface IUndoService
     /// </summary>
     /// <returns>A read-only list of undo journal entries.</returns>
     Task<IReadOnlyList<UndoEntry>> GetJournalAsync();
+
+    /// <summary>
+    /// Returns whether every recorded entry of a session was already undone or rolled back, so a
+    /// repeated undo of that session can be reported as a no-op rather than an unknown session.
+    /// </summary>
+    /// <param name="sessionId">The stable session identity.</param>
+    /// <param name="ct">A cancellation token.</param>
+    Task<bool> IsSessionUndoneAsync(Guid sessionId, CancellationToken ct = default) =>
+        Task.FromResult(false);
 }
