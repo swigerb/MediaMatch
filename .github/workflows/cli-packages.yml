@@ -1,0 +1,158 @@
+name: CLI packages
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        type: string
+        default: ''
+      release_version:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  SOURCE_SHA: ${{ inputs.commit || github.sha }}
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64 }
+          - { os: windows-11-arm, rid: win-arm64 }
+          - { os: ubuntu-latest, rid: linux-x64 }
+          - { os: macos-26, rid: osx-arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Publish, verify and measure native CLI
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+          RID: ${{ matrix.rid }}
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          if ($env:RELEASE_VERSION -and $env:RELEASE_VERSION -cne $version) {
+            throw 'Source version differs from the stable tag.'
+          }
+          ./scripts/release/Publish-Cli.ps1 -Rid $env:RID -Commit $env:SOURCE_SHA -Version $version `
+            -WorkDirectory (Join-Path $env:RUNNER_TEMP 'cli-package') -RequireInfo:([bool]$env:RELEASE_VERSION)
+      - name: Run Linux payload without a .NET runtime
+        if: matrix.rid == 'linux-x64'
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        run: |
+          mkdir "$RUNNER_TEMP/cli-container"
+          docker run --rm --network none --user "$(id -u):$(id -g)" \
+            -v "$RUNNER_TEMP/cli-package/extracted:/cli:ro" -v "$RUNNER_TEMP/cli-container:/work" \
+            -w /work -e HOME=/work -e RELEASE_VERSION \
+            -e MEDIAMATCH_SETTINGS_DIR=/work/settings -e MEDIAMATCH_LOG_DIR=/work/logs \
+            -e DOTNET_BUNDLE_EXTRACT_BASE_DIR=/work/bundle \
+            mcr.microsoft.com/dotnet/runtime-deps:11.0 sh -ec '
+              if command -v dotnet; then exit 1; fi
+              /cli/mediamatch --version
+              /cli/mediamatch --help > help
+              if [ -n "$RELEASE_VERSION" ] || grep -Eq "^[[:space:]]+info[[:space:]]" help; then
+                /cli/mediamatch info -o json
+              fi
+            '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-single-${{ matrix.rid }}
+          path: ${{ runner.temp }}/cli-package/archives/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  assemble:
+    needs: package
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.manifests.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cli-single-*
+          merge-multiple: true
+          path: archives
+      - name: Generate checksums and validate WinGet manifests
+        id: manifests
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          ./scripts/release/New-CliDistribution.ps1 -Archives "$PWD/archives" -Destination "$PWD/distribution" -Version $version
+          if (!(Get-Command winget -ErrorAction SilentlyContinue)) {
+            $package = Get-AppxPackage Microsoft.DesktopAppInstaller
+            if (!$package) { throw 'This runner needs Windows App Installer for winget validate.' }
+            $env:PATH = "$($package.InstallLocation);$env:PATH"
+          }
+          winget validate --disable-interactivity --manifest "distribution/winget-manifests/manifests/s/swigerb/MediaMatch/$version"
+          if ($LASTEXITCODE) { throw 'WinGet validation failed.' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-distribution
+          path: distribution/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winget-manifests
+          path: distribution/winget-manifests/
+          if-no-files-found: error
+          retention-days: 90
+
+  unix-install:
+    needs: assemble
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-26]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-distribution
+          path: distribution
+      - name: Verify checksums, install and reject tampering
+        shell: bash
+        env:
+          VERSION: ${{ needs.assemble.outputs.version }}
+        run: |
+          if command -v sha256sum >/dev/null; then
+            (cd distribution/assets && sha256sum --check SHA256SUMS)
+          else
+            (cd distribution/assets && shasum -a 256 -c SHA256SUMS)
+          fi
+          sh tests/ci/cli-install.sh "$RUNNER_TEMP/install-test" "v$VERSION" "$(uname -s)" "$PWD/distribution/assets"
+      - name: Audit generated formula in a local tap
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          tap="$(brew --repository)/Library/Taps/swigerb/homebrew-tap"
+          mkdir -p "$tap/Formula"
+          cp distribution/Formula/mediamatch.rb "$tap/Formula/"
+          brew audit --strict --formula swigerb/tap/mediamatch

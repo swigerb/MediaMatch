@@ -7,6 +7,11 @@ on:
       - 'global.json'
       - 'Directory.Build.props'
       - '.github/workflows/cross-platform.yml'
+      - '.github/workflows/cli-packages.yml'
+      - 'install.sh'
+      - 'packaging/homebrew/**'
+      - 'packaging/winget/**'
+      - 'scripts/release/*Cli*.ps1'
       - 'scripts/smoke/**'
       - 'src/**'
       - 'tests/**'
@@ -664,6 +669,10 @@ jobs:
           name: mediamatch-cli-${{ matrix.rid }}
           path: ${{ runner.temp }}/mediamatch-cli-archives/
           retention-days: 14
+
+  cli-single-file:
+    needs: shared-libs
+    uses: ./.github/workflows/cli-packages.yml
 
   macos:
     needs: shared-libs

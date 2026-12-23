@@ -8,13 +8,12 @@ PublisherUrl: https://github.com/swigerb
 PackageName: MediaMatch
 PackageUrl: https://github.com/swigerb/MediaMatch
 License: MIT
-LicenseUrl: https://github.com/swigerb/MediaMatch/blob/master/LICENSE
-ShortDescription: Media file organization and rename tool with metadata matching
+LicenseUrl: https://github.com/swigerb/MediaMatch/blob/v${VERSION}/LICENSE
+ShortDescription: Organize and rename media files from the command line
 Description: |-
-  MediaMatch source is a media file organization tool with preview/gated matching,
-  renaming, metadata, and checksum components. Availability and behavior differ
-  by platform and release. Preview.2 is a private unsigned Windows test installer,
-  not a stable release or evidence of a public winget installation.
+  Match metadata, preview renames, and organize media files with the
+  self-contained MediaMatch command-line tool. This package does not install
+  the desktop application.
 Moniker: mediamatch
 Tags:
   - media

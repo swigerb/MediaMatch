@@ -11,3 +11,7 @@ THIRD_PARTY_LICENSES/** -text
 # Ship identical project notice bytes from every OS (#202).
 LICENSE text eol=lf
 THIRD_PARTY_NOTICES.md text eol=lf
+
+# Keep the CLI installer and its POSIX tests runnable on every checkout.
+/install.sh text eol=lf
+/tests/ci/cli-install.sh text eol=lf
