@@ -531,7 +531,7 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 | **Music** | Component-level MusicBrainz + AcoustID fingerprinting and ID3v2/Vorbis tag support; not a release-wide signoff |
 | **Tokens** | `{acf}`, `{dovi}`, `{hdr}`, `{resolution}`, `{bitdepth}`, and `{jellyfin}` |
 | **Expression Editor** | Visual builder with syntax highlighting and live preview |
-| **File Operations** | Windows source: Move, Copy, Hardlink, Symlink and a read-only Test Plan. CLI: hard link and independent clone-copy fallback are available; ReFS copy-on-write remains unverified |
+| **File Operations** | Windows source: Move, Copy, Hardlink, Symlink and a read-only Test Plan. CLI: hard links and cloning with an independent copy fallback. [Post-release checks](https://github.com/swigerb/MediaMatch/issues/20) verified ReFS copy-on-write and mapped SMB detection, not Windows 11 Dev Drive policy. |
 | **Checksums** | Calculation/verification contracts covered; native panel acceptance remains open |
 | **Media Information** | ffprobe analysis with per-stream tabs |
 | **History** | Rename history with session tracking and revert |

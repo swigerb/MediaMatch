@@ -276,10 +276,8 @@ differences do not waive the retained safety restrictions below.
   `match` semantics.
 - Symlink and reflink rename actions are desktop-only. The shared command tree
   (terminal CLI and native console) accepts `move`, `copy`, `hardlink`,
-  `clone`, and `test`. This difference comes from
-  [#54 E7](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7833540887),
-  adopted under the maintainer's direction to proceed with E1-E8, not from
-  D-Q1.
+  `clone`, and `test`. This is a [1.1 implementation decision (E7)](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7982606856),
+  not part of D-Q1.
 
 ### Ongoing safety gates
 
@@ -383,10 +381,10 @@ undo appends an `undo` line to `rename-audit.jsonl`.
 
 > **Status:** the rows marked Implemented are available in the terminal CLI
 > through the shared `MediaMatch.Commands` tree and are pinned by the
-> process-level suite in `tests/MediaMatch.CLI.Tests/E2E` (#60). They follow
-> the maintainer's direction to proceed with the
-> [#54 E1-E8](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7833540887)
-> recommendations. The native console shares the command handlers but not
+> process-level suite in `tests/MediaMatch.CLI.Tests/E2E` (#60). Successful
+> `subtitle` searches, `index update` and `upgrade` use offline service tests
+> rather than the packaged process. See the [1.1 choices for E1-E8](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7982606856).
+> The native console shares the command handlers but not
 > the terminal's environment overrides or path inference. Rows marked Deferred are not
 > scheduled. None of these rows change the retained safety contract;
 > [D-Q1](https://github.com/swigerb/MediaMatch/issues/138#issuecomment-7830384890)
@@ -405,7 +403,7 @@ undo appends an `undo` line to `rename-audit.jsonl`.
 | CLI-1 | External-ID entry | Canonical `--id-imdb`, `--id-tmdb`, `--id-tvdb`, `--id-tvmaze` only; no `--imdb-id`-style aliases | Decided: canonical spellings only (#56) |
 | CLI-2 | Undo the last batch (Home) | `undo --list`, `undo --last`, and `undo <session-id>` with preview-first `--yes` application; `history list` shows the session IDs | Implemented ([D6](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7737824158), #56) |
 | CLI-3 | History: browse, export, revert, clear | `history list [--limit]`, `history show <batch-id>`, `history export [--export-format json\|csv] [--to <new-file>]`, `history clear [--yes]` over the shared `RenameHistoryService` batch grouping; revert is `undo <batch-id>` | Implemented (#56) |
-| CLI-4 | Symlink and reflink rename actions | `--action` and `rename_action` accept `move`, `copy`, `hardlink`, `clone`, and `test` | Host difference: symlink and reflink stay desktop-only ([#54 E7](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7833540887), #55) |
+| CLI-4 | Symlink and reflink rename actions | `--action` and `rename_action` accept `move`, `copy`, `hardlink`, `clone`, and `test` | Host difference: symlink and reflink stay desktop-only ([#54 E7](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7982606856), #55) |
 | CLI-5 | Subtitle download | `subtitle` searches; `subtitle download --path <video> --lang <code> --file-id <id> --to <folder>` with `--dry-run` or `--yes` | Implemented (#56) |
 | CLI-6 | Series and episode browser | Read-only `lookup movie\|series\|episodes` | Implemented (#56) |
 | CLI-7 | Format editor with live preview | Offline `template test <expression> [--sample movie\|episode\|music\|<file-name>]` | Implemented (#56) |
