@@ -57,10 +57,10 @@ jobs:
           --filter "FullyQualifiedName~ParityCommandHandlerTests.InstallMethodDetector_|FullyQualifiedName~ParityCommandHandlerTests.Upgrade"
           -- RunConfiguration.TreatNoTestsAsError=true
 
-      - name: Run CLI end-to-end suite
+      - name: Run CLI end-to-end suite and offline service integrations
         timeout-minutes: 10
         run: >-
           dotnet test tests/MediaMatch.CLI.Tests -c Release
-          --filter "FullyQualifiedName~MediaMatch.CLI.Tests.E2E"
+          --filter "FullyQualifiedName~MediaMatch.CLI.Tests.E2E|Category=OfflineCliService"
           --logger "console;verbosity=normal"
           -- RunConfiguration.TreatNoTestsAsError=true

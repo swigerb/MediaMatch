@@ -50,7 +50,8 @@ on one line. `MEDIAMATCH_OUTPUT=json` sets the default; a flag wins.
 {"command":"rename","status":"success","exitCode":0,"items":[...],"errors":[],"message":null}
 ```
 
-`status` is success, error, or cancelled. Read `items`; redact private paths in reports.
+`status` is success, error, partial, or cancelled. Partial results are not success.
+Read `errors` and per-file `warnings` in `items`; redact private paths in reports.
 
 ## Exit codes
 

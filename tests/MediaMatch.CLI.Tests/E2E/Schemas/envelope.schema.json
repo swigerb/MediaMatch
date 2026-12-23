@@ -8,7 +8,7 @@
   "additionalProperties": false,
   "properties": {
     "command": { "type": "string", "minLength": 1 },
-    "status": { "enum": ["success", "error", "cancelled"] },
+    "status": { "enum": ["success", "error", "partial", "cancelled"] },
     "exitCode": { "enum": [0, 1, 2, 130] },
     "items": { "$comment": "Command-specific payload; see info, context-get and other item schemas." },
     "errors": { "type": "array", "items": { "type": "string", "minLength": 1 } },

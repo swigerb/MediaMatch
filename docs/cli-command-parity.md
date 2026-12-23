@@ -332,7 +332,9 @@ camelCase envelope: `command`, `status`, `exitCode`, `items`, `errors`, and
 wins. Diagnostics go to standard error; redirected JSON output contains no ANSI
 control sequences. `--quiet` suppresses progress and routine status but not
 result data or failures. `status` is `success` for exit 0, `cancelled` for exit
-130, and `error` otherwise. The envelope, `info`, `context get`, and audit-line
+130, and `error` or `partial` for failures. A mixed rename preview reports
+`partial` and exit 1; inspect per-file warnings even if `errors` is empty.
+The envelope, `info`, `context get`, and audit-line
 JSON Schemas live in `tests/MediaMatch.CLI.Tests/E2E/Schemas`; see
 [CLI for agents](cli-for-agents.md) for the full reference.
 

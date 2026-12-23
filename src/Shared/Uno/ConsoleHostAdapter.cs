@@ -48,7 +48,7 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
         var arguments = MediaMatchCommandLine.Split(commandLine);
         var jsonRequested = CommandJsonEnvelope.IsRequested(arguments, out var compact);
         var consoleInvocation = ResolveInvocation(arguments);
-        var sensitive = IsSensitiveInvocation(commandLine);
+        var sensitive = IsSensitiveInvocation(arguments);
         var channel = Channel.CreateBounded<CommandOutputEvent>(
             new BoundedChannelOptions(_pendingOutputCapacity)
             {
@@ -120,7 +120,7 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
                     consoleInvocation,
                     jsonRequested,
                     compact,
-                    isSensitive: false))
+                    sensitive))
                 {
                     yield return entry;
                 }
@@ -395,28 +395,19 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
 
     private sealed record ConsoleInvocation(ConsoleInvocationMode Mode);
 
-    private static bool IsSensitiveInvocation(string commandLine)
+    private static bool IsSensitiveInvocation(IReadOnlyList<string> arguments)
     {
-        var trimmed = commandLine.TrimStart();
-        return trimmed.StartsWith(
-                "config set ",
-                StringComparison.OrdinalIgnoreCase) ||
-            (trimmed.StartsWith(
-                    "config get ",
-                    StringComparison.OrdinalIgnoreCase) &&
-                trimmed.Contains("--reveal", StringComparison.OrdinalIgnoreCase)) ||
-            (trimmed.StartsWith(
-                    "config list",
-                    StringComparison.OrdinalIgnoreCase) &&
-                trimmed.Contains("--reveal", StringComparison.OrdinalIgnoreCase)) ||
-            (trimmed.StartsWith(
-                    "config dump",
-                    StringComparison.OrdinalIgnoreCase) &&
-                trimmed.Contains("--reveal", StringComparison.OrdinalIgnoreCase)) ||
-            (trimmed.StartsWith(
-                    "--config-dump",
-                    StringComparison.OrdinalIgnoreCase) &&
-                trimmed.Contains("--reveal", StringComparison.OrdinalIgnoreCase));
+        if (arguments.Count >= 2 &&
+            arguments[0].Equals("config", StringComparison.OrdinalIgnoreCase) &&
+            arguments[1].Equals("set", StringComparison.OrdinalIgnoreCase))
+        {
+            // Only a standalone help flag is guaranteed not to carry a key or value.
+            return arguments is not [_, _, "--help" or "-h" or "-?"];
+        }
+
+        return arguments.Any(argument => argument.Equals("--reveal", StringComparison.OrdinalIgnoreCase) ||
+            argument.StartsWith("--reveal=", StringComparison.OrdinalIgnoreCase) ||
+            argument.StartsWith("--reveal:", StringComparison.OrdinalIgnoreCase));
     }
 
     private static ConsoleEntryKind Map(CommandMessageSeverity severity) =>

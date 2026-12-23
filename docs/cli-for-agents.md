@@ -47,7 +47,8 @@ on one line. `MEDIAMATCH_OUTPUT=json` sets the default; a flag wins.
 {"command":"rename","status":"success","exitCode":0,"items":[...],"errors":[],"message":null}
 ```
 
-`status` is success, error, or cancelled. Read `items`; redact private paths in reports.
+`status` is success, error, partial, or cancelled. Partial results are not success.
+Read `errors` and per-file `warnings` in `items`; redact private paths in reports.
 
 ## Exit codes
 
@@ -109,8 +110,10 @@ styling; diagnostics and warnings go to standard error. `rename --output` is a
 deprecated spelling of `rename --output-root`; in table mode it prints a
 deprecation warning on standard error.
 
-Envelope `status` is `success` for exit 0, `cancelled` for exit 130, and
-`error` otherwise. Errors always list at least one message. The contract is
+Envelope `status` is `success` for exit 0 and `cancelled` for exit 130.
+Nonzero failures return `error` or, for mixed results, `partial`. For example,
+a rename preview with matched and unmatched files exits 1 and can have an
+empty `errors` array. Check `success` and `warnings` on each row. The contract is
 pinned by JSON Schemas in
 [`tests/MediaMatch.CLI.Tests/E2E/Schemas`](../tests/MediaMatch.CLI.Tests/E2E/Schemas):
 `envelope`, `info`, `context-get`, and `audit-line`.
@@ -270,6 +273,9 @@ dotnet test tests/MediaMatch.CLI.Tests --filter "FullyQualifiedName~MediaMatch.C
 - `MEDIAMATCH_E2E_UPDATE_SNAPSHOTS=1` records changed exit 1 and 2 messages in
   `E2E/Snapshots/error-messages.json`. Review the diff before committing.
 - Every command from the command tree needs a success and a failure case.
-  Commands whose success needs a live service are exempted by name.
+  The published process covers refusal or failure for `subtitle`, `index update`
+  and `upgrade`. Source CI also runs `Category=OfflineCliService` for their
+  success paths through the CLI parser, handlers and JSON output with simulated
+  HTTP or index services. Those cases do not certify live services.
 - Ctrl+C (exit 130) is covered in-process; a declined confirmation covers exit
   130 at process level.

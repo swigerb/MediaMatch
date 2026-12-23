@@ -1,4 +1,5 @@
 using MediaMatch.Application.Services;
+using MediaMatch.CLI.Tests.Commands;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
@@ -43,14 +44,14 @@ internal sealed record E2ECase(string Name, string Feature, string[] Arguments, 
 internal static class E2ECatalog
 {
     /// <summary>
-    /// Commands whose success path needs a live provider or GitHub. Their failure path is still
-    /// exercised offline; live success stays with the opt-in live acceptance tests.
+    /// Commands whose published success path needs a live service. CI runs the named
+    /// production CLI integrations with offline substitutes instead, not the apphost.
     /// </summary>
     public static IReadOnlyDictionary<string, string> NetworkOnlySuccess { get; } = new Dictionary<string, string>
     {
-        ["subtitle"] = "searches live subtitle providers",
-        ["index update"] = "downloads the IMDb dataset",
-        ["upgrade"] = "reads GitHub Releases over HTTPS"
+        ["subtitle"] = nameof(ProductionEntrypointTests.SubtitleJson_AvailableProductionProvider_MockedHandlerResolvesOpenSubtitles),
+        ["index update"] = nameof(ProductionEntrypointTests.IndexCommands_StatusUpdateAndRemoveUseSharedEngineAndSettings),
+        ["upgrade"] = nameof(ProductionEntrypointTests.UpgradeCheck_OfflineReleaseResponse_ReportsAvailability)
     };
 
     /// <summary>Flags and environment variables added by #55-#58 that need their own cases.</summary>

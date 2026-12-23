@@ -1,4 +1,3 @@
-using System.Text.Json;
 using FluentAssertions;
 using MediaMatch.Commands;
 
@@ -102,11 +101,7 @@ public sealed class CliExitCodeMatrixTests
             }
         }
         if (testCase.ItemsSchema is not null)
-        {
-            var items = envelope.GetProperty("items");
-            foreach (var item in items.ValueKind == JsonValueKind.Array ? items.EnumerateArray().ToArray() : [items])
-                E2EContract.ShouldMatchSchema(item, testCase.ItemsSchema, name);
-        }
+            E2EContract.ShouldMatchSchema(envelope.GetProperty("items"), testCase.ItemsSchema, name);
 
         if (testCase.ExitCode is 1 or 2 && testCase.Snapshot)
         {

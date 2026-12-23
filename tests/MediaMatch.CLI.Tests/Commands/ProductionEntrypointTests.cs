@@ -14,6 +14,7 @@ using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.CLI.Commands;
 using MediaMatch.CLI.Infrastructure;
+using MediaMatch.CLI.Tests.E2E;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
@@ -114,6 +115,7 @@ public sealed class ProductionEntrypointTests
     }
 
     [Fact]
+    [Trait("Category", "OfflineCliService")]
     public async Task IndexCommands_StatusUpdateAndRemoveUseSharedEngineAndSettings()
     {
         using var fixture = new CliProcessFixture();
@@ -147,11 +149,9 @@ public sealed class ProductionEntrypointTests
             new CliConsoleOutput(json: true),
             new CliCommandInteraction(),
             fixture.Root)).Should().Be(0);
-        (await app.InvokeAsync(
-            ["index", "update", "--include-tv", "--accept-terms", "--format", "json"],
-            new CliConsoleOutput(json: true),
-            new CliCommandInteraction(),
-            fixture.Root)).Should().Be(0);
+        var update = await InvokeJsonAsync(app, fixture.Root, "index", "update", "--include-tv", "--accept-terms");
+        update.GetProperty("command").GetString().Should().Be("index update");
+        update.GetProperty("items").GetProperty("titleCount").GetInt32().Should().Be(12);
         (await app.InvokeAsync(
             ["index", "remove", "--yes", "--format", "json"],
             new CliConsoleOutput(json: true),
@@ -179,6 +179,46 @@ public sealed class ProductionEntrypointTests
                 provider.GetServices<IEpisodeProvider>(),
                 provider.GetRequiredService<IMediaProviderRegistry>()),
             NullLogger<MediaMatchCommandLine>.Instance);
+
+    [Theory]
+    [Trait("Category", "OfflineCliService")]
+    [InlineData("v1.1.0", true)]
+    [InlineData("v1.0.0", false)]
+    public async Task UpgradeCheck_OfflineReleaseResponse_ReportsAvailability(string tag, bool available)
+    {
+        using var fixture = new CliProcessFixture();
+        var paths = new CliPaths(fixture.SettingsDirectory, fixture.LogDirectory);
+        var services = await CliComposition.BuildServicesAsync(
+            paths, workingDirectory: fixture.Root, homeDirectory: fixture.Root);
+        var handler = new Mock<HttpMessageHandler>(MockBehavior.Strict);
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.Is<HttpRequestMessage>(request =>
+                    request.Method == HttpMethod.Get && request.RequestUri!.AbsoluteUri == GitHubReleaseFeed.LatestReleaseUri),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(new { tag_name = tag }), Encoding.UTF8, "application/json")
+            });
+        using var http = new HttpClient(handler.Object, disposeHandler: false);
+        services.Replace(ServiceDescriptor.Singleton<IReleaseFeed>(new GitHubReleaseFeed(http)));
+        services.AddSingleton(CliCommandExecutor.CreateHostInfo(paths) with
+        {
+            InformationalVersion = "1.0.0+local",
+            ExecutablePath = "/home/test/.local/bin/mediamatch"
+        });
+        await using var provider = services.BuildServiceProvider();
+
+        var result = await InvokeJsonAsync(CreateCommandLine(provider), fixture.Root, "upgrade", "--check");
+
+        result.GetProperty("command").GetString().Should().Be("upgrade");
+        var item = result.GetProperty("items");
+        item.GetProperty("currentVersion").GetString().Should().Be("1.0.0");
+        item.GetProperty("latestVersion").GetString().Should().Be(tag[1..]);
+        item.GetProperty("updateAvailable").GetBoolean().Should().Be(available);
+        item.GetProperty("command").GetString().Should().Be(available ? $"sh install.sh {tag}" : null);
+    }
 
     [Fact]
     public async Task ProductionCatalog_RegistryCliAndPipelineDatasources_MatchPerKind()
@@ -1183,6 +1223,7 @@ public sealed class ProductionEntrypointTests
     }
 
     [Fact]
+    [Trait("Category", "OfflineCliService")]
     public async Task SubtitleJson_AvailableProductionProvider_MockedHandlerResolvesOpenSubtitles()
     {
         using var fixture = new CliProcessFixture();
@@ -1247,8 +1288,26 @@ public sealed class ProductionEntrypointTests
             new RegisteredDataSourceCatalog(
                 providerScope.GetServices<IMovieProvider>(),
                 providerScope.GetServices<IEpisodeProvider>()));
-        var stdout = new StringWriter();
-        var stderr = new StringWriter();
+        var result = await InvokeJsonAsync(app, fixture.Root, "subtitle", "--path", media, "--lang", "en");
+        outboundUrl.Should().Contain("/api/v1/subtitles")
+            .And.Contain("query=Available.Movie.2020")
+            .And.Contain("languages=en");
+        apiKeyHeader.Should().Be("SYNTHETIC-OPENSUBTITLES-MARKER");
+        result.GetProperty("command").GetString().Should().Be("subtitle");
+        var items = result.GetProperty("items").EnumerateArray().ToArray();
+        items.Should().ContainSingle();
+        items[0].GetProperty("name").GetString()
+            .Should().Be("Available.Movie.2020.en");
+        items[0].GetProperty("provider").GetString()
+            .Should().Be("OpenSubtitles");
+        items[0].GetProperty("fileId").GetInt32().Should().Be(123);
+    }
+
+    private static async Task<JsonElement> InvokeJsonAsync(
+        MediaMatchCommandLine app, string directory, params string[] arguments)
+    {
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
         var originalOut = Console.Out;
         var originalError = Console.Error;
         int exitCode;
@@ -1257,10 +1316,10 @@ public sealed class ProductionEntrypointTests
             Console.SetOut(stdout);
             Console.SetError(stderr);
             exitCode = await app.InvokeAsync(
-                ["subtitle", "--path", media, "--lang", "en", "--format", "json"],
+                [.. arguments, "-o", "json"],
                 new CliConsoleOutput(json: true),
                 new CliCommandInteraction(),
-                fixture.Root);
+                directory);
         }
         finally
         {
@@ -1268,24 +1327,10 @@ public sealed class ProductionEntrypointTests
             Console.SetError(originalError);
         }
 
-        exitCode.Should().Be(CliExitCodes.Success);
-        outboundUrl.Should().Contain("/api/v1/subtitles")
-            .And.Contain("query=Available.Movie.2020")
-            .And.Contain("languages=en");
-        apiKeyHeader.Should().Be("SYNTHETIC-OPENSUBTITLES-MARKER");
-        stderr.ToString().Should().BeEmpty();
-        using var document = JsonDocument.Parse(stdout.ToString());
-        document.RootElement.GetProperty("command").GetString().Should().Be("subtitle");
-        document.RootElement.GetProperty("status").GetString().Should().Be("success");
-        document.RootElement.GetProperty("exitCode").GetInt32()
-            .Should().Be(CliExitCodes.Success);
-        var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
-        items.Should().ContainSingle();
-        items[0].GetProperty("name").GetString()
-            .Should().Be("Available.Movie.2020.en");
-        items[0].GetProperty("provider").GetString()
-            .Should().Be("OpenSubtitles");
-        items[0].GetProperty("fileId").GetInt32().Should().Be(123);
+        var run = new CliRun(exitCode, stdout.ToString(), stderr.ToString());
+        run.ExitCode.Should().Be(CliExitCodes.Success, run.ToString());
+        run.StandardError.Should().BeEmpty();
+        return E2EContract.Envelope(run, arguments[0]);
     }
 
     [Fact]

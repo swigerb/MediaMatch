@@ -71,10 +71,7 @@ public sealed class CliSafetyE2ETests
     {
         using var host = new CliE2EHost();
         var movie = await host.CreateMovieAsync();
-        var episode = Path.Combine(host.Media, "Offline.Show.S01E01.mkv");
-        await File.WriteAllTextAsync(episode, "synthetic");
-        await File.WriteAllTextAsync(Path.ChangeExtension(episode, ".nfo"),
-            "<episodedetails><showtitle>Offline Show</showtitle><season>1</season><episode>1</episode><title>Pilot</title></episodedetails>");
+        var episode = await CreateEpisodeAsync(host);
         var savedRoot = Path.Combine(host.Root, "saved");
         await host.WriteSettingsAsync(settings =>
         {
@@ -166,6 +163,35 @@ public sealed class CliSafetyE2ETests
         var explicitPath = E2EContract.Envelope(await host.RunAsync("scan", host.Library, "-o", "json"), "explicit scan");
         explicitPath.TryGetProperty("context", out _).Should().BeFalse();
         explicitPath.GetProperty("items").GetArrayLength().Should().Be(0);
+        host.NetworkAttempts.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(true, "partial")]
+    [InlineData(false, "error")]
+    public async Task RenameDryRun_UnsafeDestination_ReportsFileFailuresWithoutChanges(bool includeMovie, string status)
+    {
+        using var host = new CliE2EHost();
+        var movie = includeMovie ? await host.CreateMovieAsync() : null;
+        var episode = await CreateEpisodeAsync(host);
+        var before = Trees(host);
+
+        var run = await host.RunAsync("rename", host.Media, "--output-root", host.Library,
+            "--episode-format", "../{n}", "--dry-run", "-o", "json");
+
+        run.ExitCode.Should().Be(1, run.ToString());
+        var envelope = E2EContract.Envelope(run, "unsafe episode destination");
+        envelope.GetProperty("status").GetString().Should().Be(status);
+        envelope.GetProperty("errors").GetArrayLength().Should().Be(0);
+        var rows = envelope.GetProperty("items").EnumerateArray()
+            .ToDictionary(row => row.GetProperty("original").GetString()!);
+        if (movie is not null)
+            rows[movie].GetProperty("success").GetBoolean().Should().BeTrue();
+        rows[episode].GetProperty("success").GetBoolean().Should().BeFalse();
+        rows[episode].GetProperty("warnings").EnumerateArray().Select(warning => warning.GetString())
+            .Should().Contain("Destination contains a traversal segment '..'.");
+        File.Exists(host.AuditLogPath).Should().BeFalse();
+        Trees(host).Should().Be(before);
         host.NetworkAttempts.Should().Be(0);
     }
 
@@ -396,6 +422,15 @@ public sealed class CliSafetyE2ETests
         var actual = E2EContract.Envelope(json, "rename --output -o json").GetProperty("items");
         JsonElement.DeepEquals(expected, actual).Should().BeTrue("both spellings preview the same operations");
         host.NetworkAttempts.Should().Be(0);
+    }
+
+    private static async Task<string> CreateEpisodeAsync(CliE2EHost host)
+    {
+        var episode = Path.Combine(host.Media, "Offline.Show.S01E01.mkv");
+        await File.WriteAllTextAsync(episode, "synthetic");
+        await File.WriteAllTextAsync(Path.ChangeExtension(episode, ".nfo"),
+            "<episodedetails><showtitle>Offline Show</showtitle><season>1</season><episode>1</episode><title>Pilot</title></episodedetails>");
+        return episode;
     }
 
     private static string Trees(CliE2EHost host) =>

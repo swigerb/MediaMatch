@@ -21,7 +21,8 @@ public sealed partial class CliDiscoveryE2ETests
             var run = await host.RunAsync(arguments);
 
             run.ExitCode.Should().Be(0, run.ToString());
-            run.StandardOutput.Should().Contain($"mediamatch {path}".TrimEnd(), $"'{path} --help' shows the invoked name");
+            var command = $"mediamatch {path}".TrimEnd();
+            run.StandardOutput.Should().MatchRegex($@"Usage:\s+{Regex.Escape(command)}\s", $"'{path} --help' shows the invoked name");
             run.StandardOutput.Should().NotContainAny(["MediaMatch.CLI", "MediaMatch.App"]);
             run.StandardOutput.Should().NotContain("\u001b", "help is plain text when redirected");
         }

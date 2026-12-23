@@ -52,16 +52,33 @@ internal static class E2EContract
             var envelope = document.RootElement.Clone();
             ShouldMatchSchema(envelope, "envelope", because);
             envelope.GetProperty("exitCode").GetInt32().Should().Be(run.ExitCode, because);
-            envelope.GetProperty("status").GetString().Should().Be(
-                run.ExitCode switch
-                {
-                    0 => "success",
-                    130 => "cancelled",
-                    _ => "error"
-                },
-                because);
-            if (run.ExitCode != 0)
-                envelope.GetProperty("errors").GetArrayLength().Should().BeGreaterThan(0, because);
+            var expectedStatus = run.ExitCode switch
+            {
+                0 => "success",
+                130 => "cancelled",
+                _ => "error"
+            };
+            var errors = envelope.GetProperty("errors");
+            var items = envelope.GetProperty("items");
+            if (run.ExitCode != 0 && errors.GetArrayLength() == 0)
+            {
+                run.ExitCode.Should().Be(1, because);
+                envelope.GetProperty("command").GetString().Should().Be("rename", because);
+                if (items.ValueKind == JsonValueKind.Object)
+                    items = items.GetProperty("items");
+                var failed = items.EnumerateArray().Where(row => !row.GetProperty("success").GetBoolean()).ToArray();
+                failed.Should().NotBeEmpty(because);
+                foreach (var row in failed)
+                    row.GetProperty("warnings").GetArrayLength().Should().BePositive(because);
+                if (failed.Length < items.GetArrayLength())
+                    expectedStatus = "partial";
+            }
+            else if (run.ExitCode is 1 or 2 && envelope.GetProperty("command").GetString() == "subtitle" &&
+                     items.ValueKind == JsonValueKind.Array && items.GetArrayLength() > 0)
+            {
+                expectedStatus = "partial";
+            }
+            envelope.GetProperty("status").GetString().Should().Be(expectedStatus, because);
             return envelope;
         }
     }

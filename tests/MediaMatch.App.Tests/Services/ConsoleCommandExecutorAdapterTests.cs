@@ -10,6 +10,25 @@ namespace MediaMatch.App.Tests.Services;
 
 public sealed class ConsoleCommandExecutorAdapterTests
 {
+    [Fact]
+    public async Task ExecuteAsync_EveryHelpPage_UsesProductNameWithoutDispatch()
+    {
+        var executor = new RecordingCommandExecutor();
+        var host = new ConsoleCommandExecutorAdapter(
+            CreateCommandLine(executor), new RejectingInteraction(), Path.GetTempPath());
+
+        foreach (var path in MediaMatchCommandLine.GetCommandPaths())
+        {
+            var entries = await ReadAsync(host.ExecuteAsync($"{path} --help"));
+
+            entries.Last().ExitCode.Should().Be(MediaMatchExitCodes.Success, path);
+            var help = string.Join('\n', entries.Select(entry => entry.Text));
+            help.Should().MatchRegex($@"Usage:\s+mediamatch {System.Text.RegularExpressions.Regex.Escape(path)}\s");
+            help.Should().NotContainAny(["MediaMatch.CLI", "MediaMatch.App"]);
+            executor.Request.Should().BeNull(path);
+        }
+    }
+
     [Theory]
     [InlineData("help", "--help")]
     [InlineData("help rename", "rename --help")]
@@ -297,6 +316,8 @@ public sealed class ConsoleCommandExecutorAdapterTests
 
     [Theory]
     [InlineData("config get tmdb_api_key --reveal")]
+    [InlineData("config  set   tmdb_api_key synthetic-value")]
+    [InlineData("config set tmdb_api_key synthetic-value --help")]
     [InlineData("--config-dump --reveal")]
     public async Task ExecuteAsync_RevealedConfigOutput_MarksEntriesSensitive(
         string invocation)
@@ -315,9 +336,10 @@ public sealed class ConsoleCommandExecutorAdapterTests
         var entries = await ReadAsync(
             sut.ExecuteAsync(invocation));
 
-        entries
-            .Where(entry => entry.ExitCode is null)
-            .Should().OnlyContain(entry => entry.IsSensitive);
+        var messages = entries.SkipLast(1).ToArray();
+        messages.Should().NotBeEmpty();
+        messages.Should().OnlyContain(entry => entry.IsSensitive);
+        messages.Should().OnlyContain(entry => entry.Text == "[redacted sensitive output]");
     }
 
     [Fact]
