@@ -98,9 +98,17 @@ These are separate from the Product identity values.
 
 ## Build contract
 
+For MSIX builds on an x64 Windows host, install the Visual Studio **Desktop development
+with C++** tools and Windows 11 SDK. Include the x64 compiler and **MSVC ARM64 build
+tools** for the two-architecture bundle. The native File Explorer command uses the
+static C++ runtime and is built for each package architecture. The unpackaged
+Velopack build does not build or register it.
+
 The Store property group in `src\MediaMatch.App\MediaMatch.App.csproj`:
 
 - builds an MSIX for `win-x64` or `win-arm64` with a self-contained .NET runtime;
+- packages `MediaMatch.ExplorerCommand.dll` as a COM surrogate for the Windows 11
+  **Open in Media Match** command on files and directories, without new capabilities;
 - for builds after 1.0.0.0, declares the Microsoft Windows App Runtime framework
   instead of copying its WinMD files and executables into the app package;
 - generates release packaging without signing;
@@ -113,6 +121,13 @@ The Store property group in `src\MediaMatch.App\MediaMatch.App.csproj`:
 Microsoft re-signs Store MSIX packages after certification. A local
 development certificate is needed only for sideloading a copy for WACK;
 production signing material must not be committed.
+
+The Store workflow checks both packages' manifest registrations and PE architecture,
+then exercises the x64 DLL against Windows Shell selections without installing it.
+For installed acceptance on each approved disposable Windows 11 target, check the
+modern menu (not **Show more options**) with a file, a folder, and a mixed selection.
+Verify that **Open in Media Match** opens Rename with the expected supported files
+exactly once, no match or file change occurs, and uninstall removes the command.
 
 Run the linked Settings tests in Store mode and check the local package.
 This does not produce an upload candidate:

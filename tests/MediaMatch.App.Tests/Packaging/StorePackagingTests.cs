@@ -157,6 +157,43 @@ public sealed class StorePackagingTests : IDisposable
     }
 
     [Theory]
+    [InlineData("remove", "missing required entry: MediaMatch.ExplorerCommand.dll")]
+    [InlineData("arm64", "native x64 DLL")]
+    [InlineData("verb", "Explorer verb for 'Directory'")]
+    [InlineData("server", "Explorer COM surrogate")]
+    public async Task ValidatePayload_BrokenExplorerCommand_Rejects(string change, string error)
+    {
+        var package = CreatePayloadFixture("MediaMatch.StoreIdentityPending", "CN=AppPublisher", "1.0.0.0");
+        using (var archive = ZipFile.Open(package, ZipArchiveMode.Update))
+        {
+            if (change is "remove" or "arm64")
+            {
+                archive.GetEntry("MediaMatch.ExplorerCommand.dll")!.Delete();
+                if (change == "arm64")
+                    ExplorerPackageFixture.WriteDll(archive, "arm64");
+            }
+            else
+            {
+                using var stream = archive.GetEntry("AppxManifest.xml")!.Open();
+                var manifest = XDocument.Load(stream);
+                if (change == "verb")
+                    manifest.Descendants().Single(e => (string?)e.Attribute("Type") == "Directory")
+                        .Elements().Single().SetAttributeValue("Clsid", Guid.Empty);
+                else
+                    manifest.Descendants().Single(e => e.Name.LocalName == "Class")
+                        .SetAttributeValue("Path", "MediaMatch.App.dll");
+                stream.SetLength(0);
+                manifest.Save(stream);
+            }
+        }
+
+        var result = await ValidateAsync(package, "-AllowUnreservedIdentity");
+
+        result.ExitCode.Should().NotBe(0);
+        result.Output.Should().Contain(error);
+    }
+
+    [Theory]
     [InlineData("Microsoft.WindowsAppRuntime.2", "2.7.0.0", 1, MicrosoftPublisher)]
     [InlineData("ThirdParty.Framework", "2.7.2.0", 1, MicrosoftPublisher)]
     [InlineData("Microsoft.WindowsAppRuntime.2", "2.7.2.0", 0, MicrosoftPublisher)]
@@ -255,16 +292,19 @@ public sealed class StorePackagingTests : IDisposable
                 <TargetDeviceFamily Name="Windows.Desktop" MinVersion="{minVersion}" />
                 {string.Concat(Enumerable.Repeat(dependency, frameworkCount))}
               </Dependencies>
-              <Applications><Application Id="App" Executable="MediaMatch.App.exe" EntryPoint="{entryPoint}"><uap:VisualElements DisplayName="Media Match" /></Application></Applications>
+              <Applications><Application Id="App" Executable="MediaMatch.App.exe" EntryPoint="{entryPoint}">
+                <uap:VisualElements DisplayName="Media Match" />
+                {ExplorerPackageFixture.Extensions(RepositoryRoot)}
+              </Application></Applications>
               <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
             </Package>
             """);
-        // These fixtures exercise the payload policy, not SDK package or binary validity.
+        ExplorerPackageFixture.WriteDll(archive, "x64");
         foreach (var entry in new[]
         {
             "resources.pri", "MediaMatch.App.exe", "MediaMatch.App.dll", "MediaMatch.App.deps.json",
             "MediaMatch.App.runtimeconfig.json", "LICENSE.txt", "THIRD_PARTY_NOTICES.md",
-            "Assets/StoreLogo.png", "Assets/Square150x150Logo.scale-200.png",
+            "Assets/AppIcon.ico", "Assets/StoreLogo.png", "Assets/Square150x150Logo.scale-200.png",
             "Assets/Square44x44Logo.scale-200.png", "Assets/Wide310x150Logo.scale-200.png",
             "Assets/SplashScreen.scale-200.png"
         })

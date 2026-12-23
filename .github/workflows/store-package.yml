@@ -27,6 +27,9 @@ on:
       - src/MediaMatch.App/Package.appxmanifest
       - src/MediaMatch.App/app.manifest
       - src/MediaMatch.App/MediaMatch.App.csproj
+      - src/MediaMatch.ShellExtension/ExplorerCommand.*
+      - src/MediaMatch.ShellExtension/BuildExplorerCommand.cmd
+      - tests/MediaMatch.ShellExtension.Tests/ExplorerCommandTests.cpp
 
 permissions:
   contents: read
@@ -171,6 +174,24 @@ jobs:
             $arguments.LocalValidation = $true
           }
           .\scripts\release\pack-store-bundle.ps1 @arguments
+
+      - name: Exercise the packaged x64 Explorer command without registration
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $test = (Resolve-Path 'tests\MediaMatch.ShellExtension.Tests\ExplorerCommandTests.cpp').Path
+          $tools = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -all -products '*' -prerelease -find 'VC\Auxiliary\Build\vcvars64.bat' |
+            Select-Object -First 1
+          if (-not $tools) { throw 'Visual C++ x64 tools not found.' }
+          $package = Get-ChildItem "$env:RUNNER_TEMP\store-package\win-x64" -Depth 1 -File -Filter '*.msix'
+          $folder = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\Explorer command smoke"
+          $zip = [IO.Compression.ZipFile]::OpenRead($package.FullName)
+          try {
+            $dll = $zip.GetEntry('MediaMatch.ExplorerCommand.dll')
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($dll, (Join-Path $folder.FullName $dll.Name))
+          } finally { $zip.Dispose() }
+          Set-Location $folder.FullName
+          & $env:ComSpec /d /c "call `"$tools`" >nul && cl /nologo /std:c++17 /EHsc /MT `"$test`" shell32.lib ole32.lib && ExplorerCommandTests.exe"
 
       - name: Verify and stage the listing folder and Store assets
         id: stage

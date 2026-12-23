@@ -145,10 +145,33 @@ try {
         throw 'Store package must declare only the runFullTrust restricted capability.'
     }
 
+    $namespaces = [Xml.XmlNamespaceManager]::new($manifest.NameTable)
+    $namespaces.AddNamespace('p', $manifest.DocumentElement.NamespaceURI)
+    $namespaces.AddNamespace('com', 'http://schemas.microsoft.com/appx/manifest/com/windows10')
+    $namespaces.AddNamespace('d4', 'http://schemas.microsoft.com/appx/manifest/desktop/windows10/4')
+    $namespaces.AddNamespace('d5', 'http://schemas.microsoft.com/appx/manifest/desktop/windows10/5')
+    $commandId = '37d90f5c-1d56-499f-bd26-a0fc155d986a'
+    $commandDll = 'MediaMatch.ExplorerCommand.dll'
+    $server = $applications[0].SelectNodes(
+        "p:Extensions/com:Extension[@Category='windows.comServer']/com:ComServer/com:SurrogateServer/com:Class", $namespaces)
+    if ($server.Count -ne 1 -or $server[0].GetAttribute('Id') -ne $commandId -or
+        $server[0].GetAttribute('Path') -cne $commandDll -or $server[0].GetAttribute('ThreadingModel') -cne 'STA') {
+        throw "Store package must register the Explorer COM surrogate for $commandDll."
+    }
+    $menus = "p:Extensions/d4:Extension[@Category='windows.fileExplorerContextMenus']/d4:FileExplorerContextMenus"
+    foreach ($itemType in @('*', 'Directory')) {
+        $verbs = $applications[0].SelectNodes("$menus/d5:ItemType[@Type='$itemType']/d5:Verb", $namespaces)
+        if ($verbs.Count -ne 1 -or $verbs[0].GetAttribute('Clsid') -ne $commandId) {
+            throw "Store Explorer verb for '$itemType' must reference the registered COM class."
+        }
+    }
+
     foreach ($name in @(
         'resources.pri',
         'MediaMatch.App.exe',
         'MediaMatch.App.dll',
+        $commandDll,
+        'Assets/AppIcon.ico',
         'MediaMatch.App.deps.json',
         'MediaMatch.App.runtimeconfig.json',
         'Assets/StoreLogo.png',
@@ -163,6 +186,25 @@ try {
             throw "Store payload is missing required entry: $name"
         }
     }
+
+    $command = $zip.GetEntry($commandDll)
+    $stream = $command.Open()
+    $image = [IO.MemoryStream]::new()
+    try {
+        $stream.CopyTo($image)
+        $image.Position = 0
+        $pe = [Reflection.PortableExecutable.PEReader]::new($image)
+        try {
+            $machine = if ($Architecture -eq 'arm64') { 'Arm64' } else { 'Amd64' }
+            $headers = $pe.PEHeaders
+            if ($headers.CoffHeader.Machine.ToString() -ne $machine -or -not $headers.IsDll -or
+                $headers.CorHeader -or $headers.PEHeader.ExportTableDirectory.Size -eq 0) {
+                throw "$commandDll must be a native $Architecture DLL with an export table."
+            }
+        }
+        finally { $pe.Dispose() }
+    }
+    finally { $image.Dispose(); $stream.Dispose() }
 
     if ($VerifyNotices) {
         $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path

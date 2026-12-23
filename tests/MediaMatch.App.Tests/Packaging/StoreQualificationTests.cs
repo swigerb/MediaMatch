@@ -676,15 +676,17 @@ public sealed class StoreQualificationTests : IDisposable
                   <Applications>
                     <Application Id="App" Executable="MediaMatch.App.exe" EntryPoint="Windows.FullTrustApplication">
                       <uap:VisualElements DisplayName="Media Match" />
+                      {ExplorerPackageFixture.Extensions(RepositoryRoot)}
                     </Application>
                   </Applications>
                   <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
                 </Package>
                 """);
+            ExplorerPackageFixture.WriteDll(archive, architecture);
             foreach (var name in new[]
             {
                 "resources.pri", "MediaMatch.App.exe", "MediaMatch.App.dll", "MediaMatch.App.deps.json",
-                "MediaMatch.App.runtimeconfig.json", "Assets/StoreLogo.png",
+                "MediaMatch.App.runtimeconfig.json", "Assets/AppIcon.ico", "Assets/StoreLogo.png",
                 "Assets/Square150x150Logo.scale-200.png", "Assets/Square44x44Logo.scale-200.png",
                 "Assets/Wide310x150Logo.scale-200.png", "Assets/SplashScreen.scale-200.png",
                 "LICENSE.txt", "THIRD_PARTY_NOTICES.md"

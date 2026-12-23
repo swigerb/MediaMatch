@@ -2663,6 +2663,79 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
+    public async Task AddExplorerSelectionAsync_MixedSelection_LoadsOnceWithoutAutoMatchOrChanges()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch explorer ");
+        try
+        {
+            var folder = root.CreateSubdirectory("Film & TV");
+            var video = Path.Combine(folder.FullName, "Film (2026).mkv");
+            var audio = Path.Combine(root.FullName, "--yes.flac");
+            await File.WriteAllTextAsync(video, "film");
+            await File.WriteAllTextAsync(audio, "audio");
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "notes.txt"), "ignored");
+            var preview = new Mock<IRenamePreviewService>();
+            var settings = new Mock<ISettingsRepository>();
+            settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings
+            {
+                OutputFolders = new OutputFolderSettings { MoviesRoot = root.FullName, SeriesRoot = root.FullName }
+            });
+            var vm = new HomeViewModel(null, null, null, NullLogger<HomeViewModel>.Instance, settings.Object, preview.Object)
+            {
+                AutoMatchOnDrop = true
+            };
+
+            (await vm.AddExplorerSelectionAsync([folder.FullName, video, audio])).Should().BeTrue();
+
+            vm.OriginalFiles.Select(row => row.FilePath).Should().BeEquivalentTo([video, audio]);
+            vm.MatchedFiles.Should().BeEmpty();
+            vm.CanApplyRenames.Should().BeFalse();
+            vm.CanMatchFiles.Should().BeTrue();
+            preview.VerifyNoOtherCalls();
+            File.ReadAllText(video).Should().Be("film");
+            File.ReadAllText(audio).Should().Be("audio");
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AddExplorerSelectionAsync_MissingFile_ReportsNoSupportedFiles()
+    {
+        var vm = new HomeViewModel();
+        var missing = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.mkv");
+
+        (await vm.AddExplorerSelectionAsync([missing])).Should().BeFalse();
+
+        vm.StatusMessage.Should().Contain("No new supported media files").And.Contain("File Explorer");
+        vm.OriginalFiles.Should().BeEmpty();
+        vm.IsScanning.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AddExplorerSelectionAsync_UnexpectedSwitch_RejectsEntireSelection()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch explorer ");
+        try
+        {
+            var video = Path.Combine(root.FullName, "Film.mkv");
+            await File.WriteAllTextAsync(video, "film");
+            var vm = new HomeViewModel(null, null, null, NullLogger<HomeViewModel>.Instance);
+
+            (await vm.AddExplorerSelectionAsync([video, "--confirm"])).Should().BeFalse();
+
+            vm.OriginalFiles.Should().BeEmpty();
+            vm.StatusMessage.Should().Contain("No files were added");
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task AddDroppedPathsAsync_MixedRoots_FiltersUnsupportedFilesAndDeduplicates()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_drop_").FullName;

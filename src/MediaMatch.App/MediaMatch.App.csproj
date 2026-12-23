@@ -159,6 +159,22 @@
     <PublishTrimmed>False</PublishTrimmed>
   </PropertyGroup>
 
+  <Target Name="BuildExplorerCommand" BeforeTargets="PrepareForBuild"
+          Condition="'$(WindowsPackageType)' == 'MSIX' and '$(DesignTimeBuild)' != 'true' and
+                     ('$(GenerateAppxPackageOnBuild)' == 'true' or '$(BuildingInsideVisualStudio)' == 'true')"
+          Inputs="..\MediaMatch.ShellExtension\ExplorerCommand.cpp;..\MediaMatch.ShellExtension\ExplorerCommand.h;..\MediaMatch.ShellExtension\ExplorerCommand.def;..\MediaMatch.ShellExtension\BuildExplorerCommand.cmd"
+          Outputs="$(IntermediateOutputPath)MediaMatch.ExplorerCommand.dll">
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <Exec WorkingDirectory="$(IntermediateOutputPath)"
+          Command="&quot;$(MSBuildProjectDirectory)\..\MediaMatch.ShellExtension\BuildExplorerCommand.cmd&quot; &quot;$(PlatformTarget)&quot;" />
+    <ItemGroup>
+      <Content Include="$(IntermediateOutputPath)MediaMatch.ExplorerCommand.dll"
+               Link="MediaMatch.ExplorerCommand.dll" CopyToOutputDirectory="PreserveNewest" />
+      <FileWrites Include="$(IntermediateOutputPath)MediaMatch.ExplorerCommand.dll" />
+      <FileWrites Include="$(IntermediateOutputPath)ExplorerCommand.obj;$(IntermediateOutputPath)ExplorerCommand.exp;$(IntermediateOutputPath)ExplorerCommand.lib" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="ValidateMediaMatchPackagingChannel" BeforeTargets="PrepareForBuild">
     <Error Condition="'$(MediaMatchStore)' == 'true' and '$(MediaMatchVelopack)' == 'true'"
            Text="MediaMatchStore and MediaMatchVelopack cannot be enabled together." />

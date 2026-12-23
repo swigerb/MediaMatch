@@ -52,7 +52,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         Log.Information("Desktop services configured and validated");
     }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         Log.Information("Startup phase {StartupPhase}", "Main window");
         MainWindow = new MainWindow();
@@ -104,6 +104,12 @@ public partial class App : Microsoft.UI.Xaml.Application
                     SettingsViewModel.UpdateTitleBarColors(fe.ActualTheme);
             };
             SettingsViewModel.UpdateTitleBarColors(rootElement.ActualTheme);
+        }
+
+        if (!startupSettings.LoadFailed && !startupSettings.CredentialRecoveryOccurred &&
+            Environment.GetCommandLineArgs() is [_, "--explorer", .. var paths])
+        {
+            await GetService<HomeViewModel>().AddExplorerSelectionAsync(paths);
         }
     }
 

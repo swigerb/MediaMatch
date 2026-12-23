@@ -20,7 +20,7 @@
 
 ---
 
-MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TVMaze, Wikidata, TMDb, TVDb, AniDB, MusicBrainz, and more. The 1.0 scope is Windows 11 x64 and native ARM64 WinUI 3 desktop packages plus a cross-platform CLI. The Windows 11 right-click context menu is excluded.
+MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TVMaze, Wikidata, TMDb, TVDb, AniDB, MusicBrainz, and more. The 1.0 scope is Windows 11 x64 and native ARM64 WinUI 3 desktop packages plus a cross-platform CLI. Post-1.0 Store builds add [Open in Media Match](#shell-extension) to File Explorer.
 
 **TV and movie matching work without a provider key** — TVMaze's public API is available for TV episodes, and Wikidata is available for movie identity when no keyed movie provider matches. Configured TMDb/TVDb providers retain precedence. Provider keys and the datasource apply to the next match without restarting. Valid adjacent NFO/XML sidecars can also match offline. The Settings save confirms **Saved — applies to the next match.**
 > **1.0 scope status:** `1.0.0` is the first stable release, built from Candidate V. Publication does not imply independent native Windows 11 acceptance, which [#138](https://github.com/swigerb/MediaMatch/issues/138) still tracks. The supported scope is the Windows 11 x64 and ARM64 WinUI GUI plus the cross-platform CLI. macOS/Linux GUI heads remain preview with Home **Rename** disabled. See the [1.0.0 release notes](docs/releases/windows-1.0.0.md).
@@ -41,7 +41,7 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates current
 | Live settings | **Preview/source evidence** — production key composition passed the exact-key check 1/1 at source `1bab73972df5a5750d015c3022144ae22d312162`. Walkthrough and native acceptance remain open ([#17](https://github.com/swigerb/MediaMatch/issues/17), [#41](https://github.com/swigerb/MediaMatch/issues/41)) |
 | Undo journal | **Preview** — durable forward/undo transitions, recovery, mutation leases and artifact-ownership checks; no 100-entry truncation ([#15](https://github.com/swigerb/MediaMatch/issues/15)) |
 | Collision preflight | **Preview** — whole-plan collisions are checked before file changes ([#30](https://github.com/swigerb/MediaMatch/issues/30)) |
-| Shell extension | **Excluded** — deferred from this package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
+| Shell extension | **Post-1.0 Store preview** — select files and folders in File Explorer to load them for review. Installed Windows 11 acceptance is pending. |
 | macOS/Linux/Uno and WebAssembly | **GUI preview** — macOS/Linux GUI builds are not the stable desktop target, and Home **Rename** remains disabled there; WebAssembly is not included in 1.0 |
 | CLI contract | **1.0** — shared System.CommandLine commands, structured JSON, exit codes, keyless TVMaze/Wikidata fallbacks and reviewed plans. See [CLI distribution](docs/distribution/cli.md) for the upcoming self-contained builds. |
 | Hosted cross-platform proof | **CI preview** — Linux/macOS Uno builds and cross-platform smoke jobs are implemented; Candidate V packages native Windows x64 and ARM64, Linux ARM64 remains cross-publish-only, and the macOS x64 CLI leg uses `macos-26-intel` with native smoke |
@@ -132,8 +132,8 @@ The following local and registered providers also expose attribution metadata:
 - **Accessibility** — Automation names, keyboard bindings and progress/notification controls are present; full keyboard, Narrator, theme and minimum-window acceptance is not yet certified
 - **Keyboard Shortcuts Dialog** — Press `F1` for a full shortcut reference
 
-### Shell Extension
-- **Excluded from this preview** — Windows 11 File Explorer integration and its registry/context-menu package are deferred ([#20](https://github.com/swigerb/MediaMatch/issues/20)).
+### File Explorer
+- **Open in Media Match** — the [Store preview](#shell-extension) loads a selection into Rename without matching or changing files.
 
 ### Scripting & Automation
 - **Post-Process Components** — Plex/Jellyfin refresh, ffmpeg thumbnail, and custom script implementations exist; preview as gated until production behavior is confirmed
@@ -189,7 +189,7 @@ Neither channel updates the other, and moving between them hasn't been tested ye
 | **macOS/Linux GUI heads** | Preview | Uno Platform preview heads; Home Rename is disabled. |
 | **Web GUI head** | Preview | Build/use support is not included in the supported matrix. |
 | **Microsoft Store MSIX** | Submitted for certification | x64 and native ARM64 in one bundle. Publication on the [official Windows channel](#windows-channels) is not yet verified. |
-| **Shell extension** | Not included | Deferred separately ([#20](https://github.com/swigerb/MediaMatch/issues/20)); no package claim is made. |
+| **Shell extension** | Not included in 1.0 | The next Store MSIX includes the native Windows 11 command. GitHub installers and portable ZIPs do not register it. |
 
 Historical distribution: v0.2.0 published a [Windows CLI ZIP](https://github.com/swigerb/MediaMatch/releases/download/v0.2.0/MediaMatch-CLI-0.2.0-win-x64.zip) and [Synology SPK/QNAP QPKG assets](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0). Those assets are historical and are not 1.0 distribution commitments.
 
@@ -274,7 +274,7 @@ Validated adjacent NFO/XML sidecars, TVMaze episodes, and Wikidata movie identit
 - **Windows GUI**: Windows 11 x64 and native ARM64 in Candidate V's 1.0 scope. The App project declares Windows 10 1809 (`10.0.17763.0`) as its minimum and targets `10.0.26100.0`; source builds require the pinned Windows App SDK and compatible desktop toolchain
 - **macOS**: Xcode (CI pins 26.6); no Mac Catalyst workload is required
 - **Linux**: `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev`
-- Windows App SDK and Windows SDK versions pinned by the App project; use a compatible Visual Studio Windows desktop build toolchain
+- Windows App SDK and Windows SDK versions pinned by the App project; for MSIX packaging and Visual Studio deployment, install the [C++ build tools for the target architecture](docs/distribution/store-readiness.md#build-contract)
 - `ffprobe` on `PATH` (optional — required for MediaInfo Inspector and `{acf}`, `{dovi}`, `{hdr}`, `{resolution}`, `{bitdepth}` tokens)
 
 ### Build & Run
@@ -456,9 +456,18 @@ still be present. Do not share `settings.json` or memory dumps publicly.
 
 ## Shell Extension
 
-**1.0 status: excluded.** The Windows 11 right-click context menu is deferred and is not part of the 1.0 package ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Do not install or expect shell-menu behavior from the 1.0 package.
+**Post-1.0 Microsoft Store preview.** In Windows 11 File Explorer, select one or more
+files or folders, right-click, and choose **Open in Media Match**. The **Rename**
+workspace scans folders recursively, filters unsupported files, and lists each
+supported file once. Choose **Match** when ready. The command doesn't automatically
+match, apply a rename, run a preset, or run a post-action, even if auto-match on drop is on.
 
-When enabled during development, `Organize to Library` requires a non-empty `LibraryRoot` in
+If the selection exceeds the Windows launch limit (32,000 characters for the arguments),
+select the containing folder or use smaller batches. The command never opens a partial batch
+to fit the limit. The 1.0.0.0 submission, GitHub installers, and portable ZIPs don't
+register this command. No separate CLI or registry setup is needed for the MSIX.
+
+The separate legacy registry helper is for development only. Its `Organize to Library` requires a non-empty `LibraryRoot` in
 `%LOCALAPPDATA%\MediaMatch\shell-presets.json` and runs as a preview only. Preset post-actions are
 also suppressed until the reviewed-plan identity gate is available; the shell extension never
 silently uses an input file's parent as a library destination.
@@ -499,7 +508,7 @@ MediaMatch.Infrastructure — Providers (TMDb, TVDb, AniDB, MusicBrainz, AcoustI
 MediaMatch.App            — WinUI 3 desktop application (MVVM, 5 mode panel ViewModels + UserControls,
                             HistoryPage, PresetManager, ExpressionEditor, MediaInfoInspector)
 MediaMatch.CLI            — Spectre.Console command-line interface with match, rename, and config commands
-MediaMatch.ShellExtension — Preview/deferred Windows 11 right-click integration; excluded from 1.0
+MediaMatch.ShellExtension — Native MSIX Explorer command and separate legacy preview helper
 ```
 
 Clean architecture: dependencies flow inward (`App/CLI → Application → Core`; `Infrastructure → Core`).
@@ -537,7 +546,7 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 | **History** | Rename history with session tracking and revert |
 | **Presets** | Preset storage and a toolbar dropdown with keyboard shortcuts |
 | **Undo** | Write-ahead journal with crash reconciliation and cancellation support |
-| **Shell Integration** | Deferred/preview only; excluded from the current package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
+| **Shell Integration** | Post-1.0 Store preview: right-click selected files and folders to open them for review |
 | **Post-Process** | Plex/Jellyfin refresh, ffmpeg thumbnails, and custom scripts; production behavior is gated |
 | **AI/LLM** | OpenAI, Azure OpenAI, and Ollama components; availability and end-to-end behavior are not release-qualified |
 | **Performance** | Parallel scanning, network-path and lazy-resolution components; not uniformly wired into every workflow |

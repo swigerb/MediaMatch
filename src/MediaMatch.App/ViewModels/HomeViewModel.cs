@@ -4603,11 +4603,26 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         return Task.FromResult(false);
     }
 
+    internal Task<bool> AddExplorerSelectionAsync(string[] paths)
+    {
+        if (paths.Length == 0 || paths.Any(path =>
+                !Path.IsPathFullyQualified(path) || path.IndexOfAny(['\0', '\r', '\n', '"']) >= 0))
+        {
+            StatusMessage = "File Explorer did not provide valid file or folder paths. No files were added.";
+            _notificationService?.ShowWarning(StatusMessage);
+            return Task.FromResult(false);
+        }
+
+        if (CanAcceptDrop) return QueueDropAsync(paths, fromExplorer: true);
+        _notificationService?.ShowWarning("Rename is busy. No files were added from File Explorer.");
+        return Task.FromResult(false);
+    }
+
     internal void ReportDropRefused() =>
         _notificationService?.ShowWarning(
             "Rename is busy or its input changed. No files were added. Return to Rename and try the drop again.");
 
-    private async Task<bool> QueueDropAsync(IEnumerable<string> paths)
+    private async Task<bool> QueueDropAsync(IEnumerable<string> paths, bool fromExplorer = false)
     {
         var gateAcquired = false;
         var terminalStatus = string.Empty;
@@ -4615,7 +4630,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         {
             BeginOperation(Work.Drop);
             IsScanning = true;
-            StatusMessage = "Adding dropped items...";
+            StatusMessage = fromExplorer ? "Adding items from File Explorer..." : "Adding dropped items...";
         }
         try
         {
@@ -4639,11 +4654,15 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
             var selectedFolder = scanRoots.FirstOrDefault(Directory.Exists);
             if (selectedFolder is not null)
+            {
                 SelectedFolder = selectedFolder;
+                StatusMessage = $"Scanning {Path.GetFileName(selectedFolder)}...";
+            }
+            else if (!fromExplorer)
+            {
+                StatusMessage = "Adding dropped files...";
+            }
 
-            StatusMessage = selectedFolder is null
-                ? "Adding dropped files..."
-                : $"Scanning {Path.GetFileName(selectedFolder)}...";
             var beforeCount = OriginalFiles.Count;
             var discoveredPaths = await Task.Run(() =>
                 _mediaFileDiscovery.ScanMany(
@@ -4659,22 +4678,31 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
             if (OriginalFiles.Count > beforeCount)
             {
-                _autoMatchAfterDropBatch |= OriginalFiles.Skip(beforeCount).Any(row => row.IsSelected);
+                _autoMatchAfterDropBatch |= !fromExplorer && OriginalFiles.Skip(beforeCount).Any(row => row.IsSelected);
             }
             else
             {
-                _notificationService?.ShowWarning(
-                    "No new supported media files were found in the dropped items.");
-                terminalStatus =
-                    "No new supported media files were found in the dropped items.";
+                terminalStatus = fromExplorer
+                    ? "No new supported media files were found in the File Explorer selection."
+                    : "No new supported media files were found in the dropped items.";
+                _notificationService?.ShowWarning(terminalStatus);
                 return false;
             }
             return true;
         }
         catch (Exception ex)
         {
-            ReportDroppedItemsError(ex);
-            terminalStatus = "Could not add the dropped items. Check Logs & Diagnostics for details.";
+            if (fromExplorer)
+            {
+                _logger.LogError(ex, "Failed to add the File Explorer selection");
+                terminalStatus = "Could not add the File Explorer selection. Check Logs & Diagnostics for details.";
+                _notificationService?.ShowError(terminalStatus);
+            }
+            else
+            {
+                ReportDroppedItemsError(ex);
+                terminalStatus = "Could not add the dropped items. Check Logs & Diagnostics for details.";
+            }
             return false;
         }
         finally
