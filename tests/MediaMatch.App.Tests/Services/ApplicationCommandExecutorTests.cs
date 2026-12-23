@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using FluentAssertions;
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Expressions;
@@ -3019,7 +3020,9 @@ public sealed class ApplicationCommandExecutorTests
         var checksum = new ChecksumService();
         var reviewedGuard = new ReviewedPlanExecutionGuard(checksum);
         var reviewedPlans = new ReviewedPlanService(checksum, reviewedGuard);
-        await reviewedPlans.SaveAsync(CreatePlan(source, destination), planPath);
+        var plan = CreatePlan(source, destination);
+        await reviewedPlans.SaveAsync(plan, planPath);
+        var audit = new RenameAuditLog(root.FullName);
         using var boundary = new MutationBoundary();
         var organization = new FileOrganizationService(
             Mock.Of<IRenamePreviewService>(),
@@ -3029,7 +3032,7 @@ public sealed class ApplicationCommandExecutorTests
         var executor = CreateExecutor(
             Mock.Of<ISettingsRepository>(),
             organization,
-            reviewedPlans);
+            reviewedPlans, auditLog: audit);
 
         try
         {
@@ -3040,6 +3043,11 @@ public sealed class ApplicationCommandExecutorTests
             result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
             File.Exists(source).Should().BeFalse();
             (await File.ReadAllTextAsync(destination)).Should().Be("media");
+            var record = JsonSerializer.Deserialize<JsonElement>((await File.ReadAllLinesAsync(audit.FilePath)).Single());
+            record.GetProperty("batchId").GetGuid().Should().Be(plan.Id);
+            record.GetProperty("host").GetString().Should().Be("console");
+            record.GetProperty("event").GetString().Should().Be("apply");
+            record.GetProperty("items")[0].GetProperty("result").GetString().Should().Be("applied");
         }
         finally
         {
@@ -3346,7 +3354,8 @@ public sealed class ApplicationCommandExecutorTests
         IReadOnlyList<ISubtitleProvider>? subtitleProviders = null,
         IReadOnlyList<IPostProcessAction>? postActions = null,
         IProviderFailureDiagnostics? providerFailureDiagnostics = null,
-        IUndoService? undoService = null)
+        IUndoService? undoService = null,
+        IRenameAuditLog? auditLog = null)
     {
         var detector = new MediaDetector();
         var discovery = new MediaFileDiscovery(new MediaPathFilter());
@@ -3375,7 +3384,8 @@ public sealed class ApplicationCommandExecutorTests
             metadataRequestContext ?? Mock.Of<IMetadataRequestContext>(),
             postActions,
             providerFailureDiagnostics,
-            undoService: undoService);
+            undoService: undoService,
+            auditLog: auditLog);
     }
 
     private static CommandExecutionContext CreateContext(

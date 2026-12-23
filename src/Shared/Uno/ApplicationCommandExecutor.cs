@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using System.Text.Json;
 using MediaMatch.Application.Commands;
 using MediaMatch.Application.Detection;
@@ -57,6 +58,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private readonly IProviderCacheStatistics? _providerCacheStatistics;
     private readonly LocalImdbIndexCommandService? _localImdbCommands;
     private readonly IUndoService? _undoService;
+    private readonly IRenameAuditLog? _auditLog;
 
     public ApplicationCommandExecutor(
         IMediaAnalysisService analysisService,
@@ -64,7 +66,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         ISettingsRepository settingsRepository,
         ILiveSettingsService liveSettings,
         MediaFileDiscovery discovery,
-        ProductionWorkflowSettings workflowSettings,
+        IRenameRequestPlanner workflowSettings,
         MediaDetector mediaDetector,
         IRenamePreviewService previewService,
         IFileOrganizationService organizationService,
@@ -81,7 +83,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         IProviderKeyValidator? providerKeyValidator = null,
         ISecureCredentialStore? credentialStore = null,
         IProviderCacheStatistics? providerCacheStatistics = null,
-        IUndoService? undoService = null)
+        IUndoService? undoService = null,
+        IRenameAuditLog? auditLog = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
@@ -106,6 +109,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         _providerCacheStatistics = providerCacheStatistics;
         _localImdbCommands = localImdbCommands;
         _undoService = undoService;
+        _auditLog = auditLog;
     }
 
     public async Task<CommandExecutionResult> ExecuteAsync(
@@ -572,6 +576,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
 
             var savePath = Resolve(context.WorkingDirectory, request.SavePlanPath);
             await _reviewedPlans.SaveAsync(plans[0], savePath, ct).ConfigureAwait(false);
+            await AuditRenameAsync(writer, plans[0].Id, plans[0].Action, RenameAuditEvents.Plan, items, 0);
             return CommandExecutionResult.SuccessWithItems(
                 request.Command,
                 CreatePlanResult(
@@ -646,8 +651,10 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         var results = await _reviewedPlans
             .ApplyAsync(plan, _organizationService, ct)
             .ConfigureAwait(false);
-        await WritePlanAsync(writer, results, ct);
         var failed = results.Count(result => !result.Success);
+        await AuditRenameAsync(writer, plan.Id, plan.Action, RenameAuditEvents.Apply, results,
+            failed == 0 ? MediaMatchExitCodes.Success : MediaMatchExitCodes.OperationalFailure);
+        await WritePlanAsync(writer, results, ct);
         return failed == 0
             ? CommandExecutionResult.SuccessWithItems(
                 request.Command,
@@ -659,6 +666,38 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 MediaMatchExitCodes.OperationalFailure,
                 CreatePlanResult(plan, results, dryRun: false, applied: true),
                 $"{failed} reviewed item(s) failed.");
+    }
+
+    private async Task AuditRenameAsync(
+        CommandEventWriter writer,
+        Guid batchId,
+        RenameAction action,
+        string operation,
+        IReadOnlyList<FileOrganizationResult> results,
+        int exitCode)
+    {
+        if (_auditLog is null)
+            return;
+
+        var version = typeof(ApplicationCommandExecutor).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
+        var items = results.Select(result => new RenameAuditItem(
+            result.OriginalPath, result.NewPath, action.ToString().ToLowerInvariant(),
+            operation == RenameAuditEvents.Plan
+                ? result.Success ? "planned" : "unmatched"
+                : result.Success ? "applied" : "failed")).ToArray();
+        try
+        {
+            await _auditLog.AppendAsync(new RenameAuditRecord(
+                DateTimeOffset.UtcNow, batchId, operation, RenameAuditHosts.Console, version, items, exitCode),
+                CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
+        {
+            await writer.WriteMessageAsync(
+                "Could not write the rename audit log. Check folder permissions.",
+                CommandMessageSeverity.Warning);
+        }
     }
 
     private async Task<CommandExecutionResult> ExecuteSubtitleAsync(

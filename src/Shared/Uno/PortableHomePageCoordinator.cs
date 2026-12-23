@@ -23,7 +23,7 @@ internal sealed class PortableHomePageCoordinator
     public PortableHomePageCoordinator(
         IRenamePreviewService previewService,
         ISettingsRepository settingsRepository,
-        ProductionWorkflowSettings? workflowSettings = null)
+        IRenameRequestPlanner? workflowSettings = null)
     {
         _previewService = previewService;
         _settingsRepository = settingsRepository;

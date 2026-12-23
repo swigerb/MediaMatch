@@ -188,6 +188,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<UndoService>();
         services.AddSingleton<IUndoService>(sp => sp.GetRequiredService<UndoService>());
         services.AddSingleton<IUndoJournalService>(sp => sp.GetRequiredService<UndoService>());
+        services.AddSingleton<IRenameAuditLog>(new RenameAuditLog(paths.SettingsDirectory));
         services.AddSingleton<MetadataProviderChain>();
         services.AddSingleton<Application.Detection.MusicDetector>();
         services.AddSingleton<IChecksumService, ChecksumService>();
