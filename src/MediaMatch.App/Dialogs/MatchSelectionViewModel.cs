@@ -117,7 +117,7 @@ public partial class MatchSelectionViewModel : ObservableObject
     public ObservableCollection<string> MediaTypeNames { get; } = ["Movie", "TV"];
 
     // Keep provider selection keyed by Movie/TV, never by translated display text.
-    public IReadOnlyList<string> MediaTypeLabels { get; } = [UiText.Get("ReviewMovie"), UiText.Get("ReviewTv")];
+    public string[] MediaTypeLabels { get; } = [UiText.Get("ReviewMovie"), UiText.Get("ReviewTv")];
 
     public int SelectedMediaTypeIndex
     {
