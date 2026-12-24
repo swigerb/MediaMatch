@@ -33,15 +33,22 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
     public partial string StatusText { get; set; } = UiText.Get("ConfigNotInstalled");
 
     [ObservableProperty]
-    public partial string ProgressText { get; set; } = string.Empty;
+    [NotifyPropertyChangedFor(nameof(DownloadBarValue))]
+    [NotifyPropertyChangedFor(nameof(IsDownloadIndeterminate))]
+    public partial double? DownloadPercent { get; set; }
 
     [ObservableProperty]
-    public partial string ProgressPhase { get; set; } = string.Empty;
+    [NotifyPropertyChangedFor(nameof(IsDownloadIndeterminate))]
+    public partial string DownloadText { get; set; } = string.Empty;
+
+    /// <summary>Gets the indexing stage: Waiting, Indexing, Rebuilding, Finalizing, Complete or Cancelled.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsIndexIndeterminate))]
+    [NotifyPropertyChangedFor(nameof(IndexBarValue))]
+    public partial string IndexStage { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ProgressBarValue))]
-    [NotifyPropertyChangedFor(nameof(IsProgressIndeterminate))]
-    public partial double? ProgressPercent { get; set; }
+    public partial string IndexText { get; set; } = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DownloadActionText))]
@@ -57,9 +64,16 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
 
     public bool CanRemove => !IsBusy && IsInstalled;
 
-    public double ProgressBarValue => ProgressPercent ?? 0;
+    public double DownloadBarValue => DownloadPercent ?? 0;
 
-    public bool IsProgressIndeterminate => !ProgressPercent.HasValue;
+    // Only an in-flight download without a known size has no measurable range.
+    public bool IsDownloadIndeterminate =>
+        !DownloadPercent.HasValue && !string.IsNullOrEmpty(DownloadText);
+
+    // Title counts have no known total, so indexing stages show activity rather than a range.
+    public bool IsIndexIndeterminate => IndexStage is "Indexing" or "Rebuilding" or "Finalizing";
+
+    public double IndexBarValue => IndexStage == "Complete" ? 100 : 0;
 
     public string DownloadActionText => NeedsRepair
         ? UiText.Get("ConfigRepair")
@@ -118,12 +132,9 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
             IsBusy = true;
             _operationCancellation = new CancellationTokenSource();
             ClearError();
-            SetProgress("Preparing", null, UiText.Get("ConfigIndexPreparing"));
-            var progress = new Progress<LocalImdbIndexProgress>(
-                item => SetProgress(
-                    item.Phase,
-                    GetProgressPercent(item.Completed, item.Total),
-                    FormatProgress(item)));
+            SetDownload(0, UiText.Get("ConfigIndexPreparing"));
+            SetIndex("Waiting", UiText.Get("ConfigIndexWaiting"));
+            var progress = new Progress<LocalImdbIndexProgress>(ApplyProgress);
             var result = await _commands
                 .UpdateAsync(
                     IncludeTv,
@@ -143,10 +154,7 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
         }
         catch (OperationCanceledException)
         {
-            SetProgress(
-                "Cancelled",
-                null,
-                UiText.Get("ConfigIndexCancelled"));
+            SetIndex("Cancelled", UiText.Get("ConfigIndexCancelled"));
             await RefreshStatusAfterFailureAsync();
         }
         catch (Exception ex)
@@ -248,33 +256,70 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
                 ? UiText.Get("ConfigIndexAccessFailed")
                 : UiText.Get("ConfigIndexReadFailed");
 
-    private static string FormatProgress(LocalImdbIndexProgress item) => item.Phase switch
+    private void ApplyProgress(LocalImdbIndexProgress item)
     {
-        "Downloading" when item.Message == "Downloading IMDb title dataset..." =>
-            UiText.Get("ConfigDownloadingDataset"),
-        "Downloading" when item.Total is long total =>
-            UiText.Format("ConfigDownloadingOf", item.Completed / 1_000_000d, total / 1_000_000d),
-        "Downloading" => UiText.Format("ConfigDownloading", item.Completed / 1_000_000d),
-        "Indexing" when item.Completed == 0 => UiText.Get("ConfigIndexing"),
-        "Indexing" => UiText.Format("ConfigIndexingCount", item.Completed),
-        "Finalizing" when item.Message == "Rebuilding search index..." => UiText.Get("ConfigRebuilding"),
-        "Finalizing" => UiText.Get("ConfigFinalizing"),
-        "Complete" => UiText.Format("ConfigInstalledCount", item.Completed),
-        _ => item.Message
-    };
-
-    private void SetProgress(
-        string phase,
-        double? percent,
-        string message)
-    {
-        ProgressPhase = phase;
-        ProgressPercent = percent;
-        ProgressText = message;
+        switch (item.Phase)
+        {
+            case "Downloading" when item.Total is long total && total > 0 && item.Completed >= total:
+                SetDownload(100, UiText.Format("ConfigDownloadComplete", total / 1_000_000d));
+                break;
+            case "Downloading" when item.Message == "Downloading IMDb title dataset...":
+                SetDownload(0, UiText.Get("ConfigDownloadingDataset"));
+                break;
+            case "Downloading" when item.Total is long total:
+                SetDownload(
+                    GetProgressPercent(item.Completed, total),
+                    UiText.Format("ConfigDownloadingOf", item.Completed / 1_000_000d, total / 1_000_000d));
+                break;
+            case "Downloading":
+                SetDownload(null, UiText.Format("ConfigDownloading", item.Completed / 1_000_000d));
+                break;
+            case "Indexing":
+                SetIndex(
+                    "Indexing",
+                    item.Completed == 0
+                        ? UiText.Get("ConfigIndexing")
+                        : UiText.Format("ConfigIndexingCount", item.Completed));
+                break;
+            case "Finalizing":
+                CompleteDownload();
+                SetIndex(
+                    item.Message == "Rebuilding search index..." ? "Rebuilding" : "Finalizing",
+                    item.Message == "Rebuilding search index..."
+                        ? UiText.Get("ConfigRebuilding")
+                        : UiText.Get("ConfigFinalizing"));
+                break;
+            case "Complete":
+                CompleteDownload();
+                SetIndex("Complete", UiText.Format("ConfigInstalledCount", item.Completed));
+                break;
+        }
     }
 
-    private void ClearProgress() =>
-        SetProgress(string.Empty, null, string.Empty);
+    // The indexer consumes the download stream, so any later stage means every byte arrived.
+    private void CompleteDownload()
+    {
+        if (DownloadPercent != 100)
+            SetDownload(100, UiText.Get("ConfigDownloadDone"));
+    }
+
+    private void SetDownload(double? percent, string text)
+    {
+        DownloadPercent = percent;
+        DownloadText = text;
+    }
+
+    private void SetIndex(string stage, string text)
+    {
+        IndexStage = stage;
+        IndexText = text;
+    }
+
+    private void ClearProgress()
+    {
+        SetDownload(null, string.Empty);
+        SetIndex(string.Empty, string.Empty);
+    }
 
     private static double? GetProgressPercent(long completed, long? total) =>
         total is > 0

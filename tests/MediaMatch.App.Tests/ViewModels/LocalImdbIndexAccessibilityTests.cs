@@ -37,6 +37,7 @@ public sealed class LocalImdbIndexAccessibilityTests
         foreach (var elementName in new[]
                  {
                      "LocalImdbIndexStatus",
+                     "LocalImdbDownloadProgressText",
                      "LocalImdbIndexProgressText",
                      "LocalImdbIndexError"
                  })
@@ -79,6 +80,7 @@ public sealed class LocalImdbIndexAccessibilityTests
         foreach (var elementName in new[]
                  {
                      "LocalImdbIndexStatus",
+                     "LocalImdbDownloadProgressText",
                      "LocalImdbIndexProgressText"
                  })
         {
@@ -90,34 +92,57 @@ public sealed class LocalImdbIndexAccessibilityTests
     }
 
     [Fact]
-    public void LocalImdbIndexProgress_UsesExactRangeValueAndBoundedAnnouncements()
+    public void LocalImdbIndexProgress_DownloadAndIndexUseSeparateExactBars()
     {
         var document = XDocument.Parse(
             Read("src/MediaMatch.App/Controls/LocalImdbIndexControl.xaml"));
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
-        var progressBar = document.Descendants()
+        XElement ById(string automationId) => document.Descendants()
             .Single(element =>
-                (string?)element.Attribute("AutomationProperties.AutomationId") ==
-                "LocalImdbIndexProgress");
-        var progressText = document.Descendants()
-            .Single(element =>
-                (string?)element.Attribute(xamlNamespace + "Name") ==
-                "LocalImdbIndexProgressText");
+                (string?)element.Attribute("AutomationProperties.AutomationId") == automationId);
 
-        ((string?)progressBar.Attribute("Value")).Should().Be(
-            "{x:Bind ViewModel.ProgressBarValue, Mode=OneWay}",
-            "the ProgressBar range value must stay exact as the visual bar updates");
-        ((string?)progressBar.Attribute("AutomationProperties.Name")).Should().Be(
-            "Local IMDb index update progress",
-            "the range pattern, not a throttled Name, owns the exact numeric value");
-        progressText.Attribute("AutomationProperties.Name").Should().BeNull(
-            "the live-region Name must not freeze at an announcement milestone");
+        var download = ById("LocalImdbDownloadProgress");
+        var index = ById("LocalImdbIndexProgress");
+        download.Name.LocalName.Should().Be("AccessibleProgressBar");
+        index.Name.LocalName.Should().Be("AccessibleProgressBar");
+        ((string?)download.Attribute("Value")).Should().Be(
+            "{x:Bind ViewModel.DownloadBarValue, Mode=OneWay}",
+            "the download range value must stay exact as bytes arrive");
+        ((string?)download.Attribute("IsIndeterminate")).Should().Be(
+            "{x:Bind ViewModel.IsDownloadIndeterminate, Mode=OneWay}");
+        ((string?)index.Attribute("IsIndeterminate")).Should().Be(
+            "{x:Bind ViewModel.IsIndexIndeterminate, Mode=OneWay}",
+            "indexing has its own bar so it never flips the download bar's state");
+        ((string?)download.Attribute("AutomationProperties.Name")).Should().Be(
+            "IMDb dataset download progress");
+        ((string?)index.Attribute("AutomationProperties.Name")).Should().Be(
+            "IMDb title index progress");
+        foreach (var textName in new[] { "LocalImdbDownloadProgressText", "LocalImdbIndexProgressText" })
+        {
+            document.Descendants()
+                .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == textName)
+                .Attribute("AutomationProperties.Name").Should().BeNull(
+                    "the live-region Name must not freeze at an announcement milestone");
+        }
         Read("src/MediaMatch.App/Controls/LocalImdbIndexControl.xaml.cs")
             .Should().NotContain(
                 "AutomationProperties.SetName(",
                 "manual Name updates would lag the exact ProgressBar range value");
     }
+
+    [Theory]
+    [InlineData("BusyIMDb title index progress", "IMDb title index progress", "Busy, IMDb title index progress")]
+    [InlineData("Busy IMDb title index progress", "IMDb title index progress", "Busy, IMDb title index progress")]
+    [InlineData("Beschäftigt:Fortschritt", "Fortschritt", "Beschäftigt: Fortschritt")]
+    [InlineData("IMDb title index progress", "IMDb title index progress", "IMDb title index progress")]
+    [InlineData("Busy", "", "Busy")]
+    [InlineData("Other name", "IMDb title index progress", "Other name")]
+    public void ProgressBarAccessibleName_SeparatesTheWinUiStatePrefix(
+        string peerName,
+        string authoredName,
+        string expected) =>
+        ProgressBarAccessibleName.Separate(peerName, authoredName).Should().Be(expected);
 
     [Fact]
     public void AppXaml_LiveRegionsDoNotUseStaticNames()
@@ -208,64 +233,73 @@ public sealed class LocalImdbIndexAccessibilityTests
     }
 
     [Fact]
-    public void Decide_StatusProgressAndError_RoutesLiveRegions()
+    public void Decide_StatusDownloadIndexAndError_RoutesLiveRegions()
     {
         var policy = new LocalImdbIndexAnnouncementPolicy();
 
-        policy.Decide(
-                nameof(LocalImdbIndexViewModel.StatusText),
-                string.Empty,
-                null,
-                string.Empty,
-                string.Empty)
+        policy.Decide(nameof(LocalImdbIndexViewModel.StatusText), null, "", "", "")
             .Should().Be(LocalImdbIndexLiveRegion.Status);
-        policy.Decide(
-                nameof(LocalImdbIndexViewModel.ProgressText),
-                "Preparing",
-                null,
-                "Preparing index download...",
-                string.Empty)
-            .Should().Be(LocalImdbIndexLiveRegion.Progress);
-        policy.Decide(
-                nameof(LocalImdbIndexViewModel.ErrorText),
-                "Preparing",
-                null,
-                "Preparing index download...",
-                "Download failed")
+        policy.Decide(nameof(LocalImdbIndexViewModel.DownloadText), 0, "Preparing index download...", "Waiting", "")
+            .Should().Be(LocalImdbIndexLiveRegion.Download);
+        policy.Decide(nameof(LocalImdbIndexViewModel.IndexText), 0, "Preparing index download...", "Waiting", "")
+            .Should().Be(LocalImdbIndexLiveRegion.None, "waiting is visual only");
+        policy.Decide(nameof(LocalImdbIndexViewModel.IndexText), 5, "Downloading...", "Indexing", "")
+            .Should().Be(LocalImdbIndexLiveRegion.Index);
+        policy.Decide(nameof(LocalImdbIndexViewModel.ErrorText), 5, "Downloading...", "Indexing", "Download failed")
             .Should().Be(LocalImdbIndexLiveRegion.Error);
+        policy.Decide(nameof(LocalImdbIndexViewModel.DownloadPercent), 5, "Downloading...", "Indexing", "")
+            .Should().Be(LocalImdbIndexLiveRegion.None);
     }
 
     [Fact]
-    public void Decide_Progress_ThrottlesNumericValuesUnderGermanCulture()
+    public void Decide_InterleavedDownloadAndIndexing_AnnouncesMilestonesAndStagesOnly()
+    {
+        var policy = new LocalImdbIndexAnnouncementPolicy();
+        var announcements = new List<(LocalImdbIndexLiveRegion Region, string Key)>();
+
+        Observe(nameof(LocalImdbIndexViewModel.DownloadText), 0, "Waiting");
+        Observe(nameof(LocalImdbIndexViewModel.IndexText), 0, "Waiting");
+        for (var step = 1; step <= 2_000; step++)
+        {
+            var percent = step / 20d;
+            Observe(nameof(LocalImdbIndexViewModel.DownloadText), percent, "Indexing");
+            Observe(nameof(LocalImdbIndexViewModel.IndexText), percent, "Indexing");
+        }
+        Observe(nameof(LocalImdbIndexViewModel.IndexText), 100, "Rebuilding");
+        Observe(nameof(LocalImdbIndexViewModel.IndexText), 100, "Finalizing");
+
+        announcements.Where(item => item.Region == LocalImdbIndexLiveRegion.Download)
+            .Select(item => item.Key)
+            .Should().Equal("0", "10", "20", "30", "40", "50", "60", "70", "80", "90", "100");
+        announcements.Where(item => item.Region == LocalImdbIndexLiveRegion.Index)
+            .Select(item => item.Key)
+            .Should().Equal("Indexing", "Rebuilding", "Finalizing");
+        announcements.Should().HaveCount(14, "4,000 streamed updates must not flood the screen reader");
+
+        void Observe(string property, double percent, string stage)
+        {
+            var region = policy.Decide(property, percent, $"Downloading... {percent}", stage, string.Empty);
+            if (region != LocalImdbIndexLiveRegion.None)
+            {
+                announcements.Add((region, region == LocalImdbIndexLiveRegion.Download
+                    ? ((int)percent / 10 * 10).ToString(CultureInfo.InvariantCulture)
+                    : stage));
+            }
+        }
+    }
+
+    [Fact]
+    public void Decide_DownloadThrottlesNumericValuesUnderGermanCulture()
     {
         var previousCulture = CultureInfo.CurrentCulture;
         try
         {
-            CultureInfo.CurrentCulture =
-                CultureInfo.GetCultureInfo("de-DE");
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
             var policy = new LocalImdbIndexAnnouncementPolicy();
 
-            policy.Decide(
-                    nameof(LocalImdbIndexViewModel.ProgressText),
-                    "Downloading",
-                    9.99,
-                    "Downloading... 1.000,0 / 10.000,0 MB",
-                    string.Empty)
-                .Should().Be(LocalImdbIndexLiveRegion.Progress);
-            policy.Decide(
-                    nameof(LocalImdbIndexViewModel.ProgressText),
-                    "Downloading",
-                    9.999,
-                    "Downloading... 1.001,0 / 10.000,0 MB",
-                    string.Empty)
-                .Should().Be(LocalImdbIndexLiveRegion.None);
-            policy.Decide(
-                    nameof(LocalImdbIndexViewModel.ProgressText),
-                    "Downloading",
-                    10,
-                    "Downloading... 1.100,0 / 11.000,0 MB",
-                    string.Empty)
-                .Should().Be(LocalImdbIndexLiveRegion.Progress);
+            DecideDownload(policy, 9.99).Should().Be(LocalImdbIndexLiveRegion.Download);
+            DecideDownload(policy, 9.999).Should().Be(LocalImdbIndexLiveRegion.None);
+            DecideDownload(policy, 10).Should().Be(LocalImdbIndexLiveRegion.Download);
         }
         finally
         {
@@ -273,52 +307,21 @@ public sealed class LocalImdbIndexAccessibilityTests
         }
     }
 
-    [Theory]
-    [InlineData(0, true)]
-    [InlineData(9.99, false)]
-    [InlineData(10, true)]
-    [InlineData(19.99, false)]
-    [InlineData(20, true)]
-    [InlineData(99.99, false)]
-    [InlineData(100, true)]
-    public void Decide_Progress_AnnouncesOnlyTenPercentMilestones(
-        double percent,
-        bool shouldAnnounce)
-    {
-        var policy = new LocalImdbIndexAnnouncementPolicy();
-        if (percent > 0)
-        {
-            var previousMilestone = (int)percent / 10 * 10;
-            var lastSeededMilestone = shouldAnnounce
-                ? previousMilestone - 10
-                : previousMilestone;
-            for (var start = 0; start <= lastSeededMilestone; start += 10)
-                DecideProgress(policy, start).Should()
-                    .Be(LocalImdbIndexLiveRegion.Progress);
-        }
-
-        DecideProgress(policy, percent).Should().Be(
-            shouldAnnounce
-                ? LocalImdbIndexLiveRegion.Progress
-                : LocalImdbIndexLiveRegion.None);
-    }
-
     [Fact]
     public void Decide_AfterProgressClears_ReannouncesNewOperation()
     {
         var policy = new LocalImdbIndexAnnouncementPolicy();
 
-        DecideProgress(policy, 20).Should()
-            .Be(LocalImdbIndexLiveRegion.Progress);
-        policy.Decide(
-                nameof(LocalImdbIndexViewModel.ProgressText),
-                string.Empty,
-                null,
-                string.Empty,
-                string.Empty)
+        DecideDownload(policy, 20).Should().Be(LocalImdbIndexLiveRegion.Download);
+        policy.Decide(nameof(LocalImdbIndexViewModel.IndexText), 20, "x", "Indexing", "")
+            .Should().Be(LocalImdbIndexLiveRegion.Index);
+        policy.Decide(nameof(LocalImdbIndexViewModel.DownloadText), null, "", "", "")
             .Should().Be(LocalImdbIndexLiveRegion.None);
-        DecideProgress(policy, 20).Should()
-            .Be(LocalImdbIndexLiveRegion.Progress);
+        policy.Decide(nameof(LocalImdbIndexViewModel.IndexText), null, "", "", "")
+            .Should().Be(LocalImdbIndexLiveRegion.None);
+        DecideDownload(policy, 20).Should().Be(LocalImdbIndexLiveRegion.Download);
+        policy.Decide(nameof(LocalImdbIndexViewModel.IndexText), 20, "x", "Indexing", "")
+            .Should().Be(LocalImdbIndexLiveRegion.Index);
     }
 
     [Fact]
@@ -336,14 +339,14 @@ public sealed class LocalImdbIndexAccessibilityTests
             .Be(LocalImdbIndexLiveRegion.Error);
     }
 
-    private static LocalImdbIndexLiveRegion DecideProgress(
+    private static LocalImdbIndexLiveRegion DecideDownload(
         LocalImdbIndexAnnouncementPolicy policy,
         double percent) =>
         policy.Decide(
-            nameof(LocalImdbIndexViewModel.ProgressText),
-            "Downloading",
+            nameof(LocalImdbIndexViewModel.DownloadText),
             percent,
             $"Downloading... {percent} MB",
+            "Indexing",
             string.Empty);
 
     private static LocalImdbIndexLiveRegion DecideError(
@@ -351,8 +354,8 @@ public sealed class LocalImdbIndexAccessibilityTests
         string error) =>
         policy.Decide(
             nameof(LocalImdbIndexViewModel.ErrorText),
-            string.Empty,
             null,
+            string.Empty,
             string.Empty,
             error);
 

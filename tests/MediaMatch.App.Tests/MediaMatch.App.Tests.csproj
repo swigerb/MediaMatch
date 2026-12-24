@@ -71,6 +71,7 @@
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SettingsViewModel.cs" Link="LinkedSources\SettingsViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\LocalImdbIndexViewModel.cs" Link="LinkedSources\LocalImdbIndexViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\LocalImdbIndexAnnouncementPolicy.cs" Link="LinkedSources\LocalImdbIndexAnnouncementPolicy.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\ProgressBarAccessibleName.cs" Link="LinkedSources\ProgressBarAccessibleName.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\LiveRegionAnnouncementPolicy.cs" Link="LinkedSources\LiveRegionAnnouncementPolicy.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\LiveRegionAnnouncementObserver.cs" Link="LinkedSources\LiveRegionAnnouncementObserver.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\HomeStatusAnnouncementPolicy.cs" Link="LinkedSources\HomeStatusAnnouncementPolicy.cs" />

@@ -50,15 +50,21 @@ public sealed partial class LocalImdbIndexControl : UserControl
     {
         var target = _announcementPolicy.Decide(
             e.PropertyName,
-            ViewModel.ProgressPhase,
-            ViewModel.ProgressPercent,
-            ViewModel.ProgressText,
+            ViewModel.DownloadPercent,
+            ViewModel.DownloadText,
+            ViewModel.IndexStage,
             ViewModel.ErrorText);
-        if (target == LocalImdbIndexLiveRegion.Progress)
+        if (target == LocalImdbIndexLiveRegion.Download)
+        {
+            LiveRegionAnnouncer.Raise(
+                LocalImdbDownloadProgressText,
+                ViewModel.DownloadText);
+        }
+        else if (target == LocalImdbIndexLiveRegion.Index)
         {
             LiveRegionAnnouncer.Raise(
                 LocalImdbIndexProgressText,
-                ViewModel.ProgressText);
+                ViewModel.IndexText);
         }
         else if (target == LocalImdbIndexLiveRegion.Status)
         {

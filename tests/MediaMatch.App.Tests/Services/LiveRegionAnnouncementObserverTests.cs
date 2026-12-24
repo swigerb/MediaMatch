@@ -227,6 +227,37 @@ public sealed class LiveRegionAnnouncementObserverTests
     }
 
     [Fact]
+    public void HomeStatusPolicy_RenameModeLeavesStartToInfoBarAndAnnouncesSettledStatus()
+    {
+        var policy = new HomeStatusAnnouncementPolicy();
+        var provider = new object();
+        var announcements = new List<string>();
+
+        // HomePage passes isLoading: true for Rename because its InfoBar announces "Working" on open.
+        Observe(false, "No files loaded. Add files to begin.");
+        Observe(true, "Adding files from File Explorer...");
+        Observe(true, "250 file(s) loaded");
+        Observe(false, "500 file(s) loaded");
+        Observe(true, "Matching 500 files...");
+        Observe(false, "Preview ready: 500/500 valid.");
+        Observe(false, "Review changed.");
+        Observe(false, "499 file(s) loaded");
+        Observe(false, "No files loaded. Add files to begin.");
+
+        announcements.Should().Equal(
+            "500 file(s) loaded",
+            "Preview ready: 500/500 valid.",
+            "499 file(s) loaded",
+            "No files loaded. Add files to begin.");
+
+        void Observe(bool isBusy, string text)
+        {
+            if (policy.TryGetAnnouncement(provider, isBusy, isLoading: true, text, out var announcement))
+                announcements.Add(announcement);
+        }
+    }
+
+    [Fact]
     public void HomeStatusPolicy_AnnouncesRepeatedLoadAndClearOnceThroughFakePeer()
     {
         var policy = new HomeStatusAnnouncementPolicy();

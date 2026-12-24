@@ -165,9 +165,9 @@ public sealed class LocalImdbIndexViewModelTests
         fixture.ViewModel.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName ==
-                nameof(LocalImdbIndexViewModel.ProgressPercent))
+                nameof(LocalImdbIndexViewModel.DownloadPercent))
             {
-                percentages.Add(fixture.ViewModel.ProgressPercent);
+                percentages.Add(fixture.ViewModel.DownloadPercent);
             }
         };
         var previousCulture = CultureInfo.CurrentCulture;
@@ -185,8 +185,70 @@ public sealed class LocalImdbIndexViewModelTests
         }
 
         percentages.Should().Contain(10);
-        fixture.ViewModel.ProgressPercent.Should().BeNull();
-        fixture.ViewModel.ProgressBarValue.Should().Be(0);
+        fixture.ViewModel.DownloadPercent.Should().BeNull();
+        fixture.ViewModel.DownloadBarValue.Should().Be(0);
+    }
+
+    [Fact]
+    public void DownloadIndexAsync_InterleavedStream_KeepsDownloadAndIndexBarsSeparate()
+    {
+        var fixture = CreateFixture(
+            new LocalImdbIndexStatus(false, 0, null, 0, false, false),
+            new LocalImdbIndexStatus(true, 3, DateTimeOffset.UtcNow, 4096, false, false, 1));
+        fixture.ViewModel.ConfirmTermsAsync = () => Task.FromResult(true);
+        var snapshots = new List<(double? Download, bool DownloadBusy, string Stage, bool IndexBusy)>();
+        fixture.Index.Setup(service => service.UpdateAsync(
+                It.IsAny<LocalImdbIndexOptions>(),
+                true,
+                It.IsAny<IProgress<LocalImdbIndexProgress>?>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(async (
+                LocalImdbIndexOptions _,
+                bool _,
+                IProgress<LocalImdbIndexProgress>? progress,
+                CancellationToken _) =>
+            {
+                var updates = new LocalImdbIndexProgress[]
+                {
+                    new("Downloading", 0, null, "Downloading IMDb title dataset..."),
+                    new("Downloading", 100, 1_000, "Downloading..."),
+                    new("Indexing", 0, null, "Indexing titles..."),
+                    new("Downloading", 500, 1_000, "Downloading..."),
+                    new("Indexing", 50_000, null, "Indexing 50,000 titles..."),
+                    new("Downloading", 1_000, 1_000, "Downloading..."),
+                    new("Indexing", 100_000, null, "Indexing 100,000 titles..."),
+                    new("Finalizing", 3, 3, "Rebuilding search index...")
+                };
+                foreach (var update in updates)
+                {
+                    progress?.Report(update);
+                    await Task.Yield();
+                    snapshots.Add((
+                        fixture.ViewModel.DownloadPercent,
+                        fixture.ViewModel.IsDownloadIndeterminate,
+                        fixture.ViewModel.IndexStage,
+                        fixture.ViewModel.IsIndexIndeterminate));
+                }
+                return new LocalImdbIndexStatus(true, 3, DateTimeOffset.UtcNow, 4096, false, false, 1);
+            });
+
+        new PumpingSynchronizationContext().Run(fixture.ViewModel.DownloadIndexAsync);
+
+        snapshots.Should().Equal(
+            (0d, false, "Waiting", false),
+            (10d, false, "Waiting", false),
+            (10d, false, "Indexing", true),
+            (50d, false, "Indexing", true),
+            (50d, false, "Indexing", true),
+            (100d, false, "Indexing", true),
+            (100d, false, "Indexing", true),
+            (100d, false, "Rebuilding", true));
+        snapshots.Should().OnlyContain(
+            snapshot => !snapshot.DownloadBusy,
+            "a sized download never flips to an indeterminate bar while indexing runs");
+        fixture.ViewModel.IsBusy.Should().BeFalse();
+        fixture.ViewModel.DownloadText.Should().BeEmpty();
+        fixture.ViewModel.IndexText.Should().BeEmpty();
     }
 
     [Fact]
@@ -276,7 +338,7 @@ public sealed class LocalImdbIndexViewModelTests
                 nameof(viewModel.IncludeTv),
                 nameof(viewModel.IsInstalled),
                 nameof(viewModel.IsBusy),
-                nameof(viewModel.ProgressText),
+                nameof(viewModel.DownloadText),
                 nameof(viewModel.StatusText)
             ]);
         viewModel.HasError.Should().BeFalse();

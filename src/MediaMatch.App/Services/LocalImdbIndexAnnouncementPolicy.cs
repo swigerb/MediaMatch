@@ -6,78 +6,92 @@ internal enum LocalImdbIndexLiveRegion
 {
     None,
     Status,
-    Progress,
+    Download,
+    Index,
     Error
 }
 
+/// <summary>
+/// Keeps the download and index live regions independent so a streamed update announces at most
+/// one download milestone per 10% and one message per indexing stage, never alternating between them.
+/// </summary>
 internal sealed class LocalImdbIndexAnnouncementPolicy
 {
     private const int AnnouncementIntervalPercent = 10;
-    private string? _lastProgressKey;
+    private string? _lastDownloadKey;
+    private string? _lastIndexStage;
     private string? _lastErrorText;
 
     public LocalImdbIndexLiveRegion Decide(
         string? propertyName,
-        string progressPhase,
-        double? progressPercent,
-        string progressText,
+        double? downloadPercent,
+        string downloadText,
+        string indexStage,
         string errorText)
     {
-        if (propertyName == nameof(LocalImdbIndexViewModel.StatusText))
-            return LocalImdbIndexLiveRegion.Status;
-
-        if (propertyName == nameof(LocalImdbIndexViewModel.ErrorText))
+        switch (propertyName)
         {
-            if (string.IsNullOrWhiteSpace(errorText))
-            {
-                _lastErrorText = null;
+            case nameof(LocalImdbIndexViewModel.StatusText):
+                return LocalImdbIndexLiveRegion.Status;
+            case nameof(LocalImdbIndexViewModel.ErrorText):
+                return DecideError(errorText);
+            case nameof(LocalImdbIndexViewModel.DownloadText):
+                return DecideDownload(downloadPercent, downloadText);
+            case nameof(LocalImdbIndexViewModel.IndexText):
+                return DecideIndex(indexStage);
+            default:
                 return LocalImdbIndexLiveRegion.None;
-            }
-
-            if (string.Equals(
-                    errorText,
-                    _lastErrorText,
-                    StringComparison.Ordinal))
-            {
-                return LocalImdbIndexLiveRegion.None;
-            }
-
-            _lastErrorText = errorText;
-            return LocalImdbIndexLiveRegion.Error;
         }
-
-        if (propertyName != nameof(LocalImdbIndexViewModel.ProgressText))
-            return LocalImdbIndexLiveRegion.None;
-
-        if (string.IsNullOrWhiteSpace(progressText))
-        {
-            _lastProgressKey = null;
-            return LocalImdbIndexLiveRegion.None;
-        }
-
-        var key = progressPercent.HasValue
-            ? GetNumericProgressKey(progressPhase, progressPercent.Value)
-            : progressPhase;
-        if (string.IsNullOrWhiteSpace(key))
-            key = progressText;
-
-        if (string.Equals(
-                key,
-                _lastProgressKey,
-                StringComparison.Ordinal))
-        {
-            return LocalImdbIndexLiveRegion.None;
-        }
-
-        _lastProgressKey = key;
-        return LocalImdbIndexLiveRegion.Progress;
     }
 
-    private static string GetNumericProgressKey(string phase, double percent)
+    private LocalImdbIndexLiveRegion DecideError(string errorText)
     {
-        var boundedPercent = Math.Clamp(percent, 0, 100);
-        var milestone = (int)(boundedPercent / AnnouncementIntervalPercent)
-            * AnnouncementIntervalPercent;
-        return $"{phase}:{milestone}";
+        if (string.IsNullOrWhiteSpace(errorText))
+        {
+            _lastErrorText = null;
+            return LocalImdbIndexLiveRegion.None;
+        }
+
+        if (string.Equals(errorText, _lastErrorText, StringComparison.Ordinal))
+            return LocalImdbIndexLiveRegion.None;
+
+        _lastErrorText = errorText;
+        return LocalImdbIndexLiveRegion.Error;
+    }
+
+    private LocalImdbIndexLiveRegion DecideDownload(double? percent, string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            _lastDownloadKey = null;
+            return LocalImdbIndexLiveRegion.None;
+        }
+
+        // Without a known size only the first unsized update is announced.
+        var key = percent.HasValue
+            ? ((int)(Math.Clamp(percent.Value, 0, 100) / AnnouncementIntervalPercent)
+                * AnnouncementIntervalPercent).ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : "unsized";
+        if (string.Equals(key, _lastDownloadKey, StringComparison.Ordinal))
+            return LocalImdbIndexLiveRegion.None;
+
+        _lastDownloadKey = key;
+        return LocalImdbIndexLiveRegion.Download;
+    }
+
+    private LocalImdbIndexLiveRegion DecideIndex(string stage)
+    {
+        // "Waiting" is visual only: the download region already speaks while bytes arrive.
+        if (string.IsNullOrWhiteSpace(stage) || stage == "Waiting")
+        {
+            _lastIndexStage = string.IsNullOrWhiteSpace(stage) ? null : stage;
+            return LocalImdbIndexLiveRegion.None;
+        }
+
+        if (string.Equals(stage, _lastIndexStage, StringComparison.Ordinal))
+            return LocalImdbIndexLiveRegion.None;
+
+        _lastIndexStage = stage;
+        return LocalImdbIndexLiveRegion.Index;
     }
 }

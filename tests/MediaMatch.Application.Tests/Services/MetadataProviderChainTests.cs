@@ -345,6 +345,98 @@ public sealed class MetadataProviderChainTests
     }
 
     [Fact]
+    public async Task MatchEpisodeAsync_AmbiguousTieredCandidates_CarryEnrichedReviewDetails()
+    {
+        var provider = new Mock<IMediaMetadataProvider>();
+        provider.SetupGet(item => item.Id).Returns("fixture");
+        provider.SetupGet(item => item.DisplayName).Returns("Fixture");
+        provider.SetupGet(item => item.SupportedKinds).Returns(MediaKinds.TvEpisode);
+        provider.SetupGet(item => item.AuthMode).Returns(ProviderAuthMode.Keyless);
+        provider.SetupGet(item => item.IsConfigured).Returns(true);
+        provider.Setup(item => item.SearchAsync(
+                It.IsAny<MediaSearchQuery>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new MediaCandidate(
+                    "526",
+                    "The Office",
+                    MediaKinds.TvEpisode,
+                    ProviderSeriesId: "526",
+                    Status: "Ended",
+                    Season: 1,
+                    EpisodeNumber: 1,
+                    EpisodeTitle: "Pilot",
+                    ProviderSource: "fixture"),
+                new MediaCandidate(
+                    "57168",
+                    "The Office",
+                    MediaKinds.TvEpisode,
+                    ProviderSeriesId: "57168",
+                    Season: 1,
+                    EpisodeNumber: 1,
+                    EpisodeTitle: "Pilot",
+                    ProviderSource: "fixture")
+            ]);
+        var identityCache = new Mock<IResolvedIdentityCache>();
+        identityCache
+            .Setup(item => item.GetAsync(
+                It.IsAny<ResolvedIdentityCacheKey>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyList<MediaCandidate>?)null);
+        identityCache
+            .Setup(item => item.SetAsync(
+                It.IsAny<ResolvedIdentityCacheKey>(),
+                It.IsAny<IReadOnlyList<MediaCandidate>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var legacy = new Mock<IEpisodeProvider>();
+        legacy.SetupGet(item => item.Name).Returns("Fixture");
+        legacy.As<IProviderIdentity>().SetupGet(item => item.ProviderId).Returns("fixture");
+        legacy.Setup(item => item.GetSeriesInfoAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SearchResult series, CancellationToken _) => series.Id == 526
+                ? new SeriesInfo(
+                    "The Office", "526", "Scranton paper company.", "NBC", "Ended",
+                    null, null, [], PosterUrl: "https://example.test/526.jpg",
+                    StartDate: new SimpleDate(2005, 3, 24), Country: "US")
+                : new SeriesInfo(
+                    "The Office", "57168", null, null, "Running",
+                    null, null, [], StartDate: new SimpleDate(2024, 1, 1)));
+        var resolver = new TieredMetadataResolver(
+            new MediaProviderRegistry([provider.Object]),
+            identityCache.Object,
+            []);
+        var chain = new MetadataProviderChain(
+            [],
+            [legacy.Object],
+            tieredResolver: resolver,
+            pinnedProviderId: "fixture");
+
+        var result = await chain.MatchEpisodeAsync(
+            @"C:\media\The.Office.S01E01.mkv",
+            0.7f,
+            MediaType.TvSeries);
+
+        result.Candidates.Should().HaveCount(2);
+        var original = result.Candidates!.Single(candidate => candidate.ProviderId == "526");
+        original.Network.Should().Be("NBC");
+        original.Country.Should().Be("US");
+        original.PremiereYear.Should().Be(2005);
+        original.PosterUrl.Should().Be("https://example.test/526.jpg");
+        original.Synopsis.Should().Be("Scranton paper company.");
+        original.Status.Should().Be("Ended");
+        original.Year.Should().BeNull("only display-only review fields are enriched");
+        var reboot = result.Candidates!.Single(candidate => candidate.ProviderId == "57168");
+        reboot.PremiereYear.Should().Be(2024);
+        reboot.Status.Should().Be("Running");
+        reboot.Network.Should().BeNull("absent details are never invented");
+        reboot.Country.Should().BeNull();
+        reboot.PosterUrl.Should().BeNull();
+    }
+
+    [Fact]
     public async Task MatchEpisodeAsync_NoMatch_ReturnsNoMatch()
     {
         var empty = new Mock<IEpisodeProvider>();

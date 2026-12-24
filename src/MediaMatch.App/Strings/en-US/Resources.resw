@@ -3043,7 +3043,7 @@
     <value>Local Offline Index</value>
   </data>
   <data name="LocalImdbIndexControlLocalImdbIndexProgress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Local IMDb index update progress</value>
+    <value>IMDb title index progress</value>
   </data>
   <data name="LocalImdbIndexControlLocalImdbRemoveButton.Content" xml:space="preserve">
     <value>Remove Index</value>
@@ -5542,5 +5542,23 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SubtitlePanelUseSubtitleSourceFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Use the source video folder</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbDownloadHeading.Text" xml:space="preserve">
+    <value>Download</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbIndexHeading.Text" xml:space="preserve">
+    <value>Index</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbDownloadProgress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>IMDb dataset download progress</value>
+  </data>
+  <data name="ConfigIndexWaiting" xml:space="preserve">
+    <value>Waiting for download...</value>
+  </data>
+  <data name="ConfigDownloadComplete" xml:space="preserve">
+    <value>Downloaded {0:0.0} MB</value>
+  </data>
+  <data name="ConfigDownloadDone" xml:space="preserve">
+    <value>Download complete</value>
   </data>
 </root>

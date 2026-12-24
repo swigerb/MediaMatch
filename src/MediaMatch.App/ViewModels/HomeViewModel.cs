@@ -2250,7 +2250,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     identity.ProviderSource,
                     identity.Confidence ?? 0,
                     identity.Title,
-                    identity.Year,
+                    identity.Year ?? identity.PremiereYear,
                     identity.DisplayText,
                     identity.ProviderId,
                     identity.Network,

@@ -3043,7 +3043,7 @@
     <value>ローカル オフライン インデックス</value>
   </data>
   <data name="LocalImdbIndexControlLocalImdbIndexProgress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>ローカル IMDb インデックスの更新状況</value>
+    <value>IMDb タイトルのインデックス作成の進行状況</value>
   </data>
   <data name="LocalImdbIndexControlLocalImdbRemoveButton.Content" xml:space="preserve">
     <value>インデックスを削除</value>
@@ -5542,5 +5542,23 @@
   </data>
   <data name="SubtitlePanelUseSubtitleSourceFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>元の動画のフォルダーを使用</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbDownloadHeading.Text" xml:space="preserve">
+    <value>ダウンロード</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbIndexHeading.Text" xml:space="preserve">
+    <value>インデックス</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbDownloadProgress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>IMDb データセットのダウンロードの進行状況</value>
+  </data>
+  <data name="ConfigIndexWaiting" xml:space="preserve">
+    <value>ダウンロードを待機しています…</value>
+  </data>
+  <data name="ConfigDownloadComplete" xml:space="preserve">
+    <value>{0:0.0} MB をダウンロードしました</value>
+  </data>
+  <data name="ConfigDownloadDone" xml:space="preserve">
+    <value>ダウンロードが完了しました</value>
   </data>
 </root>

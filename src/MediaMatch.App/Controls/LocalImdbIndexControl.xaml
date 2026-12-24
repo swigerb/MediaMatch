@@ -4,6 +4,7 @@
     x:Class="MediaMatch.App.Controls.LocalImdbIndexControl"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:MediaMatch.App.Controls"
     xmlns:converters="using:MediaMatch.App.Converters"
     AutomationProperties.AutomationId="LocalImdbIndexCard"
     AutomationProperties.Name="Local Offline Index">
@@ -56,22 +57,48 @@
         </StackPanel>
 
         <StackPanel
-            Spacing="6"
+            Spacing="12"
             Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-            <ProgressBar
-                x:Uid="LocalImdbIndexControlLocalImdbIndexProgress"
-                IsIndeterminate="{x:Bind ViewModel.IsProgressIndeterminate, Mode=OneWay}"
-                Maximum="100"
-                Value="{x:Bind ViewModel.ProgressBarValue, Mode=OneWay}"
-                AutomationProperties.AutomationId="LocalImdbIndexProgress"
-                AutomationProperties.Name="Local IMDb index update progress" />
-            <TextBlock
-                x:Name="LocalImdbIndexProgressText"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}"
-                TextWrapping="Wrap"
-                AutomationProperties.AutomationId="LocalImdbIndexProgressText"
-                AutomationProperties.LiveSetting="Polite" />
+            <StackPanel Spacing="4">
+                <TextBlock
+                    x:Uid="LocalImdbIndexControlLocalImdbDownloadHeading"
+                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                    Text="Download" />
+                <controls:AccessibleProgressBar
+                    x:Uid="LocalImdbIndexControlLocalImdbDownloadProgress"
+                    IsIndeterminate="{x:Bind ViewModel.IsDownloadIndeterminate, Mode=OneWay}"
+                    Maximum="100"
+                    Value="{x:Bind ViewModel.DownloadBarValue, Mode=OneWay}"
+                    AutomationProperties.AutomationId="LocalImdbDownloadProgress"
+                    AutomationProperties.Name="IMDb dataset download progress" />
+                <TextBlock
+                    x:Name="LocalImdbDownloadProgressText"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="{x:Bind ViewModel.DownloadText, Mode=OneWay}"
+                    TextWrapping="Wrap"
+                    AutomationProperties.AutomationId="LocalImdbDownloadProgressText"
+                    AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+            <StackPanel Spacing="4">
+                <TextBlock
+                    x:Uid="LocalImdbIndexControlLocalImdbIndexHeading"
+                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                    Text="Index" />
+                <controls:AccessibleProgressBar
+                    x:Uid="LocalImdbIndexControlLocalImdbIndexProgress"
+                    IsIndeterminate="{x:Bind ViewModel.IsIndexIndeterminate, Mode=OneWay}"
+                    Maximum="100"
+                    Value="{x:Bind ViewModel.IndexBarValue, Mode=OneWay}"
+                    AutomationProperties.AutomationId="LocalImdbIndexProgress"
+                    AutomationProperties.Name="IMDb title index progress" />
+                <TextBlock
+                    x:Name="LocalImdbIndexProgressText"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="{x:Bind ViewModel.IndexText, Mode=OneWay}"
+                    TextWrapping="Wrap"
+                    AutomationProperties.AutomationId="LocalImdbIndexProgressText"
+                    AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
         </StackPanel>
 
         <InfoBar

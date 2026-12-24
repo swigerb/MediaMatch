@@ -4158,7 +4158,7 @@ public sealed class WinUiSafetyRegressionTests
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
 
-        liveRegions.Should().HaveCount(31);
+        liveRegions.Should().HaveCount(32);
         liveRegions.Select(region =>
                 (string?)region.Attribute(xamlNamespace + "Name"))
             .Should().OnlyContain(name => name != null,
@@ -4228,8 +4228,10 @@ public sealed class WinUiSafetyRegressionTests
         code.Should()
             .Contain("App.MainWindow.UpdateShellStatus(")
             .And.Contain(
-                "if(_statusAnnouncementPolicy.TryGetAnnouncement(provider,provider.ShellIsBusy,provider.ShellIsLoading,provider.ShellStatusMessage,outvarannouncement))")
-            .And.Contain("App.MainWindow.AnnounceShellStatus(announcement);")
+                "if(!_statusAnnouncementPolicy.TryGetAnnouncement(provider,provider.ShellIsBusy,provider.ShellIsLoading||IsRenameModeActive,provider.ShellStatusMessage,outvarannouncement))")
+            .And.Contain("if(IsRenameModeActive)AnnounceRenameStatus(announcement);elseApp.MainWindow.AnnounceShellStatus(announcement);")
+            .And.Contain("FrameworkElementAutomationPeer.CreatePeerForElement(NotificationBar)?.RaiseNotificationEvent(")
+            .And.NotContain("if(IsRenameModeActive)return;if(_statusAnnouncementPolicy")
             .And.NotContain(
                 "App.MainWindow.AnnounceShellStatus(provider.ShellStatusMessage);");
     }

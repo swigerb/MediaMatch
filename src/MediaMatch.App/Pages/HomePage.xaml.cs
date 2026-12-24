@@ -1237,17 +1237,35 @@ public sealed partial class HomePage : Page
             provider.ShellHasLoadedItems,
             !IsRenameModeActive && provider.ShellStatusIsError,
             provider.ShellIsBusy);
-        if (IsRenameModeActive)
-            return;
-        if (_statusAnnouncementPolicy.TryGetAnnouncement(
+        // The Rename InfoBar announces when work starts; settled status is announced separately
+        // because the InfoBar stays open and does not speak in-place content changes.
+        if (!_statusAnnouncementPolicy.TryGetAnnouncement(
                 provider,
                 provider.ShellIsBusy,
-                provider.ShellIsLoading,
+                provider.ShellIsLoading || IsRenameModeActive,
                 provider.ShellStatusMessage,
                 out var announcement))
         {
-            App.MainWindow.AnnounceShellStatus(announcement);
+            return;
         }
+
+        if (IsRenameModeActive)
+            AnnounceRenameStatus(announcement);
+        else
+            App.MainWindow.AnnounceShellStatus(announcement);
+    }
+
+    private void AnnounceRenameStatus(string announcement)
+    {
+        if (!NotificationBar.IsLoaded || !NotificationBar.IsOpen)
+            return;
+
+        FrameworkElementAutomationPeer.CreatePeerForElement(NotificationBar)
+            ?.RaiseNotificationEvent(
+                AutomationNotificationKind.ActionCompleted,
+                AutomationNotificationProcessing.ImportantMostRecent,
+                announcement,
+                "MediaMatch.RenameStatus");
     }
 
     private void UpdateNotificationScope()
