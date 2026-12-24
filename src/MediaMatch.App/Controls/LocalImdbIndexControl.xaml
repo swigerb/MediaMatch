@@ -44,8 +44,7 @@
                 x:Uid="LocalImdbIndexControlLocalImdbCancelButton"
                 Command="{x:Bind ViewModel.CancelDownloadCommand}"
                 Content="Cancel"
-                IsEnabled="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
-                Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                Visibility="Collapsed"
                 AutomationProperties.AutomationId="LocalImdbCancelButton"
                 AutomationProperties.Name="Cancel local IMDb index update" />
             <Button

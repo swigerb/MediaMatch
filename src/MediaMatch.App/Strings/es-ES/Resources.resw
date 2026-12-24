@@ -5447,6 +5447,9 @@ Descarga: https://ffmpeg.org/download.html</value>
   <data name="ShellPanelStatus" xml:space="preserve">
     <value>Estado de {0}: {1}. {2}</value>
   </data>
+  <data name="ShellPanelStatusMetricsOnly" xml:space="preserve">
+    <value>Estado de {0}: {1}</value>
+  </data>
   <data name="ShellStatus" xml:space="preserve">
     <value>Estado de la aplicación</value>
   </data>

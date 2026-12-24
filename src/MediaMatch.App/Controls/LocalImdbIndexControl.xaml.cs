@@ -10,9 +10,8 @@ namespace MediaMatch.App.Controls;
 public sealed partial class LocalImdbIndexControl : UserControl
 {
     private readonly PropertyChangedEventHandler _viewModelPropertyChangedHandler;
-    private readonly PropertyChangingEventHandler _viewModelPropertyChangingHandler;
     private readonly LocalImdbIndexAnnouncementPolicy _announcementPolicy = new();
-    private FocusState _cancelFocusWhenBusyEnded = FocusState.Unfocused;
+    private FocusState _cancelFocusToReturn = FocusState.Unfocused;
 
     public LocalImdbIndexViewModel ViewModel { get; }
 
@@ -23,7 +22,7 @@ public sealed partial class LocalImdbIndexControl : UserControl
         ViewModel.ConfirmRemoveAsync = ConfirmRemoveAsync;
         InitializeComponent();
         _viewModelPropertyChangedHandler = ViewModel_PropertyChanged;
-        _viewModelPropertyChangingHandler = ViewModel_PropertyChanging;
+        LocalImdbDownloadButton.IsEnabledChanged += (_, _) => ReturnFocusFromCancel();
         Loaded += LocalImdbIndexControl_Loaded;
         Unloaded += LocalImdbIndexControl_Unloaded;
     }
@@ -34,8 +33,7 @@ public sealed partial class LocalImdbIndexControl : UserControl
     {
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
         ViewModel.PropertyChanged += _viewModelPropertyChangedHandler;
-        ViewModel.PropertyChanging -= _viewModelPropertyChangingHandler;
-        ViewModel.PropertyChanging += _viewModelPropertyChangingHandler;
+        LocalImdbCancelButton.Visibility = ViewModel.IsBusy ? Visibility.Visible : Visibility.Collapsed;
         try
         {
             await ViewModel.LoadAsync();
@@ -51,33 +49,59 @@ public sealed partial class LocalImdbIndexControl : UserControl
     private void LocalImdbIndexControl_Unloaded(object sender, RoutedEventArgs e)
     {
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
-        ViewModel.PropertyChanging -= _viewModelPropertyChangingHandler;
+        _cancelFocusToReturn = FocusState.Unfocused;
     }
 
-    // Cancel collapses when the operation ends. Capture its focus first so focus stays in this card
-    // instead of jumping to the next control on the Settings page.
-    private void ViewModel_PropertyChanging(object? sender, PropertyChangingEventArgs e)
+    // Cancel is shown only while busy, and it is the card's only enabled action then. Move focus
+    // between Cancel and Download directly so it never falls through to the next control on the page.
+    private void UpdateCancelButton()
     {
-        if (e.PropertyName == nameof(LocalImdbIndexViewModel.IsBusy) && ViewModel.IsBusy)
-            _cancelFocusWhenBusyEnded = LocalImdbCancelButton.FocusState;
-    }
-
-    private void RestoreFocusAfterBusy()
-    {
-        var focusState = _cancelFocusWhenBusyEnded;
-        _cancelFocusWhenBusyEnded = FocusState.Unfocused;
-        if (focusState == FocusState.Unfocused)
+        if (ViewModel.IsBusy)
+        {
+            _cancelFocusToReturn = FocusState.Unfocused;
+            LocalImdbCancelButton.Visibility = Visibility.Visible;
+            // The confirmation dialog can't return focus to the running command's disabled button.
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (ViewModel.IsBusy && LocalImdbCancelButton.FocusState == FocusState.Unfocused)
+                    LocalImdbCancelButton.Focus(FocusState.Programmatic);
+            });
             return;
+        }
 
-        // Wait for the download command to re-enable its button before moving focus to it.
-        DispatcherQueue.TryEnqueue(() => LocalImdbDownloadButton.Focus(
-            focusState == FocusState.Keyboard ? FocusState.Keyboard : FocusState.Programmatic));
+        _cancelFocusToReturn = LocalImdbCancelButton.FocusState;
+        if (_cancelFocusToReturn == FocusState.Unfocused)
+        {
+            LocalImdbCancelButton.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        // Keep the focused Cancel visible until the download command re-enables its button.
+        if (!DispatcherQueue.TryEnqueue(ReturnFocusFromCancel))
+            ReturnFocusFromCancel();
+    }
+
+    private void ReturnFocusFromCancel()
+    {
+        if (_cancelFocusToReturn == FocusState.Unfocused ||
+            ViewModel.IsBusy ||
+            !LocalImdbDownloadButton.IsEnabled)
+        {
+            return;
+        }
+
+        var focusState = _cancelFocusToReturn == FocusState.Keyboard
+            ? FocusState.Keyboard
+            : FocusState.Programmatic;
+        _cancelFocusToReturn = FocusState.Unfocused;
+        LocalImdbDownloadButton.Focus(focusState);
+        LocalImdbCancelButton.Visibility = Visibility.Collapsed;
     }
 
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(LocalImdbIndexViewModel.IsBusy) && !ViewModel.IsBusy)
-            RestoreFocusAfterBusy();
+        if (e.PropertyName == nameof(LocalImdbIndexViewModel.IsBusy))
+            UpdateCancelButton();
 
         var target = _announcementPolicy.Decide(
             e.PropertyName,

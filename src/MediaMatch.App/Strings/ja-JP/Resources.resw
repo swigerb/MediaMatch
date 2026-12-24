@@ -5447,6 +5447,9 @@
   <data name="ShellPanelStatus" xml:space="preserve">
     <value>{0} の状態: {1}。{2}</value>
   </data>
+  <data name="ShellPanelStatusMetricsOnly" xml:space="preserve">
+    <value>{0} の状態: {1}</value>
+  </data>
   <data name="ShellStatus" xml:space="preserve">
     <value>アプリの状態</value>
   </data>

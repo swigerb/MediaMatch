@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
@@ -4249,6 +4250,28 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("if(_activeToolStatusQueued)return;");
         Read("src/MediaMatch.App/UiText.cs").Should().Contain(
             "Resolved.GetOrAdd(key, static name => Strings.Value.GetValue(name).ValueAsString)");
+    }
+
+    [Fact]
+    public void ShellStatusName_OmitsTheBlankRenameMessage()
+    {
+        var window = Regex.Replace(Read("src/MediaMatch.App/MainWindow.xaml.cs"), @"\s+", string.Empty);
+
+        // Rename keeps its message in the InfoBar, so the footer name read "Rename status: . 500 file(s)".
+        window.Should().Contain(
+            "string.IsNullOrWhiteSpace(message)" +
+            "?UiText.Format(\"ShellPanelStatusMetricsOnly\",panelName,metrics)" +
+            ":UiText.Format(\"ShellPanelStatus\",panelName,message,metrics)");
+        foreach (var language in new[] { "en-US", "de-DE", "es-ES", "fr-FR", "ja-JP" })
+        {
+            var value = XDocument.Parse(Read($"src/MediaMatch.App/Strings/{language}/Resources.resw"))
+                .Root!.Elements("data")
+                .Single(data => (string?)data.Attribute("name") == "ShellPanelStatusMetricsOnly")
+                .Element("value")!.Value;
+            value.Should().Contain("{0}").And.Contain("{1}").And.NotContain("{2}", language);
+            string.Format(CultureInfo.InvariantCulture, value, "Rename", "500 file(s)")
+                .Should().NotContain(": .", language).And.EndWith("500 file(s)", language);
+        }
     }
 
     [Fact]

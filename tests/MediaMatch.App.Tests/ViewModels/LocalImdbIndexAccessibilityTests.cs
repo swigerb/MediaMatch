@@ -154,27 +154,36 @@ public sealed class LocalImdbIndexAccessibilityTests
     }
 
     [Fact]
-    public void LocalImdbIndexCancel_KeepsFocusInTheCardWhenItCollapses()
+    public void LocalImdbIndexCancel_HandsFocusToDownloadBeforeItCollapses()
     {
         var document = XDocument.Parse(
             Read("src/MediaMatch.App/Controls/LocalImdbIndexControl.xaml"));
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
-        string? NameOf(string automationId) => (string?)document.Descendants()
+        XElement Button(string automationId) => document.Descendants()
             .Single(element =>
-                (string?)element.Attribute("AutomationProperties.AutomationId") == automationId)
-            .Attribute(x + "Name");
-        NameOf("LocalImdbDownloadButton").Should().Be("LocalImdbDownloadButton");
-        NameOf("LocalImdbCancelButton").Should().Be("LocalImdbCancelButton");
+                (string?)element.Attribute("AutomationProperties.AutomationId") == automationId);
+        ((string?)Button("LocalImdbDownloadButton").Attribute(x + "Name")).Should().Be("LocalImdbDownloadButton");
+        var cancel = Button("LocalImdbCancelButton");
+        ((string?)cancel.Attribute(x + "Name")).Should().Be("LocalImdbCancelButton");
+        // Bindings would collapse and disable the focused Cancel before Download re-enables, so focus
+        // fell through to the TMDB API key box and scrolled the Settings page in native validation.
+        ((string?)cancel.Attribute("Visibility")).Should().Be("Collapsed");
+        cancel.Attribute("IsEnabled").Should().BeNull();
 
-        // Native validation saw focus jump to the TMDB API key box after Cancel collapsed.
         var code = Read("src/MediaMatch.App/Controls/LocalImdbIndexControl.xaml.cs")
             .ReplaceLineEndings("\n");
         code.Should()
-            .Contain("ViewModel.PropertyChanging += _viewModelPropertyChangingHandler;")
-            .And.Contain("ViewModel.PropertyChanging -= _viewModelPropertyChangingHandler;")
-            .And.Contain("_cancelFocusWhenBusyEnded = LocalImdbCancelButton.FocusState;")
-            .And.Contain("if (e.PropertyName == nameof(LocalImdbIndexViewModel.IsBusy) && !ViewModel.IsBusy)\n            RestoreFocusAfterBusy();")
-            .And.Contain("DispatcherQueue.TryEnqueue(() => LocalImdbDownloadButton.Focus(");
+            .Contain("LocalImdbDownloadButton.IsEnabledChanged += (_, _) => ReturnFocusFromCancel();")
+            .And.Contain("if (e.PropertyName == nameof(LocalImdbIndexViewModel.IsBusy))\n            UpdateCancelButton();")
+            .And.Contain("_cancelFocusToReturn = LocalImdbCancelButton.FocusState;")
+            .And.Contain("LocalImdbCancelButton.Focus(FocusState.Programmatic);");
+        var returnFocus = code[code.IndexOf("private void ReturnFocusFromCancel()", StringComparison.Ordinal)..];
+        returnFocus.Should().Contain("!LocalImdbDownloadButton.IsEnabled");
+        returnFocus.IndexOf("LocalImdbDownloadButton.Focus(focusState);", StringComparison.Ordinal).Should()
+            .BePositive()
+            .And.BeLessThan(returnFocus.IndexOf(
+                "LocalImdbCancelButton.Visibility = Visibility.Collapsed;",
+                StringComparison.Ordinal));
     }
 
     [Theory]
