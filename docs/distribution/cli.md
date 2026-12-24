@@ -1,9 +1,9 @@
 # Self-contained CLI distribution
 
-This is the **1.1 release procedure**, not a claim that these assets, a WinGet
-listing or a Homebrew tap exist for any published version. The 1.0 release did
-not use this lane. Check the [release assets](https://github.com/swigerb/MediaMatch/releases)
-before you install.
+Starting with v1.1.1, each [GitHub release](https://github.com/swigerb/MediaMatch/releases)
+attaches these self-contained archives, `install.sh` and `SHA256SUMS`. WinGet
+and Homebrew listings need separate catalog approval (step 6). The 1.0 release
+did not use this lane.
 
 | Platform | Release archive (replace `VERSION` with the number, without `v`) | Command |
 |---|---|---|
@@ -37,7 +37,7 @@ with an available stable tag:
 
 ```sh
 grep '  install\.sh$' SHA256SUMS | shasum -a 256 -c - &&
-  sh install.sh v1.1.0
+  sh install.sh v1.1.1
 "$HOME/.local/bin/mediamatch" --version
 ```
 
