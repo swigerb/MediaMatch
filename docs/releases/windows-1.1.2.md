@@ -1,0 +1,12 @@
+# Media Match 1.1.2
+
+- **Review match** shows each candidate's year, network, country, status and poster after an automatic match, so shows with the same name are easy to tell apart.
+- **Local IMDb index** updates show two steady progress bars: one for the download and one for indexing. Screen readers announce each 10% of the download and each indexing stage instead of every update.
+- Screen readers announce when files finish loading, are removed or are cleared on **Rename**, and when a match finishes.
+- The GitHub builds now follow your Windows display language in English, German, Spanish, French and Japanese, like the Store edition.
+
+## Windows 11 downloads
+
+Choose **x64** or **ARM64**. Run `Setup.exe` to install or update, or extract the portable ZIP to a new folder and run `Media Match.exe`. GitHub builds are unsigned, so SmartScreen may warn you. Verify your download against `SHA256SUMS.txt` (x64) or `SHA256SUMS.win-arm64.txt` (ARM64).
+
+The Microsoft Store manages updates for the Store edition. Only that edition registers the File Explorer command.

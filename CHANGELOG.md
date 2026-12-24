@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [1.1.2](docs/releases/windows-1.1.2.md)
+
+- Show each candidate's year, network, country, status and poster in **Review match** after an automatic match, so shows with the same name are easy to tell apart.
+- Show the Local IMDb index update as two steady progress bars, one for the download and one for indexing, with fewer screen reader announcements.
+- Announce when files finish loading, are removed or are cleared on **Rename**, and when a match finishes.
+- Follow the Windows display language in English, German, Spanish, French and Japanese in the GitHub builds.
+
 ## [1.1.1](docs/releases/windows-1.1.1.md)
 
 - Fix **Use selection** and Enter in **Review match** so you can preview the exact Local IMDb movie you chose, even when two movies share a title.

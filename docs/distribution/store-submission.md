@@ -14,7 +14,7 @@ on that GitHub release):
 | --- | --- |
 | `MediaMatch-<version>.msixupload` | The package to upload in Partner Center (bundle plus both symbol packages). |
 | `MediaMatch-<version>.msixbundle` | The same bundle without symbols, for installed validation. |
-| `MediaMatch-1.1.1-store-listing.zip` | The listing folder: one CSV and the PNG screenshots. Unzip it before importing. |
+| `MediaMatch-1.1.2-store-listing.zip` | The listing folder: one CSV and the PNG screenshots. Unzip it before importing. |
 | `store-build-evidence.json`, `qualification.json` | Source commit, run, identity and SHA-256 of every file. |
 | `SHA256SUMS.store.txt` | Checksums of everything above. |
 
@@ -41,7 +41,7 @@ straight from a checkout.
    stops on a mismatch, so a mistyped value cannot produce an uploadable package.
 
    ```powershell
-   gh workflow run store-package.yml --repo swigerb/MediaMatch --ref master -f store_version=1.1.1.0
+   gh workflow run store-package.yml --repo swigerb/MediaMatch --ref master -f store_version=1.1.2.0
    ```
 
 ## Submit
@@ -53,7 +53,7 @@ straight from a checkout.
    The first submission used `1.0.0.0`; never overwrite it with a diagnostic build.
 4. **Store listings:** keep English (United States) and add German (Germany), Spanish (Spain),
    French (France) and Japanese (Japan). Confirm the language columns match the export.
-   Choose **Import listings > Import folder** and select the unzipped `MediaMatch-1.1.1-store-listing`
+   Choose **Import listings > Import folder** and select the unzipped `MediaMatch-1.1.2-store-listing`
    folder. Check each description, ten shared English screenshots and translated captions before saving.
 5. **Properties:** category **Utilities & tools** (no subcategory needed). Select **Yes** for access
    to personal information: paths can contain names and online lookup providers see the IP address.

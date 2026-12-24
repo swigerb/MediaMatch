@@ -9,8 +9,8 @@ Run the default Windows 11 x64 Velopack packaging route from PowerShell at the r
 The script restores through `https://packagefeedproxy.microsoft.io/nuget/v3/index.json`, publishes
 an unpackaged self-contained WinUI payload and selects the Velopack channel from the shared
 `<Version>` property in `Directory.Build.props`. Versions with a prerelease label use
-`win-x64-preview`; label-less stable versions use `win-x64`. The `1.1.1` identity
-therefore uses `artifacts\1.1.1\publish\win-x64`, `artifacts\1.1.1\velopack`, and stable
+`win-x64-preview`; label-less stable versions use `win-x64`. The `1.1.2` identity
+therefore uses `artifacts\1.1.2\publish\win-x64`, `artifacts\1.1.2\velopack`, and stable
 `win-x64` artifact names when a package is built.
 
 Pass `-RuntimeIdentifier win-arm64` to produce the separate native ARM64 channel
@@ -145,7 +145,7 @@ version with a prerelease label.
    D-Q5 (stable `win-x64` channel), and D-Q7 (unsigned installer) decisions.
 5. Before publishing, verify that the draft target still matches the approved integrated source.
    The maintainer publishes the verified draft by hand only after all required gates pass, for
-   example `gh release edit v1.1.1 --draft=false --latest`. NAS and WinGet packaging remain
+   example `gh release edit v1.1.2 --draft=false --latest`. NAS and WinGet packaging remain
    separate explicit dispatches after that publication.
 
 After independent review, any native Windows 11 sign-off, and maintainer approval, publish the draft
@@ -177,7 +177,7 @@ gh variable set MEDIAMATCH_STORE_DISPLAY_NAME           --body '<Package/Propert
 gh variable set MEDIAMATCH_STORE_PUBLISHER_DISPLAY_NAME --body '<Package/Properties/PublisherDisplayName>'
 gh variable set MEDIAMATCH_STORE_PACKAGE_FAMILY_NAME    --body '<Package family name>'
 gh variable set MEDIAMATCH_STORE_ID                     --body '<12-character Store ID>'
-gh workflow run store-package.yml --repo swigerb/MediaMatch --ref master -f store_version=1.1.1.0
+gh workflow run store-package.yml --repo swigerb/MediaMatch --ref master -f store_version=1.1.2.0
 ```
 
 `pack-store-bundle.ps1` recomputes the package family name from the supplied name and publisher and

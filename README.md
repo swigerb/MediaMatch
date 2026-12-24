@@ -2,19 +2,21 @@
 
 Rename and organize movies, TV episodes and anime on Windows 11. Compare each original filename with its proposed name, fix mismatches and apply only the changes you approve.
 
-[Get Media Match from the Microsoft Store](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) · [GitHub downloads](https://github.com/swigerb/MediaMatch/releases/latest) · [What's new in 1.1.1](docs/releases/windows-1.1.1.md) · [Command line](#command-line)
+[Get Media Match from the Microsoft Store](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) · [GitHub downloads](https://github.com/swigerb/MediaMatch/releases/latest) · [What's new in 1.1.2](docs/releases/windows-1.1.2.md) · [Command line](#command-line)
 
-![Rename review showing original files beside their proposed names](store-submission/listing-imports/1.1.1/MediaMatch-1.1.1-store-listing/screenshots/01-rename-review-light.png)
+![Rename review showing original files beside their proposed names](store-submission/listing-imports/1.1.2/MediaMatch-1.1.2-store-listing/screenshots/01-rename-review-light.png)
 
 ## Downloads
 
 | Windows 11 edition | Install and update | File Explorer menu |
 |---|---|---|
-| [Microsoft Store](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) | Official version by MightyB. The Store manages installation and updates. | Planned for the 1.1.1.0 update |
+| [Microsoft Store](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) | Official version by MightyB. The Store manages installation and updates. | Included |
 | GitHub installer | Download the **x64** or **ARM64** `Setup.exe` from [Releases](https://github.com/swigerb/MediaMatch/releases/latest). Run the new installer to update. | Not included |
 | Portable ZIP | Extract the matching `Portable.zip` to a new folder and run `Media Match.exe`. | Not included |
 
 GitHub downloads are **unsigned**. In PowerShell, run `Get-FileHash .\FILENAME` and compare the result with `SHA256SUMS.txt` (x64) or `SHA256SUMS.win-arm64.txt` (ARM64) from the same release. If the hashes differ, don't run the file. Don't use a GitHub installer to update a Store installation.
+
+Media Match follows your Windows display language: English, German, Spanish, French or Japanese. Other languages fall back to English.
 
 ## Quick start
 
@@ -25,7 +27,7 @@ GitHub downloads are **unsigned**. In PowerShell, run `Get-FileHash .\FILENAME` 
 
 ## Shell extension
 
-The **Store 1.1.1.0 update** adds this menu and follows your Windows display language (English, German, Spanish, French or Japanese). Other languages fall back to English. Store 1.0.0.0 and the GitHub downloads don't include the menu.
+The Microsoft Store edition includes this menu. The GitHub downloads don't.
 
 Select files or folders in Windows 11 File Explorer, right-click and choose **Open in Media Match**. Rename scans subfolders and lists each supported file once. It doesn't automatically match or rename anything.
 
