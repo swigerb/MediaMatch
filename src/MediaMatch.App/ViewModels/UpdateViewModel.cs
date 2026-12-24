@@ -56,7 +56,7 @@ public sealed partial class UpdateViewModel : ViewModelBase
         IsUpdateAvailable = false;
         LatestVersion = null;
         ReleaseNotes = null;
-        StatusMessage = "Checking for updates…";
+        StatusMessage = UiText.Get("ConfigChecking");
 
         try
         {
@@ -70,11 +70,11 @@ public sealed partial class UpdateViewModel : ViewModelBase
             {
                 UpdateCheckStatus.UpdateAvailable =>
                     LatestVersion is null
-                        ? "An update is available."
-                        : $"Update v{LatestVersion} available!",
-                UpdateCheckStatus.UpToDate => "You're up to date.",
-                UpdateCheckStatus.Unsupported => "Update checks aren't supported by this build.",
-                _ => "Update status is unknown."
+                        ? UiText.Get("ConfigUpdateAvailable")
+                        : UiText.Format("ConfigUpdateVersion", LatestVersion),
+                UpdateCheckStatus.UpToDate => UiText.Get("ConfigUpToDate"),
+                UpdateCheckStatus.Unsupported => UiText.Get("ConfigUnsupportedUpdates"),
+                _ => UiText.Get("ConfigUpdateUnknown")
             };
         }
         catch (OperationCanceledException)
@@ -84,7 +84,7 @@ public sealed partial class UpdateViewModel : ViewModelBase
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Update check failed");
-            StatusMessage = "Could not check for updates.";
+            StatusMessage = UiText.Get("ConfigCheckFailed");
         }
         finally
         {

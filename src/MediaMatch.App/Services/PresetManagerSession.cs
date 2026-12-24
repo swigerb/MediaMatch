@@ -59,7 +59,7 @@ public static class PresetManagerSession
                     deleteIndex >= proposed.Count)
                 {
                     throw new InvalidOperationException(
-                        $"Cannot delete preset at index {action.PresetIndex} because the list has changed.");
+                        UiText.Format("ConfigDeleteStale", action.PresetIndex));
                 }
 
                 if (confirmDelete is null || !await confirmDelete(proposed[deleteIndex]))
@@ -84,7 +84,7 @@ public static class PresetManagerSession
                         editIndex >= proposed.Count)
                     {
                         throw new InvalidOperationException(
-                            $"Cannot edit preset at index {action.PresetIndex} because the list has changed.");
+                            UiText.Format("ConfigEditStale", action.PresetIndex));
                     }
 
                     proposed[editIndex] = editorResult.Preset;

@@ -85,10 +85,10 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
         get
         {
             if (_expressionEngine is null)
-                return "Expression validation is unavailable.";
+                return UiText.Get("PanelValidationUnavailable");
 
             if (string.IsNullOrWhiteSpace(Pattern))
-                return "Enter a pattern.";
+                return UiText.Get("PanelEnterPattern");
 
             if (!TryValidate(
                     Pattern,
@@ -99,7 +99,7 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
                         "Folder",
                         StartNumber),
                     out var error))
-                return error ?? "Invalid pattern.";
+                return error is null ? UiText.Get("PanelInvalidPattern") : ExpressionEditorViewModel.LocalizeDiagnostic(error);
 
             return _previewError ?? GetSequenceValidationMessage();
         }
@@ -118,17 +118,17 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
         Files.All(file => !string.IsNullOrWhiteSpace(file.Output));
 
     public string ShellStatusMessage =>
-        ShellIsBusy ? "Updating preview..." :
+        ShellIsBusy ? UiText.Get("PanelUpdatingPreview") :
         !string.IsNullOrWhiteSpace(StatusMessage) ? StatusMessage :
-        HasRealFiles ? "Preview only. Send the source files to Rename to review changes." :
-        "Load files, or generate a sequence to export.";
+        HasRealFiles ? UiText.Get("PanelPreviewOnly") :
+        UiText.Get("PanelLoadOrGenerate");
 
     public string ShellStatusMetrics =>
         HasRealFiles
-            ? $"{Files.Count} file(s) | Start {StartNumber} | Step {StepNumber}"
+            ? UiText.Format("PanelListFiles", Files.Count, StartNumber, StepNumber)
             : IsGeneratedList
-                ? $"{Files.Count} generated item(s) | {StartNumber}-{ToNumber}"
-                : $"Sequence | Start {StartNumber} | Step {StepNumber}";
+                ? UiText.Format("PanelGeneratedItems", Files.Count, StartNumber, ToNumber)
+                : UiText.Format("PanelSequenceMetrics", StartNumber, StepNumber);
 
     public bool ShellHasLoadedItems => Files.Count > 0;
 
@@ -273,7 +273,7 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
                 var output = GetSequenceValues()
                     .Select(value => new ListFileItemViewModel
                     {
-                        FileName = $"Item {value}",
+                        FileName = UiText.Format("PanelGeneratedItem", value),
                         Output = RenderGenerated(value),
                         IsGenerated = true
                     })
@@ -282,7 +282,7 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
                 foreach (var item in output)
                     Files.Add(item);
                 NotifyFilesChanged();
-                StatusMessage = "Sequence ready to export.";
+                StatusMessage = UiText.Get("PanelSequenceReady");
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -297,7 +297,9 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
                 return;
 
             _logger.LogWarning(ex, "List pattern could not be applied");
-            _previewError = ex is OverflowException ? "The sequence number is too large." : ex.Message;
+            _previewError = ex is OverflowException
+                ? UiText.Get("PanelSequenceTooLarge")
+                : ExpressionEditorViewModel.LocalizeDiagnostic(ex.Message);
         }
         ShellIsBusy = false;
         NotifyListStateChanged();
@@ -310,19 +312,19 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
         if (paths.Count == 0)
         {
             StatusMessage = HasRealFiles
-                ? "The source files are no longer available."
-                : "Generated entries can be exported but not sent to Rename.";
+                ? UiText.Get("PanelSourcesUnavailable")
+                : UiText.Get("PanelGeneratedCannotRename");
             return;
         }
         if (paths.Count != Files.Count(file => !file.IsGenerated))
         {
-            StatusMessage = "One or more listed files are unavailable. Check the files and try again.";
+            StatusMessage = UiText.Get("PanelListUnavailable");
             return;
         }
 
         var request = new ListRenameHandoffEventArgs(paths);
         RenameHandoffRequested?.Invoke(this, request);
-        StatusMessage = request.Refusal ?? $"Sent {paths.Count} file(s) to Rename.";
+        StatusMessage = request.Refusal ?? UiText.Format("PanelSentToRename", paths.Count);
     }
 
     /// <summary>Formats list output without modifying the collection.</summary>
@@ -386,7 +388,7 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
             SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
             SuggestedFileName = "MediaMatch_List"
         };
-        picker.FileTypeChoices.Add("Text file", [".txt"]);
+        picker.FileTypeChoices.Add(UiText.Get("PanelTextFile"), [".txt"]);
 
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
@@ -395,24 +397,25 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
             return;
         if (!CanExport || preview != FormatList())
         {
-            StatusMessage = "The preview changed. Review it before exporting again.";
+            StatusMessage = UiText.Get("PanelPreviewChanged");
             return;
         }
 
         try
         {
             await File.WriteAllTextAsync(file.Path, preview);
-            StatusMessage = $"List exported to {file.Name}.";
+            StatusMessage = UiText.Format("PanelListExported", file.Name);
         }
         catch (Exception ex) when (
             ex is IOException or UnauthorizedAccessException)
         {
             _logger.LogWarning(ex, "List export failed for {ExportPath}", file.Path);
-            StatusMessage = "List could not be exported. Try another location.";
+            StatusMessage = UiText.Get("PanelListExportError");
         }
     }
 #endif
 
+    // Keep token values independent of the localized row label and UI language.
     private string RenderGenerated(int sequence) =>
         Evaluate(Pattern, CreateBindings(
             $"Item {sequence}",
@@ -427,12 +430,12 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
         if (_expressionEngine is not { } expressionEngine ||
             !TryValidate(pattern, bindings, out error))
         {
-            throw new InvalidOperationException(error ?? "Invalid pattern.");
+            throw new InvalidOperationException(error ?? UiText.Get("PanelInvalidPattern"));
         }
 
         var rendered = expressionEngine.Evaluate(pattern, bindings);
         if (string.IsNullOrWhiteSpace(rendered))
-            throw new InvalidOperationException("The pattern produced an empty list item.");
+            throw new InvalidOperationException(UiText.Get("PanelEmptyListItem"));
 
         return rendered;
     }
@@ -455,15 +458,15 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
     private string GetSequenceValidationMessage()
     {
         if (StepNumber <= 0)
-            return "Step must be greater than zero.";
+            return UiText.Get("PanelStepPositive");
         if (HasRealFiles)
             return string.Empty;
         if (ToNumber < StartNumber)
-            return "To must be greater than or equal to Start.";
+            return UiText.Get("PanelToBeforeStart");
 
         var count = ((long)ToNumber - StartNumber) / StepNumber + 1;
         return count > MaxGeneratedItems
-            ? $"A generated list can contain at most {MaxGeneratedItems:N0} items."
+            ? UiText.Format("PanelListLimit", MaxGeneratedItems)
             : string.Empty;
     }
 
@@ -505,7 +508,7 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
     {
         if (_expressionEngine is null)
         {
-            error = "Expression validation is unavailable.";
+            error = UiText.Get("PanelValidationUnavailable");
             return false;
         }
 

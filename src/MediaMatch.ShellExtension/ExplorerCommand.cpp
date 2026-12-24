@@ -5,13 +5,38 @@
 
 using namespace Microsoft::WRL;
 
+static HRESULT GetCommandString(PCWSTR key, PCWSTR unpackagedTitle, PWSTR* value)
+{
+    *value = nullptr;
+    wchar_t fullName[PACKAGE_FULL_NAME_MAX_LENGTH + 1];
+    UINT32 size = ARRAYSIZE(fullName);
+    const auto result = GetCurrentPackageFullName(&size, fullName);
+    if (result == APPMODEL_ERROR_NO_PACKAGE)
+        return SHStrDupW(unpackagedTitle, value);
+    if (result != ERROR_SUCCESS)
+        return HRESULT_FROM_WIN32(result);
+
+    // The package name is the first segment of the full name (before the version).
+    const auto separator = wcschr(fullName, L'_');
+    if (!separator)
+        return E_UNEXPECTED;
+    wchar_t reference[512];
+    auto hr = StringCchPrintfW(reference, ARRAYSIZE(reference), L"@{%s? ms-resource://%.*s/Resources/%s}",
+        fullName, static_cast<int>(separator - fullName), fullName, key);
+    if (FAILED(hr))
+        return hr;
+    wchar_t text[256];
+    hr = SHLoadIndirectString(reference, text, ARRAYSIZE(text), nullptr);
+    return FAILED(hr) ? hr : SHStrDupW(text, value);
+}
+
 class __declspec(uuid("37d90f5c-1d56-499f-bd26-a0fc155d986a")) ExplorerCommand final
     : public RuntimeClass<RuntimeClassFlags<ClassicCom>, IExplorerCommand>
 {
 public:
     IFACEMETHODIMP GetTitle(IShellItemArray*, PWSTR* title) override
     {
-        return SHStrDupW(L"Open in Media Match", title);
+        return GetCommandString(L"ExplorerTitle", L"Open in Media Match", title);
     }
 
     IFACEMETHODIMP GetIcon(IShellItemArray*, PWSTR* icon) override
@@ -28,7 +53,7 @@ public:
 
     IFACEMETHODIMP GetToolTip(IShellItemArray*, PWSTR* tooltip) override
     {
-        return SHStrDupW(L"Add media files and folders for review", tooltip);
+        return GetCommandString(L"ExplorerTip", L"Add media files and folders for review", tooltip);
     }
 
     IFACEMETHODIMP GetCanonicalName(GUID* name) override

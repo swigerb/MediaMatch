@@ -215,8 +215,13 @@ public sealed partial class ConsoleViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool IsExpanded { get; set; } = true;
 
-    [ObservableProperty]
-    public partial string StatusText { get; set; } = "Ready";
+    private string _statusText = Text("ConsoleReady", "Ready");
+
+    public string StatusText
+    {
+        get => _statusText;
+        set => SetStatus(value);
+    }
 
     [ObservableProperty]
     public partial string LiveRegionText { get; set; } = string.Empty;
@@ -230,25 +235,25 @@ public sealed partial class ConsoleViewModel : ViewModelBase
 
     public bool CanCancelCommand => IsBusy;
 
-    public bool IsStatusError =>
-        StatusText.Equals("Copy failed", StringComparison.Ordinal) ||
-        StatusText.StartsWith("Failed (exit", StringComparison.Ordinal) ||
-        StatusText.StartsWith("Usage error (exit", StringComparison.Ordinal);
+    public bool IsStatusError { get; private set; }
 
     public string StatusAccessibilityName => IsStatusError
-        ? $"Command status error: {StatusText}"
-        : $"Command status: {StatusText}";
+        ? Text("ConsoleErrorStatus", "Command status error: {0}", StatusText)
+        : Text("ConsoleStatus", "Command status: {0}", StatusText);
 
     public string ToggleVisibilityAccessibilityName =>
-        IsExpanded ? "Hide command console" : "Show command console";
+        IsExpanded ? Text("ConsoleHide", "Hide command console") : Text("ConsoleShow", "Show command console");
 
     public string ToggleVisibilityGlyph =>
         IsExpanded ? "\uE70D" : "\uE70E";
 
     public string RetentionStatus =>
         HasDiscardedEntries
-            ? $"{Entries.Count} entries shown; {DiscardedEntryCount} older entries discarded."
-            : $"{Entries.Count} entries shown.";
+            ? Text("ConsoleDiscarded", "{0} entries shown; {1} older entries discarded.", Entries.Count, DiscardedEntryCount)
+            : Text("ConsoleEntries", "{0} entries shown.", Entries.Count);
+
+    private static string Text(string key, string english, params object?[] args) =>
+        ConsoleInteractionPresentation.Text(key, english, args);
 
     public void SetExecutor(IConsoleCommandExecutor executor)
     {
@@ -275,8 +280,13 @@ public sealed partial class ConsoleViewModel : ViewModelBase
         OnPropertyChanged(nameof(ToggleVisibilityGlyph));
     }
 
-    partial void OnStatusTextChanged(string value)
+    private void SetStatus(string text, bool isError = false)
     {
+        if (_statusText == text && IsStatusError == isError)
+            return;
+
+        IsStatusError = isError;
+        SetProperty(ref _statusText, text, nameof(StatusText));
         OnPropertyChanged(nameof(IsStatusError));
         OnPropertyChanged(nameof(StatusAccessibilityName));
     }
@@ -339,7 +349,7 @@ public sealed partial class ConsoleViewModel : ViewModelBase
         // The editor belongs to the next command as soon as this submission is accepted.
         InputText = string.Empty;
         LiveRegionText = string.Empty;
-        StatusText = "Running";
+        StatusText = Text("ConsoleRunning", "Running");
         var batch = new List<ConsoleEntry>(32);
         var completion = new ConsoleCompletion();
         using var cancellation = new CancellationTokenSource();
@@ -369,8 +379,8 @@ public sealed partial class ConsoleViewModel : ViewModelBase
             await AppendBatchAsync(
                 canceledEntries,
                 CancellationToken.None);
-            StatusText = "Cancelled (exit 130)";
-            LiveRegionText = "Command cancelled.";
+            StatusText = Text("ConsoleCancelled", "Cancelled (exit 130)");
+            LiveRegionText = Text("ConsoleCancelAnnouncement", "Command cancelled.");
         }
         catch (Exception ex)
         {
@@ -388,8 +398,8 @@ public sealed partial class ConsoleViewModel : ViewModelBase
             await AppendBatchAsync(
                 failedEntries,
                 CancellationToken.None);
-            StatusText = "Failed (exit 1)";
-            LiveRegionText = "Command failed. See MediaMatch diagnostics for details.";
+            SetStatus(Text("ConsoleFailed", "Failed (exit {0})", MediaMatchExitCodes.OperationalFailure), isError: true);
+            LiveRegionText = Text("ConsoleFailureAnnouncement", "Command failed. See MediaMatch diagnostics for details.");
         }
         finally
         {
@@ -405,7 +415,7 @@ public sealed partial class ConsoleViewModel : ViewModelBase
         if (!_acceptsCancellation)
             return;
 
-        StatusText = "Canceling";
+        StatusText = Text("ConsoleCancelling", "Canceling");
         _executionCancellation?.Cancel();
     }
 
@@ -417,7 +427,7 @@ public sealed partial class ConsoleViewModel : ViewModelBase
     {
         Entries.Clear();
         DiscardedEntryCount = 0;
-        StatusText = "Output cleared";
+        StatusText = Text("ConsoleCleared", "Output cleared");
         // Clearing is silent to avoid an unnecessary announcement; the empty value resets
         // dedupe so an identical later terminal or copy outcome is still announced.
         LiveRegionText = string.Empty;
@@ -430,12 +440,14 @@ public sealed partial class ConsoleViewModel : ViewModelBase
         try
         {
             await _clipboard.SetTextAsync(BuildCopyText());
-            AnnounceCopyOutcome(Entries.Count == 0 ? "No output to copy" : "Output copied");
+            AnnounceCopyOutcome(Entries.Count == 0
+                ? Text("ConsoleNoOutput", "No output to copy")
+                : Text("ConsoleCopied", "Output copied"));
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Console copy failed");
-            AnnounceCopyOutcome("Copy failed");
+            AnnounceCopyOutcome(Text("ConsoleCopyFailed", "Copy failed"), isError: true);
         }
     }
 
@@ -445,9 +457,9 @@ public sealed partial class ConsoleViewModel : ViewModelBase
         _executionCancellation?.Cancel();
     }
 
-    private void AnnounceCopyOutcome(string outcome)
+    private void AnnounceCopyOutcome(string outcome, bool isError = false)
     {
-        StatusText = outcome;
+        SetStatus(outcome, isError);
         LiveRegionText = string.Empty;
         LiveRegionText = outcome;
     }
@@ -647,16 +659,15 @@ public sealed partial class ConsoleViewModel : ViewModelBase
 
     private void ApplyCompletionStatus(int exitCode)
     {
-        StatusText = exitCode switch
+        var status = exitCode switch
         {
-            MediaMatchExitCodes.Success => "Completed (exit 0)",
-            MediaMatchExitCodes.UsageOrConfiguration => "Usage error (exit 2)",
-            MediaMatchExitCodes.Cancelled => "Cancelled (exit 130)",
-            _ => $"Failed (exit {exitCode})"
+            MediaMatchExitCodes.Success => Text("ConsoleCompleted", "Completed (exit 0)"),
+            MediaMatchExitCodes.UsageOrConfiguration => Text("ConsoleUsage", "Usage error (exit 2)"),
+            MediaMatchExitCodes.Cancelled => Text("ConsoleCancelled", "Cancelled (exit 130)"),
+            _ => Text("ConsoleFailed", "Failed (exit {0})", exitCode)
         };
-        LiveRegionText = exitCode == MediaMatchExitCodes.Success
-            ? $"Command completed with exit code 0. {RetentionStatus}"
-            : $"Command completed with exit code {exitCode}. {RetentionStatus}";
+        SetStatus(status, exitCode is not (MediaMatchExitCodes.Success or MediaMatchExitCodes.Cancelled));
+        LiveRegionText = Text("ConsoleExitAnnouncement", "Command completed with exit code {0}. {1}", exitCode, RetentionStatus);
     }
 
     private void RecordHistory(string commandLine)

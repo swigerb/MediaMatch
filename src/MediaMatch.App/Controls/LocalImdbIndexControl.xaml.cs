@@ -38,7 +38,7 @@ public sealed partial class LocalImdbIndexControl : UserControl
         catch (Exception)
         {
             ViewModel.SetError(
-                "The local index status could not be read. Choose Repair / Re-download, or remove the index and try again.",
+                UiText.Get("ConfigIndexStatusFailed"),
                 needsRepair: true);
         }
     }
@@ -72,14 +72,14 @@ public sealed partial class LocalImdbIndexControl : UserControl
     {
         var dialog = new ContentDialog
         {
-            Title = "Use the local IMDb dataset?",
+            Title = UiText.Get("ConfigImdbTerms"),
             Content = new TextBlock
             {
-                Text = LocalImdbIndexTerms.Notice,
+                Text = AboutViewModel.LocalizeAttribution(LocalImdbIndexTerms.Notice),
                 TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
             },
-            PrimaryButtonText = "Accept and download",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = UiText.Get("ConfigAcceptDownload"),
+            CloseButtonText = UiText.Get("ConfigCancel"),
             DefaultButton = ContentDialogButton.Primary
         };
         var result = await App.GetService<IDialogService>().ShowAsync(dialog);
@@ -90,10 +90,10 @@ public sealed partial class LocalImdbIndexControl : UserControl
     {
         var dialog = new ContentDialog
         {
-            Title = "Remove the local IMDb index?",
-            Content = "This deletes the downloaded index and disables offline IMDb matching.",
-            PrimaryButtonText = "Remove",
-            CloseButtonText = "Cancel",
+            Title = UiText.Get("ConfigRemoveIndex"),
+            Content = UiText.Get("ConfigRemoveIndexDetail"),
+            PrimaryButtonText = UiText.Get("ConfigRemove"),
+            CloseButtonText = UiText.Get("ConfigCancel"),
             DefaultButton = ContentDialogButton.Close
         };
         var result = await App.GetService<IDialogService>().ShowAsync(dialog);

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <Page
+    x:Uid="SettingsPageSettingsPage"
     x:Class="MediaMatch.App.Pages.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -28,6 +29,7 @@
             MaxWidth="1000"
             HorizontalAlignment="Stretch">
             <TextBlock
+                x:Uid="SettingsPageSettingsHeading"
                 Padding="24,16,24,8"
                 Style="{StaticResource TitleTextBlockStyle}"
                 Text="Settings"
@@ -54,6 +56,7 @@
                 Spacing="12">
 
                 <InfoBar
+                    x:Uid="SettingsPageSettingsCredentialRecoveryNotice"
                     IsClosable="True"
                     IsOpen="{x:Bind ViewModel.ShowCredentialRecoveryNotice, Mode=TwoWay}"
                     Message="Saved provider keys couldn't be read on this PC. They were set aside safely. Re-enter only the keys you still need."
@@ -62,6 +65,7 @@
                     AutomationProperties.AutomationId="SettingsCredentialRecoveryNotice">
                     <InfoBar.ActionButton>
                         <Button
+                            x:Uid="SettingsPageSettingsGoToApiKeysButton"
                             Click="GoToApiKeys_Click"
                             Content="Go to API keys"
                             AutomationProperties.AutomationId="SettingsGoToApiKeysButton"
@@ -70,6 +74,7 @@
                 </InfoBar>
 
                 <toolkit:SettingsExpander
+                    x:Uid="SettingsPageSettingsAppearanceGroup"
                     Description="Theme and readable type size. Changes apply immediately."
                     Header="Appearance"
                     IsExpanded="True"
@@ -80,10 +85,12 @@
                     </toolkit:SettingsExpander.HeaderIcon>
                     <toolkit:SettingsExpander.Items>
                         <toolkit:SettingsCard
+                            x:Uid="SettingsPageSettingsThemeCard"
                             Description="Applies immediately across the app."
                             Header="Theme"
                             AutomationProperties.AutomationId="SettingsThemeCard">
                             <ComboBox
+                                x:Uid="SettingsPageSettingsThemeSelector"
                                 MinWidth="220"
                                 ItemsSource="{x:Bind ViewModel.ThemeOptions, Mode=OneTime}"
                                 SelectedIndex="{x:Bind ViewModel.SelectedThemeIndex, Mode=TwoWay}"
@@ -91,10 +98,12 @@
                                 AutomationProperties.Name="Theme selector" />
                         </toolkit:SettingsCard>
                         <toolkit:SettingsCard
+                            x:Uid="SettingsPageSettingsFontSizeCard"
                             Description="Adjusts the base text size and preview."
                             Header="Font size"
                             AutomationProperties.AutomationId="SettingsFontSizeCard">
                             <ComboBox
+                                x:Uid="SettingsPageSettingsFontSizeSelector"
                                 MinWidth="220"
                                 ItemsSource="{x:Bind ViewModel.FontScaleOptions, Mode=OneTime}"
                                 SelectedIndex="{x:Bind ViewModel.SelectedFontScaleIndex, Mode=TwoWay}"
@@ -102,6 +111,7 @@
                                 AutomationProperties.Name="Font size selector" />
                         </toolkit:SettingsCard>
                         <toolkit:SettingsCard
+                            x:Uid="SettingsPageSettingsFontPreviewCard"
                             Description="Live sample at the selected text size."
                             Header="Preview"
                             IsClickEnabled="False"
@@ -115,6 +125,7 @@
                                 CornerRadius="6">
                                 <StackPanel Spacing="8">
                                     <TextBlock
+                                        x:Uid="SettingsPageSettingsFontPreviewText"
                                         FontSize="{x:Bind ViewModel.FontPreviewSize, Mode=OneWay}"
                                         LineHeight="26"
                                         Text="{x:Bind ViewModel.FontPreviewText, Mode=OneWay}"
@@ -137,6 +148,7 @@
                 </toolkit:SettingsExpander>
 
                 <toolkit:SettingsExpander
+                    x:Uid="SettingsPageProvidersGroup"
                     x:Name="ProvidersGroup"
                     Description="Free providers work without configuration. API keys remain separate from other settings."
                     Header="Providers"
@@ -148,6 +160,7 @@
                     </toolkit:SettingsExpander.HeaderIcon>
                     <toolkit:SettingsExpander.Items>
                         <toolkit:SettingsCard
+                            x:Uid="SettingsPageSettingsCardReadyToUseWithoutAPI"
                             Description="Ready to use without API keys."
                             Header="Built-in free providers"
                             IsClickEnabled="False">
@@ -184,6 +197,7 @@
                                                         FontSize="12"
                                                         Glyph="&#xE73E;" />
                                                     <TextBlock
+                                                        x:Uid="SettingsPageTextBlockReady"
                                                         Foreground="{ThemeResource SystemFillColorSuccessBrush}"
                                                         Text="Ready" />
                                                 </StackPanel>
@@ -195,9 +209,11 @@
                         </toolkit:SettingsCard>
 
                         <toolkit:SettingsCard
+                            x:Uid="SettingsPageSettingsCardMissingTitlesUseTheNext"
                             Description="Missing titles use the next available language."
                             Header="Anime title language">
                             <ComboBox
+                                x:Uid="SettingsPageSettingsAnimeTitleLanguageSelector"
                                 MinWidth="220"
                                 ItemsSource="{x:Bind ViewModel.AnimeTitleLanguageOptions, Mode=OneTime}"
                                 SelectedIndex="{x:Bind ViewModel.SelectedAnimeTitleLanguageIndex, Mode=TwoWay}"
@@ -219,6 +235,7 @@
                                 </ResourceDictionary>
                             </StackPanel.Resources>
                             <toolkit:SettingsCard
+                                x:Uid="SettingsPageSettingsCardLocalOfflineIndex"
                                 Header="Local Offline Index"
                                 Description="Keyless offline movie and series identity matching."
                                 IsClickEnabled="False">
@@ -226,12 +243,14 @@
                             </toolkit:SettingsCard>
 
                             <toolkit:SettingsCard
+                                x:Uid="SettingsPageSettingsTmdbProviderCard"
                                 Header="TMDB"
                                 Description="Expanded movie and TV metadata."
                                 IsClickEnabled="False"
                                 AutomationProperties.AutomationId="SettingsTmdbProviderCard">
                                 <StackPanel MinWidth="280" MaxWidth="420" Spacing="8">
                                     <PasswordBox
+                                        x:Uid="SettingsPageTmdbApiKeyBox"
                                         x:Name="TmdbApiKeyBox"
                                         Password="{x:Bind ViewModel.TmdbApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         PasswordRevealMode="Peek"
@@ -241,22 +260,26 @@
                                         AutomationProperties.Name="TMDB API key" />
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <Button
+                                            x:Uid="SettingsPageSettingsTestTmdbApiKey"
                                             Command="{x:Bind ViewModel.TestTmdbApiKeyCommand}"
                                             Content="Test"
                                             AutomationProperties.AutomationId="SettingsTestTmdbApiKey"
                                             AutomationProperties.Name="Test TMDB API key" />
                                         <Button
+                                            x:Uid="SettingsPageSettingsSaveTmdbApiKey"
                                             Command="{x:Bind ViewModel.SaveTmdbApiKeyCommand}"
                                             Content="Save"
                                             Style="{StaticResource AccentButtonStyle}"
                                             AutomationProperties.AutomationId="SettingsSaveTmdbApiKey"
                                             AutomationProperties.Name="Save TMDB API key" />
                                         <Button
+                                            x:Uid="SettingsPageSettingsClearTmdbApiKey"
                                             Command="{x:Bind ViewModel.ClearTmdbApiKeyCommand}"
                                             Content="Clear"
                                             AutomationProperties.AutomationId="SettingsClearTmdbApiKey"
                                             AutomationProperties.Name="Clear TMDB API key" />
                                         <HyperlinkButton
+                                            x:Uid="SettingsPageSettingsTmdbKeyLink"
                                             Content="Get key &#x2197;"
                                             NavigateUri="https://www.themoviedb.org/settings/api"
                                             AutomationProperties.AutomationId="SettingsTmdbKeyLink"
@@ -286,12 +309,14 @@
                             </toolkit:SettingsCard>
 
                             <toolkit:SettingsCard
+                                x:Uid="SettingsPageSettingsOmdbProviderCard"
                                 Header="OMDb"
                                 Description="Additional movie and episode metadata."
                                 IsClickEnabled="False"
                                 AutomationProperties.AutomationId="SettingsOmdbProviderCard">
                                 <StackPanel MinWidth="280" MaxWidth="420" Spacing="8">
                                     <PasswordBox
+                                        x:Uid="SettingsPageOmdbApiKeyBox"
                                         x:Name="OmdbApiKeyBox"
                                         Password="{x:Bind ViewModel.OmdbApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         PasswordRevealMode="Peek"
@@ -301,22 +326,26 @@
                                         AutomationProperties.Name="OMDb API key" />
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <Button
+                                            x:Uid="SettingsPageSettingsTestOmdbApiKey"
                                             Command="{x:Bind ViewModel.TestOmdbApiKeyCommand}"
                                             Content="Test"
                                             AutomationProperties.AutomationId="SettingsTestOmdbApiKey"
                                             AutomationProperties.Name="Test OMDb API key" />
                                         <Button
+                                            x:Uid="SettingsPageSettingsSaveOmdbApiKey"
                                             Command="{x:Bind ViewModel.SaveOmdbApiKeyCommand}"
                                             Content="Save"
                                             Style="{StaticResource AccentButtonStyle}"
                                             AutomationProperties.AutomationId="SettingsSaveOmdbApiKey"
                                             AutomationProperties.Name="Save OMDb API key" />
                                         <Button
+                                            x:Uid="SettingsPageSettingsClearOmdbApiKey"
                                             Command="{x:Bind ViewModel.ClearOmdbApiKeyCommand}"
                                             Content="Clear"
                                             AutomationProperties.AutomationId="SettingsClearOmdbApiKey"
                                             AutomationProperties.Name="Clear OMDb API key" />
                                         <HyperlinkButton
+                                            x:Uid="SettingsPageSettingsOmdbKeyLink"
                                             Content="Get key &#x2197;"
                                             NavigateUri="https://www.omdbapi.com/apikey.aspx"
                                             AutomationProperties.AutomationId="SettingsOmdbKeyLink"
@@ -346,12 +375,14 @@
                             </toolkit:SettingsCard>
 
                             <toolkit:SettingsCard
+                                x:Uid="SettingsPageSettingsTvdbProviderCard"
                                 Header="TVDB"
                                 Description="Project key for TheTVDB v4; subscriber PIN is optional."
                                 IsClickEnabled="False"
                                 AutomationProperties.AutomationId="SettingsTvdbProviderCard">
                                 <StackPanel MinWidth="280" MaxWidth="420" Spacing="8">
                                     <PasswordBox
+                                        x:Uid="SettingsPageTvdbApiKeyBox"
                                         x:Name="TvdbApiKeyBox"
                                         Password="{x:Bind ViewModel.TvdbApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         PasswordRevealMode="Peek"
@@ -360,6 +391,7 @@
                                         AutomationProperties.HelpText="TheTVDB v4 project API key"
                                         AutomationProperties.Name="TVDB API key" />
                                     <PasswordBox
+                                        x:Uid="SettingsPageSettingsTvdbPin"
                                         Password="{x:Bind ViewModel.TvdbPin, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         PasswordRevealMode="Peek"
                                         PlaceholderText="Subscriber PIN (optional)"
@@ -368,22 +400,26 @@
                                         AutomationProperties.Name="TVDB subscriber PIN" />
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <Button
+                                            x:Uid="SettingsPageSettingsTestTvdbApiKey"
                                             Command="{x:Bind ViewModel.TestTvdbApiKeyCommand}"
                                             Content="Test"
                                             AutomationProperties.AutomationId="SettingsTestTvdbApiKey"
                                             AutomationProperties.Name="Test TVDB API key" />
                                         <Button
+                                            x:Uid="SettingsPageSettingsSaveTvdbApiKey"
                                             Command="{x:Bind ViewModel.SaveTvdbApiKeyCommand}"
                                             Content="Save"
                                             Style="{StaticResource AccentButtonStyle}"
                                             AutomationProperties.AutomationId="SettingsSaveTvdbApiKey"
                                             AutomationProperties.Name="Save TVDB API key" />
                                         <Button
+                                            x:Uid="SettingsPageSettingsClearTvdbApiKey"
                                             Command="{x:Bind ViewModel.ClearTvdbApiKeyCommand}"
                                             Content="Clear"
                                             AutomationProperties.AutomationId="SettingsClearTvdbApiKey"
                                             AutomationProperties.Name="Clear TVDB API key" />
                                         <HyperlinkButton
+                                            x:Uid="SettingsPageSettingsTvdbKeyLink"
                                             Content="Get key &#x2197;"
                                             NavigateUri="https://thetvdb.com/api-information"
                                             AutomationProperties.AutomationId="SettingsTvdbKeyLink"
@@ -413,12 +449,14 @@
                             </toolkit:SettingsCard>
 
                             <toolkit:SettingsCard
+                                x:Uid="SettingsPageSettingsOpenSubtitlesProviderCard"
                                 Header="OpenSubtitles"
                                 Description="Subtitle searches and downloads."
                                 IsClickEnabled="False"
                                 AutomationProperties.AutomationId="SettingsOpenSubtitlesProviderCard">
                                 <StackPanel MinWidth="280" MaxWidth="420" Spacing="8">
                                     <PasswordBox
+                                        x:Uid="SettingsPageOpenSubtitlesKey"
                                         x:Name="OpenSubtitlesKey"
                                         Password="{x:Bind ViewModel.OpenSubtitlesApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         PasswordRevealMode="Peek"
@@ -428,22 +466,26 @@
                                         AutomationProperties.Name="OpenSubtitles API key" />
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <Button
+                                            x:Uid="SettingsPageSettingsTestOpenSubtitlesApiKey"
                                             Command="{x:Bind ViewModel.TestOpenSubtitlesApiKeyCommand}"
                                             Content="Test"
                                             AutomationProperties.AutomationId="SettingsTestOpenSubtitlesApiKey"
                                             AutomationProperties.Name="Test OpenSubtitles API key" />
                                         <Button
+                                            x:Uid="SettingsPageSettingsSaveOpenSubtitlesApiKey"
                                             Command="{x:Bind ViewModel.SaveOpenSubtitlesApiKeyCommand}"
                                             Content="Save"
                                             Style="{StaticResource AccentButtonStyle}"
                                             AutomationProperties.AutomationId="SettingsSaveOpenSubtitlesApiKey"
                                             AutomationProperties.Name="Save OpenSubtitles API key" />
                                         <Button
+                                            x:Uid="SettingsPageSettingsClearOpenSubtitlesApiKey"
                                             Command="{x:Bind ViewModel.ClearOpenSubtitlesApiKeyCommand}"
                                             Content="Clear"
                                             AutomationProperties.AutomationId="SettingsClearOpenSubtitlesApiKey"
                                             AutomationProperties.Name="Clear OpenSubtitles API key" />
                                         <HyperlinkButton
+                                            x:Uid="SettingsPageSettingsOpenSubtitlesKeyLink"
                                             Content="Get key &#x2197;"
                                             NavigateUri="https://www.opensubtitles.com/en/consumers"
                                             AutomationProperties.AutomationId="SettingsOpenSubtitlesKeyLink"
@@ -476,6 +518,7 @@
                 </toolkit:SettingsExpander>
 
                 <toolkit:SettingsExpander
+                    x:Uid="SettingsPageSettingsPatternsGroup"
                     Description="Valid expressions update the destination immediately and save automatically."
                     Header="Patterns"
                     IsExpanded="True"
@@ -486,12 +529,14 @@
                     </toolkit:SettingsExpander.HeaderIcon>
                     <toolkit:SettingsExpander.Items>
                         <toolkit:SettingsCard
+                            x:Uid="SettingsPageSettingsNamingStyleCard"
                             Description="Choose a starting convention, then fine-tune the patterns."
                             Header="Naming style"
                             IsClickEnabled="False"
                             AutomationProperties.AutomationId="SettingsNamingStyleCard">
                             <StackPanel MinWidth="260" Spacing="8">
                                 <Button
+                                    x:Uid="SettingsPageSettingsPlexNamingStyle"
                                     HorizontalAlignment="Stretch"
                                     Command="{x:Bind ViewModel.ApplyNamingStyleCommand}"
                                     CommandParameter="Plex"
@@ -499,6 +544,7 @@
                                     AutomationProperties.AutomationId="SettingsPlexNamingStyle"
                                     AutomationProperties.Name="Use Plex naming style" />
                                 <Button
+                                    x:Uid="SettingsPageSettingsJellyfinNamingStyle"
                                     HorizontalAlignment="Stretch"
                                     Command="{x:Bind ViewModel.ApplyNamingStyleCommand}"
                                     CommandParameter="Jellyfin"
@@ -506,6 +552,7 @@
                                     AutomationProperties.AutomationId="SettingsJellyfinNamingStyle"
                                     AutomationProperties.Name="Use Jellyfin naming style" />
                                 <Button
+                                    x:Uid="SettingsPageSettingsKodiNamingStyle"
                                     HorizontalAlignment="Stretch"
                                     Command="{x:Bind ViewModel.ApplyNamingStyleCommand}"
                                     CommandParameter="Kodi"
@@ -513,6 +560,7 @@
                                     AutomationProperties.AutomationId="SettingsKodiNamingStyle"
                                     AutomationProperties.Name="Use Kodi naming style" />
                                 <Button
+                                    x:Uid="SettingsPageSettingsInPlaceNamingStyle"
                                     HorizontalAlignment="Stretch"
                                     Command="{x:Bind ViewModel.ApplyNamingStyleCommand}"
                                     CommandParameter="Simple In-Place"
@@ -520,6 +568,7 @@
                                     AutomationProperties.AutomationId="SettingsInPlaceNamingStyle"
                                     AutomationProperties.Name="Use simple in-place naming style" />
                                 <Button
+                                    x:Uid="SettingsPageSettingsCustomNamingStyle"
                                     HorizontalAlignment="Stretch"
                                     Command="{x:Bind ViewModel.ApplyNamingStyleCommand}"
                                     CommandParameter="Custom"
@@ -528,19 +577,21 @@
                                     AutomationProperties.Name="Use custom naming style" />
                             </StackPanel>
                         </toolkit:SettingsCard>
-                        <toolkit:SettingsCard Header="Movie pattern" IsClickEnabled="False">
+                        <toolkit:SettingsCard x:Uid="SettingsPageSettingsCardMoviePattern" Header="Movie pattern" IsClickEnabled="False">
                             <Grid MinWidth="320" MaxWidth="520" ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBox
+                                    x:Uid="SettingsPageSettingsMovieRenamePattern"
                                     PlaceholderText="{}{n} ({y})/{n} ({y}){extension}"
                                     Text="{x:Bind ViewModel.MovieRenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     AutomationProperties.AutomationId="SettingsMovieRenamePattern"
                                     AutomationProperties.HelpText="Expression for movie destinations. Supported tokens include {n}, {y}, and {extension}."
                                     AutomationProperties.Name="Movie rename pattern" />
                                 <Button
+                                    x:Uid="SettingsPageEditMovieExpression"
                                     Grid.Column="1"
                                     Click="EditMoviePattern_Click"
                                     Content="Edit Expression…"
@@ -549,19 +600,21 @@
                                     AutomationProperties.Name="Edit movie expression" />
                             </Grid>
                         </toolkit:SettingsCard>
-                        <toolkit:SettingsCard Header="Series pattern" IsClickEnabled="False">
+                        <toolkit:SettingsCard x:Uid="SettingsPageSettingsCardSeriesPattern" Header="Series pattern" IsClickEnabled="False">
                             <Grid MinWidth="320" MaxWidth="520" ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBox
+                                    x:Uid="SettingsPageSettingsSeriesRenamePattern"
                                     PlaceholderText="{}{n}/Season {s00}/{n} - {s00e00} - {t}{extension}"
                                     Text="{x:Bind ViewModel.SeriesRenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     AutomationProperties.AutomationId="SettingsSeriesRenamePattern"
                                     AutomationProperties.HelpText="Expression for TV episode destinations. Supported tokens include {n}, {s00}, {e00}, {s00e00}, {t}, and {extension}."
                                     AutomationProperties.Name="Series rename pattern" />
                                 <Button
+                                    x:Uid="SettingsPageEditSeriesExpression"
                                     Grid.Column="1"
                                     Click="EditSeriesPattern_Click"
                                     Content="Edit Expression…"
@@ -570,19 +623,21 @@
                                     AutomationProperties.Name="Edit series expression" />
                             </Grid>
                         </toolkit:SettingsCard>
-                        <toolkit:SettingsCard Header="Anime pattern" IsClickEnabled="False">
+                        <toolkit:SettingsCard x:Uid="SettingsPageSettingsCardAnimePattern" Header="Anime pattern" IsClickEnabled="False">
                             <Grid MinWidth="320" MaxWidth="520" ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBox
+                                    x:Uid="SettingsPageSettingsAnimeRenamePattern"
                                     PlaceholderText="{}{n}/Season {s00}/{n} - {s00e00} - {t}{extension}"
                                     Text="{x:Bind ViewModel.AnimeRenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     AutomationProperties.AutomationId="SettingsAnimeRenamePattern"
                                     AutomationProperties.HelpText="Expression for anime episode destinations. Supported tokens include {n}, {s00}, {e00}, {s00e00}, {t}, and {extension}."
                                     AutomationProperties.Name="Anime rename pattern" />
                                 <Button
+                                    x:Uid="SettingsPageEditAnimeExpression"
                                     Grid.Column="1"
                                     Click="EditAnimePattern_Click"
                                     Content="Edit Expression…"
@@ -595,6 +650,7 @@
                 </toolkit:SettingsExpander>
 
                 <toolkit:SettingsExpander
+                    x:Uid="SettingsPageSettingsOutputFoldersGroup"
                     Description="Keep files in place or organize by destination. Changes save immediately."
                     Header="Output folders"
                     IsExpanded="True"
@@ -605,6 +661,7 @@
                     </toolkit:SettingsExpander.HeaderIcon>
                     <toolkit:SettingsExpander.Items>
                         <toolkit:SettingsCard
+                            x:Uid="SettingsPageSettingsCardBlankKeepsEachFileIn"
                             Description="Blank keeps each file in its current folder."
                             Header="Movies"
                             IsClickEnabled="False">
@@ -615,18 +672,21 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBox
+                                    x:Uid="SettingsPageSettingsMovieOutputFolder"
                                     IsReadOnly="True"
                                     PlaceholderText="Keep in original folder"
                                     Text="{x:Bind ViewModel.MovieOutputFolder, Mode=OneWay}"
                                     AutomationProperties.AutomationId="SettingsMovieOutputFolder"
                                     AutomationProperties.Name="Movies output folder path" />
                                 <Button
+                                    x:Uid="SettingsPageSettingsBrowseMovieOutputFolder"
                                     Grid.Column="1"
                                     Command="{x:Bind ViewModel.BrowseMovieOutputFolderCommand}"
                                     Content="Browse…"
                                     AutomationProperties.AutomationId="SettingsBrowseMovieOutputFolder"
                                     AutomationProperties.Name="Browse for movies output folder" />
                                 <Button
+                                    x:Uid="SettingsPageSettingsClearMovieOutputFolder"
                                     Grid.Column="2"
                                     Command="{x:Bind ViewModel.ClearMovieOutputFolderCommand}"
                                     Content="Clear"
@@ -636,6 +696,7 @@
                             </Grid>
                         </toolkit:SettingsCard>
                         <toolkit:SettingsCard
+                            x:Uid="SettingsPageSettingsCardUsedForSeriesAndAnime"
                             Description="Used for series and anime; presets take priority."
                             Header="Series and anime"
                             IsClickEnabled="False">
@@ -646,18 +707,21 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBox
+                                    x:Uid="SettingsPageSettingsSeriesOutputFolder"
                                     IsReadOnly="True"
                                     PlaceholderText="Keep in original folder"
                                     Text="{x:Bind ViewModel.SeriesOutputFolder, Mode=OneWay}"
                                     AutomationProperties.AutomationId="SettingsSeriesOutputFolder"
                                     AutomationProperties.Name="Series output folder path" />
                                 <Button
+                                    x:Uid="SettingsPageSettingsBrowseSeriesOutputFolder"
                                     Grid.Column="1"
                                     Command="{x:Bind ViewModel.BrowseSeriesOutputFolderCommand}"
                                     Content="Browse…"
                                     AutomationProperties.AutomationId="SettingsBrowseSeriesOutputFolder"
                                     AutomationProperties.Name="Browse for series and anime output folder" />
                                 <Button
+                                    x:Uid="SettingsPageSettingsClearSeriesOutputFolder"
                                     Grid.Column="2"
                                     Command="{x:Bind ViewModel.ClearSeriesOutputFolderCommand}"
                                     Content="Clear"
@@ -667,11 +731,13 @@
                             </Grid>
                         </toolkit:SettingsCard>
                         <toolkit:SettingsCard
+                            x:Uid="SettingsPageSettingsDestinationPreviewCard"
                             Header="Destination preview"
                             Description="Rendered from synthetic examples."
                             IsClickEnabled="False"
                             AutomationProperties.AutomationId="SettingsDestinationPreviewCard">
                             <InfoBar
+                                x:Uid="SettingsPageSettingsRenamePreview"
                                 x:Name="SettingsRenamePreview"
                                 MinWidth="320"
                                 MaxWidth="520"
@@ -687,6 +753,7 @@
                 </toolkit:SettingsExpander>
 
                 <toolkit:SettingsExpander
+                    x:Uid="SettingsPageSettingsMaintenanceGroup"
                     Description="Cache and application updates."
                     Header="Maintenance"
                     IsExpanded="True"
@@ -697,18 +764,22 @@
                     </toolkit:SettingsExpander.HeaderIcon>
                     <toolkit:SettingsExpander.Items>
                         <toolkit:SettingsCard
+                            x:Uid="SettingsPageSettingsCardMetadataCache"
                             Header="Metadata cache"
                             Description="Remove cached metadata responses.">
                             <Button
+                                x:Uid="SettingsPageSettingsClearCache"
                                 Command="{x:Bind ViewModel.ClearCacheCommand}"
                                 Content="Clear cache"
                                 AutomationProperties.AutomationId="SettingsClearCache"
                                 AutomationProperties.Name="Clear metadata cache" />
                         </toolkit:SettingsCard>
                         <toolkit:SettingsCard
+                            x:Uid="SettingsPageSettingsCardUpdates"
                             Header="Updates"
                             Description="{x:Bind ViewModel.UpdateAvailabilityText, Mode=OneWay}">
                             <Button
+                                x:Uid="SettingsPageSettingsCheckForUpdates"
                                 Command="{x:Bind ViewModel.CheckForUpdatesCommand}"
                                 Content="Check for updates"
                                 IsEnabled="{x:Bind ViewModel.CanCheckForUpdates, Mode=OneWay}"
@@ -719,6 +790,7 @@
                 </toolkit:SettingsExpander>
 
                 <InfoBar
+                    x:Uid="SettingsPageSettingsUpdateAvailable"
                     IsClosable="True"
                     IsOpen="{x:Bind ViewModel.IsUpdateAvailable, Mode=OneWay}"
                     Message="{x:Bind ViewModel.UpdateMessage, Mode=OneWay}"

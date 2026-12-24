@@ -32,17 +32,19 @@ public sealed class LogViewerViewModel
     public LogEventLevel? LogLevelFilter { get; private set; }
     public string SearchText => _searches[SelectedDataset];
     public bool IsTraceDataset => SelectedDataset == LogViewerDataset.Traces;
-    public string SearchPlaceholder => IsTraceDataset ? "Search traces..." : "Search logs...";
-    public string SearchAutomationName => IsTraceDataset ? "Search traces" : "Search logs";
-    public string ClearButtonText => IsTraceDataset ? "Clear traces" : "Clear logs";
+    public string SearchPlaceholder => IsTraceDataset
+        ? UiText.Get("ReviewSearchTracesPlaceholder")
+        : UiText.Get("ReviewSearchLogsPlaceholder");
+    public string SearchAutomationName => IsTraceDataset ? UiText.Get("ReviewSearchTraces") : UiText.Get("ReviewSearchLogs");
+    public string ClearButtonText => IsTraceDataset ? UiText.Get("ReviewClearTraces") : UiText.Get("ReviewClearLogs");
     public string? LastExportedPath { get; private set; }
     public bool CanOpenExportedFile => LastExportedPath is not null;
     public string EmptyTraceMessage => !IsTraceDataset || TraceEntries.Count > 0
         ? string.Empty
-        : _allTraces.Count == 0 ? "No traces recorded yet." : "No traces match your search.";
+        : _allTraces.Count == 0 ? UiText.Get("ReviewNoTraces") : UiText.Get("ReviewNoMatchingTraces");
     public string FooterText => IsTraceDataset
-        ? $"{TraceEntries.Count} of {_allTraces.Count} trace entries"
-        : $"{LogEntries.Count} of {_allLogs.Count} log entries";
+        ? UiText.Format("ReviewTraceCount", TraceEntries.Count, _allTraces.Count)
+        : UiText.Format("ReviewLogCount", LogEntries.Count, _allLogs.Count);
     public IReadOnlyList<LogEntryViewModel> AllLogs => _allLogs;
     public IReadOnlyList<TraceEntryViewModel> AllTraces => _allTraces;
 

@@ -248,10 +248,10 @@ public sealed partial class HistoryPage : Page
             : AutomationLiveSetting.Polite;
 
     public static string EntryAutomationName(string originalPath, string newPath) =>
-        $"{Path.GetFileName(originalPath)} renamed to {Path.GetFileName(newPath)}";
+        UiText.Format("ReviewRenamedTo", Path.GetFileName(originalPath), Path.GetFileName(newPath));
 
     public static string RevealAutomationName(string newFileName) =>
-        $"Reveal {newFileName} in File Explorer";
+        UiText.Format("ReviewRevealInExplorer", newFileName);
 
     private async void RevealInExplorer_Click(object sender, RoutedEventArgs e)
     {

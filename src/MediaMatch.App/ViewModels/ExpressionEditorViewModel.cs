@@ -93,7 +93,7 @@ public partial class ExpressionEditorViewModel : ViewModelBase
     /// <summary>Gets a status message for loaded-file preview operations.</summary>
     [ObservableProperty]
     public partial string PreviewTargetStatus { get; set; } =
-        "Showing synthetic sample data.";
+        UiText.Get("ConfigShowingSample");
 
     /// <summary>Gets or sets a value indicating whether a loaded-file preview is running.</summary>
     [ObservableProperty]
@@ -133,20 +133,20 @@ public partial class ExpressionEditorViewModel : ViewModelBase
     /// <summary>Gets the display name for the loaded preview target.</summary>
     public string InvokingFileDisplayName =>
         string.IsNullOrWhiteSpace(InvokingFilePath)
-            ? "No Rename row file was supplied."
+            ? UiText.Get("ConfigNoFile")
             : Path.GetFileName(InvokingFilePath);
 
     /// <summary>Gets the settings field that a standalone save will update.</summary>
     public string SaveTarget => SelectedCategory switch
     {
-        CategoryMovies => "Movie pattern",
-        CategoryAnime => "Anime pattern",
-        _ => "Series pattern",
+        CategoryMovies => UiText.Get("ConfigMoviePattern"),
+        CategoryAnime => UiText.Get("ConfigAnimePattern"),
+        _ => UiText.Get("ConfigSeriesPattern"),
     };
 
     /// <summary>Gets an explicit description of the standalone save destination.</summary>
     public string SaveDestinationHint =>
-        $"Save destination: Settings > Patterns > {SaveTarget}.";
+        UiText.Format("ConfigSaveDestination", SaveTarget);
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ExpressionEditorViewModel"/> class.
@@ -252,7 +252,7 @@ public partial class ExpressionEditorViewModel : ViewModelBase
     partial void OnSelectedPreviewTargetChanged(string value)
     {
         if (value == PreviewTargetLoadedFile && HasInvokingFile)
-            PreviewTargetStatus = $"Loaded file selected: {InvokingFileDisplayName}.";
+            PreviewTargetStatus = UiText.Format("ConfigLoadedSelected", InvokingFileDisplayName);
         ValidateAndPreview(Expression);
     }
 
@@ -311,7 +311,7 @@ public partial class ExpressionEditorViewModel : ViewModelBase
             _validLoadedPreview != current)
         {
             MarkLoadedPreviewUnavailable(
-                "The loaded file is no longer available. Choose it again or use synthetic samples.");
+                UiText.Get("ConfigFileGone"));
             return false;
         }
 
@@ -342,7 +342,7 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(renameSettings);
         if (!TryValidateForCommit())
             throw new InvalidOperationException(
-                "Only a valid expression for the selected preview target can be saved.");
+                UiText.Get("ConfigSaveInvalid"));
 
         switch (SelectedCategory)
         {
@@ -396,7 +396,8 @@ public partial class ExpressionEditorViewModel : ViewModelBase
             source = source.Where(token =>
                 token.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 token.Description.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                token.Category.Contains(search, StringComparison.OrdinalIgnoreCase));
+                token.Category.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                token.CategoryDisplayName.Contains(search, StringComparison.CurrentCultureIgnoreCase));
         }
 
         foreach (var t in source)
@@ -427,10 +428,10 @@ public partial class ExpressionEditorViewModel : ViewModelBase
 
         if (string.IsNullOrWhiteSpace(expression))
         {
-            ValidationMessage = "Enter an expression";
+            ValidationMessage = UiText.Get("ConfigEnterExpression");
             PreviewTargetStatus = SelectedPreviewTarget == PreviewTargetLoadedFile
-                ? "Enter an expression to preview the loaded file."
-                : "Showing synthetic sample data.";
+                ? UiText.Get("ConfigEnterForPreview")
+                : UiText.Get("ConfigShowingSample");
             IsPreviewLoading = false;
             return;
         }
@@ -438,10 +439,10 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         var valid = _expressionEngine.Validate(expression, _activeBindings, out var error);
         if (!valid)
         {
-            ValidationMessage = ExpressionValidationFormatter.Format(error);
+            ValidationMessage = LocalizeDiagnostic(ExpressionValidationFormatter.Format(error));
             PreviewTargetStatus = SelectedPreviewTarget == PreviewTargetLoadedFile
-                ? "Correct the expression before previewing the loaded file."
-                : "Correct the expression to update the synthetic preview.";
+                ? UiText.Get("ConfigCorrectFile")
+                : UiText.Get("ConfigCorrectSample");
             IsPreviewLoading = false;
             return;
         }
@@ -450,13 +451,13 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         {
             if (!HasInvokingFile)
             {
-                MarkLoadedPreviewUnavailable("Loaded-file preview is unavailable.");
+                MarkLoadedPreviewUnavailable(UiText.Get("ConfigNoFilePreview"));
                 return;
             }
 
             IsPreviewLoading = true;
-            ValidationMessage = "Previewing the loaded file...";
-            PreviewTargetStatus = $"Previewing {InvokingFileDisplayName}...";
+            ValidationMessage = UiText.Get("ConfigPreviewingLoadedFile");
+            PreviewTargetStatus = UiText.Format("ConfigPreviewing", InvokingFileDisplayName);
             QueueLoadedFilePreview();
             return;
         }
@@ -465,13 +466,13 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         {
             Preview = _expressionEngine.Evaluate(expression, _activeBindings);
             IsValid = true;
-            ValidationMessage = "Valid expression";
-            PreviewTargetStatus = "Showing synthetic sample data.";
+            ValidationMessage = UiText.Get("ConfigValidExpression");
+            PreviewTargetStatus = UiText.Get("ConfigShowingSample");
         }
         catch
         {
-            ValidationMessage = "Synthetic preview could not be evaluated.";
-            PreviewTargetStatus = "Try another expression or preview target.";
+            ValidationMessage = UiText.Get("ConfigSampleFailed");
+            PreviewTargetStatus = UiText.Get("ConfigTryAnother");
         }
         IsPreviewLoading = false;
     }
@@ -485,7 +486,7 @@ public partial class ExpressionEditorViewModel : ViewModelBase
             _renamePreviewService is null)
         {
             MarkLoadedPreviewUnavailable(
-                "The loaded file is unavailable. Choose it again or use synthetic samples.");
+                UiText.Get("ConfigFileUnavailable"));
             return;
         }
 
@@ -509,7 +510,7 @@ public partial class ExpressionEditorViewModel : ViewModelBase
             {
                 TryPublishLoadedPreview(version, cts, () =>
                     MarkLoadedPreviewUnavailable(
-                        "The loaded file changed before previewing. Select the file again."));
+                        UiText.Get("ConfigFileChangedBefore")));
                 return;
             }
 
@@ -529,7 +530,7 @@ public partial class ExpressionEditorViewModel : ViewModelBase
             {
                 TryPublishLoadedPreview(version, cts, () =>
                     MarkLoadedPreviewUnavailable(
-                        "The loaded file changed or was removed during preview."));
+                        UiText.Get("ConfigFileChangedDuring")));
                 return;
             }
 
@@ -538,8 +539,9 @@ public partial class ExpressionEditorViewModel : ViewModelBase
             {
                 TryPublishLoadedPreview(version, cts, () =>
                     MarkLoadedPreviewUnavailable(
-                        result?.Warnings.FirstOrDefault() ??
-                        "The loaded file could not be previewed."));
+                        result?.Warnings.FirstOrDefault() is string warning
+                            ? LocalizeDiagnostic(warning)
+                            : UiText.Get("ConfigFileNotPreviewed")));
                 return;
             }
 
@@ -551,24 +553,24 @@ public partial class ExpressionEditorViewModel : ViewModelBase
                     ? Path.GetFileName(newPath)
                     : Path.GetRelativePath(root, newPath);
                 PreviewTargetStatus = result.Warnings.Count > 0
-                    ? string.Join(Environment.NewLine, result.Warnings)
-                    : $"Showing production preview for {Path.GetFileName(expectedIdentity.FilePath)}.";
+                    ? string.Join(Environment.NewLine, result.Warnings.Select(LocalizeDiagnostic))
+                    : UiText.Format("ConfigProductionPreview", Path.GetFileName(expectedIdentity.FilePath));
                 _validLoadedPreview = afterProbe;
                 IsValid = true;
-                ValidationMessage = "Valid expression for the loaded file";
+                ValidationMessage = UiText.Get("ConfigValidFileExpression");
             });
         }
         catch (OperationCanceledException)
         {
             TryPublishLoadedPreview(version, cts, () =>
                 MarkLoadedPreviewUnavailable(
-                    "Loaded-file preview timed out. Check the file and try again."));
+                    UiText.Get("ConfigFileTimeout")));
         }
         catch (Exception)
         {
             TryPublishLoadedPreview(version, cts, () =>
                 MarkLoadedPreviewUnavailable(
-                    "Loaded-file preview failed. Check the file and try again."));
+                    UiText.Get("ConfigFileFailed")));
         }
         finally
         {
@@ -669,47 +671,123 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         _validLoadedPreview = null;
         Preview = string.Empty;
         IsValid = false;
-        ValidationMessage = "Expression is not valid for the loaded file";
+        ValidationMessage = UiText.Get("ConfigInvalidFileExpression");
         PreviewTargetStatus = message;
         IsPreviewLoading = false;
+    }
+
+    // Shared engine and preview services return text, not error codes. Keep unknown
+    // diagnostics intact and substitute only the variable parts of known messages.
+    internal static string LocalizeDiagnostic(string? message)
+    {
+        if (string.IsNullOrEmpty(message))
+            return string.Empty;
+
+        string? Extract(string prefix, string suffix = "") =>
+            message.Length >= prefix.Length + suffix.Length &&
+            message.StartsWith(prefix, StringComparison.Ordinal) &&
+            message.EndsWith(suffix, StringComparison.Ordinal)
+                ? message[prefix.Length..^suffix.Length]
+                : null;
+
+        if (Extract("Invalid pattern: ") is string detail)
+            return UiText.Format("ConfigPatternDetail", LocalizeDiagnostic(detail));
+        if (Extract("Unknown token '", "'. Choose a token from the current category.") is string token)
+            return UiText.Format("ConfigUnknownToken", token);
+        if (Extract("Unknown or unavailable token(s): ", " Choose a token from the current category.") is string unavailable)
+            return UiText.Format("ConfigUnavailableHelp", unavailable);
+        if (Extract("Unknown or unavailable token(s): ", ".") is string missing)
+            return UiText.Format("ConfigUnavailableTokens", missing);
+        if (Extract("Unexpected token '", "'") is string unexpected)
+            return UiText.Format("ConfigUnexpectedToken", unexpected);
+        if (Extract("Unbalanced '{' at position ", "; close the token with '}'.") is string open)
+            return UiText.Format("ConfigCloseToken", "{", open, "}");
+        if (Extract("Unbalanced '{{' at position ", "; close the template with '}'.") is string template)
+            return UiText.Format("ConfigCloseTemplate", "{{", template, "}");
+        if (Extract("Unbalanced '{' at position ", "; nested template tokens are not supported.") is string nested)
+            return UiText.Format("ConfigNestedToken", "{", nested);
+        if (Extract("Unbalanced '}' at position ", "; remove it or add a matching '{'.") is string close)
+            return UiText.Format("ConfigOpenToken", "}", close, "{");
+        if (Extract("Datasource '", "' is not configured. Configure it in Settings.") is string notConfigured)
+            return UiText.Format("ConfigDatasourceUnconfigured", notConfigured);
+        if (Extract("Datasource '", "' is unavailable for this media type.") is string wrongKind)
+            return UiText.Format("ConfigDatasourceWrongKind", wrongKind);
+        if (Extract("Destination contains a traversal segment '", "'.") is string traversal)
+            return UiText.Format("ConfigTraversal", traversal);
+        if (Extract("Destination segment '", "' ends with a dot or space.") is string ending)
+            return UiText.Format("ConfigInvalidEnding", ending);
+        if (Extract("Destination segment '", "' is a reserved device name.") is string reserved)
+            return UiText.Format("ConfigReservedDevice", reserved);
+        if (Extract("Destination segment '", "' contains invalid characters.") is string invalid)
+            return UiText.Format("ConfigInvalidSegment", invalid);
+        if (Extract("Destination path is invalid: ") is string pathError)
+            return UiText.Format("ConfigInvalidPath", pathError);
+
+        const string adjusted = " was adjusted for safe file naming: '";
+        const string became = "' became '";
+        var marker = message.IndexOf(adjusted, StringComparison.Ordinal);
+        if (marker > 0 && message.EndsWith('\''))
+        {
+            var start = marker + adjusted.Length;
+            var end = message.IndexOf(became, start, StringComparison.Ordinal);
+            if (end >= start)
+                return UiText.Format("ConfigAdjustedName", message[..marker], message[start..end], message[(end + became.Length)..^1]);
+        }
+
+        return message switch
+        {
+            "The expression is invalid. Review the expression and try again." => UiText.Get("ConfigInvalidExpression"),
+            "Low confidence match" => UiText.Get("ConfigLowConfidence"),
+            "Ambiguous match requires explicit manual selection" => UiText.Get("ConfigAmbiguous"),
+            "Low confidence or incomplete match requires explicit manual approval" => UiText.Get("ConfigApproveMatch"),
+            "No match found from any provider" => UiText.Get("ConfigNoMatch"),
+            "Pattern produced empty result" => UiText.Get("ConfigEmptyResult"),
+            "Output root is required." => UiText.Get("ConfigOutputRequired"),
+            "Pattern produced an empty destination." => UiText.Get("ConfigEmptyDestination"),
+            "Destination must be relative to the output root." => UiText.Get("ConfigRelativeDestination"),
+            "Destination contains an empty path segment." => UiText.Get("ConfigEmptySegment"),
+            "Destination escapes the output root." => UiText.Get("ConfigDestinationOutside"),
+            "Destination traverses a symbolic link or reparse point." => UiText.Get("ConfigDestinationLink"),
+            _ => message
+        };
     }
 
     private static List<TokenInfo> BuildTokenList() =>
     [
         // Common
-        new("{n}", "Name (series or movie)", "Common"),
-        new("{y}", "Year", "Common"),
-        new("{t}", "Title (episode or movie)", "Common"),
-        new("{ext}", "File extension (e.g., .mkv)", "Common"),
-        new("{extension}", "File extension (alias)", "Common"),
-        new("{fn}", "Original filename without extension", "Common"),
+        new("{n}", UiText.Get("ConfigTokenName"), "Common"),
+        new("{y}", UiText.Get("ConfigTokenYear"), "Common"),
+        new("{t}", UiText.Get("ConfigTokenTitle"), "Common"),
+        new("{ext}", UiText.Get("ConfigTokenExt"), "Common"),
+        new("{extension}", UiText.Get("ConfigTokenExtension"), "Common"),
+        new("{fn}", UiText.Get("ConfigTokenFile"), "Common"),
 
         // Series
-        new("{s}", "Season number", "Series"),
-        new("{e}", "Episode number", "Series"),
-        new("{s00}", "Season number zero-padded (2 digits)", "Series"),
-        new("{e00}", "Episode number zero-padded (2 digits)", "Series"),
-        new("{s00e00}", "Combined S01E01 format", "Series"),
-        new("{sxe}", "Season×Episode format (1x01)", "Series"),
-        new("{airdate}", "Episode air date", "Series"),
-        new("{absolute}", "Absolute episode number", "Series"),
-        new("{jellyfin}", "Jellyfin-compatible name", "Series"),
-        new("{plex}", "Plex-compatible name", "Series"),
+        new("{s}", UiText.Get("ConfigTokenSeason"), "Series"),
+        new("{e}", UiText.Get("ConfigTokenEpisode"), "Series"),
+        new("{s00}", UiText.Get("ConfigTokenSeasonPadded"), "Series"),
+        new("{e00}", UiText.Get("ConfigTokenEpisodePadded"), "Series"),
+        new("{s00e00}", UiText.Get("ConfigTokenCombined"), "Series"),
+        new("{sxe}", UiText.Get("ConfigTokenSxe"), "Series"),
+        new("{airdate}", UiText.Get("ConfigTokenAirdate"), "Series"),
+        new("{absolute}", UiText.Get("ConfigTokenAbsolute"), "Series"),
+        new("{jellyfin}", UiText.Format("ConfigTokenCompatible", "Jellyfin"), "Series"),
+        new("{plex}", UiText.Format("ConfigTokenCompatible", "Plex"), "Series"),
 
         // Movie
-        new("{genre}", "Primary genre", "Movie"),
-        new("{rating}", "Rating score", "Movie"),
-        new("{director}", "Director name", "Movie"),
-        new("{imdb}", "IMDb ID", "Movie"),
-        new("{tmdb}", "TMDb ID", "Movie"),
-        new("{certification}", "Content certification", "Movie"),
+        new("{genre}", UiText.Get("ConfigTokenGenre"), "Movie"),
+        new("{rating}", UiText.Get("ConfigTokenRating"), "Movie"),
+        new("{director}", UiText.Get("ConfigTokenDirector"), "Movie"),
+        new("{imdb}", UiText.Format("ConfigTokenId", "IMDb"), "Movie"),
+        new("{tmdb}", UiText.Format("ConfigTokenId", "TMDb"), "Movie"),
+        new("{certification}", UiText.Get("ConfigTokenCertification"), "Movie"),
 
         // Technical
-        new("{resolution}", "Video resolution (e.g., 1080p)", "Technical"),
-        new("{hdr}", "HDR format", "Technical"),
-        new("{dovi}", "Dolby Vision flag", "Technical"),
-        new("{acf}", "Audio channel format", "Technical"),
-        new("{bitdepth}", "Video bit depth", "Technical"),
+        new("{resolution}", UiText.Get("ConfigTokenResolution"), "Technical"),
+        new("{hdr}", UiText.Get("ConfigTokenHdr"), "Technical"),
+        new("{dovi}", UiText.Get("ConfigTokenDovi"), "Technical"),
+        new("{acf}", UiText.Get("ConfigTokenAudio"), "Technical"),
+        new("{bitdepth}", UiText.Get("ConfigTokenBitDepth"), "Technical"),
     ];
 
     private static bool IsExtensionToken(string token) =>
@@ -740,7 +818,7 @@ public partial class ExpressionEditorViewModel : ViewModelBase
 /// <param name="Preview">The pre-evaluated preview against category bindings.</param>
 public sealed record ExpressionExample(string Name, string Expression, string Preview)
 {
-    public string UseAutomationName => $"Use pattern {Expression}";
+    public string UseAutomationName => UiText.Format("ConfigUsePattern", Expression);
 
     public string UseAutomationId => $"ExpressionExampleUse-{Name}";
 

@@ -33,6 +33,7 @@ public partial class MatchSelectionViewModel : ObservableObject
     public partial string ValidationMessage { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedMediaTypeIndex))]
     public partial string? SelectedMediaTypeName { get; set; }
 
     [ObservableProperty]
@@ -70,46 +71,43 @@ public partial class MatchSelectionViewModel : ObservableObject
          !string.IsNullOrWhiteSpace(SelectedMatch.ProviderId));
 
     public string DialogTitle => IsProviderIdOnly
-        ? "Match by provider ID"
-        : "Review match";
+        ? UiText.Get("ReviewMatchById")
+        : UiText.Get("ReviewMatch");
 
     public string PrimaryButtonText => IsProviderIdOnly
-        ? "Preview match"
-        : "Use selection";
+        ? UiText.Get("ReviewPreviewMatch")
+        : UiText.Get("ReviewUseSelection");
 
     public string FileLabel => IsProviderIdOnly
-        ? "File:"
-        : "Matches for:";
+        ? UiText.Get("ReviewFileLabel")
+        : UiText.Get("ReviewMatchesFor");
 
     public string ProviderIdHeading => IsProviderIdOnly
-        ? "Exact provider ID"
-        : "Provider ID override";
+        ? UiText.Get("ReviewExactId")
+        : UiText.Get("ReviewOverrideId");
 
     public string ProviderIdOverrideHeader => string.IsNullOrWhiteSpace(ProviderId)
-        ? "Provider ID override"
-        : $"Provider ID override (using {ProviderId.Trim()})";
+        ? UiText.Get("ReviewOverrideId")
+        : UiText.Format("ReviewOverrideUsingId", ProviderId.Trim());
 
     public string ProviderIdDescription => IsProviderIdOnly
-        ? "Choose a configured datasource and enter its exact title ID."
-        : "Use an exact ID instead of selecting a search result. The chosen datasource is used without fallback.";
+        ? UiText.Get("ReviewChooseDatasource")
+        : UiText.Get("ReviewOverrideDescription");
 
-    public string ProviderIdPlaceholder => UsesWikidataQid
-        ? "Example: Q83495"
-        : UsesOmdbImdbId
-            ? "Example: tt0903747"
-            : "Example: 11538";
+    public string ProviderIdPlaceholder => UiText.Format(
+        "ReviewIdExample", UsesWikidataQid ? "Q83495" : UsesOmdbImdbId ? "tt0903747" : "11538");
 
     public string ProviderIdLocationHelp => UsesWikidataQid
-        ? "Enter the film's canonical Wikidata QID: uppercase Q followed by a positive whole number, for example Q83495."
+        ? UiText.Get("ReviewQidHelp")
         : UsesOmdbImdbId
-            ? "Enter the canonical IMDb title ID: lowercase tt followed by digits, for example tt0903747."
-            : "Find the positive whole-number ID in the datasource title URL or item details. For example, 11538.";
+            ? UiText.Get("ReviewImdbIdHelp")
+            : UiText.Get("ReviewNumericIdHelp");
 
     public string ProviderIdAccessibleName => UsesWikidataQid
-        ? "Provider ID (Wikidata QID)"
+        ? UiText.Get("ReviewQidName")
         : UsesOmdbImdbId
-            ? "Provider ID (IMDb title ID)"
-            : "Provider ID (positive whole number)";
+            ? UiText.Get("ReviewImdbIdName")
+            : UiText.Get("ReviewNumericIdName");
 
     public string ProviderIdAccessibleHelp =>
         string.IsNullOrWhiteSpace(ValidationMessage)
@@ -117,6 +115,15 @@ public partial class MatchSelectionViewModel : ObservableObject
             : $"{ValidationMessage} {ProviderIdLocationHelp}";
 
     public ObservableCollection<string> MediaTypeNames { get; } = ["Movie", "TV"];
+
+    // Keep provider selection keyed by Movie/TV, never by translated display text.
+    public IReadOnlyList<string> MediaTypeLabels { get; } = [UiText.Get("ReviewMovie"), UiText.Get("ReviewTv")];
+
+    public int SelectedMediaTypeIndex
+    {
+        get => SelectedMediaTypeName is { } name ? MediaTypeNames.IndexOf(name) : -1;
+        set => SelectedMediaTypeName = value >= 0 && value < MediaTypeNames.Count ? MediaTypeNames[value] : null;
+    }
 
     /// <summary>
     /// Ranked match candidates from opportunistic matching.
@@ -131,11 +138,12 @@ public partial class MatchSelectionViewModel : ObservableObject
     public Uri? ProviderSearchUri => CreateProviderSearchUri();
 
     public string ProviderSearchLinkText => string.IsNullOrWhiteSpace(SelectedProviderName)
-        ? "Search datasource"
-        : $"Search {SelectedProviderName}";
+        ? UiText.Get("ReviewSearchDatasource")
+        : UiText.Format("ReviewSearchProvider", SelectedProviderName);
 
-    public string ProviderSearchAccessibleName =>
-        $"{ProviderSearchLinkText} for a provider ID";
+    public string ProviderSearchAccessibleName => string.IsNullOrWhiteSpace(SelectedProviderName)
+        ? UiText.Get("ReviewSearchDatasourceForId")
+        : UiText.Format("ReviewSearchProviderForId", SelectedProviderName);
 
     public bool UsesWikidataQid =>
         string.Equals(
@@ -252,7 +260,7 @@ public partial class MatchSelectionViewModel : ObservableObject
 
         if (IsProviderIdOnly && ProviderNames.Count == 0)
         {
-            ValidationMessage = "No configured exact-ID providers are available for this file.";
+            ValidationMessage = UiText.Get("ReviewNoProviderForFile");
         }
 
         OnPropertyChanged(nameof(CanSearch));
@@ -276,7 +284,7 @@ public partial class MatchSelectionViewModel : ObservableObject
         var version = Interlocked.Increment(ref _searchVersion);
         var query = ManualSearchQuery.Trim();
         IsSearching = true;
-        SearchStatus = $"Searching for \"{query}\"...";
+        SearchStatus = UiText.Format("ReviewSearching", query);
         OnPropertyChanged(nameof(CanSearch));
         try
         {
@@ -293,8 +301,8 @@ public partial class MatchSelectionViewModel : ObservableObject
                 .ToList();
             ReplaceSuggestions(suggestions);
             SearchStatus = suggestions.Count == 0
-                ? $"No matches found for \"{query}\"."
-                : $"Found {suggestions.Count} match(es) for \"{query}\".";
+                ? UiText.Format("ReviewNoMatches", query)
+                : UiText.Format("ReviewMatchesFound", suggestions.Count, query);
             return true;
         }
         catch (OperationCanceledException)
@@ -307,7 +315,7 @@ public partial class MatchSelectionViewModel : ObservableObject
         {
             _searchFailureLogger?.Invoke(ex);
             if (!cancellation.IsCancellationRequested && version == _searchVersion)
-                SearchStatus = $"Search failed for \"{query}\". Try another title.";
+                SearchStatus = UiText.Format("ReviewSearchFailed", query);
             return false;
         }
         finally
@@ -345,7 +353,7 @@ public partial class MatchSelectionViewModel : ObservableObject
             SelectedProviderName = provider;
         ProviderId = string.Empty;
         ValidationMessage = string.IsNullOrWhiteSpace(suggestion.ProviderId)
-            ? $"The selected {suggestion.ProviderName} candidate has no provider ID. Enter an ID instead."
+            ? UiText.Format("ReviewCandidateMissingId", suggestion.ProviderName)
             : string.Empty;
         SelectedSelection = null;
     }
@@ -367,14 +375,14 @@ public partial class MatchSelectionViewModel : ObservableObject
             var mediaType = GetEffectiveMediaType();
             if (mediaType == MediaType.Unknown)
             {
-                ValidationMessage = "Choose Movie or TV for the provider ID.";
+                ValidationMessage = UiText.Get("ReviewSelectMediaType");
                 return false;
             }
 
             RebuildProviderNames(mediaType);
             if (ProviderNames.Count == 0)
             {
-                ValidationMessage = "No configured exact-ID providers are available for this media type.";
+                ValidationMessage = UiText.Get("ReviewNoProviderForType");
                 return false;
             }
 
@@ -383,7 +391,7 @@ public partial class MatchSelectionViewModel : ObservableObject
                     SelectedProviderName,
                     StringComparer.OrdinalIgnoreCase))
             {
-                ValidationMessage = "Choose a datasource listed for this media type.";
+                ValidationMessage = UiText.Get("ReviewSelectDatasource");
                 return false;
             }
 
@@ -392,8 +400,7 @@ public partial class MatchSelectionViewModel : ObservableObject
             {
                 if (!WikidataProviderId.IsCanonical(enteredProviderId))
                 {
-                    ValidationMessage =
-                        "Enter a Wikidata QID with an uppercase Q followed by a positive whole number, for example Q83495.";
+                    ValidationMessage = UiText.Get("ReviewInvalidQid");
                     return false;
                 }
 
@@ -409,8 +416,7 @@ public partial class MatchSelectionViewModel : ObservableObject
             {
                 if (!ImdbProviderId.IsCanonical(enteredProviderId))
                 {
-                    ValidationMessage =
-                        "Enter an IMDb title ID with lowercase tt followed by digits, for example tt0903747.";
+                    ValidationMessage = UiText.Get("ReviewInvalidImdbId");
                     return false;
                 }
 
@@ -429,7 +435,7 @@ public partial class MatchSelectionViewModel : ObservableObject
                     out var providerId) ||
                 providerId <= 0)
             {
-                ValidationMessage = "Enter a positive whole-number provider ID.";
+                ValidationMessage = UiText.Get("ReviewEnterNumericId");
                 return false;
             }
 
@@ -444,23 +450,22 @@ public partial class MatchSelectionViewModel : ObservableObject
         if (IsProviderIdOnly)
         {
             ValidationMessage = UsesWikidataQid
-                ? "Enter a Wikidata QID, for example Q83495."
+                ? UiText.Get("ReviewEnterQid")
                 : UsesOmdbImdbId
-                    ? "Enter an IMDb title ID, for example tt0903747."
-                    : "Enter a positive whole-number provider ID.";
+                    ? UiText.Get("ReviewEnterImdbId")
+                    : UiText.Get("ReviewEnterNumericId");
             return false;
         }
 
         if (SelectedMatch is null)
         {
-            ValidationMessage = "Select a candidate or enter a datasource and provider ID.";
+            ValidationMessage = UiText.Get("ReviewSelectCandidateOrId");
             return false;
         }
 
         if (string.IsNullOrWhiteSpace(SelectedMatch.ProviderId))
         {
-            ValidationMessage =
-                $"The selected {SelectedMatch.ProviderName} candidate has no provider ID. Enter an ID instead.";
+            ValidationMessage = UiText.Format("ReviewCandidateMissingId", SelectedMatch.ProviderName);
             return false;
         }
 
@@ -563,8 +568,8 @@ public partial class MatchSelectionViewModel : ObservableObject
 
         if (ProviderNames.Count == 0 && !string.IsNullOrWhiteSpace(value))
         {
-            ValidationMessage =
-                $"No configured exact-ID providers are available for {value}.";
+            var index = SelectedMediaTypeIndex;
+            ValidationMessage = UiText.Format("ReviewNoProviderForSelection", index >= 0 ? MediaTypeLabels[index] : value);
         }
 
         OnPropertyChanged(nameof(CanUsePrimaryButton));
@@ -720,7 +725,7 @@ public partial class MatchSuggestionItem : ObservableObject
                 Suggestion.Country,
                 Suggestion.Network,
                 Suggestion.Year.HasValue
-                    ? $"Premiered {Suggestion.Year.Value.ToString(CultureInfo.InvariantCulture)}"
+                    ? UiText.Format("ReviewPremiered", Suggestion.Year.Value.ToString(CultureInfo.InvariantCulture))
                     : null,
                 Suggestion.Status
             };
@@ -794,13 +799,13 @@ public partial class MatchSuggestionItem : ObservableObject
         {
             var provider = string.IsNullOrWhiteSpace(Suggestion.ProviderId)
                 ? ProviderName
-                : $"{ProviderName} ID {Suggestion.ProviderId}";
+                : UiText.Format("ReviewProviderId", ProviderName, Suggestion.ProviderId);
             return string.Join(
                 ", ",
                 new[]
                 {
                     Title,
-                    HasEpisodeTitle ? $"Episode: {EpisodeTitle}" : null,
+                    HasEpisodeTitle ? UiText.Format("ReviewEpisode", EpisodeTitle) : null,
                     DetailsText,
                     Description,
                     provider

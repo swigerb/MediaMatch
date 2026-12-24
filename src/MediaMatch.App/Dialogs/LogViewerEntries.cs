@@ -46,13 +46,13 @@ public sealed class LogEntryViewModel
 
     public static string SpokenLevelFor(LogEventLevel level) => level switch
     {
-        LogEventLevel.Verbose => "Verbose",
-        LogEventLevel.Debug => "Debug",
-        LogEventLevel.Information => "Information",
-        LogEventLevel.Warning => "Warning",
-        LogEventLevel.Error => "Error",
-        LogEventLevel.Fatal => "Fatal",
-        _ => "Unknown level"
+        LogEventLevel.Verbose => UiText.Get("LogVerbose"),
+        LogEventLevel.Debug => UiText.Get("LogDebug"),
+        LogEventLevel.Information => UiText.Get("LogInformation"),
+        LogEventLevel.Warning => UiText.Get("LogWarning"),
+        LogEventLevel.Error => UiText.Get("LogError"),
+        LogEventLevel.Fatal => UiText.Get("LogFatal"),
+        _ => UiText.Get("LogUnknown")
     };
 
     public static LogLevelBadgeKind BadgeKindFor(LogEventLevel level) => level switch

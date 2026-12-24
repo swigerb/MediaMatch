@@ -48,12 +48,13 @@ straight from a checkout.
 
 1. Use only the upload promoted by [Store qualification](store-qualification.md). A build-only
    artifact is not qualified. Verify the listing ZIP against `SHA256SUMS.store.txt` and unzip it.
-2. In Partner Center create or open the submission for Media Match.
+2. In Partner Center open [Media Match](https://partner.microsoft.com/en-US/dashboard/products/9PCSMGZFZ92Q/overview) and choose **Start update** or resume the existing draft. Do not create a new product.
 3. **Packages:** upload `MediaMatch-<version>.msixupload`. Confirm that x64 and ARM64 are both listed.
    The first submission used `1.0.0.0`; never overwrite it with a diagnostic build.
-4. **Store listings > English (United States) > Import listings > Import folder:** choose the
-   unzipped `MediaMatch-1.1.1-store-listing` folder. Fix anything the import reports; nothing is
-   saved until every error is resolved. Check the description, screenshots and captions once.
+4. **Store listings:** keep English (United States) and add German (Germany), Spanish (Spain),
+   French (France) and Japanese (Japan). Confirm the language columns match the export.
+   Choose **Import listings > Import folder** and select the unzipped `MediaMatch-1.1.1-store-listing`
+   folder. Check each description, ten shared English screenshots and translated captions before saving.
 5. **Properties:** category **Utilities & tools** (no subcategory needed). Select **Yes** for access
    to personal information: paths can contain names and online lookup providers see the IP address.
    Privacy policy URL
@@ -70,5 +71,5 @@ straight from a checkout.
 8. **Submission options:** paste the restricted-capability explanation and the reviewer notes from
    [the listing guide](store-listing.md), then submit for certification.
 
-After certification, add the real Store URL to the README and the project site, and verify installation
-and update from the Store on a clean device. The Store and GitHub builds do not update each other.
+After certification, verify a clean Store install and an update from 1.0.0.0, including settings and
+history retention on x64 and ARM64. The Store and GitHub builds do not update each other.

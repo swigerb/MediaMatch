@@ -130,7 +130,7 @@ public sealed partial class MatchSelectionDialog : ContentDialog
         var search = ViewModel.SearchAsync();
         LiveRegionAnnouncer.Raise(
             ManualSearchStatusText,
-            $"Searching for \"{ViewModel.ManualSearchQuery.Trim()}\".");
+            UiText.Format("ReviewSearchingAnnouncement", ViewModel.ManualSearchQuery.Trim()));
         if (!await search)
             return;
         LiveRegionAnnouncer.Raise(

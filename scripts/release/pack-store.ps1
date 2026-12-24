@@ -161,6 +161,7 @@ $validatorArguments = @{
     Package = $packages[0].FullName
     Architecture = $architecture
     VerifyNotices = $true
+    VerifyResources = $true
 }
 if ($LocalValidation) {
     $validatorArguments.AllowUnreservedIdentity = $true

@@ -83,8 +83,9 @@ public partial class FileItemViewModel : ViewModelBase
             _destinationComparisonKey = comparisonKey;
             _completedComparisonKey = null;
             _inProgressComparisonKey = null;
-            IncomingFileSummary = "Loading size and resolution…";
-            ExistingFileSummary = "Loading size and resolution…";
+            var loading = UiText.Get("ReviewLoadingFileSummary");
+            IncomingFileSummary = loading;
+            ExistingFileSummary = loading;
         }
         PlannedAction = action;
         var alreadyOrganized =
@@ -177,10 +178,10 @@ public partial class FileItemViewModel : ViewModelBase
     /// <summary>Gets the full destination announced to assistive technology.</summary>
     public string DestinationAutomationName =>
         string.IsNullOrEmpty(DisplayDestination)
-            ? "No proposed destination"
+            ? UiText.Get("ReviewNoDestination")
             : IsCompleted
-                ? $"Current path: {DisplayDestination}"
-                : $"Proposed destination: {DisplayDestination}";
+                ? UiText.Format("ReviewCurrentPath", DisplayDestination)
+                : UiText.Format("ReviewProposedDestination", DisplayDestination);
 
     /// <summary>Gets or sets the name of the metadata provider that produced the match.</summary>
     [ObservableProperty]
@@ -254,11 +255,11 @@ public partial class FileItemViewModel : ViewModelBase
 
     /// <summary>Gets the incoming file size and resolution summary for conflict comparison.</summary>
     [ObservableProperty]
-    public partial string IncomingFileSummary { get; set; } = "Size unavailable · Resolution unavailable";
+    public partial string IncomingFileSummary { get; set; } = UiText.Get("ReviewFileSummaryUnavailable");
 
     /// <summary>Gets the existing file size and resolution summary for conflict comparison.</summary>
     [ObservableProperty]
-    public partial string ExistingFileSummary { get; set; } = "Size unavailable · Resolution unavailable";
+    public partial string ExistingFileSummary { get; set; } = UiText.Get("ReviewFileSummaryUnavailable");
 
     /// <summary>Gets or sets a value indicating whether this file has been successfully matched.</summary>
     [ObservableProperty]
@@ -267,6 +268,11 @@ public partial class FileItemViewModel : ViewModelBase
     /// <summary>Gets or sets a preview, collision, or apply warning shown for this row.</summary>
     [ObservableProperty]
     public partial string PreviewWarning { get; set; } = string.Empty;
+
+    // Eligibility checks compare the original service diagnostic, not its translation.
+    public string DisplayPreviewWarning => string.IsNullOrEmpty(PreviewWarning)
+        ? string.Empty
+        : string.Join(Environment.NewLine, PreviewWarning.Split(Environment.NewLine).Select(HomeViewModel.DisplayWarning));
 
     /// <summary>Gets or sets whether this row can recover its owning primary by exact ID.</summary>
     [ObservableProperty]
@@ -333,28 +339,28 @@ public partial class FileItemViewModel : ViewModelBase
     /// <summary>Gets a concise badge label for the row's review state.</summary>
     public string ReviewStatusLabel => ReviewState switch
     {
-        _ when IsCompleted => "Renamed",
-        MatchReviewState.AlreadyOrganized => "Already organized",
-        MatchReviewState.Pending => "Pending",
-        _ when IsReplaceReviewed => "Replace reviewed",
-        MatchReviewState.Ready => "Ready",
-        MatchReviewState.Ambiguous => "Needs choice",
-        MatchReviewState.Conflict => "Conflict",
-        MatchReviewState.Skipped => "Skipped",
-        _ => "Needs review"
+        _ when IsCompleted => UiText.Get("ReviewRenamed"),
+        MatchReviewState.AlreadyOrganized => UiText.Get("ReviewAlreadyOrganized"),
+        MatchReviewState.Pending => UiText.Get("ReviewPending"),
+        _ when IsReplaceReviewed => UiText.Get("ReviewReplaceReviewed"),
+        MatchReviewState.Ready => UiText.Get("ReviewReady"),
+        MatchReviewState.Ambiguous => UiText.Get("ReviewNeedsChoice"),
+        MatchReviewState.Conflict => UiText.Get("ReviewConflict"),
+        MatchReviewState.Skipped => UiText.Get("ReviewSkipped"),
+        _ => UiText.Get("ReviewNeedsReview")
     };
 
     /// <summary>Gets the accessible name of the candidate recovery action.</summary>
-    public string ChooseMatchAutomationName => $"Choose match for {OriginalFileName}";
+    public string ChooseMatchAutomationName => UiText.Format("ReviewChooseMatch", OriginalFileName);
 
     /// <summary>Gets the accessible name of the provider-ID recovery action.</summary>
     public string MatchByProviderIdAutomationName =>
-        $"Match {OriginalFileName} by provider ID";
+        UiText.Format("ReviewMatchFileById", OriginalFileName);
 
     /// <summary>Gets help text for the provider-ID recovery action.</summary>
     public string MatchByProviderIdHelpText => CanMatchByProviderId
-        ? "Choose an exact configured provider ID for this reviewed unit"
-        : "No configured exact-ID provider is available for this reviewed unit";
+        ? UiText.Get("ReviewChooseIdForUnit")
+        : UiText.Get("ReviewNoProviderForUnit");
 
     /// <summary>
     /// Screen reader name for a Matched Names row: filename, status, and any preview warning.
@@ -366,30 +372,30 @@ public partial class FileItemViewModel : ViewModelBase
             string name;
             if (IsCompleted)
             {
-                name = $"{CurrentFileName}, {MediaTypeDisplay}, renamed, current path: {DisplayDestination}";
+                name = UiText.Format("ReviewRenamedFile", CurrentFileName, MediaTypeDisplay, DisplayDestination);
             }
             else if (IsAlreadyOrganized)
             {
-                name = $"{OriginalFileName}, {MediaTypeDisplay}, already organized";
+                name = UiText.Format("ReviewOrganizedFile", OriginalFileName, MediaTypeDisplay);
             }
             else if (IsMatched)
             {
                 name = string.IsNullOrEmpty(NewFileName) || NewFileName == OriginalFileName
-                    ? $"{OriginalFileName}, {MediaTypeDisplay}, matched, {MatchConfidence:P0} confidence"
-                    : $"{OriginalFileName} → {NewFileName}, {MediaTypeDisplay}, {MatchConfidence:P0} confidence";
+                    ? UiText.Format("ReviewMatchedFile", OriginalFileName, MediaTypeDisplay, MatchConfidence)
+                    : UiText.Format("ReviewMatchedDestination", OriginalFileName, NewFileName, MediaTypeDisplay, MatchConfidence);
                 if (IsReplaceReviewed)
-                    name += ", existing content will be replaced only after confirmation";
+                    name = UiText.Format("ReviewReplaceAfterConfirmation", name);
             }
             else if (IsSkipped)
             {
-                name = $"{OriginalFileName}, {MediaTypeDisplay}, skipped";
+                name = UiText.Format("ReviewSkippedFile", OriginalFileName, MediaTypeDisplay);
             }
             else
             {
-                name = $"{OriginalFileName}, {MediaTypeDisplay}, no match";
+                name = UiText.Format("ReviewUnmatchedFile", OriginalFileName, MediaTypeDisplay);
             }
-            var warning = SingleLine(PreviewWarning);
-            return warning.Length == 0 ? name : $"{name}, warning: {warning}";
+            var warning = SingleLine(DisplayPreviewWarning);
+            return warning.Length == 0 ? name : UiText.Format("ReviewFileWarning", name, warning);
         }
     }
 
@@ -405,34 +411,40 @@ public partial class FileItemViewModel : ViewModelBase
     public string SourceAutomationName => SourceStatus switch
     {
         _ when IsCompleted =>
-            $"{CurrentFileName}, {MediaTypeDisplay}, renamed, current path: {CurrentPath}",
+            UiText.Format("ReviewRenamedFile", CurrentFileName, MediaTypeDisplay, CurrentPath),
         SourceMatchStatus.Matched =>
-            $"{OriginalFileName}, {MediaTypeDisplay}, matched, {SourceMatchConfidence:P0} confidence",
+            UiText.Format("ReviewMatchedFile", OriginalFileName, MediaTypeDisplay, SourceMatchConfidence),
         SourceMatchStatus.AlreadyOrganized =>
-            $"{OriginalFileName}, {MediaTypeDisplay}, already organized",
-        SourceMatchStatus.NoMatch => $"{OriginalFileName}, {MediaTypeDisplay}, no match",
-        _ => $"{OriginalFileName}, {MediaTypeDisplay}, pending match"
+            UiText.Format("ReviewOrganizedFile", OriginalFileName, MediaTypeDisplay),
+        SourceMatchStatus.NoMatch => UiText.Format("ReviewUnmatchedFile", OriginalFileName, MediaTypeDisplay),
+        _ => UiText.Format("ReviewPendingFile", OriginalFileName, MediaTypeDisplay)
     };
 
     /// <summary>Gets the friendly media type used by native UI automation.</summary>
     public string MediaTypeDisplay => MediaType switch
     {
-        nameof(Core.Enums.MediaType.TvSeries) => "TV Series",
-        nameof(Core.Enums.MediaType.Unknown) => "Unknown",
+        nameof(Core.Enums.MediaType.Movie) => UiText.Get("ReviewMovie"),
+        nameof(Core.Enums.MediaType.TvSeries) => UiText.Get("ReviewTvSeriesLabel"),
+        nameof(Core.Enums.MediaType.Anime) => UiText.Get("ReviewAnime"),
+        nameof(Core.Enums.MediaType.Music) => UiText.Get("ReviewMusic"),
+        nameof(Core.Enums.MediaType.Subtitle) => UiText.Get("ReviewSubtitle"),
+        nameof(Core.Enums.MediaType.Unknown) => UiText.Get("ReviewUnknown"),
+        "Video" => UiText.Get("ReviewVideo"),
         var value when !string.IsNullOrWhiteSpace(value) => value,
-        _ => "Media file"
+        _ => UiText.Get("ReviewMediaFile")
     };
 
     /// <summary>Screen reader name for the Source Files selection checkbox.</summary>
-    public string SourceSelectionAutomationName => $"Select source file {(IsCompleted ? CurrentFileName : OriginalFileName)}";
+    public string SourceSelectionAutomationName =>
+        UiText.Format("ReviewSelectSource", IsCompleted ? CurrentFileName : OriginalFileName);
 
     /// <summary>Screen reader name for the Matched Names selection checkbox.</summary>
     public string MatchSelectionAutomationName =>
         !IsReadyPreview
-            ? $"{OriginalFileName}, {ReviewStatusLabel}, unavailable for Apply"
+            ? UiText.Format("ReviewUnavailableForApply", OriginalFileName, ReviewStatusLabel)
             : string.IsNullOrWhiteSpace(PreviewDestinationFileName)
-            ? $"Select match {OriginalFileName}"
-            : $"Select match {OriginalFileName} to {PreviewDestinationFileName}";
+            ? UiText.Format("ReviewSelectMatch", OriginalFileName)
+            : UiText.Format("ReviewSelectMatchTo", OriginalFileName, PreviewDestinationFileName);
 
     /// <summary>Gets the current authoritative path represented by this row.</summary>
     public string CurrentPath =>
@@ -577,7 +589,7 @@ public partial class FileItemViewModel : ViewModelBase
         get
         {
             if (string.IsNullOrWhiteSpace(MatchIdentity))
-                return "No matched identity";
+                return UiText.Get("ReviewNoIdentity");
 
             var provider = string.IsNullOrWhiteSpace(ProviderId)
                 ? DisplayProviderSource
@@ -697,8 +709,11 @@ public partial class FileItemViewModel : ViewModelBase
     partial void OnMatchConfidenceChanged(double value) =>
         OnPropertyChanged(nameof(AutomationName));
 
-    partial void OnPreviewWarningChanged(string value) =>
+    partial void OnPreviewWarningChanged(string value)
+    {
+        OnPropertyChanged(nameof(DisplayPreviewWarning));
         OnPropertyChanged(nameof(AutomationName));
+    }
 
     partial void OnIsMatchedChanged(bool value)
     {

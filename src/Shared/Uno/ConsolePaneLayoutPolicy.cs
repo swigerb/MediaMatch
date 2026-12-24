@@ -156,6 +156,15 @@ public static class ContentDialogLayoutPolicy
 
 public static class ConsoleInteractionPresentation
 {
+    internal static string Text(string key, string english, params object?[] args)
+    {
+#if MEDIAMATCH_UNO_LINUX || MEDIAMATCH_UNO_MACOS
+        return string.Format(System.Globalization.CultureInfo.CurrentCulture, english, args);
+#else
+        return UiText.Format(key, args);
+#endif
+    }
+
     public static string ConfirmationTitle(string prompt)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
@@ -164,11 +173,11 @@ public static class ConsoleInteractionPresentation
                 "Remove the local IMDb index?",
                 StringComparison.OrdinalIgnoreCase))
         {
-            return "Confirm local IMDb index removal";
+            return Text("ConsoleConfirmIndex", "Confirm local IMDb index removal");
         }
 
         return prompt.Contains("reviewed plan", StringComparison.OrdinalIgnoreCase)
-            ? "Confirm rename plan"
-            : "Confirm command action";
+            ? Text("ConsoleConfirmPlan", "Confirm rename plan")
+            : Text("ConsoleConfirmAction", "Confirm command action");
     }
 }

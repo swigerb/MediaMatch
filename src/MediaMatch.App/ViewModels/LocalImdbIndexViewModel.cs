@@ -30,7 +30,7 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
     public partial bool IsInstalled { get; set; }
 
     [ObservableProperty]
-    public partial string StatusText { get; set; } = "Not installed";
+    public partial string StatusText { get; set; } = UiText.Get("ConfigNotInstalled");
 
     [ObservableProperty]
     public partial string ProgressText { get; set; } = string.Empty;
@@ -62,8 +62,8 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
     public bool IsProgressIndeterminate => !ProgressPercent.HasValue;
 
     public string DownloadActionText => NeedsRepair
-        ? "Repair / Re-download"
-        : "Download / Update Index";
+        ? UiText.Get("ConfigRepair")
+        : UiText.Get("ConfigIndexDownload");
 
     public Func<Task<bool>> ConfirmTermsAsync { get; set; } =
         () => Task.FromResult(false);
@@ -118,12 +118,12 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
             IsBusy = true;
             _operationCancellation = new CancellationTokenSource();
             ClearError();
-            SetProgress("Preparing", null, "Preparing index download...");
+            SetProgress("Preparing", null, UiText.Get("ConfigIndexPreparing"));
             var progress = new Progress<LocalImdbIndexProgress>(
                 item => SetProgress(
                     item.Phase,
                     GetProgressPercent(item.Completed, item.Total),
-                    item.Message));
+                    FormatProgress(item)));
             var result = await _commands
                 .UpdateAsync(
                     IncludeTv,
@@ -133,7 +133,7 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
             if (result.ExitCode != MediaMatchExitCodes.Success)
             {
                 SetError(
-                    "The local IMDb index could not be updated. Check your connection and choose Repair / Re-download to try again. The previous index was preserved.",
+                    UiText.Get("ConfigIndexUpdateFailed"),
                     needsRepair: true);
                 return;
             }
@@ -146,7 +146,7 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
             SetProgress(
                 "Cancelled",
                 null,
-                "Index update cancelled. The previous index was preserved.");
+                UiText.Get("ConfigIndexCancelled"));
             await RefreshStatusAfterFailureAsync();
         }
         catch (Exception ex)
@@ -184,7 +184,7 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
             if (result.ExitCode != MediaMatchExitCodes.Success)
             {
                 SetError(
-                    "The local IMDb index could not be removed. Close other MediaMatch windows and try again.");
+                    UiText.Get("ConfigIndexRemoveFailed"));
                 return;
             }
             ClearProgress();
@@ -194,8 +194,8 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
         {
             SetError(
                 ex is UnauthorizedAccessException or IOException
-                    ? "The local IMDb index could not be removed because its files are in use or access was denied. Close other MediaMatch windows and try again."
-                    : "The local IMDb index could not be removed. Try again, or restart MediaMatch before removing it.");
+                    ? UiText.Get("ConfigIndexRemoveDenied")
+                    : UiText.Get("ConfigIndexRemoveRetry"));
         }
         finally
         {
@@ -208,8 +208,8 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
         var status = await _index.GetStatusAsync();
         IsInstalled = status.IsInstalled;
         StatusText = status.IsInstalled
-            ? $"Installed: {status.TitleCount:N0} titles · {status.LastUpdatedUtc:yyyy-MM-dd} · {FormatBytes(status.SizeBytes)}"
-            : "Not installed";
+            ? UiText.Format("ConfigInstalled", status.TitleCount, status.LastUpdatedUtc, FormatBytes(status.SizeBytes))
+            : UiText.Get("ConfigNotInstalled");
     }
 
     private async Task RefreshStatusAfterFailureAsync()
@@ -221,7 +221,7 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
         catch (Exception)
         {
             SetError(
-                $"{ErrorText} The index status could not be refreshed; repair or remove the local index before trying again.",
+                UiText.Format("ConfigIndexRefreshFailed", ErrorText),
                 needsRepair: true);
         }
     }
@@ -243,10 +243,25 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
     private static string GetIndexProblemMessage(Exception ex) =>
         ex is InvalidDataException or NotSupportedException ||
         ex.GetType().Name.Contains("Sqlite", StringComparison.OrdinalIgnoreCase)
-            ? "The local IMDb index is damaged or uses an unsupported format. Choose Repair / Re-download to replace it, or remove the corrupt index first."
+            ? UiText.Get("ConfigIndexDamaged")
             : ex is UnauthorizedAccessException or IOException
-                ? "The local IMDb index could not be accessed. Close other MediaMatch windows, check access, and try Repair / Re-download."
-                : "The local IMDb index could not be read. Choose Repair / Re-download, or remove the index and try again.";
+                ? UiText.Get("ConfigIndexAccessFailed")
+                : UiText.Get("ConfigIndexReadFailed");
+
+    private static string FormatProgress(LocalImdbIndexProgress item) => item.Phase switch
+    {
+        "Downloading" when item.Message == "Downloading IMDb title dataset..." =>
+            UiText.Get("ConfigDownloadingDataset"),
+        "Downloading" when item.Total is long total =>
+            UiText.Format("ConfigDownloadingOf", item.Completed / 1_000_000d, total / 1_000_000d),
+        "Downloading" => UiText.Format("ConfigDownloading", item.Completed / 1_000_000d),
+        "Indexing" when item.Completed == 0 => UiText.Get("ConfigIndexing"),
+        "Indexing" => UiText.Format("ConfigIndexingCount", item.Completed),
+        "Finalizing" when item.Message == "Rebuilding search index..." => UiText.Get("ConfigRebuilding"),
+        "Finalizing" => UiText.Get("ConfigFinalizing"),
+        "Complete" => UiText.Format("ConfigInstalledCount", item.Completed),
+        _ => item.Message
+    };
 
     private void SetProgress(
         string phase,
@@ -268,14 +283,19 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
 
     private static string FormatBytes(long bytes)
     {
-        string[] units = ["B", "KB", "MB", "GB"];
         var value = (double)bytes;
         var unit = 0;
-        while (value >= 1_000 && unit < units.Length - 1)
+        while (value >= 1_000 && unit < 3)
         {
             value /= 1_000;
             unit++;
         }
-        return $"{value:0.##} {units[unit]}";
+        return unit switch
+        {
+            0 => UiText.Format("ConfigBytes", value),
+            1 => UiText.Format("ConfigKilobytes", value),
+            2 => UiText.Format("ConfigMegabytes", value),
+            _ => UiText.Format("ConfigGigabytes", value)
+        };
     }
 }

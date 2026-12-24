@@ -49,6 +49,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
             <TextBox
+                x:Uid="EpisodesPanelEpisodeSearchBox"
                 Grid.Column="0"
                 Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                 PlaceholderText="Search series..."
@@ -57,6 +58,7 @@
                 MinWidth="160" />
 
             <Button
+                x:Uid="EpisodesPanelFindEpisodesButton"
                 x:Name="FindEpisodesButton"
                 Grid.Column="1"
                 Click="LoadEpisodes_Click"
@@ -65,12 +67,13 @@
                 Style="{ThemeResource AccentButtonStyle}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE11A;" FontSize="14" />
-                    <TextBlock Text="Find" />
+                    <TextBlock x:Uid="EpisodesPanelTextBlockFind" Text="Find" />
                 </StackPanel>
             </Button>
             </Grid>
 
             <ScrollViewer
+                x:Uid="EpisodesPanelScrollViewerEpisodeSelectorControls"
                 Grid.Row="1"
                 HorizontalScrollBarVisibility="Auto"
                 HorizontalScrollMode="Enabled"
@@ -81,12 +84,14 @@
             <StackPanel x:Name="SelectorGroups" Orientation="Horizontal" Spacing="8">
             <StackPanel Orientation="Horizontal" Spacing="8">
             <ComboBox
+                x:Uid="EpisodesPanelEpisodeDatasourceSelector"
                 ItemsSource="{x:Bind ViewModel.DatasourceOptions, Mode=OneWay}"
                 SelectedIndex="{x:Bind ViewModel.SelectedDatasourceIndex, Mode=TwoWay}"
                 AutomationProperties.Name="Datasource"
                 AutomationProperties.AutomationId="EpisodeDatasourceSelector"
                 MinWidth="140" />
             <ComboBox
+                x:Uid="EpisodesPanelEpisodeSeasonSelector"
                 ItemsSource="{x:Bind ViewModel.SeasonOptions, Mode=OneTime}"
                 SelectedIndex="{x:Bind ViewModel.SelectedSeasonIndex, Mode=TwoWay}"
                 AutomationProperties.Name="Season"
@@ -95,6 +100,7 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="8">
             <ComboBox
+                x:Uid="EpisodesPanelEpisodeOrderSelector"
                 ItemsSource="{x:Bind ViewModel.OrderOptions, Mode=OneTime}"
                 SelectedIndex="{x:Bind ViewModel.SelectedOrderIndex, Mode=TwoWay}"
                 AutomationProperties.Name="Sort order"
@@ -103,6 +109,7 @@
 
             <StackPanel Spacing="2">
                 <ComboBox
+                    x:Uid="EpisodesPanelEpisodeLanguageSelector"
                     ItemsSource="{x:Bind ViewModel.LanguageOptions, Mode=OneTime}"
                     SelectedIndex="{x:Bind ViewModel.SelectedLanguageIndex, Mode=TwoWay}"
                     IsEnabled="{x:Bind ViewModel.IsLanguageSelectionEnabled, Mode=OneWay}"
@@ -112,6 +119,7 @@
                     ToolTipService.ToolTip="{x:Bind ViewModel.LanguageSelectionTooltip, Mode=OneWay}"
                     MinWidth="110" />
                 <TextBlock
+                    x:Uid="EpisodesPanelTextBlockLanguageUnavailableForTVmaze"
                     Text="{x:Bind ViewModel.LanguageSelectionExplanation, Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.IsLanguageSelectionDisabled, Mode=OneWay}"
                     Style="{ThemeResource CaptionTextBlockStyle}"
@@ -148,6 +156,7 @@
                 ZoomMode="Disabled"
                 Padding="8,8,8,24">
                 <ItemsControl
+                    x:Uid="EpisodesPanelSeriesCandidatesList"
                     IsTabStop="False"
                     ItemsSource="{x:Bind ViewModel.Candidates, Mode=OneTime}"
                     AutomationProperties.Name="Series search results"
@@ -245,6 +254,7 @@
                         </StackPanel>
                     </Grid>
                     <ItemsControl
+                        x:Uid="EpisodesPanelEpisodeGroupsList"
                         IsTabStop="False"
                         ItemsSource="{x:Bind ViewModel.EpisodeGroups, Mode=OneTime}"
                         AutomationProperties.Name="Episodes grouped by season"
@@ -311,6 +321,7 @@
                 Spacing="8">
                 <FontIcon Glyph="&#xE8B7;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                 <TextBlock
+                    x:Uid="EpisodesPanelTextBlockNoEpisodesYetSearchFor"
                     Text="No episodes yet. Search for a series above."
                     Style="{ThemeResource BodyTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -347,23 +358,23 @@
                 VerticalAlignment="Center"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <Button
+                x:Uid="EpisodesPanelCopyEpisodes"
                 x:Name="CopyEpisodes"
                 Grid.Column="1"
                 Command="{x:Bind ViewModel.CopyEpisodeListCommand}"
                 AutomationProperties.Name="Copy episode list"
-                AutomationProperties.AutomationId="CopyEpisodeListButton">
-                Copy Episode List
-            </Button>
+                AutomationProperties.AutomationId="CopyEpisodeListButton"
+                Content="Copy Episode List" />
             <Button
+                x:Uid="EpisodesPanelSendEpisodes"
                 x:Name="SendEpisodes"
                 Grid.Column="2"
                 Command="{x:Bind ViewModel.SendToRenameCommand}"
                 AutomationProperties.Name="Send selected episodes to Rename"
                 AutomationProperties.AutomationId="SendEpisodesToRenameButton"
                 ToolTipService.ToolTip="Send the selected episodes to the paired Rename preview."
-                Style="{ThemeResource AccentButtonStyle}">
-                Send Selected to Rename
-            </Button>
+                Style="{ThemeResource AccentButtonStyle}"
+                Content="Send Selected to Rename" />
         </Grid>
     </Grid>
 </UserControl>

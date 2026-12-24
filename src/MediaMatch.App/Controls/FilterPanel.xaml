@@ -1,4 +1,5 @@
 <UserControl
+    x:Uid="FilterPanelFilterPanel"
     x:Class="MediaMatch.App.Controls.FilterPanel"
     MinHeight="548"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -62,6 +63,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <AutoSuggestBox
+                        x:Uid="FilterPanelFilterSearchBox"
                         x:Name="FilterSearchBox"
                         Grid.Column="0"
                         PlaceholderText="Search filenames or folders"
@@ -70,6 +72,7 @@
                         AutomationProperties.Name="Search Filter files"
                         AutomationProperties.AutomationId="FilterSearchBox" />
                     <Button
+                        x:Uid="FilterPanelFilterLoadButton"
                         x:Name="FilterLoadButton"
                         Grid.Column="1"
                         Command="{x:Bind ViewModel.LoadFilesCommand}"
@@ -77,10 +80,11 @@
                         AutomationProperties.AutomationId="FilterLoadButton">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon Glyph="&#xE838;" FontSize="14" />
-                            <TextBlock Text="Load" />
+                            <TextBlock x:Uid="FilterPanelTextBlockLoad" Text="Load" />
                         </StackPanel>
                     </Button>
                     <Button
+                        x:Uid="FilterPanelFilterClearButton"
                         x:Name="FilterClearButton"
                         Grid.Column="2"
                         Command="{x:Bind ViewModel.ClearCommand}"
@@ -88,12 +92,13 @@
                         AutomationProperties.AutomationId="FilterClearButton">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon Glyph="&#xE74D;" FontSize="14" />
-                            <TextBlock Text="Clear" />
+                            <TextBlock x:Uid="FilterPanelTextBlockClear" Text="Clear" />
                         </StackPanel>
                     </Button>
                 </Grid>
 
                 <ScrollViewer
+                    x:Uid="FilterPanelScrollViewerMediaTypeFilters"
                     Grid.Row="1"
                     HorizontalScrollBarVisibility="Auto"
                     HorizontalScrollMode="Enabled"
@@ -147,16 +152,18 @@
 
                 <StackPanel x:Name="HandoffActions" Grid.Row="2" Orientation="Horizontal" Spacing="8">
                     <Button
+                        x:Uid="FilterPanelUseRenameFilesButton"
                         x:Name="UseRenameFilesButton"
                         Click="UseRenameFiles_Click"
                         AutomationProperties.Name="Use loaded Rename files"
                         AutomationProperties.AutomationId="UseRenameFilesButton">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon Glyph="&#xE8B8;" FontSize="14" />
-                            <TextBlock Text="Use Loaded Rename Files" />
+                            <TextBlock x:Uid="FilterPanelTextBlockUseLoadedRenameFiles" Text="Use Loaded Rename Files" />
                         </StackPanel>
                     </Button>
                     <Button
+                        x:Uid="FilterPanelSendFilteredFilesButton"
                         x:Name="SendFilteredFilesButton"
                         Click="SendFilteredFiles_Click"
                         IsEnabled="{x:Bind ViewModel.HasFilteredFiles, Mode=OneWay}"
@@ -164,7 +171,7 @@
                         AutomationProperties.AutomationId="SendFilteredFilesButton">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon Glyph="&#xE72A;" FontSize="14" />
-                            <TextBlock Text="Send Filtered Files to Rename" />
+                            <TextBlock x:Uid="FilterPanelTextBlockSendFilteredFilesToRename" Text="Send Filtered Files to Rename" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -211,6 +218,7 @@
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         AutomationProperties.LiveSetting="Polite" />
                     <ListView
+                        x:Uid="FilterPanelFileListView"
                         x:Name="FileListView"
                         Grid.Row="1"
                         ItemsSource="{x:Bind ViewModel.FilteredFiles, Mode=OneTime}"
@@ -225,6 +233,7 @@
                                     <StackPanel.ContextFlyout>
                                         <MenuFlyout>
                                             <MenuFlyoutItem
+                                                x:Uid="FilterPanelInspectFilterFileMediaInfo"
                                                 Text="Inspect MediaInfo"
                                                 Tag="{x:Bind FilePath, Mode=OneWay}"
                                                 Click="InspectMediaInfo_Click"
@@ -273,26 +282,32 @@
                         VerticalScrollMode="Disabled"
                         ZoomMode="Disabled">
                         <SelectorBar
+                            x:Uid="FilterPanelSelectorBarFileDetails"
                             SelectionChanged="DetailTab_SelectionChanged"
                             AutomationProperties.Name="File details">
                             <SelectorBarItem
+                                x:Uid="FilterPanelFilterArchivesTab"
                                 Text="Archives"
                                 IsSelected="True"
                                 AutomationProperties.Name="Archives tab"
                                 AutomationProperties.AutomationId="FilterArchivesTab" />
                             <SelectorBarItem
+                                x:Uid="FilterPanelFilterTypesTab"
                                 Text="Types"
                                 AutomationProperties.Name="Types tab"
                                 AutomationProperties.AutomationId="FilterTypesTab" />
                             <SelectorBarItem
+                                x:Uid="FilterPanelFilterPartsTab"
                                 Text="Parts"
                                 AutomationProperties.Name="Parts tab"
                                 AutomationProperties.AutomationId="FilterPartsTab" />
                             <SelectorBarItem
+                                x:Uid="FilterPanelFilterAttributesTab"
                                 Text="Attributes"
                                 AutomationProperties.Name="Attributes tab"
                                 AutomationProperties.AutomationId="FilterAttributesTab" />
                             <SelectorBarItem
+                                x:Uid="FilterPanelFilterMediaInfoTab"
                                 Text="Parsed Filename"
                                 ToolTipService.ToolTip="Details inferred from the filename. Use Inspect MediaInfo for stream data."
                                 AutomationProperties.Name="Parsed Filename tab"
@@ -301,6 +316,7 @@
                     </ScrollViewer>
 
                     <ListView
+                        x:Uid="FilterPanelFilterMediaInfoEntries"
                         Grid.Row="1"
                         ItemsSource="{x:Bind ViewModel.MediaInfoEntries, Mode=OneTime}"
                         SelectionMode="None"
@@ -346,6 +362,7 @@
                             TextWrapping="Wrap"
                             AutomationProperties.LiveSetting="Polite" />
                         <ListView
+                            x:Uid="FilterPanelFilterDetailEntries"
                             Grid.Row="1"
                             ItemsSource="{x:Bind ViewModel.DetailEntries, Mode=OneTime}"
                             SelectionMode="None"

@@ -27,6 +27,8 @@ on:
       - src/MediaMatch.App/Package.appxmanifest
       - src/MediaMatch.App/app.manifest
       - src/MediaMatch.App/MediaMatch.App.csproj
+      - src/MediaMatch.App/Strings/**
+      - src/MediaMatch.App/UiText.cs
       - src/MediaMatch.ShellExtension/ExplorerCommand.*
       - src/MediaMatch.ShellExtension/BuildExplorerCommand.cmd
       - tests/MediaMatch.ShellExtension.Tests/ExplorerCommandTests.cpp

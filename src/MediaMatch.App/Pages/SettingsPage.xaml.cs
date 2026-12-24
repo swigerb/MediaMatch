@@ -24,11 +24,11 @@ public sealed partial class SettingsPage : Page
         Unloaded += (_, _) => _providerFocus.Cancel();
         _retryLoadSettingsButton = new Button
         {
-            Content = "Retry",
+            Content = UiText.Get("ConfigRetry"),
             Command = ViewModel.LoadSettingsCommand,
             Visibility = Visibility.Collapsed
         };
-        AutomationProperties.SetName(_retryLoadSettingsButton, "Retry loading settings");
+        AutomationProperties.SetName(_retryLoadSettingsButton, UiText.Get("ConfigRetryLoad"));
         AutomationProperties.SetAutomationId(
             _retryLoadSettingsButton,
             "RetryLoadSettingsButton");

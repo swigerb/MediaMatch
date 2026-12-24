@@ -129,24 +129,20 @@ public sealed class V5MatchAllGuidanceRegressionTests
             .Be("Choose Match to preview 1 file.");
         values["HomeMatchAllPlural"].Should()
             .Be("Choose Match to preview all {0} files.");
-        source.Should()
-            .Contain("Microsoft.Windows.ApplicationModel.Resources.ResourceManager")
-            .And.Contain("#if MEDIAMATCH_STORE")
-            .And.Contain("const string resourceFileName = \"resources.pri\";")
-            .And.Contain("const string resourceFileName = \"MediaMatch.App.pri\";")
-            .And.Contain("Path.Combine(AppContext.BaseDirectory, resourceFileName)")
-            .And.Contain("File.Exists(resourceFilePath)")
-            .And.Contain(".GetSubtree(\"Resources\")")
+        source.Should().Contain("FormatMatchAllGuidance(fileCount, UiText.Get)")
             .And.Contain("HomeMatchAllSingle")
-            .And.Contain("HomeMatchAllPlural")
+            .And.Contain("HomeMatchAllPlural");
+        var loader = Read("src/MediaMatch.App/UiText.cs");
+        loader.Should().Contain("Path.Combine(AppContext.BaseDirectory, ResourceFileName)")
+            .And.Contain(".GetSubtree(\"Resources\")")
             .And.NotContain("GetForViewIndependentUse");
-        var storeBranch = source.IndexOf("#if MEDIAMATCH_STORE", StringComparison.Ordinal);
-        var directBranch = source.IndexOf("#else", storeBranch, StringComparison.Ordinal);
-        var branchEnd = source.IndexOf("#endif", directBranch, StringComparison.Ordinal);
-        source[storeBranch..directBranch].Should().Contain("\"resources.pri\"")
-            .And.NotContain("\"MediaMatch.App.pri\"");
-        source[directBranch..branchEnd].Should().Contain("\"MediaMatch.App.pri\"")
+        var directBranch = loader.IndexOf("#if MEDIAMATCH_UNPACKAGED", StringComparison.Ordinal);
+        var packagedBranch = loader.IndexOf("#else", directBranch, StringComparison.Ordinal);
+        var branchEnd = loader.IndexOf("#endif", packagedBranch, StringComparison.Ordinal);
+        loader[directBranch..packagedBranch].Should().Contain("\"MediaMatch.App.pri\"")
             .And.NotContain("\"resources.pri\"");
+        loader[packagedBranch..branchEnd].Should().Contain("\"resources.pri\"")
+            .And.NotContain("\"MediaMatch.App.pri\"");
         ((string?)matchButton.Attribute("ToolTipService.ToolTip")).Should()
             .Be("{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}");
         ((string?)matchButton.Attribute("AutomationProperties.HelpText")).Should()

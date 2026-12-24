@@ -110,14 +110,14 @@ public partial class MediaInfoInspectorViewModel : ViewModelBase
 
             if (!available)
             {
-                ErrorMessage = "ffprobe was not found. Install FFmpeg and ensure ffprobe is on your system PATH.\n\nDownload: https://ffmpeg.org/download.html";
+                ErrorMessage = UiText.Get("PanelFfprobeMissing");
                 return;
             }
 
             var result = await _mediaInfoService.GetMediaInfoAsync(filePath);
             if (result is null)
             {
-                ErrorMessage = "Could not read media information from this file.";
+                ErrorMessage = UiText.Get("PanelMediaReadError");
                 return;
             }
 
@@ -127,7 +127,7 @@ public partial class MediaInfoInspectorViewModel : ViewModelBase
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to load media info for {File}", filePath);
-            ErrorMessage = $"Error: {ex.Message}";
+            ErrorMessage = UiText.Format("PanelErrorDetail", ex.Message);
         }
         finally
         {
@@ -148,13 +148,13 @@ public partial class MediaInfoInspectorViewModel : ViewModelBase
         try
         {
             CopyTextToClipboard(_result.ExportAsText());
-            CopyStatus = "Copied!";
+            CopyStatus = UiText.Get("PanelCopied");
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException
             or UnauthorizedAccessException or InvalidOperationException)
         {
             _logger.LogWarning(ex, "Could not copy media information");
-            CopyStatus = "Could not copy. Check the clipboard and try again.";
+            CopyStatus = UiText.Get("PanelCopyError");
         }
     }
 
@@ -199,19 +199,19 @@ public partial class MediaInfoInspectorViewModel : ViewModelBase
         for (var i = 0; i < result.VideoStreams.Count; i++)
         {
             var items = result.VideoStreams[i].Select(kv => CreateProperty(kv.Key, kv.Value)).ToList();
-            VideoStreams.Add(new StreamGroup($"Video #{i + 1}", items));
+            VideoStreams.Add(new StreamGroup(UiText.Format("PanelVideoStream", i + 1), items));
         }
 
         for (var i = 0; i < result.AudioStreams.Count; i++)
         {
             var items = result.AudioStreams[i].Select(kv => CreateProperty(kv.Key, kv.Value)).ToList();
-            AudioStreams.Add(new StreamGroup($"Audio #{i + 1}", items));
+            AudioStreams.Add(new StreamGroup(UiText.Format("PanelAudioStream", i + 1), items));
         }
 
         for (var i = 0; i < result.TextStreams.Count; i++)
         {
             var items = result.TextStreams[i].Select(kv => CreateProperty(kv.Key, kv.Value)).ToList();
-            TextStreams.Add(new StreamGroup($"Text #{i + 1}", items));
+            TextStreams.Add(new StreamGroup(UiText.Format("PanelTextStream", i + 1), items));
         }
 
         SummaryText = CreateSummary(result);
@@ -220,26 +220,53 @@ public partial class MediaInfoInspectorViewModel : ViewModelBase
     private PropertyItem CreateProperty(string key, string rawValue) =>
         ShowRawValues
             ? new PropertyItem(key, rawValue)
-            : new PropertyItem(FormatPropertyName(key), FormatPropertyValue(key, rawValue));
+            : new PropertyItem(FormatPropertyName(key), FormatPropertyValue(key, rawValue)) { RawKey = key };
 
     private static string FormatPropertyName(string key) => key switch
     {
-        "Size" => "File size",
-        "BitRate" => "Bit rate",
-        "FormatName" => "Format",
-        "FormatLongName" => "Format detail",
-        "NbStreams" => "Stream count",
-        "PixFmt" => "Pixel format",
-        "CodecName" => "Codec",
-        "CodecLongName" => "Codec detail",
-        "SampleRate" => "Sample rate",
-        "SampleFmt" => "Sample format",
-        "ChannelLayout" => "Channel layout",
-        "DisplayAspectRatio" => "Display aspect ratio",
-        "RFrameRate" => "Real frame rate",
-        "AvgFrameRate" => "Average frame rate",
-        "Tags.Title" => "Title",
-        "Tags.Language" => "Language",
+        "Filename" => UiText.Get("PanelFilename"),
+        "Size" => UiText.Get("PanelFileSize"),
+        "FileSize" => UiText.Get("PanelFileSizeTag"),
+        "Duration" => UiText.Get("PanelDuration"),
+        "BitRate" => UiText.Get("PanelBitRate"),
+        "MaxBitRate" => UiText.Get("PanelMaxBitRate"),
+        "FormatName" or "Format" => UiText.Get("PanelFormat"),
+        "FormatLongName" => UiText.Get("PanelFormatDetail"),
+        "NbStreams" => UiText.Get("PanelStreamCount"),
+        "NbPrograms" => UiText.Get("PanelProgramCount"),
+        "Index" => UiText.Get("PanelIndex"),
+        "Profile" => UiText.Get("PanelProfile"),
+        "Level" => UiText.Get("PanelLevel"),
+        "StartTime" => UiText.Get("PanelStartTime"),
+        "TimeBase" => UiText.Get("PanelTimeBase"),
+        "Width" => UiText.Get("PanelWidth"),
+        "Height" => UiText.Get("PanelHeight"),
+        "CodedWidth" => UiText.Get("PanelCodedWidth"),
+        "CodedHeight" => UiText.Get("PanelCodedHeight"),
+        "Resolution" => UiText.Get("PanelResolution"),
+        "BitDepth" => UiText.Get("PanelBitDepth"),
+        "PixFmt" => UiText.Get("PanelPixelFormat"),
+        "CodecName" or "Codec" => UiText.Get("PanelCodec"),
+        "CodecLongName" => UiText.Get("PanelCodecDetail"),
+        "CodecType" => UiText.Get("PanelCodecType"),
+        "CodecTag" => UiText.Get("PanelCodecTag"),
+        "CodecTagString" => UiText.Get("PanelCodecTagString"),
+        "SampleRate" => UiText.Get("PanelSampleRate"),
+        "SampleFmt" => UiText.Get("PanelSampleFormat"),
+        "BitsPerSample" => UiText.Get("PanelBitsPerSample"),
+        "BitsPerRawSample" => UiText.Get("PanelBitsPerRawSample"),
+        "Channels" => UiText.Get("PanelChannels"),
+        "ChannelLayout" => UiText.Get("PanelChannelLayout"),
+        "DisplayAspectRatio" => UiText.Get("PanelDisplayAspectRatio"),
+        "SampleAspectRatio" => UiText.Get("PanelSampleAspectRatio"),
+        "ColorRange" => UiText.Get("PanelColorRange"),
+        "ColorSpace" => UiText.Get("PanelColorSpace"),
+        "FieldOrder" => UiText.Get("PanelFieldOrder"),
+        "NbFrames" => UiText.Get("PanelFrameCount"),
+        "RFrameRate" => UiText.Get("PanelRealFrameRate"),
+        "AvgFrameRate" => UiText.Get("PanelAverageFrameRate"),
+        "Tags.Title" or "Title" => UiText.Get("PanelTitle"),
+        "Tags.Language" or "Language" => UiText.Get("PanelLanguage"),
         _ => AddWordBoundaries(key)
     };
 
@@ -278,7 +305,7 @@ public partial class MediaInfoInspectorViewModel : ViewModelBase
                 audioParts.Add(layout);
             else if (TryGetValue(audio, "Channels", out var channels) &&
                      !string.IsNullOrWhiteSpace(channels))
-                audioParts.Add($"{channels} ch");
+                audioParts.Add(UiText.Format("PanelChannelCount", channels));
 
             parts.Add(string.Join(" ", audioParts));
         }
@@ -314,7 +341,7 @@ public partial class MediaInfoInspectorViewModel : ViewModelBase
 
     private static string FormatFileSize(long bytes) => bytes switch
     {
-        < 0 => "Invalid size",
+        < 0 => UiText.Get("PanelInvalidSize"),
         < 1024 => $"{bytes} B",
         < 1024 * 1024 => FormattableString.Invariant($"{bytes / 1024.0:F1} KB"),
         < 1024 * 1024 * 1024 => FormattableString.Invariant(
@@ -420,6 +447,8 @@ public partial class MediaInfoInspectorViewModel : ViewModelBase
 /// <param name="value">The property value.</param>
 public sealed class PropertyItem(string key, string value)
 {
+    internal string RawKey { get; init; } = key;
+
     /// <summary>Gets the property name.</summary>
     public string Key { get; } = key;
 
@@ -443,7 +472,7 @@ public sealed class StreamGroup(string name, IReadOnlyList<PropertyItem> propert
     public IReadOnlyList<PropertyItem> Properties { get; } = properties;
 
     public override string ToString() => string.Join(", ", Properties
-        .Where(item => item.Key is "Codec" or "CodecName" or "Language" or "Tags.Language"
+        .Where(item => item.RawKey is "Codec" or "CodecName" or "Language" or "Tags.Language"
             or "Sample rate" or "SampleRate" or "Channel layout" or "ChannelLayout")
         .Select(item => item.Value)
         .Prepend(Name));

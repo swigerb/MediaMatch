@@ -182,9 +182,8 @@ public sealed partial class HomePage : Page
     private void ShowFirstRunWelcome()
     {
         AutomationProperties.SetAutomationId(NotificationBar, "HomeNotificationBar");
-        NotificationBar.Title = "Welcome to Media Match";
-        NotificationBar.Message =
-            "TVmaze, Wikidata, AniList, and Jikan work without keys. Optionally add your own (BYOK) API keys in Settings for expanded coverage.";
+        NotificationBar.Title = UiText.Get("HomeWelcomeTitle");
+        NotificationBar.Message = UiText.Get("HomeWelcomeBYOK");
         NotificationBar.Severity = InfoBarSeverity.Informational;
         NotificationBar.IsClosable = true;
         WelcomeSettingsButton.Visibility = Visibility.Visible;
@@ -246,7 +245,7 @@ public sealed partial class HomePage : Page
         if (result.ShouldReportFailure)
         {
             App.GetService<NotificationService>().ShowWarning(
-                "The welcome was dismissed, but this preference could not be saved. It may appear again next time.",
+                UiText.Get("HomeWelcomeDismissalFailed"),
                 () => _notificationState.IsDismissalCurrent(dismissal));
         }
     }
@@ -509,7 +508,7 @@ public sealed partial class HomePage : Page
             {
                 var clearItem = new MenuFlyoutItem
                 {
-                    Text = "Clear Preset",
+                    Text = UiText.Get("HomeClearPreset"),
                     Icon = new FontIcon { Glyph = "\uE711" }
                 };
                 clearItem.Resources["MenuFlyoutItemTextTrimming"] =
@@ -522,7 +521,7 @@ public sealed partial class HomePage : Page
 
         var editItem = new MenuFlyoutItem
         {
-            Text = "Edit Presets\u2026",
+            Text = UiText.Get("HomeEditPresets"),
             Icon = new FontIcon { Glyph = "\uE70F" },
             Command = ViewModel.EditPresetsCommand
         };
@@ -605,8 +604,7 @@ public sealed partial class HomePage : Page
         if (!ViewModel.TrySelectPreset(preset))
             return;
 
-        ViewModel.StatusMessage =
-            $"Preset \"{preset.Name}\" applied. Choose Match to create a reviewed plan.";
+        ViewModel.StatusMessage = UiText.Format("HomePresetApplied", preset.Name);
     }
 
     private static string PresetMenuHint(
@@ -614,25 +612,25 @@ public sealed partial class HomePage : Page
         Func<string, string> getDatasourceDisplayName)
     {
         var inputFolder = string.IsNullOrWhiteSpace(preset.InputFolder)
-            ? "current folder"
+            ? UiText.Get("HomeCurrentFolder")
             : preset.InputFolder;
         var provider = getDatasourceDisplayName(preset.Datasource);
         var shortcut = string.IsNullOrWhiteSpace(preset.KeyboardShortcut)
-            ? "none"
+            ? UiText.Get("HomeNoShortcut")
             : preset.KeyboardShortcut;
         var output = !string.IsNullOrWhiteSpace(preset.OutputFolder)
             ? preset.OutputFolder
             : preset.InPlace
-                ? "in place"
-                : "Default output folders";
-        return $"Folder: {inputFolder} · Provider: {provider} · Output: {output} · Shortcut: {shortcut}";
+                ? UiText.Get("HomeInPlace")
+                : UiText.Get("HomeDefaultOutputFolders");
+        return UiText.Format("HomePresetMenuHint", inputFolder, provider, output, shortcut);
     }
 
     private void Page_DragOver(object sender, DragEventArgs e) =>
-        SetDropFeedback(e, "Add files and folders");
+        SetDropFeedback(e, UiText.Get("HomeAddFilesAndFolders"));
 
     private void SourceFiles_DragOver(object sender, DragEventArgs e) =>
-        SetDropFeedback(e, "Drop to add files and folders");
+        SetDropFeedback(e, UiText.Get("HomeDropToAdd"));
 
     private void SetDropFeedback(DragEventArgs e, string caption)
     {
@@ -1116,7 +1114,7 @@ public sealed partial class HomePage : Page
                     ViewModel.UndoLastCommand.Execute(null);
                 }
                 else if (IsRenameModeActive && !ViewModel.ShellIsBusy)
-                    ViewModel.StatusMessage = "Nothing to revert.";
+                    ViewModel.StatusMessage = UiText.Get("HomeNothingToRevert");
                 args.Handled = true;
                 break;
 
@@ -1202,12 +1200,12 @@ public sealed partial class HomePage : Page
     {
         return _activeMode switch
         {
-            "episodes" => "Episodes",
-            "subtitles" => "Subtitles",
-            "checksums" => "Checksums",
-            "filter" => "Filter",
-            "list" => "List",
-            _ => "Rename"
+            "episodes" => UiText.Get("HomePanelEpisodes"),
+            "subtitles" => UiText.Get("HomePanelSubtitles"),
+            "checksums" => UiText.Get("HomePanelChecksums"),
+            "filter" => UiText.Get("HomePanelFilter"),
+            "list" => UiText.Get("HomePanelList"),
+            _ => UiText.Get("HomePanelRename")
         };
     }
 
@@ -1457,7 +1455,7 @@ public sealed partial class HomePage : Page
         if (sender is not MenuFlyoutItem { Tag: PairedReviewItemViewModel row } ||
             !ViewModel.PairedReviewRows.Contains(row) || string.IsNullOrWhiteSpace(row.CurrentPath))
         {
-            _notificationService.ShowWarning("This file is no longer in Rename. Choose another row.");
+            _notificationService.ShowWarning(UiText.Get("HomeRowGone"));
             return;
         }
 
@@ -1578,8 +1576,8 @@ public sealed partial class HomePage : Page
         if (!ViewModel.PairedReviewRows.Contains(pair) || !command.CanExecute(row))
         {
             ViewModel.StatusMessage = ViewModel.ShellIsBusy
-                ? "Wait for the current operation to finish, then try again."
-                : $"That action is not available for {pair.CurrentFileName} right now.";
+                ? UiText.Get("HomeWaitAndRetry")
+                : UiText.Format("HomeRowActionUnavailable", pair.CurrentFileName);
             return;
         }
 
@@ -1663,8 +1661,8 @@ internal sealed class RenamePanelHandoff(
     Action showRename,
     Action<IReadOnlySet<string>>? focusFiles = null)
 {
-    private const string Busy = "Rename is busy. Wait for it to finish, then try again.";
-    private const string Unavailable = "One or more requested files are unavailable. Check the files and try again.";
+    private string Busy { get; } = UiText.Get("HomeRenameBusy");
+    private string Unavailable { get; } = UiText.Get("HomeFilesUnavailable");
     private HomeViewModel ViewModel { get; } = viewModel;
 
     internal async Task<bool> TryDropAsync(Func<bool> isRenameActive, Func<Task<string[]>> readPaths)
@@ -1708,7 +1706,7 @@ internal sealed class RenamePanelHandoff(
         }
 
         var preview = ViewModel.PreviewEpisodesHandoffAsync(handoff);
-        if (panel.StatusMessage == Busy)
+        if (ReferenceEquals(panel.StatusMessage, Busy))
             panel.StatusMessage = string.Empty;
         showRename();
         captureFocus?.Invoke();
@@ -1720,22 +1718,22 @@ internal sealed class RenamePanelHandoff(
         var paths = panel.GetFilteredFilePaths();
         if (paths.Count == 0)
         {
-            panel.StatusMessage = "No files match the current filters.";
+            panel.StatusMessage = UiText.Get("HomeNoFilteredFiles");
             return;
         }
 
-        if (SendFilesToRename(paths, "filtered") is { } refusal)
+        if (SendFilesToRename(paths, filtered: true) is { } refusal)
             panel.StatusMessage = refusal;
-        else if (panel.StatusMessage is Busy or Unavailable)
+        else if (ReferenceEquals(panel.StatusMessage, Busy) || ReferenceEquals(panel.StatusMessage, Unavailable))
             panel.StatusMessage = string.Empty;
     }
 
     internal void SendList(object? sender, ListRenameHandoffEventArgs e) =>
-        e.Refusal = SendFilesToRename(e.FilePaths, "list");
+        e.Refusal = SendFilesToRename(e.FilePaths, filtered: false);
 
     private string? SendFilesToRename(
         IReadOnlyCollection<string> paths,
-        string source)
+        bool filtered)
     {
         if (!ViewModel.CanReplaceInput) return Busy;
         if (paths.Count == 0 || !paths.All(File.Exists)) return Unavailable;
@@ -1753,9 +1751,17 @@ internal sealed class RenamePanelHandoff(
                 file.IsSelected = selectedPaths.Contains(file.FilePath);
             });
 
-            return addedCount == 0
-                ? $"Selected {paths.Count} {source} file{(paths.Count == 1 ? string.Empty : "s")} in Rename."
-                : $"Sent {addedCount} {source} file{(addedCount == 1 ? string.Empty : "s")} to Rename.";
+            return (filtered, addedCount) switch
+            {
+                (true, 0) when paths.Count == 1 => UiText.Get("HomeSelectedFilteredFile"),
+                (true, 0) => UiText.Format("HomeSelectedFilteredFiles", paths.Count),
+                (false, 0) when paths.Count == 1 => UiText.Get("HomeSelectedListFile"),
+                (false, 0) => UiText.Format("HomeSelectedListFiles", paths.Count),
+                (true, 1) => UiText.Get("HomeSentFilteredFile"),
+                (true, _) => UiText.Format("HomeSentFilteredFiles", addedCount),
+                (false, 1) => UiText.Get("HomeSentListFile"),
+                (false, _) => UiText.Format("HomeSentListFiles", addedCount)
+            };
         });
         if (!accepted) return Unavailable;
         showRename();

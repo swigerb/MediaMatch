@@ -78,10 +78,10 @@ public sealed partial class PresetManagerDialog : ContentDialog
     private async Task<bool> ConfirmDeleteAsync(PresetDefinitionSettings preset) =>
         await _dialogService.ShowAsync(new ContentDialog
         {
-            Title = "Delete preset?",
-            Content = $"Delete \"{PresetDisplayName(preset.Name)}\"? This cannot be undone.",
-            PrimaryButtonText = "Delete",
-            CloseButtonText = "Cancel",
+            Title = UiText.Get("ConfigDeletePreset"),
+            Content = UiText.Format("ConfigDeleteDetail", PresetDisplayName(preset.Name)),
+            PrimaryButtonText = UiText.Get("ConfigDelete"),
+            CloseButtonText = UiText.Get("ConfigCancel"),
             DefaultButton = ContentDialogButton.Close
         }) == ContentDialogResult.Primary;
 
@@ -163,13 +163,13 @@ public sealed partial class PresetManagerDialog : ContentDialog
     }
 
     public static string PresetDisplayName(string? name) =>
-        string.IsNullOrWhiteSpace(name) ? "Unnamed preset" : name.Trim();
+        string.IsNullOrWhiteSpace(name) ? UiText.Get("ConfigUnnamed") : name.Trim();
 
     public static string EditPresetAutomationName(string? name) =>
-        $"Edit preset {PresetDisplayName(name)}";
+        UiText.Format("ConfigEditNamed", PresetDisplayName(name));
 
     public static string DeletePresetAutomationName(string? name) =>
-        $"Delete preset {PresetDisplayName(name)}";
+        UiText.Format("ConfigDeleteNamed", PresetDisplayName(name));
 
     public static string PresetSummary(
         string? inputFolder,
@@ -178,13 +178,23 @@ public sealed partial class PresetManagerDialog : ContentDialog
         string? keyboardShortcut,
         RenameAction renameAction,
         bool inPlace = false)
-        => PresetSummaryFormatter.Format(
-            inputFolder,
-            outputFolder,
-            datasource,
-            keyboardShortcut,
-            renameAction,
-            inPlace);
+        => UiText.Format(
+            "ConfigPresetSummary",
+            string.IsNullOrWhiteSpace(inputFolder) ? UiText.Get("ConfigCurrentFolder") : inputFolder.Trim(),
+            PresetEditorViewModel.DatasourceLabel(PresetSummaryFormatter.GetDatasourceLabel(datasource)),
+            !string.IsNullOrWhiteSpace(outputFolder)
+                ? outputFolder.Trim()
+                : inPlace ? UiText.Get("ConfigInPlace") : UiText.Get("ConfigDefaultFolders"),
+            renameAction switch
+            {
+                RenameAction.Move => UiText.Get("ConfigMove"),
+                RenameAction.Copy => UiText.Get("ConfigCopy"),
+                RenameAction.Reflink => UiText.Get("ConfigKeepLinkAction"),
+                RenameAction.Symlink => UiText.Get("ConfigSymbolicLinkAction"),
+                RenameAction.Hardlink => UiText.Get("ConfigHardLinkAction"),
+                _ => PresetSummaryFormatter.GetActionLabel(renameAction)
+            },
+            string.IsNullOrWhiteSpace(keyboardShortcut) ? UiText.Get("ConfigNoShortcut") : keyboardShortcut.Trim());
 
     public static string EditPresetAutomationId(string? name) =>
         $"EditPreset{PresetAutomationId(name)}";
@@ -193,7 +203,7 @@ public sealed partial class PresetManagerDialog : ContentDialog
         $"DeletePreset{PresetAutomationId(name)}";
 
     private static string PresetAutomationId(string? name) =>
-        new(PresetDisplayName(name)
+        new((string.IsNullOrWhiteSpace(name) ? "Unnamed preset" : name)
             .Where(char.IsLetterOrDigit)
             .ToArray());
 }

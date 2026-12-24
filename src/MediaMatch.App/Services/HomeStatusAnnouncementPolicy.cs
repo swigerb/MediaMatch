@@ -92,19 +92,16 @@ internal sealed class HomeStatusAnnouncementPolicy
 
     private static bool IsInventoryStatus(string text)
     {
-        if (string.Equals(
-                text,
-                "No files loaded. Add files to begin.",
-                StringComparison.Ordinal))
-        {
+        if (text == UiText.Get("HomeNoFiles"))
             return true;
-        }
 
-        const string suffix = " file(s) loaded";
-        return text.EndsWith(suffix, StringComparison.Ordinal) &&
-            int.TryParse(
-                text.AsSpan(0, text.Length - suffix.Length),
-                out _);
+        // A language can put the count before or after the label.
+        var template = UiText.Get("HomeFilesLoaded");
+        var marker = template.IndexOf("{0}", StringComparison.Ordinal);
+        return marker >= 0 && text.Length > template.Length - 3 &&
+            text.StartsWith(template[..marker], StringComparison.Ordinal) &&
+            text.EndsWith(template[(marker + 3)..], StringComparison.Ordinal) &&
+            int.TryParse(text.AsSpan(marker, text.Length - template.Length + 3), out _);
     }
 
     private static bool TrySetAnnouncement(string text, out string announcement)

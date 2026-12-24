@@ -90,13 +90,27 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
     /// <summary>Gets a value indicating whether a download summary should be shown.</summary>
     public bool HasDownloadSummary => DownloadSummary != SubtitleDownloadSummary.None;
 
-    /// <summary>Gets the available language filter labels.</summary>
-    public string[] LanguageOptions { get; } =
-        ["All languages (all)", "English (en)", "Japanese (ja)", "German (de)",
-            "French (fr)", "Spanish (es)", "Portuguese (pt)", "Korean (ko)", "Chinese (zh)"];
-
     private static readonly string[] LanguageCodes =
         ["all", "en", "ja", "de", "fr", "es", "pt", "ko", "zh"];
+
+    /// <summary>Gets the available language filter labels.</summary>
+    public string[] LanguageOptions { get; } = LanguageCodes
+        .Select(code => $"{LanguageName(code)} ({code})")
+        .ToArray();
+
+    private static string LanguageName(string code) => code switch
+    {
+        "all" => UiText.Get("PanelAllLanguages"),
+        "en" => UiText.Get("PanelEnglish"),
+        "ja" => UiText.Get("PanelJapanese"),
+        "de" => UiText.Get("PanelGerman"),
+        "fr" => UiText.Get("PanelFrench"),
+        "es" => UiText.Get("PanelSpanish"),
+        "pt" => UiText.Get("PanelPortuguese"),
+        "ko" => UiText.Get("PanelKorean"),
+        "zh" => UiText.Get("PanelChinese"),
+        _ => code
+    };
 
     /// <summary>Gets a value indicating whether any search results exist.</summary>
     public bool HasResults => Results.Count > 0;
@@ -116,9 +130,9 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
                 return DestinationFolder;
 
             if (Results.Any(result => string.IsNullOrWhiteSpace(result.SourceVideoPath)))
-                return "Choose a custom folder";
+                return UiText.Get("PanelChooseCustomFolder");
 
-            return "Same folder as source video";
+            return UiText.Get("PanelSourceFolder");
         }
     }
 
@@ -126,11 +140,11 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         NeedsLogin || HasSearchFailure
             ? string.Empty
             : string.IsNullOrWhiteSpace(StatusMessage)
-                ? "Search for subtitles to begin."
+                ? UiText.Get("PanelSearchSubtitles")
                 : StatusMessage;
 
     public string ShellStatusMetrics =>
-        $"{Results.Count} result(s) | {Results.Count(result => result.IsSelected)} selected";
+        UiText.Format("PanelResultsSelected", Results.Count, Results.Count(result => result.IsSelected));
 
     public bool ShellHasLoadedItems => Results.Count > 0;
 
@@ -151,15 +165,15 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         get
         {
             if (_downloadService is null)
-                return "Subtitle downloads are not available in this configuration.";
+                return UiText.Get("PanelDownloadsUnavailable");
             if (IsDownloading)
-                return "Wait for the current download to finish.";
+                return UiText.Get("PanelWaitForDownload");
             if (Results
                 .Where(result => result.IsSelected)
                 .Any(result => !TryGetDestinationFolder(result, out _)))
-                return "Drop a supported video or choose a custom folder, then select subtitles.";
+                return UiText.Get("PanelDropOrChoose");
             if (!Results.Any(result => result.IsSelected))
-                return "Select at least one subtitle to download.";
+                return UiText.Get("PanelSelectSubtitle");
             return string.Empty;
         }
     }
@@ -272,7 +286,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         if (sourceVideos.Length == 0)
         {
             StatusMessage =
-                "Drop a supported video file (for example .mkv, .mp4, or .avi).";
+                UiText.Get("PanelDropSupportedVideo");
             return;
         }
 
@@ -297,7 +311,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         IsDownloading = false;
         DownloadSummary = SubtitleDownloadSummary.None;
         SetSearchFailure(
-            "The dropped video could not be read. Try dropping it again.",
+            UiText.Get("PanelDroppedVideoError"),
             isAuthentication: false);
         StatusMessage = string.Empty;
     }
@@ -327,7 +341,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         var paths = GetLoadedFilePaths();
         if (paths.Count == 0)
         {
-            StatusMessage = "Load files in Rename first.";
+            StatusMessage = UiText.Get("PanelLoadRenameFiles");
             return;
         }
 
@@ -336,7 +350,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
             .ToArray();
         if (sourceVideos.Length == 0)
         {
-            StatusMessage = "Load a supported video file in Rename first.";
+            StatusMessage = UiText.Get("PanelLoadRenameVideo");
             return;
         }
 
@@ -376,8 +390,8 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         var language = LanguageCodes[Math.Clamp(
             SelectedLanguageIndex, 0, LanguageCodes.Length - 1)];
         StatusMessage = mode == SearchMode.LoadedFiles
-            ? $"Searching {requests.Count} loaded file(s)..."
-            : $"Searching for \"{requests[0].Query}\"...";
+            ? UiText.Format("PanelSearchingLoadedFiles", requests.Count)
+            : UiText.Format("PanelSearching", requests[0].Query);
 
         try
         {
@@ -425,13 +439,13 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
 
                 var failure = failures[0];
                 SetSearchFailure(
-                    failure.Message,
+                    FormatProviderFailure(failure),
                     failure.Kind == ProviderFailureKind.Authentication);
                 StatusMessage = string.Empty;
             }
             else
             {
-                StatusMessage = $"{Results.Count} subtitle(s) found.";
+                StatusMessage = UiText.Format("PanelSubtitlesFound", Results.Count);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -444,7 +458,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
 
             _logger.LogError(ex, "Subtitle search failed for {Query}", SearchQuery);
             SetSearchFailure(
-                "OpenSubtitles search could not be completed. Try again.",
+                UiText.Get("PanelOpenSubtitlesError"),
                 isAuthentication: false);
             StatusMessage = string.Empty;
         }
@@ -509,14 +523,14 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
             {
                 _usesCustomDestination = true;
                 DestinationFolder = Path.GetFullPath(folder);
-                StatusMessage = $"Subtitles will be saved to this custom folder: {DestinationFolder}.";
+                StatusMessage = UiText.Format("PanelSubtitlesCustomFolder", DestinationFolder);
                 DownloadSummary = SubtitleDownloadSummary.None;
             }
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Subtitle destination selection failed");
-            StatusMessage = "Could not open the subtitle destination picker. Try again.";
+            StatusMessage = UiText.Get("PanelDestinationPickerError");
         }
     }
 
@@ -530,7 +544,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
             .ToList();
         if (selected.Count == 0)
         {
-            StatusMessage = "No subtitles selected.";
+            StatusMessage = UiText.Get("PanelNoSubtitlesSelected");
             return;
         }
 
@@ -543,7 +557,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
             .ToArray();
         if (batch.Any(item => string.IsNullOrWhiteSpace(item.DestinationFolder)))
         {
-            StatusMessage = "Choose a destination for every selected subtitle.";
+            StatusMessage = UiText.Get("PanelChooseDestinations");
             return;
         }
 
@@ -556,7 +570,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
             sub.DownloadState = SubtitleDownloadState.NotStarted;
         }
 
-        StatusMessage = $"Downloading {selected.Count} subtitle(s)...";
+        StatusMessage = UiText.Format("PanelDownloadingSubtitles", selected.Count);
         IsSearching = false;
         IsDownloading = true;
         using var failureScope = _failureDiagnostics?.BeginScope();
@@ -575,7 +589,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
                 else
                 {
                     _logger.LogWarning(item.Error, "Subtitle download failed for {Subtitle}", sub.Title);
-                    sub.OutputPath = "Download failed. Check the destination and try again.";
+                    sub.OutputPath = UiText.Get("PanelDownloadError");
                     sub.DownloadState = SubtitleDownloadState.Error;
                 }
             }
@@ -588,14 +602,13 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
             if (failure is not null)
             {
                 SetSearchFailure(
-                    failure.Message,
+                    FormatProviderFailure(failure),
                     failure.Kind == ProviderFailureKind.Authentication);
             }
             else if (succeeded < selected.Count)
             {
                 SetSearchFailure(
-                    $"Downloaded {succeeded} of {selected.Count} subtitle(s). " +
-                    "One or more files could not be downloaded. Check the destination and try again.",
+                    UiText.Format("PanelDownloadsIncomplete", succeeded, selected.Count),
                     isAuthentication: false);
             }
 
@@ -658,6 +671,21 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         operationId == _operationId &&
         !cancellationToken.IsCancellationRequested;
 
+    private static string FormatProviderFailure(ProviderFailure failure) => failure.Kind switch
+    {
+        ProviderFailureKind.Authentication when failure.HttpStatusCode is { } code && failure.ConfigurationKey is not null =>
+            UiText.Format("PanelProviderAuthentication", failure.ProviderName, (int)code, failure.ConfigurationKey),
+        ProviderFailureKind.Throttled => UiText.Format("PanelProviderThrottled", failure.ProviderName),
+        ProviderFailureKind.ServerError when failure.HttpStatusCode is { } code =>
+            UiText.Format("PanelProviderServerError", failure.ProviderName, (int)code),
+        ProviderFailureKind.RequestError when failure.HttpStatusCode is { } code =>
+            UiText.Format("PanelProviderRequestError", failure.ProviderName, (int)code),
+        ProviderFailureKind.RequestError => UiText.Format("PanelProviderConnectionError", failure.ProviderName),
+        ProviderFailureKind.NotConfigured => UiText.Format("PanelProviderNotConfigured", failure.ProviderName),
+        ProviderFailureKind.Unavailable => UiText.Format("PanelProviderUnavailable", failure.ProviderName),
+        _ => failure.Message
+    };
+
     private void SetSearchFailure(
         string message,
         bool isAuthentication)
@@ -678,8 +706,8 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         DownloadSummary = SubtitleDownloadSummary.None;
         var folders = GetSourceFolders();
         StatusMessage = folders.Count == 1
-            ? $"Subtitles will be saved beside the source video in {folders[0]}."
-            : $"Subtitles will be saved beside each source video in {folders.Count} folders.";
+            ? UiText.Format("PanelSubtitlesSourceFolder", folders[0])
+            : UiText.Format("PanelSubtitlesSourceFolders", folders.Count);
     }
 
     private void NotifyDownloadStateChanged()
@@ -758,8 +786,8 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
                     : StringComparer.Ordinal)
             .ToArray();
         return destinationFolders.Length == 1
-            ? $"Downloaded {succeeded} subtitle(s) to {destinationFolders[0]}."
-            : $"Downloaded {succeeded} subtitle(s) to their selected folders.";
+            ? UiText.Format("PanelDownloadedToFolder", succeeded, destinationFolders[0])
+            : UiText.Format("PanelDownloadedToFolders", succeeded);
     }
 
     private sealed record SubtitleSearchRequest(
@@ -808,20 +836,20 @@ public partial class SubtitleResultViewModel : ViewModelBase
     /// <summary>Gets the accessible name for selecting this result.</summary>
     public string SelectionAutomationName =>
         string.IsNullOrWhiteSpace(SourceVideoPath)
-            ? $"Select {Title}, {Language}"
-            : $"Select {Title}, {Language} for source video {SourceVideoPath}";
+            ? UiText.Format("PanelSelectSubtitleName", Title, Language)
+            : UiText.Format("PanelSelectSourceSubtitleName", Title, Language, SourceVideoPath);
 
     /// <summary>Gets the visible source-video association for this result.</summary>
     public string SourceLabel =>
         string.IsNullOrWhiteSpace(SourceVideoPath)
             ? string.Empty
-            : $"Source: {SourceVideoPath}";
+            : UiText.Format("PanelSourceVideo", SourceVideoPath);
 
     /// <summary>Gets a visible label for the per-item download outcome.</summary>
     public string StateLabel => DownloadState switch
     {
-        SubtitleDownloadState.Success => "Downloaded",
-        SubtitleDownloadState.Error => "Error",
+        SubtitleDownloadState.Success => UiText.Get("PanelDownloaded"),
+        SubtitleDownloadState.Error => UiText.Get("PanelError"),
         _ => string.Empty
     };
 }

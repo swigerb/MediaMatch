@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Folder,
-    [string]$Language = 'en-us'
+    [string[]]$Language
 )
 
 # Validates a Partner Center "Import folder" listing package before it is shipped: one UTF-8 CSV
@@ -32,7 +32,15 @@ if ($text -match '(?i)[a-z]:\\users\\|\\appdata\\|api[_-]?key\s*[:=]') {
 }
 
 $rows = @($text | ConvertFrom-Csv)
-$expectedHeader = @('Field', 'ID', 'Type (Type)', 'default', $Language)
+if ($rows.Count -eq 0) { throw 'The listing CSV has no rows.' }
+$languages = if ($Language) {
+    $Language
+} elseif ($rootName -in 'MediaMatch-1.0.0-store-listing', 'MediaMatch-1.1.0-store-listing') {
+    'en-us'
+} else {
+    'en-us', 'de-de', 'es-es', 'fr-fr', 'ja-jp'
+}
+$expectedHeader = @('Field', 'ID', 'Type (Type)', 'default') + @($languages)
 $actualHeader = @($rows[0].PSObject.Properties.Name)
 if (($actualHeader -join '|') -cne ($expectedHeader -join '|')) {
     throw "Unexpected CSV header: $($actualHeader -join ',')"
@@ -75,57 +83,63 @@ function Get-PngSize([string]$Path) {
     return @($width, $height)
 }
 
-$values = @{}
 $referenced = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-foreach ($row in $rows) {
-    $contract = Get-FieldContract $row.Field
-    if ($null -eq $contract) { throw "Field '$($row.Field)' is not part of the supported listing contract." }
-    if ([string]$row.ID -cne [string]$contract[0] -or $row.'Type (Type)' -cne $contract[1]) {
-        throw "Field '$($row.Field)' must keep exported ID $($contract[0]) and Type '$($contract[1])'."
-    }
-    $value = [string]$row.$Language
-    if ($values.ContainsKey($row.Field)) { throw "Duplicate field '$($row.Field)'." }
-    $values[$row.Field] = $value
-    if ($contract[1] -ceq 'Text') {
-        if ($value.Length -gt $contract[2]) { throw "Field '$($row.Field)' exceeds $($contract[2]) characters." }
-        if ($row.Field -ceq 'Description' -and $value -match '(?i)<[a-z/][^>]*>|https?://') {
-            throw 'The Store description must be plain text without HTML or URLs.'
+function Test-LanguageColumn([string]$Locale) {
+    $values = @{}
+    foreach ($row in $rows) {
+        $contract = Get-FieldContract $row.Field
+        if ($null -eq $contract) { throw "Field '$($row.Field)' is not part of the supported listing contract." }
+        if ([string]$row.ID -cne [string]$contract[0] -or $row.'Type (Type)' -cne $contract[1]) {
+            throw "Field '$($row.Field)' must keep exported ID $($contract[0]) and Type '$($contract[1])'."
         }
-        continue
+        $value = [string]$row.$Locale
+        if ('en-us' -in $languages -and -not [string]::IsNullOrWhiteSpace($row.'en-us') -and [string]::IsNullOrWhiteSpace($value)) {
+            throw "Missing $Locale translation for $($row.Field)."
+        }
+        if ($values.ContainsKey($row.Field)) { throw "Duplicate field '$($row.Field)'." }
+        $values[$row.Field] = $value
+        if ($contract[1] -ceq 'Text') {
+            if ($value.Length -gt $contract[2]) { throw "Field '$($row.Field)' exceeds $($contract[2]) characters." }
+            if ($row.Field -ceq 'Description' -and $value -match '(?i)<[a-z/][^>]*>|https?://') {
+                throw 'The Store description must be plain text without HTML or URLs.'
+            }
+            continue
+        }
+        if ([string]::IsNullOrEmpty($value)) { continue }
+        if ($value -cnotmatch "^$([regex]::Escape($rootName))/[^\\:*?`"<>|]+$" -or $value.Contains('..')) {
+            throw "Field '$($row.Field)' must be a relative path that begins with '$rootName/'."
+        }
+        $asset = Join-Path $root ($value.Substring($rootName.Length + 1).Replace('/', [string][IO.Path]::DirectorySeparatorChar))
+        if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) { throw "Missing asset for $($row.Field): $value" }
+        $assetItem = Get-Item -LiteralPath $asset
+        if ($assetItem.Length -gt 50MB) { throw "$value is larger than 50 MB." }
+        $size = Get-PngSize $assetItem.FullName
+        if ($row.Field -ceq 'StoreLogo300x300') {
+            if ($size[0] -ne 300 -or $size[1] -ne 300) { throw "$value must be 300x300 pixels." }
+        }
+        elseif ($size[0] -lt 1366 -or $size[1] -lt 768 -or $size[0] -gt 3840 -or $size[1] -gt 2160) {
+            throw "$value is $($size[0])x$($size[1]); desktop screenshots must be 1366x768 to 3840x2160."
+        }
+        [void]$referenced.Add($assetItem.FullName)
     }
-    if ([string]::IsNullOrEmpty($value)) { continue }
-    if ($value -cnotmatch "^$([regex]::Escape($rootName))/[^\\:*?`"<>|]+$" -or $value.Contains('..')) {
-        throw "Field '$($row.Field)' must be a relative path that begins with '$rootName/'."
+
+    foreach ($required in 'Description', 'Title') {
+        if (-not $values.ContainsKey($required) -or [string]::IsNullOrWhiteSpace($values[$required])) {
+            throw "The $Locale listing requires $required."
+        }
     }
-    $asset = Join-Path $root ($value.Substring($rootName.Length + 1).Replace('/', [string][IO.Path]::DirectorySeparatorChar))
-    if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) { throw "Missing asset for $($row.Field): $value" }
-    $assetItem = Get-Item -LiteralPath $asset
-    if ($assetItem.Length -gt 50MB) { throw "$value is larger than 50 MB." }
-    $size = Get-PngSize $assetItem.FullName
-    if ($row.Field -ceq 'StoreLogo300x300') {
-        if ($size[0] -ne 300 -or $size[1] -ne 300) { throw "$value must be 300x300 pixels." }
+    $screenshots = @($values.Keys | Where-Object { $_ -cmatch '^DesktopScreenshot[0-9]+$' -and $values[$_] })
+    if ($screenshots.Count -lt 1) { throw 'At least one desktop screenshot is required.' }
+    if ($screenshots.Count -gt 10) { throw "Partner Center accepts at most 10 desktop screenshots (found $($screenshots.Count))." }
+    foreach ($shot in $screenshots) {
+        $caption = $shot -replace '^DesktopScreenshot', 'DesktopScreenshotCaption'
+        if (-not $values.ContainsKey($caption) -or [string]::IsNullOrWhiteSpace($values[$caption])) {
+            throw "$shot requires a caption in $caption."
+        }
     }
-    elseif ($size[0] -lt 1366 -or $size[1] -lt 768 -or $size[0] -gt 3840 -or $size[1] -gt 2160) {
-        throw "$value is $($size[0])x$($size[1]); desktop screenshots must be 1366x768 to 3840x2160."
-    }
-    [void]$referenced.Add($assetItem.FullName)
+    Write-Output "Store listing folder '$rootName' ($Locale) is valid: $($screenshots.Count) screenshot(s), $($rows.Count) field row(s)."
 }
 
-foreach ($required in 'Description', 'Title') {
-    if (-not $values.ContainsKey($required) -or [string]::IsNullOrWhiteSpace($values[$required])) {
-        throw "The $Language listing requires $required."
-    }
-}
-$screenshots = @($values.Keys | Where-Object { $_ -cmatch '^DesktopScreenshot[0-9]+$' -and $values[$_] })
-if ($screenshots.Count -lt 1) { throw 'At least one desktop screenshot is required.' }
-if ($screenshots.Count -gt 10) { throw "Partner Center accepts at most 10 desktop screenshots (found $($screenshots.Count))." }
-foreach ($shot in $screenshots) {
-    $caption = $shot -replace '^DesktopScreenshot', 'DesktopScreenshotCaption'
-    if (-not $values.ContainsKey($caption) -or [string]::IsNullOrWhiteSpace($values[$caption])) {
-        throw "$shot requires a caption in $caption."
-    }
-}
+foreach ($locale in $languages) { Test-LanguageColumn $locale }
 $orphans = @($files | Where-Object { $_.Extension -ceq '.png' -and -not $referenced.Contains($_.FullName) })
 if ($orphans.Count -gt 0) { throw "PNG is not referenced by the CSV: $($orphans[0].FullName)" }
-
-Write-Output "Store listing folder '$rootName' is valid: $($screenshots.Count) screenshot(s), $($rows.Count) field row(s)."

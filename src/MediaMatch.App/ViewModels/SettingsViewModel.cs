@@ -371,7 +371,7 @@ public partial class SettingsViewModel : ViewModelBase
 
 #if MEDIAMATCH_STORE
     public bool CanCheckForUpdates => false;
-    public string UpdateAvailabilityText => "Microsoft Store manages updates.";
+    public string UpdateAvailabilityText => UiText.Get("ConfigStoreUpdates");
 #else
     /// <summary>Gets a value indicating whether this build supports update checks.</summary>
     public bool CanCheckForUpdates => _updateCheckService?.SupportsUpdateChecks == true;
@@ -379,8 +379,8 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>Gets the reason update checks are unavailable.</summary>
     public string UpdateAvailabilityText =>
         CanCheckForUpdates
-            ? "Check GitHub Releases for a newer version. Installation is manual."
-            : "Unavailable in portable/preview build";
+            ? UiText.Get("ConfigManualUpdates")
+            : UiText.Get("ConfigPortableUpdates");
 #endif
 
     /// <summary>Gets a value indicating whether a failed settings load can be retried.</summary>
@@ -423,16 +423,24 @@ public partial class SettingsViewModel : ViewModelBase
     public partial int SelectedAnimeTitleLanguageIndex { get; set; }
 
     /// <summary>Gets the available theme mode labels.</summary>
-    public string[] ThemeOptions { get; } = ["System", "Light", "Dark"];
+    public string[] ThemeOptions { get; } =
+        [UiText.Get("ConfigSystem"), UiText.Get("ConfigLight"), UiText.Get("ConfigDark")];
 
     /// <summary>Font scale label descriptions for the UI.</summary>
-    public string[] FontScaleOptions { get; } = ["Small (12px)", "Medium (14px)", "Large (16px)", "Extra Large (18px)"];
+    public string[] FontScaleOptions { get; } =
+    [
+        UiText.Get("ConfigSmall"),
+        UiText.Get("ConfigMedium"),
+        UiText.Get("ConfigLarge"),
+        UiText.Get("ConfigExtraLarge")
+    ];
 
     /// <summary>Gets the available anime title language labels.</summary>
-    public string[] AnimeTitleLanguageOptions { get; } = ["English", "Romaji"];
+    public string[] AnimeTitleLanguageOptions { get; } =
+        [UiText.Get("ConfigEnglish"), UiText.Get("ConfigRomaji")];
 
     /// <summary>Preview text showing current font scale.</summary>
-    public string FontPreviewText => "The quick brown fox jumps over the lazy dog. Media Match renames your media files automatically.";
+    public string FontPreviewText => UiText.Get("ConfigFontSample");
 
     /// <summary>Font size in pixels for the preview TextBlock.</summary>
     public double FontPreviewSize => SelectedFontScaleIndex switch
@@ -446,11 +454,11 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>Caption describing the current font scale selection.</summary>
     public string FontPreviewCaption => SelectedFontScaleIndex switch
     {
-        0 => "Small — 12px base size",
-        1 => "Medium — 14px base size (default)",
-        2 => "Large — 16px base size",
-        3 => "Extra Large — 18px base size",
-        _ => "Medium — 14px base size"
+        0 => UiText.Get("ConfigSmallCaption"),
+        1 => UiText.Get("ConfigDefaultCaption"),
+        2 => UiText.Get("ConfigLargeCaption"),
+        3 => UiText.Get("ConfigExtraLargeCaption"),
+        _ => UiText.Get("ConfigMediumCaption")
     };
 
     partial void OnMovieRenamePatternChanged(string value)
@@ -587,7 +595,7 @@ public partial class SettingsViewModel : ViewModelBase
         catch
         {
             SetStatus(
-                "Settings could not be loaded. Existing settings were not changed. Values shown are not your saved settings and cannot be saved. Fix file access or encryption, then choose Retry.",
+                UiText.Get("ConfigLoadFailed"),
                 SettingsStatusSeverity.Error);
         }
         finally
@@ -611,7 +619,7 @@ public partial class SettingsViewModel : ViewModelBase
                 SeriesRenamePattern = RenameSettings.DefaultSeriesPattern;
                 AnimeRenamePattern = RenameSettings.DefaultAnimePattern;
                 SetStatus(
-                    $"{style} naming applied. Valid changes save automatically.",
+                    UiText.Format("ConfigNamingApplied", style),
                     SettingsStatusSeverity.Informational);
                 break;
             case "Simple In-Place":
@@ -623,12 +631,12 @@ public partial class SettingsViewModel : ViewModelBase
                 MovieOutputFolder = string.Empty;
                 SeriesOutputFolder = string.Empty;
                 SetStatus(
-                    "Simple in-place naming applied. Files stay in their current folders.",
+                    UiText.Get("ConfigInPlaceApplied"),
                     SettingsStatusSeverity.Informational);
                 break;
             case "Custom":
                 SetStatus(
-                    "Custom naming is ready. Edit the patterns below.",
+                    UiText.Get("ConfigCustomReady"),
                     SettingsStatusSeverity.Informational);
                 break;
         }
@@ -889,13 +897,13 @@ public partial class SettingsViewModel : ViewModelBase
         if (_metadataCache is null)
         {
             SetStatus(
-                "Memory cache cleared. Persistent cache status is unavailable.",
+                UiText.Get("ConfigMemoryCleared"),
                 Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning);
             return;
         }
 
         SetStatus(
-            cleared ? "Cache cleared." : "Cache purge was incomplete. Some persistent entries may remain.",
+            cleared ? UiText.Get("ConfigCacheCleared") : UiText.Get("ConfigCacheIncomplete"),
             cleared
                 ? Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success
                 : Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning);
@@ -913,7 +921,7 @@ public partial class SettingsViewModel : ViewModelBase
     {
         if (_updateCheckService is null)
         {
-            SetStatus("Update service not available.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning);
+            SetStatus(UiText.Get("ConfigNoUpdateService"), Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning);
             return;
         }
 
@@ -926,26 +934,26 @@ public partial class SettingsViewModel : ViewModelBase
 
             if (result.Status == UpdateCheckStatus.UpdateAvailable)
             {
-                var version = result.LatestVersion ?? "unknown";
-                UpdateMessage = $"Version {version} is available. Download and verify the installer or portable ZIP from Media Match on GitHub Releases.";
-                SetStatus($"Update v{version} available!", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
+                var version = result.LatestVersion ?? UiText.Get("ConfigUnknown");
+                UpdateMessage = UiText.Format("ConfigUpdateDownload", version);
+                SetStatus(UiText.Format("ConfigUpdateVersion", version), Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
             }
             else if (result.Status == UpdateCheckStatus.UpToDate)
             {
-                SetStatus("You're up to date.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
+                SetStatus(UiText.Get("ConfigUpToDate"), Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
             }
             else
             {
                 UpdateMessage = string.Empty;
                 var message = result.Status == UpdateCheckStatus.Unsupported
-                    ? "Update checks aren't supported by this build."
-                    : "The application could not determine its update status.";
+                    ? UiText.Get("ConfigUnsupportedUpdates")
+                    : UiText.Get("ConfigUpdateUndetermined");
                 SetStatus(message, Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning);
             }
         }
         catch (Exception)
         {
-            SetStatus("Could not check for updates. Try again later.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
+            SetStatus(UiText.Get("ConfigRetryUpdateLater"), Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
         }
     }
 #endif
@@ -1002,17 +1010,17 @@ public partial class SettingsViewModel : ViewModelBase
         RenamePreview = string.Join(
             '\n',
             FormatRenamePreview(
-                "Movie",
+                UiText.Get("ConfigMovie"),
                 MovieRenamePattern,
                 bindings.Movie,
                 MovieOutputFolder),
             FormatRenamePreview(
-                "Series",
+                UiText.Get("ConfigSeries"),
                 SeriesRenamePattern,
                 bindings.Series,
                 SeriesOutputFolder),
             FormatRenamePreview(
-                "Anime",
+                UiText.Get("ConfigAnime"),
                 AnimeRenamePattern,
                 bindings.Anime,
                 SeriesOutputFolder));
@@ -1027,9 +1035,9 @@ public partial class SettingsViewModel : ViewModelBase
         var bindings = RenamePreviewBindings.Create();
         foreach (var candidate in new[]
         {
-            ("Movie", movie, bindings.Movie),
-            ("Series", series, bindings.Series),
-            ("Anime", anime, bindings.Anime)
+            (UiText.Get("ConfigMovie"), movie, bindings.Movie),
+            (UiText.Get("ConfigSeries"), series, bindings.Series),
+            (UiText.Get("ConfigAnime"), anime, bindings.Anime)
         })
         {
             if (!TryRenderRenamePattern(
@@ -1052,9 +1060,12 @@ public partial class SettingsViewModel : ViewModelBase
         IMediaBindings bindings,
         string outputFolder) =>
         TryRenderRenamePattern(label, pattern, bindings, out var preview, out var error)
-            ? $"{label} ({(string.IsNullOrWhiteSpace(outputFolder) ? "in place" : "organized")}): " +
-                FormatPreviewPath(preview, outputFolder)
-            : $"{label}: Error — {error}";
+            ? UiText.Format(
+                "ConfigPatternPreview",
+                label,
+                string.IsNullOrWhiteSpace(outputFolder) ? UiText.Get("ConfigInPlace") : UiText.Get("ConfigOrganized"),
+                FormatPreviewPath(preview, outputFolder))
+            : UiText.Format("ConfigPatternError", label, error);
 
     private static string FormatPreviewPath(string renderedPath, string outputFolder) =>
         string.IsNullOrWhiteSpace(outputFolder)
@@ -1073,7 +1084,7 @@ public partial class SettingsViewModel : ViewModelBase
     {
         if (!_expressionEngine.Validate(pattern, bindings, out error))
         {
-            error = $"{label} pattern is invalid. {error}";
+            error = UiText.Format("ConfigInvalidPattern", label, ExpressionEditorViewModel.LocalizeDiagnostic(error));
             preview = string.Empty;
             return false;
         }
@@ -1091,7 +1102,7 @@ public partial class SettingsViewModel : ViewModelBase
             return true;
         }
 
-        error = $"{label} pattern produced an empty result.";
+        error = UiText.Format("ConfigEmptyPattern", label);
         preview = string.Empty;
         return false;
     }
@@ -1133,7 +1144,7 @@ public partial class SettingsViewModel : ViewModelBase
             !Enum.IsDefined(typeof(AnimeTitleLanguage), animeLanguage))
         {
             SetStatus(
-                "Choose a valid appearance option. The last valid value remains saved.",
+                UiText.Get("ConfigInvalidAppearance"),
                 SettingsStatusSeverity.Error);
             return;
         }
@@ -1175,7 +1186,7 @@ public partial class SettingsViewModel : ViewModelBase
             if (version == Volatile.Read(ref _appearanceSaveVersion))
             {
                 SetStatus(
-                    "Appearance changed for this session, but it could not be saved. The previous value is still safe; choose the option again to retry.",
+                    UiText.Get("ConfigAppearanceFailed"),
                     SettingsStatusSeverity.Error);
             }
             return;
@@ -1194,7 +1205,7 @@ public partial class SettingsViewModel : ViewModelBase
         if (version == Volatile.Read(ref _appearanceSaveVersion) &&
             inputVersion == Volatile.Read(ref _appearanceInputVersion))
         {
-            SetStatus("Appearance saved.", SettingsStatusSeverity.Success);
+            SetStatus(UiText.Get("ConfigAppearanceSaved"), SettingsStatusSeverity.Success);
         }
     }
 
@@ -1219,7 +1230,7 @@ public partial class SettingsViewModel : ViewModelBase
                 out var error))
         {
             SetStatus(
-                $"Pattern not saved. {error} The last valid pattern remains active.",
+                UiText.Format("ConfigPatternRejected", error),
                 SettingsStatusSeverity.Error);
             return;
         }
@@ -1260,7 +1271,7 @@ public partial class SettingsViewModel : ViewModelBase
             if (version == Volatile.Read(ref _patternSaveVersion))
             {
                 SetStatus(
-                    "Patterns could not be saved. The last valid patterns remain active; correct the value or try the edit again.",
+                    UiText.Get("ConfigPatternsFailed"),
                     SettingsStatusSeverity.Error);
             }
             return;
@@ -1278,7 +1289,7 @@ public partial class SettingsViewModel : ViewModelBase
 
         if (version == Volatile.Read(ref _patternSaveVersion) &&
             inputVersion == Volatile.Read(ref _patternInputVersion))
-            SetStatus("Patterns saved.", SettingsStatusSeverity.Success);
+            SetStatus(UiText.Get("ConfigPatternsSaved"), SettingsStatusSeverity.Success);
     }
 
     private void QueueOutputFolderPersistence()
@@ -1323,7 +1334,7 @@ public partial class SettingsViewModel : ViewModelBase
             if (version == Volatile.Read(ref _outputFolderSaveVersion))
             {
                 SetStatus(
-                    "Output folders changed for this session, but they could not be saved. Previous folders remain active.",
+                    UiText.Get("ConfigFoldersFailed"),
                     SettingsStatusSeverity.Error);
             }
             return;
@@ -1339,7 +1350,7 @@ public partial class SettingsViewModel : ViewModelBase
         }
 
         if (version == Volatile.Read(ref _outputFolderSaveVersion))
-            SetStatus("Output folders saved.", SettingsStatusSeverity.Success);
+            SetStatus(UiText.Get("ConfigFoldersSaved"), SettingsStatusSeverity.Success);
     }
 
     /// <summary>Waits for currently queued instant-apply operations.</summary>
@@ -1409,7 +1420,7 @@ public partial class SettingsViewModel : ViewModelBase
             catch (Exception)
             {
                 SetStatus(
-                    $"{providerName} was not changed because its credentials could not be saved. The previous credentials remain active.",
+                    UiText.Format("ConfigCredentialsFailed", providerName),
                     SettingsStatusSeverity.Error);
                 return;
             }
@@ -1418,7 +1429,7 @@ public partial class SettingsViewModel : ViewModelBase
             NotifyProviderStateChanged();
             RefreshCredentialRecoveryNotice();
             ShowWelcomeBanner = false;
-            await ApplyProviderSettingsAsync($"{providerName} saved.");
+            await ApplyProviderSettingsAsync(UiText.Format("ConfigProviderSaved", providerName));
         }
         finally
         {
@@ -1440,7 +1451,7 @@ public partial class SettingsViewModel : ViewModelBase
             updateState();
             NotifyProviderStateChanged();
             SetStatus(
-                $"Unsaved {providerName} input cleared.",
+                UiText.Format("ConfigUnsavedCleared", providerName),
                 SettingsStatusSeverity.Informational);
             return;
         }
@@ -1455,7 +1466,7 @@ public partial class SettingsViewModel : ViewModelBase
             catch (Exception)
             {
                 SetStatus(
-                    $"{providerName} credentials could not be cleared. The previous credentials remain active.",
+                    UiText.Format("ConfigClearFailed", providerName),
                     SettingsStatusSeverity.Error);
                 return;
             }
@@ -1464,7 +1475,7 @@ public partial class SettingsViewModel : ViewModelBase
             NotifyProviderStateChanged();
             RefreshCredentialRecoveryNotice();
             await ApplyProviderSettingsAsync(
-                $"{providerName} credentials cleared.");
+                UiText.Format("ConfigCredentialsCleared", providerName));
         }
         finally
         {
@@ -1484,19 +1495,19 @@ public partial class SettingsViewModel : ViewModelBase
         {
             await _liveSettingsService.ApplySavedAsync();
             SetStatus(
-                $"{successMessage} Available to the next match.",
+                UiText.Format("ConfigNextMatch", successMessage),
                 SettingsStatusSeverity.Success);
         }
         catch (PersistentCachePurgeException)
         {
             SetStatus(
-                $"{successMessage} The persistent cache could not be fully cleared.",
+                UiText.Format("ConfigPersistentCacheFailed", successMessage),
                 SettingsStatusSeverity.Warning);
         }
         catch (Exception)
         {
             SetStatus(
-                $"{successMessage} Live providers could not be refreshed; the change applies after restart.",
+                UiText.Format("ConfigRefreshFailed", successMessage),
                 SettingsStatusSeverity.Warning);
         }
     }
@@ -1513,13 +1524,13 @@ public partial class SettingsViewModel : ViewModelBase
             !IsValidApiKey(secondaryCredential ?? string.Empty) ||
             testResult == ProviderKeyValidationStatus.InvalidKey)
         {
-            return "Invalid key";
+            return UiText.Get("ConfigInvalidKey");
         }
 
         if (testResult == ProviderKeyValidationStatus.Unavailable &&
-            !string.Equals(testMessage, "Testing…", StringComparison.Ordinal))
+            !string.Equals(testMessage, UiText.Get("ConfigTesting"), StringComparison.Ordinal))
         {
-            return "Couldn't reach provider";
+            return UiText.Get("ConfigProviderUnreachable");
         }
 
         var currentMatchesSaved =
@@ -1532,15 +1543,15 @@ public partial class SettingsViewModel : ViewModelBase
                 savedSecondaryCredential ?? string.Empty,
                 StringComparison.Ordinal);
         if (currentMatchesSaved && !string.IsNullOrWhiteSpace(savedCredential))
-            return "Configured";
+            return UiText.Get("ConfigConfigured");
         if (!string.IsNullOrWhiteSpace(credential))
         {
             return testResult == ProviderKeyValidationStatus.Valid
-                ? "Valid · not saved"
-                : "Not saved";
+                ? UiText.Get("ConfigValidUnsaved")
+                : UiText.Get("ConfigUnsaved");
         }
 
-        return "Optional · not configured";
+        return UiText.Get("ConfigOptional");
     }
 
     private async Task TestProviderKeyAsync(
@@ -1553,12 +1564,12 @@ public partial class SettingsViewModel : ViewModelBase
     {
         setResult(new(
             ProviderKeyValidationStatus.Unavailable,
-            "Testing…"));
+            UiText.Get("ConfigTesting")));
         if (_providerKeyValidator is null)
         {
             setResult(new(
                 ProviderKeyValidationStatus.Unavailable,
-                "Couldn't reach provider"));
+                UiText.Get("ConfigProviderUnreachable")));
             return;
         }
 
@@ -1573,11 +1584,20 @@ public partial class SettingsViewModel : ViewModelBase
 
             setResult(new(
                 result.Status,
-                result.Message ?? result.Status switch
+                result.Message switch
                 {
-                    ProviderKeyValidationStatus.Valid => "Valid",
-                    ProviderKeyValidationStatus.InvalidKey => "Invalid key",
-                    _ => "Couldn't reach provider"
+                    "Enter a key to test." => UiText.Get("ConfigEnterKey"),
+                    "Provider is not supported." => UiText.Get("ConfigUnsupportedProvider"),
+                    "Valid" => UiText.Get("ConfigValid"),
+                    "Invalid key" => UiText.Get("ConfigInvalidKey"),
+                    "Couldn't reach provider" => UiText.Get("ConfigProviderUnreachable"),
+                    null => result.Status switch
+                    {
+                        ProviderKeyValidationStatus.Valid => UiText.Get("ConfigValid"),
+                        ProviderKeyValidationStatus.InvalidKey => UiText.Get("ConfigInvalidKey"),
+                        _ => UiText.Get("ConfigProviderUnreachable")
+                    },
+                    _ => result.Message
                 }));
         }
         catch (Exception)
@@ -1586,7 +1606,7 @@ public partial class SettingsViewModel : ViewModelBase
             {
                 setResult(new(
                     ProviderKeyValidationStatus.Unavailable,
-                    "Couldn't reach provider"));
+                    UiText.Get("ConfigProviderUnreachable")));
             }
         }
     }
@@ -1620,8 +1640,8 @@ public partial class SettingsViewModel : ViewModelBase
         {
             return new ProviderReadySettings[]
             {
-                new("tvmaze", "TVmaze", "TV show matching", "SettingsTvmazeReady", "TVmaze ready without configuration", true),
-                new("wikidata", "Wikidata", "Movie matching", "SettingsWikidataReady", "Wikidata ready without configuration", true)
+                new("tvmaze", "TVmaze", UiText.Get("ConfigTvMatching"), "SettingsTvmazeReady", UiText.Format("ConfigProviderReady", "TVmaze"), true),
+                new("wikidata", "Wikidata", UiText.Get("ConfigMovieMatching"), "SettingsWikidataReady", UiText.Format("ConfigProviderReady", "Wikidata"), true)
             };
         }
 
@@ -1640,13 +1660,13 @@ public partial class SettingsViewModel : ViewModelBase
                 {
                     var kinds when (kinds & MediaKinds.Movie) != 0 &&
                                    (kinds & (MediaKinds.TvEpisode | MediaKinds.Anime)) != 0 =>
-                        "Movie and TV metadata",
+                        UiText.Get("ConfigMetadata"),
                     var kinds when (kinds & MediaKinds.Movie) != 0 =>
-                        "Movie matching",
-                    _ => "TV show matching"
+                        UiText.Get("ConfigMovieMatching"),
+                    _ => UiText.Get("ConfigTvMatching")
                 },
                 $"Settings{new string(provider.Id.Where(char.IsLetterOrDigit).ToArray())}Ready",
-                $"{provider.DisplayName} ready without configuration",
+                UiText.Format("ConfigProviderReady", provider.DisplayName),
                 provider.IsConfigured))
             .OrderBy(provider => provider.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToList();

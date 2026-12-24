@@ -28,6 +28,9 @@ int wmain()
     PWSTR title = nullptr;
     CHECK(SUCCEEDED(command->GetTitle(nullptr, &title)) && wcscmp(title, L"Open in Media Match") == 0);
     CoTaskMemFree(title);
+    PWSTR tip = nullptr;
+    CHECK(SUCCEEDED(command->GetToolTip(nullptr, &tip)) && wcscmp(tip, L"Add media files and folders for review") == 0);
+    CoTaskMemFree(tip);
     EXPCMDSTATE state;
     CHECK(command->GetState(nullptr, FALSE, &state) == S_OK && state == ECS_HIDDEN);
     CHECK(command->Invoke(nullptr, nullptr) == E_INVALIDARG);

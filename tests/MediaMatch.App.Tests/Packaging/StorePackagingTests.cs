@@ -90,6 +90,16 @@ public sealed class StorePackagingTests : IDisposable
     }
 
     [Fact]
+    public async Task ValidatePayload_UnlocalizedManifest_RejectsBeforeCheckingTheResourceIndex()
+    {
+        var package = CreatePayloadFixture("MediaMatch.StoreIdentityPending", "CN=AppPublisher", "1.1.1.0");
+        var result = await ValidateAsync(package, "-AllowUnreservedIdentity", "-VerifyResources");
+
+        result.ExitCode.Should().NotBe(0);
+        result.Output.Should().Contain("Unexpected Store manifest languages or description");
+    }
+
+    [Fact]
     public async Task ValidatePayload_ChangedNotice_RejectsWhenComparingWithSource()
     {
         var package = CreatePayloadFixture("MediaMatch.StoreIdentityPending", "CN=AppPublisher", "1.0.0.0");
@@ -288,6 +298,7 @@ public sealed class StorePackagingTests : IDisposable
                      xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities">
               <Identity Name="{name}" Publisher="{publisher}" Version="{version}" ProcessorArchitecture="x64" />
               <Properties><DisplayName>Media Match</DisplayName><PublisherDisplayName>MightyB</PublisherDisplayName></Properties>
+              <Resources><Resource Language="en-US" /></Resources>
               <Dependencies>
                 <TargetDeviceFamily Name="Windows.Desktop" MinVersion="{minVersion}" />
                 {string.Concat(Enumerable.Repeat(dependency, frameworkCount))}

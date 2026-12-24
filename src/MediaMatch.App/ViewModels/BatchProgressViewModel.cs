@@ -36,7 +36,7 @@ public partial class BatchProgressViewModel : ViewModelBase
 
     /// <summary>Gets a formatted progress string (e.g., "3/10 (1 failed)").</summary>
     public string ProgressText => TotalFiles > 0
-        ? $"{CompletedFiles + FailedFiles}/{TotalFiles} ({FailedFiles} failed)"
+        ? UiText.Format("ReviewBatchProgress", CompletedFiles + FailedFiles, TotalFiles, FailedFiles)
         : string.Empty;
 
     /// <summary>

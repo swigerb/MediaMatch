@@ -70,20 +70,20 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
 
     private string WithSourceFolder(string label) =>
         HasDuplicateSourceName && Path.GetDirectoryName(CurrentPath) is { Length: > 0 } folder
-            ? $"{label} · Source folder: {folder}"
+            ? UiText.Format("ReviewWithSourceFolder", label, folder)
             : label;
 
     public string SourceAutomationName => WithSourceFolder(
         _source?.SourceAutomationName ?? _review?.SourceAutomationName ?? SourceFileName);
     public string SourceSelectionAutomationName => WithSourceFolder(
-        _source?.SourceSelectionAutomationName ?? $"Select source file {SourceFileName}");
+        _source?.SourceSelectionAutomationName ?? UiText.Format("ReviewSelectSource", SourceFileName));
     public string SourceStatusDisplay => WithSourceFolder(_source?.SourceStatus switch
     {
-        _ when _source?.IsCompleted == true => "Renamed",
-        SourceMatchStatus.Matched => $"Matched · {_source.SourceMatchConfidence:P0}",
-        SourceMatchStatus.AlreadyOrganized => "Already organized",
-        SourceMatchStatus.NoMatch => "Needs review",
-        _ => "Awaiting match"
+        _ when _source?.IsCompleted == true => UiText.Get("ReviewRenamed"),
+        SourceMatchStatus.Matched => UiText.Format("ReviewMatched", _source.SourceMatchConfidence),
+        SourceMatchStatus.AlreadyOrganized => UiText.Get("ReviewAlreadyOrganized"),
+        SourceMatchStatus.NoMatch => UiText.Get("ReviewNeedsReview"),
+        _ => UiText.Get("ReviewAwaitingMatch")
     });
 
     public bool CanSelectSource => _canEditSource && _source is not null;
@@ -137,22 +137,22 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     public string InclusionAutomationName => HasReview
         ? MatchSelectionAutomationName
         : SourceSelectionAutomationName;
-    public string RemoveAutomationName => WithSourceFolder($"Remove {CurrentFileName} from the list");
+    public string RemoveAutomationName => WithSourceFolder(UiText.Format("ReviewRemoveFile", CurrentFileName));
 
     public string ReviewAutomationName => WithSourceFolder(_review?.NeedsOnlyMatchChoice == true
-        ? $"{SourceFileName}, {DisplayDestinationFileName}, {DestinationSecondaryDisplay}"
-        : _review?.AutomationName ?? $"{SourceFileName}, not matched");
+        ? UiText.Format("ReviewAccessibleTriple", SourceFileName, DisplayDestinationFileName, DestinationSecondaryDisplay)
+        : _review?.AutomationName ?? UiText.Format("ReviewNotMatched", SourceFileName));
     public string MatchSelectionAutomationName => WithSourceFolder(
-        _review?.MatchSelectionAutomationName ?? $"Select match {SourceFileName}");
+        _review?.MatchSelectionAutomationName ?? UiText.Format("ReviewSelectMatch", SourceFileName));
     private bool IsAwaitingChoice => _review?.IsAwaitingMatchChoice == true;
     public string DestinationAutomationName => IsAwaitingChoice
-        ? $"{SourceFileName}: no proposed name yet"
-        : _review?.DestinationAutomationName ?? "No proposed destination";
+        ? UiText.Format("ReviewFileNoProposal", SourceFileName)
+        : _review?.DestinationAutomationName ?? UiText.Get("ReviewNoDestination");
     public string PreviewDestination => IsAwaitingChoice ? string.Empty : _review?.DisplayDestination ?? string.Empty;
     public string DisplayDestinationFileName => IsAwaitingChoice
-        ? "No proposed name yet"
-        : _review?.DisplayDestinationFileName ?? "Not generated";
-    public string PreviewWarning => _review?.PreviewWarning ?? string.Empty;
+        ? UiText.Get("ReviewNoProposal")
+        : _review?.DisplayDestinationFileName ?? UiText.Get("ReviewNotGenerated");
+    public string PreviewWarning => _review?.DisplayPreviewWarning ?? string.Empty;
     public bool HasPreviewWarning => !string.IsNullOrWhiteSpace(PreviewWarning) && _review?.NeedsOnlyMatchChoice != true;
     public bool IsReviewMatched => _review?.IsReadyPreview == true;
     public bool IsCompleted => _review?.IsCompleted == true;
@@ -160,22 +160,22 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     public bool ShowReviewStatusLabel => IsPendingPreview && !IsAwaitingChoice;
     public bool NeedsReview => _review?.NeedsReview == true;
     public bool IsReviewSkipped => _review?.IsSkipped == true;
-    public string ReviewStatusLabel => _review?.ReviewStatusLabel ?? "Pending";
+    public string ReviewStatusLabel => _review?.ReviewStatusLabel ?? UiText.Get("ReviewPending");
     public bool CanChooseMatch => _review?.CanChooseMatch == true;
     public bool CanMatchByProviderId => _review?.CanMatchByProviderId == true;
     public string ChooseMatchAutomationName => WithSourceFolder(
-        _review?.ChooseMatchAutomationName ?? $"Choose match for {SourceFileName}");
+        _review?.ChooseMatchAutomationName ?? UiText.Format("ReviewChooseMatch", SourceFileName));
     public string MatchByProviderIdAutomationName => WithSourceFolder(
-        _review?.MatchByProviderIdAutomationName ?? $"Match {SourceFileName} by provider ID");
+        _review?.MatchByProviderIdAutomationName ?? UiText.Format("ReviewMatchFileById", SourceFileName));
     public string MatchByProviderIdHelpText => _review?.MatchByProviderIdHelpText ??
-        "No configured exact-ID provider is available for this reviewed unit";
+        UiText.Get("ReviewNoProviderForUnit");
     public bool CanResolveConflict => _review?.CanResolveConflict == true;
     public bool CanAutoNumberConflict => _review?.CanAutoNumberConflict == true;
     public bool CanReplaceConflict => _review?.CanReplaceConflict == true;
     public string IncomingFileSummary =>
-        _review?.IncomingFileSummary ?? "Size unavailable · Resolution unavailable";
+        _review?.IncomingFileSummary ?? UiText.Get("ReviewFileSummaryUnavailable");
     public string ExistingFileSummary =>
-        _review?.ExistingFileSummary ?? "Size unavailable · Resolution unavailable";
+        _review?.ExistingFileSummary ?? UiText.Get("ReviewFileSummaryUnavailable");
     public bool IsReplaceReviewed => _review?.IsReplaceReviewed == true;
     public bool ShowMatchActions =>
         _review?.ShowMatchActions == true &&
@@ -186,13 +186,13 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
         get
         {
             if (_review is null)
-                return "Choose Match to create a proposal";
+                return UiText.Get("ReviewMatchToPropose");
             if (_review.IsCompleted)
                 return _review.DisplayDestination;
             if (IsAwaitingChoice)
                 return _review.RetainedCandidates.Count == 1
-                    ? "1 possible match"
-                    : $"{_review.RetainedCandidates.Count} possible matches";
+                    ? UiText.Get("ReviewOnePossibleMatch")
+                    : UiText.Format("ReviewPossibleMatches", _review.RetainedCandidates.Count);
 
             var isInPlace = string.Equals(
                     _review.NewFolder,
@@ -200,14 +200,14 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
                     StringComparison.OrdinalIgnoreCase);
             var location = (_review.PlannedAction ?? RenameAction.Move) switch
             {
-                RenameAction.Copy => isInPlace ? "Copy in place" : "Copy to output folder",
+                RenameAction.Copy => isInPlace ? UiText.Get("ReviewCopyInPlace") : UiText.Get("ReviewCopyToOutput"),
                 RenameAction.Hardlink => isInPlace
-                    ? "Hardlink in place"
-                    : "Hardlink to output folder",
+                    ? UiText.Get("ReviewHardlinkInPlace")
+                    : UiText.Get("ReviewHardlinkToOutput"),
                 RenameAction.Symlink => isInPlace
-                    ? "Symlink in place"
-                    : "Symlink to output folder",
-                _ => isInPlace ? "In-place move" : "Move to output folder"
+                    ? UiText.Get("ReviewSymlinkInPlace")
+                    : UiText.Get("ReviewSymlinkToOutput"),
+                _ => isInPlace ? UiText.Get("ReviewMoveInPlace") : UiText.Get("ReviewMoveToOutput")
             };
             var destination = _review.PreviewDestinationFolder;
             var provider = string.IsNullOrWhiteSpace(_review.ProviderId)

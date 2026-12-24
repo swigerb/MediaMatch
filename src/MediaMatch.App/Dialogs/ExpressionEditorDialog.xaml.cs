@@ -37,8 +37,8 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
             invokingFilePath);
         InitializeComponent();
         Closed += (_, _) => ViewModel.CancelPendingPreview();
-        PrimaryButtonText = applyMode ? "Apply" : "Save to Settings…";
-        SecondaryButtonText = applyMode ? string.Empty : "Copy Expression";
+        PrimaryButtonText = applyMode ? UiText.Get("ConfigApply") : UiText.Get("ConfigSaveSettings");
+        SecondaryButtonText = applyMode ? string.Empty : UiText.Get("ConfigCopyExpression");
         IsPrimaryButtonEnabled = ViewModel.IsValid;
         IsSecondaryButtonEnabled = ViewModel.IsValid;
         PrimaryButtonClick += ExpressionEditorDialog_PrimaryButtonClick;
@@ -54,19 +54,19 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
 
         if (applyMode)
         {
-            Title = "Edit Expression";
-            CloseButtonText = "Cancel";
+            Title = UiText.Get("ConfigEditExpression");
+            CloseButtonText = UiText.Get("ConfigCancel");
             DefaultButton = ContentDialogButton.Primary;
             ExpressionEditorHelpText.Text =
-                "Choose a valid expression, then select Apply. Cancel leaves the original unchanged.";
+                UiText.Get("ConfigApplyHelp");
             ExpressionEditorSaveDestination.Visibility = Visibility.Collapsed;
         }
         else
         {
-            Title = "Expression Sandbox";
+            Title = UiText.Get("ConfigSandbox");
             DefaultButton = ContentDialogButton.Primary;
             ExpressionEditorHelpText.Text =
-                "Build and preview a naming expression. Copy it anywhere, or save it to the selected Settings pattern.";
+                UiText.Get("ConfigSandboxHelp");
         }
 
         AutomationProperties.GetDescribedBy(ExpressionTextBox)
@@ -140,11 +140,11 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
         try
         {
             Clipboard.SetContent(package);
-            ExpressionEditorHelpText.Text = "Expression copied to the clipboard.";
+            ExpressionEditorHelpText.Text = UiText.Get("ConfigExpressionCopied");
         }
         catch (COMException)
         {
-            ExpressionEditorHelpText.Text = "Could not copy the expression. Check the clipboard and try again.";
+            ExpressionEditorHelpText.Text = UiText.Get("ConfigCopyFailed");
         }
         LiveRegionAnnouncer.Raise(
             ExpressionEditorHelpText,

@@ -242,9 +242,11 @@ public sealed class WinUiSafetyRegressionTests
             "{x:Bind dialogs:PresetManagerDialog.DeletePresetAutomationName(Name), Mode=OneTime}");
 
         var codeBehind = Read("src/MediaMatch.App/Dialogs/PresetManagerDialog.xaml.cs");
-        codeBehind.Should().Contain("string.IsNullOrWhiteSpace(name) ? \"Unnamed preset\" : name.Trim()");
-        codeBehind.Should().Contain("Edit preset {PresetDisplayName(name)}");
-        codeBehind.Should().Contain("Delete preset {PresetDisplayName(name)}");
+        codeBehind.Should().Contain("string.IsNullOrWhiteSpace(name) ? UiText.Get(\"ConfigUnnamed\") : name.Trim()");
+        codeBehind.Should().Contain("UiText.Format(\"ConfigEditNamed\", PresetDisplayName(name))");
+        codeBehind.Should().Contain("UiText.Format(\"ConfigDeleteNamed\", PresetDisplayName(name))");
+        UiText.Format("ConfigEditNamed", "Plex").Should().Be("Edit preset Plex");
+        UiText.Format("ConfigDeleteNamed", "Plex").Should().Be("Delete preset Plex");
         codeBehind.Should().Contain("PresetManagerSession.RunAsync");
         codeBehind.Should().Contain("TakePendingAction");
         codeBehind.Should().NotContain("_suppressNextClose");
@@ -315,9 +317,9 @@ public sealed class WinUiSafetyRegressionTests
         home.Should().Contain("ToolTipService.SetToolTip(item, $\"{preset.Name}\\n{hint}\")");
         home.Should().Contain("KeyboardAcceleratorTextOverride = canonicalShortcut");
         home.Should().Contain("AddPresetAccelerator");
-        home.Should().Contain("Folder: {inputFolder}");
-        home.Should().Contain("Provider: {provider}");
-        home.Should().Contain("Shortcut: {shortcut}");
+        home.Should().Contain("UiText.Format(\"HomePresetMenuHint\", inputFolder, provider, output, shortcut)");
+        UiText.Format("HomePresetMenuHint", "a", "b", "c", "d").Should()
+            .Contain("Folder: a").And.Contain("Provider: b").And.Contain("Shortcut: d");
     }
 
     [Fact]
@@ -1271,6 +1273,8 @@ public sealed class WinUiSafetyRegressionTests
 
         header.Should().Be("Match type");
         accessibleName.Should().StartWith(header);
+        ((string?)comboBox.Attribute("ItemsSource")).Should().Be("{x:Bind ViewModel.MediaTypeLabels, Mode=OneTime}");
+        ((string?)comboBox.Attribute("SelectedIndex")).Should().Be("{x:Bind ViewModel.SelectedMediaTypeIndex, Mode=TwoWay}");
     }
 
     [Fact]
@@ -1433,13 +1437,17 @@ public sealed class WinUiSafetyRegressionTests
     {
         var viewModel = Read("src/MediaMatch.App/ViewModels/HistoryViewModel.cs");
 
-        viewModel.Should().Contain("This removes history records only.")
+        viewModel.Should().Contain("Content = UiText.Get(\"ReviewClearHistoryPrompt\")")
+            .And.Contain("UiText.Get(\"ReviewOtherSessionsUnchanged\")")
+            .And.Contain("UiText.Get(\"ReviewCheckedScope\")");
+        UiText.Get("ReviewClearHistoryPrompt").Should().Contain("This removes history records only.")
             .And.Contain("It will not undo, move, copy, delete, or otherwise change any files.");
-        viewModel.Should().Contain(
+        UiText.Get("ReviewOtherSessionsUnchanged").Should().Contain(
             "Files from other history sessions will not be changed.");
-        viewModel.Should().Contain("Unchecked entries in this session will not be changed.");
-        viewModel.Should().Contain("SecondaryButtonText = \"Clear\"")
+        UiText.Get("ReviewCheckedScope").Should().Contain("Unchecked entries in this session will not be changed.");
+        viewModel.Should().Contain("SecondaryButtonText = UiText.Get(\"ReviewClear\")")
             .And.Contain("DefaultButton = ContentDialogButton.Close")
+            .And.NotContain("PrimaryButtonText = UiText.Get(\"ReviewClear\")")
             .And.NotContain("PrimaryButtonText = \"Clear\"");
     }
 
@@ -1494,7 +1502,8 @@ public sealed class WinUiSafetyRegressionTests
         viewModel.Should().Contain(
             "[RelayCommand(CanExecute = nameof(CanSaveTmdbApiKey))]");
         viewModel.Should().Contain("if (!HasLoadedSettings || IsSavingProvider)");
-        viewModel.Should().Contain("Values shown are not your saved settings");
+        viewModel.Should().Contain("UiText.Get(\"ConfigLoadFailed\")");
+        UiText.Get("ConfigLoadFailed").Should().Contain("Values shown are not your saved settings");
         viewModel.Should().NotContain("SaveSettingsAsync");
         xaml.Should().NotContain("SettingsDirtyBar")
             .And.NotContain("SettingsSaveButton");
@@ -1677,7 +1686,7 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)layout.Attribute("MaxWidth")).Should().Be("720");
         ((string?)expander.Attribute("Header")).Should().Be("Data sources & attribution");
         ((string?)expander.Attribute("ItemsSource")).Should()
-            .Be("{Binding Attributions.Sources}");
+            .Be("{Binding AttributionSources}");
         ((string?)expander.Attribute("AutomationProperties.AutomationId")).Should()
             .Be("AboutDataSourcesExpander");
         ((string?)link.Attribute("AutomationProperties.AutomationId")).Should()
@@ -2269,7 +2278,8 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("IsTextEntryFocused");
         codeBehind.Should().Contain("FocusManager.GetFocusedElement");
         codeBehind.Should().NotContain("override void OnKeyboardAcceleratorInvoked");
-        codeBehind.Should().Contain("\"Nothing to revert.\"");
+        codeBehind.Should().Contain("UiText.Get(\"HomeNothingToRevert\")");
+        UiText.Get("HomeNothingToRevert").Should().Be("Nothing to revert.");
         xaml.Should().Contain("AutomationProperties.AutomationId=\"RevertBatchButton\"");
         xaml.Should().Contain("Command=\"{x:Bind ViewModel.UndoLastCommand}\"");
         mainCode.Should().Contain("VirtualKey.Number1")
@@ -2383,7 +2393,8 @@ public sealed class WinUiSafetyRegressionTests
             .Single();
         var title = header.Descendants()
             .Single(element =>
-                (string?)element.Attribute(xamlNamespace + "Uid") == "ConsolePane.Title");
+                (string?)element.Attribute(xamlNamespace + "Uid") ==
+                    (project == "MediaMatch.App" ? "ConsolePaneTitle" : "ConsolePane.Title"));
         var status = header.Descendants()
             .Single(element =>
                 (string?)element.Attribute("AutomationProperties.AutomationId") ==
@@ -3010,7 +3021,7 @@ public sealed class WinUiSafetyRegressionTests
             "both confirmation and candidate selection must use the platform dialog helper");
         console.Should().Contain("return await _dialogService.ShowAsync(dialog);");
         console.Should().Contain("ConsoleInteractionPresentation.ConfirmationTitle(prompt)");
-        console.Should().Contain("CreateDialog(\"Select a match\", null, \"Cancel\", content)");
+        console.Should().Match("*CreateDialog(*Text(\"ConsoleSelectMatch\", \"Select a match\"),*null, *Text(\"ConsoleCancel\", \"Cancel\"), content)*");
 
         var callSites = new[]
         {
@@ -3076,10 +3087,12 @@ public sealed class WinUiSafetyRegressionTests
     public void DialogServiceFailsClosedAndSetsAccessibleIdentity()
     {
         var service = Read("src/MediaMatch.App/Services/DialogService.cs");
-        service.Should().Contain(
+        service.Should().Contain("UiText.Get(\"ReviewDialogContentUnavailable\")")
+            .And.Contain("UiText.Get(\"ReviewDialogRootUnavailable\")");
+        UiText.Get("ReviewDialogContentUnavailable").Should().Contain(
             "main window content is unavailable",
             "a missing root must be explicit instead of falling back to another window");
-        service.Should().Contain("main window XamlRoot is unavailable");
+        UiText.Get("ReviewDialogRootUnavailable").Should().Contain("main window XamlRoot is unavailable");
         service.Should().Contain("AutomationProperties.SetName(dialog, title)");
         service.Should().Contain("AutomationProperties.SetAutomationId(dialog, id)");
         service.IndexOf("SetAutomationProperties(dialog)", StringComparison.Ordinal).Should()
@@ -3123,12 +3136,14 @@ public sealed class WinUiSafetyRegressionTests
 
         var codeBehind = Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml.cs");
         codeBehind.Should().Contain("bool applyMode = false");
-        codeBehind.Should().Contain("\"Apply\" : \"Save to Settings…\"");
-        codeBehind.Should().Contain("\"Copy Expression\"");
+        codeBehind.Should().Contain("applyMode ? UiText.Get(\"ConfigApply\") : UiText.Get(\"ConfigSaveSettings\")");
+        codeBehind.Should().Contain("applyMode ? string.Empty : UiText.Get(\"ConfigCopyExpression\")");
+        UiText.Get("ConfigSaveSettings").Should().Be("Save to Settings…");
+        UiText.Get("ConfigCopyExpression").Should().Be("Copy Expression");
         ((string?)help.Attribute("AutomationProperties.LiveSetting")).Should().Be("Polite");
         codeBehind.Should().Match(
             "*args.Cancel = true;*Clipboard.SetContent(package)*catch (COMException)*LiveRegionAnnouncer.Raise*");
-        codeBehind.Should().Contain("CloseButtonText = \"Cancel\"");
+        codeBehind.Should().Contain("CloseButtonText = UiText.Get(\"ConfigCancel\")");
         codeBehind.Should().Contain("ExpressionEditorSaveDestination.Visibility = Visibility.Collapsed");
         codeBehind.Should().Contain("public string Expression => ViewModel.Expression");
         codeBehind.Should().Contain("public string? InvokingFilePath => ViewModel.InvokingFilePath");
@@ -3160,7 +3175,8 @@ public sealed class WinUiSafetyRegressionTests
         editFormat.Should().Contain("ContentDialogResult.Primary");
         editFormat.Should().Contain("SaveToSettings(settings.RenamePatterns)");
         editFormat.Should().Contain("InvalidateApprovedPlan()");
-        editFormat.Should().Contain("Saved expression to Settings > Patterns >");
+        editFormat.Should().Contain("UiText.Format(\"HomeExpressionSaved\", dialog.ViewModel.SaveTarget)");
+        UiText.Format("HomeExpressionSaved", "Movies").Should().Be("Saved expression to Settings > Patterns > Movies.");
 
         var home = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
         var button = home.Descendants()

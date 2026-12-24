@@ -63,7 +63,7 @@ public sealed partial class SubtitlePanel : UserControl
         }
 
         e.AcceptedOperation = DataPackageOperation.Copy;
-        e.DragUIOverride.Caption = "Drop video to search subtitles";
+        e.DragUIOverride.Caption = UiText.Get("PanelDropForSubtitles");
         e.DragUIOverride.IsCaptionVisible = true;
     }
 

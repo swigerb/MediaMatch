@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentDialog
+    x:Uid="ExpressionEditorDialogContentDialogExpressionSandbox"
     x:Class="MediaMatch.App.Dialogs.ExpressionEditorDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -30,6 +31,7 @@
     </ContentDialog.Resources>
 
     <ScrollViewer
+        x:Uid="ExpressionEditorDialogExpressionEditorScrollViewer"
         x:Name="ExpressionEditorScrollViewer"
         HorizontalScrollBarVisibility="Disabled"
         VerticalScrollBarVisibility="Auto"
@@ -53,21 +55,23 @@
 
             <StackPanel Spacing="4">
                 <TextBlock
+                    x:Uid="ExpressionEditorDialogTextBlockCategory"
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Category" />
                 <SelectorBar
+                    x:Uid="ExpressionEditorDialogCategorySelector"
                     x:Name="CategorySelector"
                     SelectionChanged="CategorySelector_SelectionChanged"
                     AutomationProperties.Name="Category"
                     AutomationProperties.AutomationId="ExpressionCategorySelector">
-                    <SelectorBarItem x:Name="CategoryTv" Text="TV Episodes" Tag="TV Episodes" IsSelected="True"
+                    <SelectorBarItem x:Uid="ExpressionEditorDialogCategoryTv" x:Name="CategoryTv" Text="TV Episodes" Tag="TV Episodes" IsSelected="True"
                                      AutomationProperties.Name="TV Episodes"
                                      AutomationProperties.AutomationId="ExpressionCategoryTv" />
-                    <SelectorBarItem x:Name="CategoryMovies" Text="Movies" Tag="Movies"
+                    <SelectorBarItem x:Uid="ExpressionEditorDialogCategoryMovies" x:Name="CategoryMovies" Text="Movies" Tag="Movies"
                                      AutomationProperties.Name="Movies"
                                      AutomationProperties.AutomationId="ExpressionCategoryMovies" />
-                    <SelectorBarItem x:Name="CategoryAnime" Text="Anime" Tag="Anime"
+                    <SelectorBarItem x:Uid="ExpressionEditorDialogCategoryAnime" x:Name="CategoryAnime" Text="Anime" Tag="Anime"
                                      AutomationProperties.Name="Anime"
                                      AutomationProperties.AutomationId="ExpressionCategoryAnime" />
                 </SelectorBar>
@@ -77,20 +81,24 @@
                 Spacing="4"
                 Visibility="{x:Bind BoolToVisibility(ViewModel.HasInvokingFile), Mode=OneWay}">
                 <TextBlock
+                    x:Uid="ExpressionEditorDialogTextBlockLivePreviewTarget"
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Live Preview Target" />
                 <SelectorBar
+                    x:Uid="ExpressionEditorDialogPreviewTargetSelector"
                     x:Name="PreviewTargetSelector"
                     AutomationProperties.Name="Live Preview Target"
                     AutomationProperties.AutomationId="ExpressionPreviewTargetSelector">
                     <SelectorBarItem
+                        x:Uid="ExpressionEditorDialogSyntheticPreviewTarget"
                         x:Name="SyntheticPreviewTarget"
                         Text="Synthetic samples"
                         Tag="Synthetic samples"
                         AutomationProperties.Name="Synthetic samples"
                         AutomationProperties.AutomationId="ExpressionPreviewTargetSynthetic" />
                     <SelectorBarItem
+                        x:Uid="ExpressionEditorDialogLoadedFilePreviewTarget"
                         x:Name="LoadedFilePreviewTarget"
                         Text="Loaded file"
                         Tag="Loaded file"
@@ -100,6 +108,7 @@
                         ToolTipService.ToolTip="{x:Bind ViewModel.InvokingFileDisplayName, Mode=OneWay}" />
                 </SelectorBar>
                 <TextBlock
+                    x:Uid="ExpressionEditorDialogExpressionInvokingFile"
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="{x:Bind ViewModel.InvokingFileDisplayName, Mode=OneWay}"
@@ -122,6 +131,7 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <TextBlock
+                        x:Uid="ExpressionEditorDialogTextBlockProposedName"
                         Style="{StaticResource CaptionTextBlockStyle}"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Text="Proposed name" />
@@ -139,6 +149,7 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <ProgressRing
+                            x:Uid="ExpressionEditorDialogExpressionPreviewLoading"
                             Width="14"
                             Height="14"
                             IsActive="{x:Bind ViewModel.IsPreviewLoading, Mode=OneWay}"
@@ -160,10 +171,12 @@
 
             <StackPanel Spacing="4">
                 <TextBlock
+                    x:Uid="ExpressionEditorDialogTextBlockExpression"
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Expression" />
                 <TextBox
+                    x:Uid="ExpressionEditorDialogExpressionTextBox"
                     x:Name="ExpressionTextBox"
                     MinHeight="64"
                     AcceptsReturn="True"
@@ -194,6 +207,7 @@
                         AutomationProperties.LiveSetting="Polite" />
                 </Grid>
                 <TextBlock
+                    x:Uid="ExpressionEditorDialogTextBlockTokensNNameS00Season"
                     Margin="0,2,0,0"
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -203,6 +217,7 @@
 
             <StackPanel Spacing="4">
                 <TextBlock
+                    x:Uid="ExpressionEditorDialogTextBlockExamples"
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Examples" />
@@ -212,6 +227,7 @@
                     BorderThickness="1"
                     CornerRadius="4">
                     <ListView
+                        x:Uid="ExpressionEditorDialogExamplesListView"
                         x:Name="ExamplesListView"
                         SelectionMode="None"
                         ItemsSource="{x:Bind ViewModel.ExampleExpressions, Mode=OneWay}"
@@ -259,6 +275,7 @@
                                             AutomationProperties.Name="{x:Bind Preview, Mode=OneTime}" />
                                     </Grid>
                                     <Button
+                                        x:Uid="ExpressionEditorDialogUsePattern"
                                         Grid.Column="1"
                                         Grid.RowSpan="2"
                                         Content="Use pattern"
@@ -277,26 +294,29 @@
 
             <StackPanel Spacing="6">
                 <TextBlock
+                    x:Uid="ExpressionEditorDialogTextBlockFilterTokens"
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Filter tokens" />
                 <SelectorBar
+                    x:Uid="ExpressionEditorDialogTokenFilterSelector"
                     x:Name="TokenFilterSelector"
                     SelectionChanged="TokenFilterSelector_SelectionChanged"
                     AutomationProperties.Name="Filter tokens"
                     AutomationProperties.AutomationId="TokenFilterSelector">
-                    <SelectorBarItem Text="All" Tag="All" IsSelected="True" AutomationProperties.Name="All"
+                    <SelectorBarItem x:Uid="ExpressionEditorDialogExpressionTokenFilterAll" Text="All" Tag="All" IsSelected="True" AutomationProperties.Name="All"
                                      AutomationProperties.AutomationId="ExpressionTokenFilterAll" />
-                    <SelectorBarItem Text="Common" Tag="Common" AutomationProperties.Name="Common"
+                    <SelectorBarItem x:Uid="ExpressionEditorDialogExpressionTokenFilterCommon" Text="Common" Tag="Common" AutomationProperties.Name="Common"
                                      AutomationProperties.AutomationId="ExpressionTokenFilterCommon" />
-                    <SelectorBarItem Text="Series" Tag="Series" AutomationProperties.Name="Series"
+                    <SelectorBarItem x:Uid="ExpressionEditorDialogExpressionTokenFilterSeries" Text="Series" Tag="Series" AutomationProperties.Name="Series"
                                      AutomationProperties.AutomationId="ExpressionTokenFilterSeries" />
-                    <SelectorBarItem Text="Movie" Tag="Movie" AutomationProperties.Name="Movie"
+                    <SelectorBarItem x:Uid="ExpressionEditorDialogExpressionTokenFilterMovie" Text="Movie" Tag="Movie" AutomationProperties.Name="Movie"
                                      AutomationProperties.AutomationId="ExpressionTokenFilterMovie" />
-                    <SelectorBarItem Text="Technical" Tag="Technical" AutomationProperties.Name="Technical"
+                    <SelectorBarItem x:Uid="ExpressionEditorDialogExpressionTokenFilterTechnical" Text="Technical" Tag="Technical" AutomationProperties.Name="Technical"
                                      AutomationProperties.AutomationId="ExpressionTokenFilterTechnical" />
                 </SelectorBar>
                 <TextBox
+                    x:Uid="ExpressionEditorDialogTokenSearchBox"
                     x:Name="TokenSearchBox"
                     PlaceholderText="Search tokens..."
                     Text="{x:Bind ViewModel.TokenSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -310,6 +330,7 @@
                     CornerRadius="4">
                     <StackPanel>
                         <TextBlock
+                            x:Uid="ExpressionEditorDialogTextBlockNoTokensMatchThisFilter"
                             Margin="4,8"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Text="No tokens match this filter. Clear or change the search."

@@ -90,18 +90,24 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
 
     /// <summary>Gets or sets the explanatory message for the selected detail view.</summary>
     [ObservableProperty]
-    public partial string DetailMessage { get; set; } = "Select a file to view details.";
+    public partial string DetailMessage { get; set; } = UiText.Get("PanelSelectForDetails");
 
     /// <summary>Gets the available tab labels for the detail view.</summary>
-    public string[] TabOptions { get; } = ["Archives", "Types", "Parts", "Attributes", "Parsed Filename"];
+    public string[] TabOptions { get; } =
+    [
+        UiText.Get("PanelArchives"), UiText.Get("PanelTypes"), UiText.Get("PanelParts"),
+        UiText.Get("PanelAttributes"), UiText.Get("PanelParsedFilename")
+    ];
 
     private Dictionary<MediaType, int> _counts = [];
-    public string MoviesLabel => $"Movies ({_counts.GetValueOrDefault(MediaType.Movie)})";
-    public string TvSeriesLabel => $"TV series ({_counts.GetValueOrDefault(MediaType.TvSeries)})";
-    public string AnimeLabel => $"Anime ({_counts.GetValueOrDefault(MediaType.Anime)})";
-    public string MusicLabel => $"Music ({_counts.GetValueOrDefault(MediaType.Music)})";
-    public string SubtitlesLabel => $"Subtitles ({_counts.GetValueOrDefault(MediaType.Subtitle)})";
-    public string UnknownLabel => $"Unknown ({_counts.GetValueOrDefault(MediaType.Unknown)})";
+    public string MoviesLabel => FormatCount(UiText.Get("PanelMovies"), MediaType.Movie);
+    public string TvSeriesLabel => FormatCount(UiText.Get("PanelTvSeriesFilter"), MediaType.TvSeries);
+    public string AnimeLabel => FormatCount(UiText.Get("PanelAnime"), MediaType.Anime);
+    public string MusicLabel => FormatCount(UiText.Get("PanelMusic"), MediaType.Music);
+    public string SubtitlesLabel => FormatCount(UiText.Get("PanelSubtitles"), MediaType.Subtitle);
+    public string UnknownLabel => FormatCount(UiText.Get("PanelUnknown"), MediaType.Unknown);
+
+    private string FormatCount(string label, MediaType type) => $"{label} ({_counts.GetValueOrDefault(type)})";
 
     /// <summary>Gets a value indicating whether any files are loaded.</summary>
     public bool HasFiles => Files.Count > 0;
@@ -111,13 +117,13 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
 
     /// <summary>Gets the summary shown above the Filter file list.</summary>
     public string FileListSummary => Files.Count == 0
-        ? "No files loaded"
-        : $"{FilteredFiles.Count} of {Files.Count} files";
+        ? UiText.Get("PanelNoFiles")
+        : UiText.Format("PanelFilteredFiles", FilteredFiles.Count, Files.Count);
 
     public string ShellStatusMessage =>
         string.IsNullOrWhiteSpace(StatusMessage)
             ? Files.Count == 0
-                ? "Load files to inspect and filter them."
+                ? UiText.Get("PanelLoadToFilter")
                 : DetailMessage
             : StatusMessage;
 
@@ -202,8 +208,10 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
     {
         var added = AddFiles(renameFilePaths);
         StatusMessage = added == 0
-            ? "No new Rename files were available."
-            : $"Loaded {added} file{(added == 1 ? string.Empty : "s")} from Rename.";
+            ? UiText.Get("PanelNoNewRenameFiles")
+            : added == 1
+                ? UiText.Get("PanelLoadedOneFromRename")
+                : UiText.Format("PanelLoadedFromRename", added);
         return added;
     }
 
@@ -312,7 +320,7 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
         var selectedFile = SelectedFile;
         if (selectedFile is null)
         {
-            DetailMessage = "Select a file to view details.";
+            DetailMessage = UiText.Get("PanelSelectForDetails");
             PopulateUnavailableMediaInfo();
             return;
         }
@@ -336,7 +344,7 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
                 PopulateMediaInfo(selectedFile);
                 break;
             default:
-                DetailMessage = "This detail view is unavailable.";
+                DetailMessage = UiText.Get("PanelDetailsUnavailable");
                 break;
         }
     }
@@ -347,35 +355,35 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
         var fileInfo = new FileInfo(selectedFile.FilePath);
         AddFileIdentityEntries(selectedFile);
         DetailEntries.Add(new MediaInfoEntry(
-            "Archive",
-            archiveType ?? "Not an archive file"));
+            UiText.Get("PanelArchive"),
+            archiveType ?? UiText.Get("PanelNotArchive")));
         DetailEntries.Add(new MediaInfoEntry(
-            "Size",
-            fileInfo.Exists ? FormatFileSize(fileInfo.Length) : "Unavailable"));
+            UiText.Get("PanelSize"),
+            fileInfo.Exists ? FormatFileSize(fileInfo.Length) : UiText.Get("PanelUnavailable")));
         DetailEntries.Add(new MediaInfoEntry(
-            "Contents",
-            archiveType is null ? "Not applicable" : "Not inspected; archives are never extracted"));
+            UiText.Get("PanelContents"),
+            archiveType is null ? UiText.Get("PanelNotApplicable") : UiText.Get("PanelNotInspected")));
         DetailMessage = archiveType is null
-            ? "Archive status is based on the file type and disk metadata."
-            : "Archive contents are intentionally not extracted.";
+            ? UiText.Get("PanelArchiveStatus")
+            : UiText.Get("PanelNotExtracted");
     }
 
     private void PopulateTypeDetails(FilterFileItemViewModel selectedFile)
     {
         AddFileIdentityEntries(selectedFile);
         DetailEntries.Add(new MediaInfoEntry(
-            "File type",
+            UiText.Get("PanelFileType"),
             GetFriendlyFileType(selectedFile.FilePath)));
         DetailEntries.Add(new MediaInfoEntry(
-            "Media type",
+            UiText.Get("PanelMediaType"),
             _selectedAnalysis is null
                 ? selectedFile.MediaTypeLabel
                 : FormatMediaType(_selectedAnalysis.MediaType)));
         DetailEntries.Add(new MediaInfoEntry(
-            "Size",
+            UiText.Get("PanelSize"),
             GetFileSize(selectedFile.FilePath)));
         DetailMessage = _selectedAnalysis is null && _analysisService is not null
-            ? "Media type analysis is in progress."
+            ? UiText.Get("PanelAnalyzingType")
             : string.Empty;
     }
 
@@ -384,77 +392,77 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
         AddFileIdentityEntries(selectedFile);
         if (!TryGetPartInfo(selectedFile.FilePath, out var partInfo))
         {
-            DetailEntries.Add(new MediaInfoEntry("Multipart", "No"));
-            DetailEntries.Add(new MediaInfoEntry("Reason", "No part marker was found in the filename."));
-            DetailMessage = "This is not identified as part of a multipart set.";
+            DetailEntries.Add(new MediaInfoEntry(UiText.Get("PanelMultipart"), UiText.Get("PanelNo")));
+            DetailEntries.Add(new MediaInfoEntry(UiText.Get("PanelReason"), UiText.Get("PanelNoPartMarker")));
+            DetailMessage = UiText.Get("PanelNotMultipart");
             return;
         }
 
-        DetailEntries.Add(new MediaInfoEntry("Multipart", "Yes"));
-        DetailEntries.Add(new MediaInfoEntry("Part", partInfo.Number.ToString()));
+        DetailEntries.Add(new MediaInfoEntry(UiText.Get("PanelMultipart"), UiText.Get("PanelYes")));
+        DetailEntries.Add(new MediaInfoEntry(UiText.Get("PanelPart"), partInfo.Number.ToString()));
         DetailEntries.Add(new MediaInfoEntry(
-            "Total parts",
+            UiText.Get("PanelTotalParts"),
             partInfo.Total?.ToString() ?? MissingValue));
-        DetailEntries.Add(new MediaInfoEntry("Part marker", partInfo.Marker));
-        DetailMessage = "Part information is read from the filename and neighboring files.";
+        DetailEntries.Add(new MediaInfoEntry(UiText.Get("PanelPartMarker"), partInfo.Marker));
+        DetailMessage = UiText.Get("PanelPartInformation");
     }
 
     private void PopulateFileAttributes(FilterFileItemViewModel selectedFile)
     {
         AddFileIdentityEntries(selectedFile);
-        DetailEntries.Add(new MediaInfoEntry("Folder", selectedFile.FolderName));
-        DetailEntries.Add(new MediaInfoEntry("Path", selectedFile.FilePath));
+        DetailEntries.Add(new MediaInfoEntry(UiText.Get("PanelFolder"), selectedFile.FolderName));
+        DetailEntries.Add(new MediaInfoEntry(UiText.Get("PanelPath"), selectedFile.FilePath));
 
         var fileInfo = new FileInfo(selectedFile.FilePath);
         if (!fileInfo.Exists)
         {
-            DetailEntries.Add(new MediaInfoEntry("Status", "Unavailable"));
-            DetailMessage = "The selected file is no longer available on disk.";
+            DetailEntries.Add(new MediaInfoEntry(UiText.Get("PanelStatus"), UiText.Get("PanelUnavailable")));
+            DetailMessage = UiText.Get("PanelUnavailableOnDisk");
             return;
         }
 
-        DetailEntries.Add(new MediaInfoEntry("Size", FormatFileSize(fileInfo.Length)));
+        DetailEntries.Add(new MediaInfoEntry(UiText.Get("PanelSize"), FormatFileSize(fileInfo.Length)));
         DetailEntries.Add(new MediaInfoEntry(
-            "Modified",
+            UiText.Get("PanelModified"),
             fileInfo.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss")));
         DetailEntries.Add(new MediaInfoEntry(
-            "Attributes",
+            UiText.Get("PanelAttributes"),
             FormatFileAttributes(fileInfo.Attributes)));
         DetailMessage = string.Empty;
     }
 
     private void AddFileIdentityEntries(FilterFileItemViewModel selectedFile) =>
-        DetailEntries.Add(new MediaInfoEntry("File", selectedFile.FileName));
+        DetailEntries.Add(new MediaInfoEntry(UiText.Get("PanelFile"), selectedFile.FileName));
 
     private void PopulateMediaInfo(FilterFileItemViewModel selectedFile)
     {
         MediaInfoEntries.Clear();
-        MediaInfoEntries.Add(new MediaInfoEntry("File", selectedFile.FileName));
+        MediaInfoEntries.Add(new MediaInfoEntry(UiText.Get("PanelFile"), selectedFile.FileName));
         if (_selectedAnalysis is null)
         {
             MediaInfoEntries.Add(new MediaInfoEntry(
-                "Analysis",
-                _analysisService is null ? "Unavailable" : "Analyzing"));
+                UiText.Get("PanelAnalysis"),
+                _analysisService is null ? UiText.Get("PanelUnavailable") : UiText.Get("PanelAnalyzing")));
             return;
         }
 
         MediaInfoEntries.Add(new MediaInfoEntry(
-            "Media type",
+            UiText.Get("PanelMediaType"),
             FormatMediaType(_selectedAnalysis.MediaType)));
         MediaInfoEntries.Add(new MediaInfoEntry(
-            "Quality",
+            UiText.Get("PanelQuality"),
             FormatVideoQuality(_selectedAnalysis.VideoQuality)));
         MediaInfoEntries.Add(new MediaInfoEntry(
-            "Year",
+            UiText.Get("PanelYear"),
             _selectedAnalysis.Year?.ToString() ?? MissingValue));
         MediaInfoEntries.Add(new MediaInfoEntry(
-            "Release group",
+            UiText.Get("PanelReleaseGroup"),
             DisplayOrDash(_selectedAnalysis.ReleaseGroup)));
         MediaInfoEntries.Add(new MediaInfoEntry(
-            "Source",
+            UiText.Get("PanelSource"),
             DisplayOrDash(_selectedAnalysis.VideoSource)));
         MediaInfoEntries.Add(new MediaInfoEntry(
-            "Clean title",
+            UiText.Get("PanelCleanTitle"),
             DisplayOrDash(_selectedAnalysis.CleanTitle)));
     }
 
@@ -505,7 +513,7 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
         if (_analysisService is null)
         {
             PopulateMediaInfo(SelectedFile ?? CreateUnavailableFile(filePath));
-            StatusMessage = "Media analysis service not available.";
+            StatusMessage = UiText.Get("PanelAnalysisUnavailable");
             RefreshSelectedDetails();
             return;
         }
@@ -532,7 +540,7 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
                 return;
 
             _logger.LogWarning(ex, "Failed to analyze {File}", filePath);
-            StatusMessage = $"Analysis error: {ex.Message}";
+            StatusMessage = UiText.Format("PanelAnalysisError", ex.Message);
             RefreshSelectedDetails();
         }
         finally
@@ -602,14 +610,14 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
             _ => MediaType.Unknown
         };
 
-    private static string FormatMediaType(MediaType mediaType) => mediaType switch
+    internal static string FormatMediaType(MediaType mediaType) => mediaType switch
     {
-        MediaType.Movie => "Movie",
-        MediaType.TvSeries => "TV Series",
-        MediaType.Anime => "Anime",
-        MediaType.Music => "Music",
-        MediaType.Subtitle => "Subtitle",
-        _ => "Unknown"
+        MediaType.Movie => UiText.Get("PanelMovie"),
+        MediaType.TvSeries => UiText.Get("PanelTvSeries"),
+        MediaType.Anime => UiText.Get("PanelAnime"),
+        MediaType.Music => UiText.Get("PanelMusic"),
+        MediaType.Subtitle => UiText.Get("PanelSubtitle"),
+        _ => UiText.Get("PanelUnknown")
     };
 
     internal static string FormatVideoQuality(string? quality)
@@ -620,7 +628,7 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
         return quality.Trim().ToLowerInvariant() switch
         {
             "unknown" => MissingValue,
-            "sd" or "480p" => "Standard definition",
+            "sd" or "480p" => UiText.Get("PanelStandardDefinition"),
             "hd720p" or "720p" => "720p HD",
             "hd1080p" or "1080p" => "1080p HD",
             "uhd4k" or "2160p" or "4k" or "uhd" => "4K UHD",
@@ -634,19 +642,18 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
         var extension = Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
         return extension switch
         {
-            "mkv" => "Matroska video",
-            "mp4" => "MPEG-4 video",
-            "avi" => "AVI video",
-            "mov" => "QuickTime video",
-            "m4v" => "MPEG-4 video",
-            "mp3" => "MP3 audio",
-            "flac" => "FLAC audio",
-            "m4a" => "MPEG-4 audio",
-            "srt" => "SubRip subtitle",
-            "ass" or "ssa" => "SubStation Alpha subtitle",
-            "vtt" => "WebVTT subtitle",
-            _ when extension.Length > 0 => $"{extension.ToUpperInvariant()} file",
-            _ => "File"
+            "mkv" => UiText.Format("PanelVideoFormat", "Matroska"),
+            "mp4" or "m4v" => UiText.Format("PanelVideoFormat", "MPEG-4"),
+            "avi" => UiText.Format("PanelVideoFormat", "AVI"),
+            "mov" => UiText.Format("PanelVideoFormat", "QuickTime"),
+            "mp3" => UiText.Format("PanelAudioFormat", "MP3"),
+            "flac" => UiText.Format("PanelAudioFormat", "FLAC"),
+            "m4a" => UiText.Format("PanelAudioFormat", "MPEG-4"),
+            "srt" => UiText.Format("PanelSubtitleFormat", "SubRip"),
+            "ass" or "ssa" => UiText.Format("PanelSubtitleFormat", "SubStation Alpha"),
+            "vtt" => UiText.Format("PanelSubtitleFormat", "WebVTT"),
+            _ when extension.Length > 0 => UiText.Format("PanelFileFormat", extension.ToUpperInvariant()),
+            _ => UiText.Get("PanelFile")
         };
     }
 
@@ -656,14 +663,14 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
         var extension = Path.GetExtension(fileName).TrimStart('.').ToLowerInvariant();
         return extension switch
         {
-            "zip" => "ZIP archive",
-            "rar" => "RAR archive",
-            "7z" => "7-Zip archive",
-            "tar" => "TAR archive",
-            "gz" or "tgz" => "GZIP archive",
-            "bz2" => "BZIP2 archive",
-            "xz" => "XZ archive",
-            _ when IsSplitArchiveVolume(fileName) => "Split archive volume",
+            "zip" => UiText.Format("PanelArchiveFormat", "ZIP"),
+            "rar" => UiText.Format("PanelArchiveFormat", "RAR"),
+            "7z" => UiText.Format("PanelArchiveFormat", "7-Zip"),
+            "tar" => UiText.Format("PanelArchiveFormat", "TAR"),
+            "gz" or "tgz" => UiText.Format("PanelArchiveFormat", "GZIP"),
+            "bz2" => UiText.Format("PanelArchiveFormat", "BZIP2"),
+            "xz" => UiText.Format("PanelArchiveFormat", "XZ"),
+            _ when IsSplitArchiveVolume(fileName) => UiText.Get("PanelArchiveVolume"),
             _ => null
         };
     }
@@ -764,7 +771,7 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
     private static string GetFileSize(string path)
     {
         var fileInfo = new FileInfo(path);
-        return fileInfo.Exists ? FormatFileSize(fileInfo.Length) : "Unavailable";
+        return fileInfo.Exists ? FormatFileSize(fileInfo.Length) : UiText.Get("PanelUnavailable");
     }
 
     private static string FormatFileSize(long bytes) => bytes switch
@@ -779,20 +786,20 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
     {
         var values = new List<string>();
         if ((attributes & FileAttributes.ReadOnly) != 0)
-            values.Add("Read-only");
+            values.Add(UiText.Get("PanelReadOnly"));
         if ((attributes & FileAttributes.Hidden) != 0)
-            values.Add("Hidden");
+            values.Add(UiText.Get("PanelHidden"));
         if ((attributes & FileAttributes.System) != 0)
-            values.Add("System");
+            values.Add(UiText.Get("PanelSystem"));
         if ((attributes & FileAttributes.Archive) != 0)
-            values.Add("Ready for backup");
+            values.Add(UiText.Get("PanelBackupReady"));
         if ((attributes & FileAttributes.ReparsePoint) != 0)
-            values.Add("Link or reparse point");
+            values.Add(UiText.Get("PanelReparsePoint"));
         if ((attributes & FileAttributes.Encrypted) != 0)
-            values.Add("Encrypted");
+            values.Add(UiText.Get("PanelEncrypted"));
         if ((attributes & FileAttributes.Compressed) != 0)
-            values.Add("Compressed");
-        return values.Count == 0 ? "None" : string.Join(", ", values);
+            values.Add(UiText.Get("PanelCompressed"));
+        return values.Count == 0 ? UiText.Get("PanelNone") : string.Join(", ", values);
     }
 
     private static string DisplayOrDash(string? value) =>
@@ -816,7 +823,7 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
             return;
 
         var added = AddFiles(files.Select(file => file.Path));
-        StatusMessage = $"Loaded {added} file{(added == 1 ? string.Empty : "s")}.";
+        StatusMessage = added == 1 ? UiText.Get("PanelLoadedOneFile") : UiText.Format("PanelLoadedFiles", added);
     }
 #endif
 
@@ -852,15 +859,7 @@ public partial class FilterFileItemViewModel : ViewModelBase
     public partial bool IsAnalyzed { get; set; }
 
     /// <summary>Gets a friendly media type label.</summary>
-    public string MediaTypeLabel => MediaType switch
-    {
-        MediaType.Movie => "Movie",
-        MediaType.TvSeries => "TV Series",
-        MediaType.Anime => "Anime",
-        MediaType.Music => "Music",
-        MediaType.Subtitle => "Subtitle",
-        _ => "Unknown"
-    };
+    public string MediaTypeLabel => FilterPanelViewModel.FormatMediaType(MediaType);
 
     /// <summary>Gets the screen-reader name for a Filter file row.</summary>
     public string AutomationName =>

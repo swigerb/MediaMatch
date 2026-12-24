@@ -2,7 +2,7 @@
 
 Rename and organize movies, TV episodes and anime on Windows 11. Compare each original filename with its proposed name, fix mismatches and apply only the changes you approve.
 
-[Download the latest release](https://github.com/swigerb/MediaMatch/releases/latest) · [What's new in 1.1.1](docs/releases/windows-1.1.1.md) · [File Explorer](#shell-extension) · [Command line](#command-line)
+[Get Media Match from the Microsoft Store](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) · [GitHub downloads](https://github.com/swigerb/MediaMatch/releases/latest) · [What's new in 1.1.1](docs/releases/windows-1.1.1.md) · [Command line](#command-line)
 
 ![Rename review showing original files beside their proposed names](store-submission/listing-imports/1.1.1/MediaMatch-1.1.1-store-listing/screenshots/01-rename-review-light.png)
 
@@ -10,7 +10,7 @@ Rename and organize movies, TV episodes and anime on Windows 11. Compare each or
 
 | Windows 11 edition | Install and update | File Explorer menu |
 |---|---|---|
-| Microsoft Store | The Store manages installation and updates once Microsoft publishes the package. | Included since 1.1.0.0 |
+| [Microsoft Store](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) | Official version by MightyB. The Store manages installation and updates. | Planned for the 1.1.1.0 update |
 | GitHub installer | Download the **x64** or **ARM64** `Setup.exe` from [Releases](https://github.com/swigerb/MediaMatch/releases/latest). Run the new installer to update. | Not included |
 | Portable ZIP | Extract the matching `Portable.zip` to a new folder and run `Media Match.exe`. | Not included |
 
@@ -25,7 +25,9 @@ GitHub downloads are **unsigned**. In PowerShell, run `Get-FileHash .\FILENAME` 
 
 ## Shell extension
 
-In the **Microsoft Store edition**, select one or more files or folders in Windows 11 File Explorer, right-click and choose **Open in Media Match**. Rename scans subfolders and lists each supported file once. It doesn't automatically match or rename anything.
+The **Store 1.1.1.0 update** adds this menu and follows your Windows display language (English, German, Spanish, French or Japanese). Other languages fall back to English. Store 1.0.0.0 and the GitHub downloads don't include the menu.
+
+Select files or folders in Windows 11 File Explorer, right-click and choose **Open in Media Match**. Rename scans subfolders and lists each supported file once. It doesn't automatically match or rename anything.
 
 For very large selections, select the containing folder or use smaller batches. You don't need a separate CLI or registry setup.
 

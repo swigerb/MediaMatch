@@ -44,6 +44,7 @@
             </Grid.RowDefinitions>
 
             <NavigationView
+                x:Uid="MainWindowNavView"
                 x:Name="NavView"
                 IsBackButtonVisible="Collapsed"
                 IsPaneToggleButtonVisible="False"
@@ -57,6 +58,7 @@
                 AutomationProperties.Name="Main navigation">
                 <NavigationView.MenuItems>
                     <NavigationViewItem
+                        x:Uid="MainWindowHomeNavigationItem"
                         x:Name="HomeNavigationItem"
                         Content="Rename"
                         Tag="home"
@@ -69,6 +71,7 @@
                         </NavigationViewItem.Icon>
                     </NavigationViewItem>
                     <NavigationViewItem
+                        x:Uid="MainWindowEpisodesNavigationItem"
                         x:Name="EpisodesNavigationItem"
                         Content="Episodes"
                         Tag="episodes"
@@ -80,6 +83,7 @@
                         </NavigationViewItem.Icon>
                     </NavigationViewItem>
                     <NavigationViewItem
+                        x:Uid="MainWindowSubtitlesNavigationItem"
                         x:Name="SubtitlesNavigationItem"
                         Content="Subtitles"
                         Tag="subtitles"
@@ -91,6 +95,7 @@
                         </NavigationViewItem.Icon>
                     </NavigationViewItem>
                     <NavigationViewItem
+                        x:Uid="MainWindowToolsNavigationItem"
                         x:Name="ToolsNavigationItem"
                         Content="Tools"
                         SelectsOnInvoked="False"
@@ -102,6 +107,7 @@
                         </NavigationViewItem.Icon>
                         <NavigationViewItem.MenuItems>
                             <NavigationViewItem
+                                x:Uid="MainWindowChecksumsNavigationItem"
                                 x:Name="ChecksumsNavigationItem"
                                 Content="Checksums"
                                 Tag="checksums"
@@ -113,6 +119,7 @@
                                 </NavigationViewItem.Icon>
                             </NavigationViewItem>
                             <NavigationViewItem
+                                x:Uid="MainWindowFilterNavigationItem"
                                 x:Name="FilterNavigationItem"
                                 Content="Filter"
                                 Tag="filter"
@@ -124,6 +131,7 @@
                                 </NavigationViewItem.Icon>
                             </NavigationViewItem>
                             <NavigationViewItem
+                                x:Uid="MainWindowListNavigationItem"
                                 x:Name="ListNavigationItem"
                                 Content="List"
                                 Tag="list"
@@ -138,6 +146,7 @@
                     </NavigationViewItem>
                     <NavigationViewItemSeparator />
                     <NavigationViewItem
+                        x:Uid="MainWindowHistoryNavigationItem"
                         x:Name="HistoryNavigationItem"
                         Content="History"
                         Tag="history"
@@ -149,6 +158,7 @@
                         </NavigationViewItem.Icon>
                     </NavigationViewItem>
                     <NavigationViewItem
+                        x:Uid="MainWindowAboutNavigationItem"
                         x:Name="AboutNavigationItem"
                         Content="About"
                         Tag="about"
@@ -161,6 +171,7 @@
                     </NavigationViewItem>
                 </NavigationView.MenuItems>
                 <Frame
+                    x:Uid="MainWindowNavFrame"
                     x:Name="NavFrame"
                     CacheSize="4"
                     Navigated="NavFrame_Navigated"
@@ -169,6 +180,7 @@
             </NavigationView>
 
             <controls:GridSplitter
+                x:Uid="MainWindowConsoleSplitter"
                 x:Name="ConsoleSplitter"
                 Grid.Row="1"
                 ResizeRequested="ConsoleSplitter_ResizeRequested"
@@ -203,7 +215,7 @@
         </Grid>
 
         <!-- Status Bar -->
-        <Grid Grid.Row="2"
+        <Grid x:Uid="MainWindowStatusBarGrid" Grid.Row="2"
               x:Name="StatusBarGrid"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
               BorderThickness="0,1,0,0"
@@ -217,6 +229,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Button
+                x:Uid="MainWindowConsoleFooterButton"
                 x:Name="ConsoleFooterButton"
                 Grid.Column="0"
                 Click="CommandConsoleButton_Click"
@@ -258,6 +271,7 @@
                     AutomationProperties.AutomationId="HomeStatusMetrics" />
             </Grid>
             <ProgressRing
+                x:Uid="MainWindowStatusBusyRing"
                 x:Name="StatusBusyRing"
                 Grid.Column="2"
                 Width="20"
@@ -267,6 +281,7 @@
                 AutomationProperties.Name="Processing"
                 AutomationProperties.AutomationId="HomeStatusBusy" />
             <Button
+                x:Uid="MainWindowLogViewerButton"
                 Grid.Column="3"
                 Click="LogViewer_Click"
                 ToolTipService.ToolTip="Logs &amp; Diagnostics"
@@ -285,7 +300,7 @@
         </Grid>
 
         <!-- Splash Screen Overlay -->
-        <Grid x:Name="SplashOverlay"
+        <Grid x:Uid="MainWindowSplashOverlay" x:Name="SplashOverlay"
               Grid.RowSpan="3"
               Canvas.ZIndex="100"
               Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
@@ -334,6 +349,7 @@
                         Spacing="20">
 
                         <Image
+                            x:Uid="MainWindowImageMediaMatchMark"
                             Source="Assets/MediaMatch_Mark.png"
                             MaxWidth="240"
                             MaxHeight="226"
@@ -350,6 +366,7 @@
                             <Run Text="Match" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                         </TextBlock>
                         <TextBlock
+                            x:Uid="MainWindowTextBlockOPENSOURCEMEDIAMATCHINGORGANIZATION"
                             Text="OPEN SOURCE MEDIA MATCHING &amp; ORGANIZATION"
                             HorizontalAlignment="Center"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -372,6 +389,7 @@
                                 Width="260"
                                 HorizontalAlignment="Center" />
                             <TextBlock
+                                x:Uid="MainWindowTextBlockLoading"
                                 Text="Loading…"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"

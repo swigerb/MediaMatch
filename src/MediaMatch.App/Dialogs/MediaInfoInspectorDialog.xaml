@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentDialog
+    x:Uid="MediaInfoInspectorDialogContentDialogMediaInfoInspector"
     x:Class="MediaMatch.App.Dialogs.MediaInfoInspectorDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -30,6 +31,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock
+                x:Uid="MediaInfoInspectorDialogFilePathText"
                 x:Name="FilePathText"
                 Grid.Column="0"
                 MinWidth="0"
@@ -42,6 +44,7 @@
                 IsTextSelectionEnabled="True"
                 AutomationProperties.Name="File path" />
             <Button
+                x:Uid="MediaInfoInspectorDialogOpenFileButton"
                 x:Name="OpenFileButton"
                 Grid.Column="1"
                 MinHeight="32"
@@ -53,6 +56,7 @@
         </Grid>
 
         <TextBlock
+            x:Uid="MediaInfoInspectorDialogMediaInfoSummary"
             Grid.Row="1"
             Margin="0,0,0,12"
             Text="{x:Bind ViewModel.SummaryText, Mode=OneWay}"
@@ -72,6 +76,7 @@
             Margin="0,0,0,8">
             <ProgressRing Width="20" Height="20" IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
             <TextBlock
+                x:Uid="MediaInfoInspectorDialogTextBlockAnalyzingFile"
                 VerticalAlignment="Center"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Text="Analyzing file…" />
@@ -79,6 +84,7 @@
 
         <!-- Error / ffprobe unavailable message -->
         <InfoBar
+            x:Uid="MediaInfoInspectorDialogInfoBarCannotInspectFile"
             Grid.Row="2"
             IsOpen="{x:Bind HasError(ViewModel.ErrorMessage), Mode=OneWay}"
             IsClosable="False"
@@ -90,6 +96,7 @@
 
         <!-- Tabbed stream content -->
         <TabView
+            x:Uid="MediaInfoInspectorDialogTabViewMediaInformationStreams"
             Grid.Row="3"
             IsAddTabButtonVisible="False"
             CanDragTabs="False"
@@ -98,10 +105,12 @@
             Visibility="{x:Bind BoolToVisibility(ViewModel.HasResult), Mode=OneWay}">
             <TabView.TabItems>
                 <TabViewItem
+                    x:Uid="MediaInfoInspectorDialogMediaInfoGeneralTab"
                     Header="General"
                     IsClosable="False"
                     AutomationProperties.AutomationId="MediaInfoGeneralTab">
                 <ListView
+                    x:Uid="MediaInfoInspectorDialogListViewGeneralProperties"
                     ItemsSource="{x:Bind ViewModel.GeneralProperties, Mode=OneWay}"
                     SelectionMode="None"
                     Padding="0,0,0,8"
@@ -131,10 +140,12 @@
                 </TabViewItem>
 
                 <TabViewItem
+                    x:Uid="MediaInfoInspectorDialogMediaInfoVideoTab"
                     Header="Video"
                     IsClosable="False"
                     AutomationProperties.AutomationId="MediaInfoVideoTab">
                 <ListView
+                    x:Uid="MediaInfoInspectorDialogListViewVideoStreams"
                     ItemsSource="{x:Bind ViewModel.VideoStreams, Mode=OneWay}"
                     SelectionMode="None"
                     Padding="0,0,0,8"
@@ -176,10 +187,12 @@
                 </TabViewItem>
 
                 <TabViewItem
+                    x:Uid="MediaInfoInspectorDialogMediaInfoAudioTab"
                     Header="Audio"
                     IsClosable="False"
                     AutomationProperties.AutomationId="MediaInfoAudioTab">
                 <ListView
+                    x:Uid="MediaInfoInspectorDialogListViewAudioStreams"
                     ItemsSource="{x:Bind ViewModel.AudioStreams, Mode=OneWay}"
                     SelectionMode="None"
                     Padding="0,0,0,8"
@@ -221,10 +234,12 @@
                 </TabViewItem>
 
                 <TabViewItem
+                    x:Uid="MediaInfoInspectorDialogMediaInfoSubtitlesTab"
                     Header="Subtitles"
                     IsClosable="False"
                     AutomationProperties.AutomationId="MediaInfoSubtitlesTab">
                 <ListView
+                    x:Uid="MediaInfoInspectorDialogListViewSubtitleStreams"
                     ItemsSource="{x:Bind ViewModel.TextStreams, Mode=OneWay}"
                     SelectionMode="None"
                     Padding="0,0,0,8"
@@ -280,6 +295,7 @@
                 FontSize="32"
                 Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
             <TextBlock
+                x:Uid="MediaInfoInspectorDialogTextBlockNoMediaFileSelected"
                 HorizontalAlignment="Center"
                 Text="No media file selected"
                 TextAlignment="Center"
@@ -300,12 +316,14 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Button
+                x:Uid="MediaInfoInspectorDialogCopyMediaInfoButton"
                 Grid.Column="0"
                 Content="Copy to clipboard"
                 Click="CopyToClipboard_Click"
                 AutomationProperties.AutomationId="CopyMediaInfoButton"
                 AutomationProperties.Name="Copy to clipboard: media information" />
             <ToggleSwitch
+                x:Uid="MediaInfoInspectorDialogShowRawMediaInfoToggle"
                 Grid.Column="1"
                 IsOn="{x:Bind ViewModel.ShowRawValues, Mode=TwoWay}"
                 Header="Raw tags"

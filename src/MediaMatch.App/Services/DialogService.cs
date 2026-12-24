@@ -23,10 +23,10 @@ public sealed class DialogService : IDialogService
 
         var rootElement = _getRootElement()
             ?? throw new InvalidOperationException(
-                "A dialog cannot be shown because the main window content is unavailable.");
+                UiText.Get("ReviewDialogContentUnavailable"));
         var xamlRoot = rootElement.XamlRoot
             ?? throw new InvalidOperationException(
-                "A dialog cannot be shown because the main window XamlRoot is unavailable.");
+                UiText.Get("ReviewDialogRootUnavailable"));
 
         if (IsAnotherDialogOpen(dialog, xamlRoot))
         {

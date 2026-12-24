@@ -87,7 +87,7 @@ public partial class PresetEditorViewModel : ViewModelBase
         var options = new[] { _datasourceCatalog.Automatic }
             .Concat(_datasourceCatalog.PresetItems)
             .ToArray();
-        DatasourceOptions = options.Select(option => option.Text).ToArray();
+        DatasourceOptions = options.Select(DatasourceText).ToArray();
         _datasourceValues = options
             .Select(option => option.SelectionValue)
             .ToArray();
@@ -165,10 +165,10 @@ public partial class PresetEditorViewModel : ViewModelBase
         {
             var name = Name.Trim();
             if (name.Length == 0)
-                return "Enter a preset name.";
+                return UiText.Get("ConfigPresetName");
 
             return _reservedNames.Contains(name)
-                ? $"A preset named '{name}' already exists."
+                ? UiText.Format("ConfigPresetExists", name)
                 : string.Empty;
         }
     }
@@ -196,9 +196,9 @@ public partial class PresetEditorViewModel : ViewModelBase
             if (string.IsNullOrEmpty(shortcut))
                 return string.Empty;
             if (_reservedShortcuts.Contains(shortcut))
-                return $"The shortcut {shortcut} is already assigned to another preset.";
+                return UiText.Format("ConfigShortcutAssigned", shortcut);
             if (PresetShortcutPolicy.IsReserved(shortcut))
-                return $"The shortcut {shortcut} is reserved for navigation.";
+                return UiText.Format("ConfigShortcutReserved", shortcut);
             return string.Empty;
         }
     }
@@ -206,13 +206,13 @@ public partial class PresetEditorViewModel : ViewModelBase
     /// <summary>Gets the live rename expression preview.</summary>
     public string RenamePatternPreview =>
         string.IsNullOrWhiteSpace(RenamePattern)
-            ? "The default rename pattern will be used."
+            ? UiText.Get("ConfigDefaultRename")
             : _expressionPreview?.Preview ?? string.Empty;
 
     /// <summary>Gets the validation result for the rename expression.</summary>
     public string RenamePatternValidationMessage =>
         string.IsNullOrWhiteSpace(RenamePattern)
-            ? "The expression is optional for this preset."
+            ? UiText.Get("ConfigExpressionOptional")
             : _expressionPreview?.ValidationMessage ?? string.Empty;
 
     /// <summary>Gets the available data source labels.</summary>
@@ -226,7 +226,50 @@ public partial class PresetEditorViewModel : ViewModelBase
         SelectedDatasourceIndex >= 0 &&
         SelectedDatasourceIndex < DatasourceOptions.Length
             ? DatasourceOptions[SelectedDatasourceIndex]
-            : _datasourceCatalog.Automatic.Text;
+            : UiText.Get("ConfigSmart");
+
+    internal static string DatasourceText(DatasourceMenuItem item)
+    {
+        if (item.SelectionValue == "auto")
+            return UiText.Get("ConfigSmart");
+
+        // The registry and the no-registry fallback both include an auth suffix.
+        var label = item.Label;
+        var index = label.LastIndexOf(" (", StringComparison.Ordinal);
+        if (index >= 0)
+        {
+            var provider = DatasourceLabel(label[..index]);
+            label = label[index..] switch
+            {
+                " (Free)" => UiText.Format("ConfigFreeSource", provider),
+                " (API Key)" => UiText.Format("ConfigApiSource", provider),
+                " (PIN/Key)" => UiText.Format("ConfigPinSource", provider),
+                " (Offline)" => UiText.Format("ConfigOfflineSource", provider),
+                _ => label
+            };
+        }
+
+        return item.IsConfigured
+            ? label
+            : item.AuthMode == Core.Providers.ProviderAuthMode.LocalIndex
+                ? UiText.Format("ConfigDownloadSource", label)
+                : UiText.Format("ConfigSetupSource", label);
+    }
+
+    internal static string DatasourceLabel(string label)
+    {
+        if (label.EndsWith(" - Movies", StringComparison.Ordinal))
+            return UiText.Format("ConfigMoviesSource", DatasourceLabel(label[..^" - Movies".Length]));
+        if (label.EndsWith(" - TV", StringComparison.Ordinal))
+            return UiText.Format("ConfigTvSource", label[..^" - TV".Length]);
+        return label switch
+        {
+            "Local IMDb" => UiText.Get("ConfigLocalImdb"),
+            "Local IMDb Index" => UiText.Get("ConfigLocalIndex"),
+            "Automatic" => UiText.Get("ConfigAutomatic"),
+            _ => label
+        };
+    }
 
     public bool IsAutomaticDatasource => IsSelectedDatasource("auto");
     public bool IsTvMazeDatasource => IsSelectedDatasource("tvmaze");
@@ -271,72 +314,81 @@ public partial class PresetEditorViewModel : ViewModelBase
     public IReadOnlyList<MediaProviderCatalogEntry> DatasourceProviders =>
         _datasourceCatalog.ProviderEntries;
 
-    /// <summary>Gets the available language labels with flag emoji.</summary>
+    /// <summary>Gets the localized language labels in the same order as LanguageCodes.</summary>
     public string[] LanguageOptions { get; } =
     [
-        "English (en)",
-        "German (de)",
-        "French (fr)",
-        "Spanish (es)",
-        "Brazilian Portuguese (pt-BR)",
-        "Russian (ru)",
-        "Chinese (zh)",
-        "Taiwanese Chinese (zh-TW)",
-        "Japanese (ja)",
-        "Romanized Japanese (ja-Latn)",
-        "Afrikaans (af)",
-        "Albanian (sq)",
-        "Arabic (ar)",
-        "Armenian (hy)",
-        "Bulgarian (bg)",
-        "Catalan (ca)",
-        "Croatian (hr)",
-        "Czech (cs)",
-        "Danish (da)",
-        "Dutch (nl)",
-        "Finnish (fi)",
-        "Canadian French (fr-CA)",
-        "Greek (el)",
-        "Hebrew (he)",
-        "Hindi (hi)",
-        "Hungarian (hu)",
-        "Icelandic (is)",
-        "Indonesian (id)",
-        "Italian (it)",
-        "Korean (ko)",
-        "Latvian (lv)",
-        "Lithuanian (lt)",
-        "Macedonian (mk)",
-        "Malay (ms)",
-        "Cantonese (yue)",
-        "Norwegian (no)",
-        "Persian (fa)",
-        "Polish (pl)",
-        "Portuguese (pt)",
-        "Romanian (ro)",
-        "Serbian (sr)",
-        "Slovak (sk)",
-        "Slovenian (sl)",
-        "Mexican Spanish (es-MX)",
-        "Swedish (sv)",
-        "Thai (th)",
-        "Turkish (tr)",
-        "Ukrainian (uk)",
-        "Vietnamese (vi)"
+        UiText.Get("ConfigLanguageEn"),
+        UiText.Get("ConfigLanguageDe"),
+        UiText.Get("ConfigLanguageFr"),
+        UiText.Get("ConfigLanguageEs"),
+        UiText.Get("ConfigLanguagePtBR"),
+        UiText.Get("ConfigLanguageRu"),
+        UiText.Get("ConfigLanguageZh"),
+        UiText.Get("ConfigLanguageZhTW"),
+        UiText.Get("ConfigLanguageJa"),
+        UiText.Get("ConfigLanguageJaLatn"),
+        UiText.Get("ConfigLanguageAf"),
+        UiText.Get("ConfigLanguageSq"),
+        UiText.Get("ConfigLanguageAr"),
+        UiText.Get("ConfigLanguageHy"),
+        UiText.Get("ConfigLanguageBg"),
+        UiText.Get("ConfigLanguageCa"),
+        UiText.Get("ConfigLanguageHr"),
+        UiText.Get("ConfigLanguageCs"),
+        UiText.Get("ConfigLanguageDa"),
+        UiText.Get("ConfigLanguageNl"),
+        UiText.Get("ConfigLanguageFi"),
+        UiText.Get("ConfigLanguageFrCA"),
+        UiText.Get("ConfigLanguageEl"),
+        UiText.Get("ConfigLanguageHe"),
+        UiText.Get("ConfigLanguageHi"),
+        UiText.Get("ConfigLanguageHu"),
+        UiText.Get("ConfigLanguageIs"),
+        UiText.Get("ConfigLanguageId"),
+        UiText.Get("ConfigLanguageIt"),
+        UiText.Get("ConfigLanguageKo"),
+        UiText.Get("ConfigLanguageLv"),
+        UiText.Get("ConfigLanguageLt"),
+        UiText.Get("ConfigLanguageMk"),
+        UiText.Get("ConfigLanguageMs"),
+        UiText.Get("ConfigLanguageYue"),
+        UiText.Get("ConfigLanguageNo"),
+        UiText.Get("ConfigLanguageFa"),
+        UiText.Get("ConfigLanguagePl"),
+        UiText.Get("ConfigLanguagePt"),
+        UiText.Get("ConfigLanguageRo"),
+        UiText.Get("ConfigLanguageSr"),
+        UiText.Get("ConfigLanguageSk"),
+        UiText.Get("ConfigLanguageSl"),
+        UiText.Get("ConfigLanguageEsMX"),
+        UiText.Get("ConfigLanguageSv"),
+        UiText.Get("ConfigLanguageTh"),
+        UiText.Get("ConfigLanguageTr"),
+        UiText.Get("ConfigLanguageUk"),
+        UiText.Get("ConfigLanguageVi")
     ];
 
     /// <summary>Gets the available episode ordering labels.</summary>
-    public string[] EpisodeOrderOptions { get; } = ["Airdate", "DVD", "Absolute", "Date and Title"];
+    public string[] EpisodeOrderOptions { get; } =
+        [UiText.Get("ConfigAirdate"), "DVD", UiText.Get("ConfigAbsolute"), UiText.Get("ConfigDateTitle")];
 
     /// <summary>Gets the available match mode labels.</summary>
-    public string[] MatchModeOptions { get; } = ["Opportunistic", "Strict"];
+    public string[] MatchModeOptions { get; } =
+        [UiText.Get("ConfigOpportunistic"), UiText.Get("ConfigStrict")];
 
     /// <summary>Gets the available rename action labels.</summary>
-    public string[] RenameActionOptions { get; } = ["Rename", "Copy", "Keeplink", "Symlink", "Hardlink"];
+    public string[] RenameActionOptions { get; } =
+    [
+        UiText.Get("ConfigRename"),
+        UiText.Get("ConfigCopy"),
+        UiText.Get("ConfigKeeplink"),
+        UiText.Get("ConfigSymlink"),
+        UiText.Get("ConfigHardlink")
+    ];
 
     /// <summary>Gets the available keyboard shortcut labels.</summary>
     public string[] KeyboardShortcutOptions { get; } =
-        PresetShortcutPolicy.GetOptions();
+        [UiText.Get("ConfigNone"), .. PresetShortcutPolicy.GetOptions().Skip(1)];
 
     private static readonly string[] ShortcutValues =
         PresetShortcutPolicy.GetValues();
@@ -387,7 +439,7 @@ public partial class PresetEditorViewModel : ViewModelBase
         {
             SelectedDatasourceIndex = 0;
             DatasourceRecoveryMessage =
-                $"The preset datasource '{preset.Datasource}' is no longer available. Automatic will be saved instead.";
+                UiText.Format("ConfigRecoverSource", preset.Datasource);
         }
         else
         {

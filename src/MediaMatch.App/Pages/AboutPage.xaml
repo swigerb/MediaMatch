@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <Page
+    x:Uid="AboutPagePageAboutMediaMatch"
     x:Class="MediaMatch.App.Pages.AboutPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -24,6 +25,7 @@
             <!-- Header with logo -->
             <StackPanel Spacing="12" HorizontalAlignment="Center">
                 <Image
+                    x:Uid="AboutPageImageMediaMatchMark"
                     Source="ms-appx:///Assets/MediaMatch_Mark.png"
                     MaxWidth="220"
                     MaxHeight="208"
@@ -38,6 +40,7 @@
                     <Run Text="Match" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                 </TextBlock>
                 <TextBlock
+                    x:Uid="AboutPageTextBlockOPENSOURCEMEDIAMATCHINGORGANIZATION"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     HorizontalAlignment="Center"
                     Text="OPEN SOURCE MEDIA MATCHING &amp; ORGANIZATION"
@@ -57,6 +60,7 @@
                 TextWrapping="WrapWholeWords" />
 
             <Button
+                x:Uid="AboutPageCopyVersionEnvironmentButton"
                 Content="Copy Version &amp; Environment"
                 Command="{x:Bind ViewModel.CopyVersionAndEnvironmentCommand}"
                 HorizontalAlignment="Left"
@@ -74,10 +78,12 @@
             <!-- Links -->
             <StackPanel Spacing="8">
                 <TextBlock
+                    x:Uid="AboutPageTextBlockLinks"
                     Style="{StaticResource SubtitleTextBlockStyle}"
                     Text="Links"
                     AutomationProperties.HeadingLevel="Level2" />
                 <HyperlinkButton
+                    x:Uid="AboutPageAboutGitHubLink"
                     Command="{x:Bind ViewModel.OpenGitHubCommand}"
                     Content="GitHub Repository"
                     AutomationProperties.AutomationId="AboutGitHubLink"
@@ -87,6 +93,7 @@
             <!-- License -->
             <StackPanel Spacing="8">
                 <TextBlock
+                    x:Uid="AboutPageTextBlockLicense"
                     Style="{StaticResource SubtitleTextBlockStyle}"
                     Text="License"
                     AutomationProperties.HeadingLevel="Level2" />
@@ -103,24 +110,28 @@
             <!-- Credits -->
             <StackPanel Spacing="8">
                 <TextBlock
+                    x:Uid="AboutPageTextBlockCredits"
                     Style="{StaticResource SubtitleTextBlockStyle}"
                     Text="Credits"
                     AutomationProperties.HeadingLevel="Level2" />
                 <TextBlock
+                    x:Uid="AboutPageTextBlockBuiltWithWinUI3NET"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Built with WinUI 3, .NET 11, and the Windows App SDK."
                     TextWrapping="WrapWholeWords" />
                 <TextBlock
+                    x:Uid="AboutPageTextBlockBuiltForIndependentMediaMatching"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Built for independent media matching and file organization."
                     TextWrapping="WrapWholeWords" />
             </StackPanel>
 
             <toolkit:SettingsExpander
+                x:Uid="AboutPageAboutDataSourcesExpander"
                 Description="Required notices and links for the metadata sources Media Match can use."
                 Header="Data sources &amp; attribution"
                 IsExpanded="False"
-                ItemsSource="{Binding Attributions.Sources}"
+                ItemsSource="{Binding AttributionSources}"
                 AutomationProperties.AutomationId="AboutDataSourcesExpander"
                 AutomationProperties.Name="Data sources and attribution">
                 <toolkit:SettingsExpander.HeaderIcon>

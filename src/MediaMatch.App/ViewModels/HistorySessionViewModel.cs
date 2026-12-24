@@ -42,7 +42,9 @@ public sealed class HistorySessionViewModel
         DisplayEntries.Select(entry => entry.EntryId).Distinct().Count() == DisplayEntries.Count;
 
     /// <summary>Gets a human-readable summary of the session.</summary>
-    public string Summary => $"{FileCount} file{(FileCount == 1 ? "" : "s")} renamed";
+    public string Summary => FileCount == 1
+        ? UiText.Format("ReviewRenamedOne", FileCount)
+        : UiText.Format("ReviewRenamedMany", FileCount);
 
     /// <summary>Gets the most common media type in this session.</summary>
     public string MediaType { get; }
@@ -76,7 +78,7 @@ public sealed class HistorySessionViewModel
     /// <summary>Gets the session timestamp formatted for display.</summary>
     public string FormattedTimestamp => Timestamp.LocalDateTime.ToString("g");
 
-    public string AccessibleName => $"{FormattedTimestamp}, {Summary}, {MediaType}";
+    public string AccessibleName => UiText.Format("ReviewAccessibleTriple", FormattedTimestamp, Summary, MediaType);
 
     private sealed class NaturalStringComparer : IComparer<string>
     {

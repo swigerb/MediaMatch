@@ -8,11 +8,10 @@ in [#38](https://github.com/swigerb/MediaMatch/issues/38) and has reserved the
 app name in Partner Center under `MightyB`. Do not reserve or create another
 product.
 
-The owner submitted **1.0.0.0** on December 22, 2026 (Eastern). Partner Center
-showed **In certification / Pre-processing**, with automatic publication
-after approval. This is not a certification result. Do not advertise a Store
-link until the [live listing and installations](https://github.com/swigerb/MediaMatch/issues/38)
-have been verified.
+[Media Match 1.0.0.0](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) is live.
+On December 24, 2026, the public catalog listed x64 and ARM64. Certification
+of that submission does not qualify the localized 1.1.1.0 update. Track
+installed upgrade and retention checks in [#38](https://github.com/swigerb/MediaMatch/issues/38).
 
 MediaMatch's Store upload is built by
 [`store-package.yml`](../../.github/workflows/store-package.yml), and the Partner
@@ -34,7 +33,7 @@ and approves the submission.
 
 | Channel | Role and availability | Signing | Updates |
 | --- | --- | --- | --- |
-| Microsoft Store MSIX (`MightyB`) | Official; submitted, publication not yet verified | Microsoft signs the package after certification | Managed by the Microsoft Store |
+| Microsoft Store MSIX (`MightyB`) | Official; 1.0.0.0 published | Microsoft signs the package after certification | Managed by the Microsoft Store |
 | GitHub Releases Velopack (`MediaMatch.Desktop`) | Direct-download alternative for x64 and native ARM64 | Unsigned | Manual: download and run the new `Setup.exe` |
 
 Neither channel updates the other. Store guidance must never tell users to run

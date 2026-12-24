@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentDialog
+    x:Uid="MatchSelectionDialogMatchRecoveryDialog"
     x:Class="MediaMatch.App.Dialogs.MatchSelectionDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -38,6 +39,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBox
+                x:Uid="MatchSelectionDialogManualSearchInput"
                 x:Name="ManualSearchInput"
                 Header="Manual title search"
                 KeyDown="ManualSearchInput_KeyDown"
@@ -46,6 +48,7 @@
                 AutomationProperties.Name="Manual title search"
                 AutomationProperties.AutomationId="ManualTitleSearchInput" />
             <Button
+                x:Uid="MatchSelectionDialogManualTitleSearchButton"
                 Grid.Column="1"
                 VerticalAlignment="Bottom"
                 Content="Search"
@@ -79,6 +82,7 @@
         </Grid>
 
         <ListView
+            x:Uid="MatchSelectionDialogSuggestionsList"
             x:Name="SuggestionsList"
             AutomationProperties.Name="Match suggestions"
             AutomationProperties.AutomationId="MatchSuggestionsList"
@@ -175,6 +179,7 @@
         </ListView>
 
         <CheckBox
+            x:Uid="MatchSelectionDialogApplySeriesChoiceToBatch"
             Content="Apply this series choice to all matching files in this batch"
             IsChecked="{x:Bind ViewModel.ApplySeriesChoice, Mode=TwoWay}"
             Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibility(ViewModel.CanApplySeriesChoice), Mode=OneWay}"
@@ -194,15 +199,17 @@
                     Text="{x:Bind ViewModel.ProviderIdDescription, Mode=OneTime}"
                     TextWrapping="Wrap" />
                 <ComboBox
+                    x:Uid="MatchSelectionDialogProviderIdMediaType"
                     x:Name="ProviderIdMediaType"
                     HorizontalAlignment="Stretch"
                     Header="Match type"
-                    ItemsSource="{x:Bind ViewModel.MediaTypeNames, Mode=OneTime}"
+                    ItemsSource="{x:Bind ViewModel.MediaTypeLabels, Mode=OneTime}"
                     PlaceholderText="Choose Movie or TV"
-                    SelectedItem="{x:Bind ViewModel.SelectedMediaTypeName, Mode=TwoWay}"
+                    SelectedIndex="{x:Bind ViewModel.SelectedMediaTypeIndex, Mode=TwoWay}"
                     AutomationProperties.Name="Match type for provider ID"
                     AutomationProperties.AutomationId="ProviderIdMediaType" />
                 <ComboBox
+                    x:Uid="MatchSelectionDialogProviderIdDatasource"
                     x:Name="ProviderIdDatasource"
                     HorizontalAlignment="Stretch"
                     Header="Datasource"
@@ -214,6 +221,7 @@
                     AutomationProperties.Name="Provider ID datasource"
                     AutomationProperties.AutomationId="ProviderIdDatasource" />
                 <TextBox
+                    x:Uid="MatchSelectionDialogProviderIdInput"
                     x:Name="ProviderIdInput"
                     Header="Provider ID"
                     InputScope="{x:Bind CreateProviderIdInputScope(ViewModel.UsesStringProviderId), Mode=OneWay}"
@@ -239,6 +247,7 @@
                     Text="{x:Bind ViewModel.ProviderIdLocationHelp, Mode=OneWay}"
                     TextWrapping="Wrap" />
                 <InfoBar
+                    x:Uid="MatchSelectionDialogProviderIdValidationInfoBar"
                     x:Name="ProviderIdValidationInfoBar"
                     IsClosable="False"
                     IsOpen="{x:Bind HasValidationMessage(ViewModel.ValidationMessage), Mode=OneWay}"

@@ -29,7 +29,7 @@ public sealed partial class HistoryEntryViewModel : ObservableObject
     public string Directory { get; }
 
     /// <summary>Gets a display label for the entry directory.</summary>
-    public string DirectoryLabel => string.IsNullOrEmpty(Directory) ? "Different folders" : Directory;
+    public string DirectoryLabel => string.IsNullOrEmpty(Directory) ? UiText.Get("ReviewDifferentFolders") : Directory;
 
     /// <summary>Gets a friendly media type label.</summary>
     public string MediaType { get; }
@@ -42,7 +42,7 @@ public sealed partial class HistoryEntryViewModel : ObservableObject
     public partial bool IsChecked { get; set; }
 
     /// <summary>Gets an accessible label for the scoped revert checkbox.</summary>
-    public string SelectionAutomationName => $"Revert {NewFileName}";
+    public string SelectionAutomationName => UiText.Format("ReviewRevertFile", NewFileName);
 
     /// <summary>Initializes display details for an undo entry.</summary>
     public HistoryEntryViewModel(UndoEntry entry)
@@ -64,12 +64,12 @@ public sealed partial class HistoryEntryViewModel : ObservableObject
     internal static string FormatMediaType(MediaType mediaType) =>
         mediaType switch
         {
-            MediaMatch.Core.Enums.MediaType.Movie => "Movie",
-            MediaMatch.Core.Enums.MediaType.TvSeries => "TV series",
-            MediaMatch.Core.Enums.MediaType.Anime => "Anime",
-            MediaMatch.Core.Enums.MediaType.Music => "Music",
-            MediaMatch.Core.Enums.MediaType.Subtitle => "Subtitle",
-            _ => "Unknown"
+            MediaMatch.Core.Enums.MediaType.Movie => UiText.Get("ReviewMovie"),
+            MediaMatch.Core.Enums.MediaType.TvSeries => UiText.Get("ReviewTvSeries"),
+            MediaMatch.Core.Enums.MediaType.Anime => UiText.Get("ReviewAnime"),
+            MediaMatch.Core.Enums.MediaType.Music => UiText.Get("ReviewMusic"),
+            MediaMatch.Core.Enums.MediaType.Subtitle => UiText.Get("ReviewSubtitle"),
+            _ => UiText.Get("ReviewUnknown")
         };
 
     internal static string GetSharedDirectory(string originalPath, string newPath)

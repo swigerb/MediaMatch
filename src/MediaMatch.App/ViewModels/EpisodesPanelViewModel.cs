@@ -76,13 +76,24 @@ public partial class EpisodesPanelViewModel
     public string[] DatasourceOptions { get; private set; } = [];
 
     /// <summary>Gets the available season filter labels.</summary>
-    public string[] SeasonOptions { get; } = ["All Seasons", "Season 1", "Season 2", "Season 3", "Specials"];
+    public string[] SeasonOptions { get; } =
+    [
+        UiText.Get("PanelAllSeasons"),
+        UiText.Format("PanelSeason", 1),
+        UiText.Format("PanelSeason", 2),
+        UiText.Format("PanelSeason", 3),
+        UiText.Get("PanelSpecials")
+    ];
 
     /// <summary>Gets the available episode ordering labels.</summary>
-    public string[] OrderOptions { get; } = ["Airdate", "DVD", "Absolute"];
+    public string[] OrderOptions { get; } = [UiText.Get("PanelAirdate"), "DVD", UiText.Get("PanelAbsolute")];
 
     /// <summary>Gets the available language labels.</summary>
-    public string[] LanguageOptions { get; } = ["English", "Japanese", "German", "French", "Spanish"];
+    public string[] LanguageOptions { get; } =
+    [
+        UiText.Get("PanelEnglish"), UiText.Get("PanelJapanese"), UiText.Get("PanelGerman"),
+        UiText.Get("PanelFrench"), UiText.Get("PanelSpanish")
+    ];
 
     /// <summary>Gets a value indicating whether any episodes have been loaded.</summary>
     public bool HasEpisodes => Episodes.Count > 0;
@@ -108,7 +119,7 @@ public partial class EpisodesPanelViewModel
     public bool IsLanguageSelectionDisabled => !IsLanguageSelectionEnabled;
 
     public string LanguageSelectionExplanation =>
-        "TVmaze does not provide localized episode titles. Select another datasource to use Language.";
+        UiText.Get("PanelTvmazeLanguage");
 
     public string LanguageSelectionTooltip =>
         IsLanguageSelectionEnabled
@@ -120,8 +131,8 @@ public partial class EpisodesPanelViewModel
 
     public string EpisodeSelectionSummary =>
         SelectedEpisodeCount == 1
-            ? "1 episode selected"
-            : $"{SelectedEpisodeCount} episodes selected";
+            ? UiText.Get("PanelOneEpisodeSelected")
+            : UiText.Format("PanelEpisodesSelected", SelectedEpisodeCount);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSeriesThumbnail))]
@@ -143,10 +154,10 @@ public partial class EpisodesPanelViewModel
     public string ShellStatusMessage =>
         string.IsNullOrWhiteSpace(StatusMessage)
             ? Candidates.Count > 0
-                ? "Select a series to load its episodes."
+                ? UiText.Get("PanelSelectSeries")
                 : Episodes.Count > 0
-                    ? "Episode list ready."
-                    : "Search for a series to begin."
+                    ? UiText.Get("PanelEpisodesReady")
+                    : UiText.Get("PanelSearchSeries")
             : StatusMessage;
 
     public string ShellStatusMetrics
@@ -156,10 +167,10 @@ public partial class EpisodesPanelViewModel
             var datasource = SelectedDatasourceIndex >= 0 &&
                              SelectedDatasourceIndex < DatasourceOptions.Length
                 ? DatasourceOptions[SelectedDatasourceIndex]
-                : "No datasource";
+                : UiText.Get("PanelNoDatasource");
             var count = Episodes.Count > 0
-                ? $"{Episodes.Count} episode(s)"
-                : $"{Candidates.Count} candidate(s)";
+                ? UiText.Format("PanelEpisodeCount", Episodes.Count)
+                : UiText.Format("PanelCandidateCount", Candidates.Count);
             return $"{count} | {datasource}";
         }
     }
@@ -372,14 +383,14 @@ public partial class EpisodesPanelViewModel
         if (SelectedDatasourceIndex < 0 ||
             SelectedDatasourceIndex >= _datasources.Count)
         {
-            StatusMessage = "Select a supported, configured datasource.";
+            StatusMessage = UiText.Get("PanelChooseDatasource");
             return;
         }
 
         if (SelectedOrderIndex < (int)SortOrder.Airdate ||
             SelectedOrderIndex > (int)SortOrder.AbsoluteNumber)
         {
-            StatusMessage = "Select a supported episode order.";
+            StatusMessage = UiText.Get("PanelChooseEpisodeOrder");
             return;
         }
 
@@ -392,7 +403,7 @@ public partial class EpisodesPanelViewModel
         Candidates.Clear();
         _candidateDatasource = null;
         ClearSelectedSeriesContext();
-        StatusMessage = $"Searching for \"{query}\"...";
+        StatusMessage = UiText.Format("PanelSearching", query);
 
         try
         {
@@ -403,7 +414,7 @@ public partial class EpisodesPanelViewModel
                     _aniDbConfiguration))
             {
                 StatusMessage =
-                    $"The selected datasource ({datasource.Label}) is no longer configured.";
+                    UiText.Format("PanelDatasourceRemoved", datasource.Label);
                 return;
             }
 
@@ -419,7 +430,7 @@ public partial class EpisodesPanelViewModel
 
             if (results.Count == 0)
             {
-                StatusMessage = "No results found.";
+                StatusMessage = UiText.Get("PanelNoResults");
                 return;
             }
 
@@ -435,7 +446,7 @@ public partial class EpisodesPanelViewModel
                     return;
 
                 StatusMessage =
-                    $"{results.Count} matching series found. Select a series to load its episodes.";
+                    UiText.Format("PanelSeriesFound", results.Count);
                 return;
             }
 
@@ -453,7 +464,7 @@ public partial class EpisodesPanelViewModel
         catch (Exception ex)
         {
             _logger.LogError(ex, "Episode search failed for {Query}", query);
-            StatusMessage = $"Search error: {ex.Message}";
+            StatusMessage = UiText.Format("PanelSearchError", ex.Message);
         }
         finally
         {
@@ -474,7 +485,7 @@ public partial class EpisodesPanelViewModel
         Episodes.Clear();
         EpisodeGroups.Clear();
         Candidates.Clear();
-        StatusMessage = $"Loading episodes for \"{candidate.Title}\"...";
+        StatusMessage = UiText.Format("PanelLoadingEpisodes", candidate.Title);
 
         try
         {
@@ -495,7 +506,7 @@ public partial class EpisodesPanelViewModel
                 ex,
                 "Episode load failed for {SeriesName}",
                 candidate.Title);
-            StatusMessage = $"Episode load error: {ex.Message}";
+            StatusMessage = UiText.Format("PanelEpisodeError", ex.Message);
         }
         finally
         {
@@ -512,7 +523,7 @@ public partial class EpisodesPanelViewModel
 
         var text = FormatEpisodeList(EpisodeGroups);
         CopyTextToClipboard(text);
-        StatusMessage = "Episode list copied to the clipboard.";
+        StatusMessage = UiText.Get("PanelEpisodesCopied");
     }
 
     [RelayCommand(CanExecute = nameof(CanSendToRename))]
@@ -522,14 +533,14 @@ public partial class EpisodesPanelViewModel
         if (loadedFiles.Count == 0)
         {
             StatusMessage =
-                "Add an existing media file to Rename before sending the episode results.";
+                UiText.Get("PanelAddRenameFile");
             return;
         }
 
         var selectedEpisodes = GetSelectedEpisodes();
         if (selectedEpisodes.Count == 0)
         {
-            StatusMessage = "Select at least one episode to send to Rename.";
+            StatusMessage = UiText.Get("PanelSelectEpisode");
             return;
         }
 
@@ -558,7 +569,7 @@ public partial class EpisodesPanelViewModel
         if (!int.TryParse(SearchQuery.Trim(), out var animeId) || animeId <= 0)
         {
             StatusMessage =
-                "AniDB title search is unavailable. Enter the configured AniDB anime ID.";
+                UiText.Get("PanelAniDbId");
             return;
         }
 
@@ -647,7 +658,7 @@ public partial class EpisodesPanelViewModel
         if (!IsCurrentOperation(operationId, cancellationToken))
             return;
 
-        BreadcrumbText = $"Search Results > {selected.Name}";
+        BreadcrumbText = UiText.Format("PanelSeriesBreadcrumb", selected.Name);
         PopulateEpisodes(episodes);
         SetSelectedSeriesContext(
             datasource.Provider.Name,
@@ -740,20 +751,23 @@ public partial class EpisodesPanelViewModel
                      .OrderBy(group => group.Key))
         {
             EpisodeGroups.Add(new EpisodeSeasonGroup(
-                group.Key == 0 ? "Specials" : $"Season {group.Key}",
+                group.Key == 0 ? UiText.Get("PanelSpecials") : UiText.Format("PanelSeason", group.Key),
                 group.Select(episode => new EpisodeListItem(
                         episode,
                         NotifyEpisodeSelectionChanged))
                     .ToList()
-                    .AsReadOnly()));
+                    .AsReadOnly())
+            {
+                ExportTitle = group.Key == 0 ? "Specials" : $"Season {group.Key}"
+            });
         }
 
         foreach (var episode in filtered)
             Episodes.Add(episode);
 
         StatusMessage = filtered.Count == 0
-            ? "No episodes found for the selected season."
-            : $"{filtered.Count} episode(s) found.";
+            ? UiText.Get("PanelSeasonEmpty")
+            : UiText.Format("PanelEpisodesFound", filtered.Count);
     }
 
     private bool IsInSelectedSeason(Episode episode) =>
@@ -839,7 +853,7 @@ public partial class EpisodesPanelViewModel
         {
             if (lines.Count > 0)
                 lines.Add(string.Empty);
-            lines.Add(group.Title);
+            lines.Add(group.ExportTitle);
             lines.AddRange(group.Episodes.Select(episode =>
             {
                 var parts = new List<string> { episode.Code, episode.Episode.Title };
@@ -974,13 +988,13 @@ public sealed class SeriesCandidate
             if (!string.IsNullOrWhiteSpace(Status))
                 parts.Add(Status);
             if (EpisodeCount is > 0)
-                parts.Add($"{EpisodeCount} episode(s)");
+                parts.Add(UiText.Format("PanelEpisodeCount", EpisodeCount));
             return string.Join(" | ", parts);
         }
     }
 
     public string AutomationName =>
-        $"Load episodes for {Title}" +
+        UiText.Format("PanelLoadEpisodes", Title) +
         (string.IsNullOrWhiteSpace(MetadataSummary)
             ? string.Empty
             : $", {MetadataSummary}");
@@ -1004,7 +1018,10 @@ public sealed class SeriesCandidate
 /// <summary>A season heading and its ordered episodes.</summary>
 public sealed record EpisodeSeasonGroup(
     string Title,
-    IReadOnlyList<EpisodeListItem> Episodes);
+    IReadOnlyList<EpisodeListItem> Episodes)
+{
+    internal string ExportTitle { get; init; } = Title;
+}
 
 /// <summary>An episode formatted for the grouped list.</summary>
 public sealed partial class EpisodeListItem : ObservableObject
@@ -1035,7 +1052,7 @@ public sealed partial class EpisodeListItem : ObservableObject
     public partial bool IsSelected { get; set; }
 
     public string SelectionAutomationName =>
-        $"Select {Code}: {Episode.Title} for Rename";
+        UiText.Format("PanelEpisodeSelectName", Code, Episode.Title);
 
     partial void OnIsSelectedChanged(bool value) =>
         _selectionChanged?.Invoke();

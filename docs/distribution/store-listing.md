@@ -1,16 +1,15 @@
 # Media Match Microsoft Store listing
 
-> **Not a live listing.** The Microsoft Store is the official Windows channel and
-> the name is reserved under MightyB, but Media Match is not available in the
-> Store until Microsoft certifies a submission. The listing text and screenshots
-> are committed as a Partner Center import folder; the owner reviews them and
-> performs every Partner Center step ([runbook](store-submission.md)).
+> [Media Match by MightyB](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) is live
+> at 1.0.0.0. The following listing is for the proposed 1.1.1.0 update, not
+> the current Store version or the published GitHub binaries.
 
-The source of truth for the English (United States) listing is
+The source of truth for the five listings is
 `store-submission/listing-imports/1.1.1/MediaMatch-1.1.1-store-listing/`: one CSV
-with the exported `Field,ID,Type (Type),default,en-us` columns plus the PNG
-screenshots under `screenshots/`. In Partner Center choose **Store listings >
-English (United States) > Import listings > Import folder** and select that folder
+with `Field,ID,Type (Type),default,en-us,de-de,es-es,fr-fr,ja-jp` columns.
+The listings share ten English UI screenshots under `screenshots/`, each with
+localized captions. In Partner Center add the four new languages, then choose
+**Store listings > Import listings > Import folder** and select that folder
 (unzipped from the release asset, or straight from a checkout). The folder is
 checked by `scripts\release\Test-StoreListingFolder.ps1` and by the tests in
 `StoreListingFolderTests`. This page explains the choices behind each field.
@@ -29,7 +28,7 @@ claims.
 | Short description, description, features, search terms | In the CSV. Plain text, no URLs or HTML. |
 | What's new | The 1.1.1 CSV includes `ReleaseNotes` for File Explorer, row editing and the Local IMDb selection fix. Confirm these on the installed package before submission. |
 | Category | Suggested: Utilities and tools, if available in Partner Center; owner to confirm the exact category and any subcategory. |
-| Listing language | English (United States) only. No other localization is claimed. |
+| Languages | English (US), German (Germany), Spanish (Spain), French (France) and Japanese (Japan). Windows selects a supported UI language; English is the fallback. Metadata language is separate. |
 | Windows requirement | Windows 11 x64 or ARM64. The Store manifest declares `Windows.Desktop` minimum `10.0.22000.0`. |
 | Architectures | x64 and native ARM64 in one bundle. |
 | Support URL | [Public GitHub issue tracker](https://github.com/swigerb/MediaMatch/issues). The repository and issue tracker are public; the owner must monitor it. Never post private media, paths, logs or credentials in a public issue. |
@@ -89,6 +88,5 @@ optional WACK qualification evidence from #246 and #247.
 Only after explicit approval may the owner manually complete the
 [MSIX submission](https://learn.microsoft.com/windows/apps/publish/publish-your-app/msix/create-app-submission)
 and private account and agreement steps. No GitHub release triggers submission.
-After certification and owner-authorized publication, verify the real public
-product URL, publisher, installation and Store updates before adding a Store
-link or badge to install guidance.
+After publication verify the catalog version, installation, and the update
+from 1.0.0.0 on both architectures.

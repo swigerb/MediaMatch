@@ -79,9 +79,9 @@ public sealed partial class CommandConsolePane : UserControl
 
     public void SetHeightExpansionState(bool isExpanded)
     {
-        ConsoleExpandButton.Label = isExpanded ? "Restore" : "Expand";
+        ConsoleExpandButton.Label = UiText.Get(isExpanded ? "ConsoleRestore" : "ConsoleExpand");
         ConsoleExpandGlyph.Glyph = isExpanded ? "\uE73F" : "\uE740";
-        var name = isExpanded ? "Restore command console height" : "Expand command console";
+        var name = UiText.Get(isExpanded ? "ConsoleRestoreHeight" : "ConsoleExpandHeight");
         ToolTipService.SetToolTip(ConsoleExpandButton, name);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ConsoleExpandButton, name);
     }

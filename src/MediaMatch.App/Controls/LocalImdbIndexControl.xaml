@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <UserControl
+    x:Uid="LocalImdbIndexControlLocalImdbIndexCard"
     x:Class="MediaMatch.App.Controls.LocalImdbIndexControl"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -18,8 +19,9 @@
             AutomationProperties.LiveSetting="Polite" />
 
         <StackPanel Spacing="4">
-            <TextBlock Text="Include TV series" TextWrapping="Wrap" />
+            <TextBlock x:Uid="LocalImdbIndexControlTextBlockIncludeTVSeries" Text="Include TV series" TextWrapping="Wrap" />
             <ToggleSwitch
+                x:Uid="LocalImdbIndexControlLocalImdbIncludeTvToggle"
                 IsOn="{x:Bind ViewModel.IncludeTv, Mode=TwoWay}"
                 IsEnabled="{x:Bind ViewModel.CanDownload, Mode=OneWay}"
                 AutomationProperties.AutomationId="LocalImdbIncludeTvToggle"
@@ -31,12 +33,14 @@
             Orientation="Horizontal"
             Spacing="8">
             <Button
+                x:Uid="LocalImdbIndexControlLocalImdbDownloadButton"
                 Command="{x:Bind ViewModel.DownloadIndexCommand}"
                 Content="{x:Bind ViewModel.DownloadActionText, Mode=OneWay}"
                 Style="{StaticResource AccentButtonStyle}"
                 AutomationProperties.AutomationId="LocalImdbDownloadButton"
                 AutomationProperties.Name="Download or update local IMDb index" />
             <Button
+                x:Uid="LocalImdbIndexControlLocalImdbCancelButton"
                 Command="{x:Bind ViewModel.CancelDownloadCommand}"
                 Content="Cancel"
                 IsEnabled="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
@@ -44,6 +48,7 @@
                 AutomationProperties.AutomationId="LocalImdbCancelButton"
                 AutomationProperties.Name="Cancel local IMDb index update" />
             <Button
+                x:Uid="LocalImdbIndexControlLocalImdbRemoveButton"
                 Command="{x:Bind ViewModel.RemoveIndexCommand}"
                 Content="Remove Index"
                 AutomationProperties.AutomationId="LocalImdbRemoveButton"
@@ -54,6 +59,7 @@
             Spacing="6"
             Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
             <ProgressBar
+                x:Uid="LocalImdbIndexControlLocalImdbIndexProgress"
                 IsIndeterminate="{x:Bind ViewModel.IsProgressIndeterminate, Mode=OneWay}"
                 Maximum="100"
                 Value="{x:Bind ViewModel.ProgressBarValue, Mode=OneWay}"
@@ -79,6 +85,7 @@
             AutomationProperties.Name="{x:Bind ViewModel.ErrorText, Mode=OneWay}" />
 
         <TextBlock
+            x:Uid="LocalImdbIndexControlLocalImdbDisclaimer"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             Text="Uses IMDb Non-Commercial Datasets for personal and non-commercial use only. Information courtesy of IMDb (https://www.imdb.com). Used with permission for personal/non-commercial use."
             TextWrapping="Wrap"

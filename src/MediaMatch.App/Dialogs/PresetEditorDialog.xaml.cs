@@ -91,12 +91,12 @@ public sealed partial class PresetEditorDialog : ContentDialog
 
         if (existingPreset is not null)
         {
-            Title = "Edit Preset";
+            Title = UiText.Get("ConfigEditPreset");
             ViewModel.LoadFromPreset(existingPreset);
         }
         else
         {
-            Title = "New Preset";
+            Title = UiText.Get("ConfigNewPreset");
         }
 
         UpdateDatasourceChecks();
@@ -106,15 +106,15 @@ public sealed partial class PresetEditorDialog : ContentDialog
     {
         var automatic = CreateDatasourceControl(
             ViewModel.AutomaticDatasource.SelectionValue,
-            ViewModel.AutomaticDatasource.Text);
+            UiText.Get("ConfigSmart"));
         PresetDatasourceFlyout.Items.Add(automatic.Control);
         PresetDatasourceFlyout.Items.Add(new MenuFlyoutSeparator());
 
         foreach (var (kind, label, automationId) in new[]
                  {
-                     (MediaKinds.TvEpisode, "TV Episodes", "PresetDatasourceTvEpisodesCategory"),
-                     (MediaKinds.Movie, "Movies", "PresetDatasourceMoviesCategory"),
-                     (MediaKinds.Anime, "Anime", "PresetDatasourceAnimeCategory")
+                     (MediaKinds.TvEpisode, UiText.Get("ConfigTvEpisodes"), "PresetDatasourceTvEpisodesCategory"),
+                     (MediaKinds.Movie, UiText.Get("ConfigMovies"), "PresetDatasourceMoviesCategory"),
+                     (MediaKinds.Anime, UiText.Get("ConfigAnime"), "PresetDatasourceAnimeCategory")
                  })
         {
             var entries = ViewModel.DatasourcePresetItems
@@ -133,7 +133,7 @@ public sealed partial class PresetEditorDialog : ContentDialog
             {
                 var control = CreateDatasourceControl(
                     entry.SelectionValue,
-                    entry.Text);
+                    PresetEditorViewModel.DatasourceText(entry));
                 AutomationProperties.SetAutomationId(control.Control, entry.AutomationId);
                 category.Items.Add(control.Control);
             }
@@ -231,10 +231,10 @@ public sealed partial class PresetEditorDialog : ContentDialog
         value ? Visibility.Collapsed : Visibility.Visible;
 
     public static string DatasourceAutomationName(string? datasource) =>
-        $"Datasource: {datasource ?? "Automatic (Smart)"}";
+        UiText.Format("ConfigDatasource", datasource ?? UiText.Get("ConfigSmart"));
 
     public static string DatasourceHelpText(string? datasource) =>
-        $"Current datasource: {datasource ?? "Automatic (Smart)"}";
+        UiText.Format("ConfigCurrentSource", datasource ?? UiText.Get("ConfigSmart"));
 
     private async void BrowseInputFolder_Click(object sender, RoutedEventArgs e)
     {

@@ -24,6 +24,19 @@ public sealed class StoreListingFolderTests
     }
 
     [Fact]
+    public void Validator_RejectsMissingCaptionInJapaneseEvenWithEnglishCaption()
+    {
+        using var copy = ListingCopy.Create(FindListingFolders().Single(path =>
+            Path.GetFileName(path) == "MediaMatch-1.1.1-store-listing"));
+        copy.ReplaceInCsv("組み込みのコマンド コンソールからスキャンを実行します。", "");
+
+        var result = RunValidator(copy.Folder);
+
+        result.ExitCode.Should().NotBe(0);
+        result.Output.Should().Contain("Missing ja-jp translation for DesktopScreenshotCaption10");
+    }
+
+    [Fact]
     public void Validator_RejectsAScreenshotPathThatDoesNotStartWithTheRootFolder()
     {
         using var copy = ListingCopy.Create(FindListingFolders()[0]);

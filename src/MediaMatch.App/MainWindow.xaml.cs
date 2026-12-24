@@ -662,12 +662,11 @@ public sealed partial class MainWindow : Window
         ToolTipService.SetToolTip(StatusMetricsText, metrics);
         AutomationProperties.SetName(
             StatusBarGrid,
-            $"{panelName} status: {message}. {metrics}");
-        AutomationProperties.SetHelpText(
-            StatusBarGrid,
-            $"{panelName} metrics: {metrics}");
+            UiText.Format("ShellPanelStatus", panelName, message, metrics));
+        var metricsName = UiText.Format("ShellPanelMetrics", panelName, metrics);
+        AutomationProperties.SetHelpText(StatusBarGrid, metricsName);
         AutomationProperties.SetName(StatusMessageText, $"{panelName}: {message}");
-        AutomationProperties.SetName(StatusMetricsText, $"{panelName} metrics: {metrics}");
+        AutomationProperties.SetName(StatusMetricsText, metricsName);
         ApplyShellStatusPresentation();
     }
 
@@ -685,9 +684,9 @@ public sealed partial class MainWindow : Window
         StatusMessageText.Text = string.Empty;
         StatusMetricsText.Text = string.Empty;
         StatusBusyRing.IsActive = false;
-        AutomationProperties.SetName(StatusBarGrid, "Application status");
-        AutomationProperties.SetName(StatusMessageText, "Application status");
-        AutomationProperties.SetName(StatusMetricsText, "Application status metrics");
+        AutomationProperties.SetName(StatusBarGrid, UiText.Get("ShellStatus"));
+        AutomationProperties.SetName(StatusMessageText, UiText.Get("ShellStatus"));
+        AutomationProperties.SetName(StatusMetricsText, UiText.Get("ShellMetrics"));
         AutomationProperties.SetHelpText(StatusBarGrid, string.Empty);
     }
 

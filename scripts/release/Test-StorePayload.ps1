@@ -9,6 +9,7 @@ param(
 
     [switch]$AllowUnreservedIdentity,
     [switch]$VerifyNotices,
+    [switch]$VerifyResources,
 
     [string]$ExpectedPackageName,
     [string]$ExpectedPublisher,
@@ -227,6 +228,51 @@ try {
             if ($actual -cne (Get-FileHash -LiteralPath $item.Source -Algorithm SHA256).Hash) {
                 throw "Store payload notice differs from source: $($item.Entry)"
             }
+        }
+    }
+
+    if ($VerifyResources) {
+        $languages = 'en-US', 'de-DE', 'es-ES', 'fr-FR', 'ja-JP'
+        $declared = @($manifest.Package.Resources.Resource | ForEach-Object { $_.GetAttribute('Language') })
+        if ((Compare-Object $languages $declared) -or $visualElements.GetAttribute('Description') -cne 'ms-resource:AppDescription') {
+            throw "Unexpected Store manifest languages or description: $($declared -join ', ')."
+        }
+        $makePri = "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.0.26100.0\x64\makepri.exe"
+        $temp = [IO.Directory]::CreateTempSubdirectory('MediaMatch-Pri-')
+        try {
+            $pri = Join-Path $temp.FullName 'resources.pri'
+            $dump = Join-Path $temp.FullName 'resources.xml'
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry('resources.pri'), $pri)
+            & $makePri dump /if $pri /of $dump /dt detailed | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "MakePri dump failed: $LASTEXITCODE." }
+            $index = [xml]::new()
+            $index.PreserveWhitespace = $true
+            $index.Load($dump)
+            $prefix = "ms-resource://$($identity.Name)/Resources/"
+            $candidates = @{}
+            foreach ($resource in $index.GetElementsByTagName('NamedResource')) {
+                $uri = $resource.GetAttribute('uri')
+                if (-not $uri.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
+                $key = $uri.Substring($prefix.Length).Replace('/', '.')
+                foreach ($candidate in $resource.SelectNodes("Candidate[@type='String']")) {
+                    $language = $candidate.SelectSingleNode("QualifierSet/Qualifier[@name='Language']").GetAttribute('value')
+                    $candidates.Add("$language/$key", $candidate.SelectSingleNode('Value').InnerText.ReplaceLineEndings())
+                }
+            }
+            foreach ($language in $languages) {
+                $catalog = [xml]::new()
+                $catalog.Load((Join-Path $PSScriptRoot "..\..\src\MediaMatch.App\Strings\$language\Resources.resw"))
+                foreach ($item in $catalog.root.data) {
+                    $key = "$language/$($item.name)"
+                    if ($candidates[$key] -cne $item.value.ReplaceLineEndings()) {
+                        throw "Missing or incorrect $architecture PRI translation: $key."
+                    }
+                }
+            }
+            Write-Output "Verified $($candidates.Count) localized $architecture PRI values in $($languages.Count) languages."
+        }
+        finally {
+            $temp.Delete($true)
         }
     }
 

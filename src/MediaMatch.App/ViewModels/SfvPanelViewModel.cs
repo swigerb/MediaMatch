@@ -56,7 +56,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
 
     public string ShellStatusMessage =>
         string.IsNullOrWhiteSpace(StatusMessage)
-            ? "Load files or a checksum manifest to begin."
+            ? UiText.Get("PanelLoadChecksums")
             : StatusMessage;
 
     public string ShellStatusMetrics
@@ -67,7 +67,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
                             SelectedAlgorithmIndex < AlgorithmOptions.Length
                 ? AlgorithmOptions[SelectedAlgorithmIndex]
                 : AlgorithmOptions[0];
-            return $"{Files.Count} file(s) | {algorithm}";
+            return UiText.Format("PanelChecksumMetrics", Files.Count, algorithm);
         }
     }
 
@@ -90,8 +90,8 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
     /// <summary>Gets the action label shown by the checksum toolbar.</summary>
     public string VerifyActionLabel =>
         Files.Any(file => !string.IsNullOrWhiteSpace(file.ExpectedHash))
-            ? "Verify checksums"
-            : "Calculate checksums";
+            ? UiText.Get("PanelVerifyChecksums")
+            : UiText.Get("PanelCalculateChecksums");
 
     /// <summary>Gets a value indicating whether SHA3-256 is supported by this platform.</summary>
     public bool IsSha3Supported { get; } =
@@ -113,11 +113,11 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
         try
         {
             copy(file.HashValue);
-            StatusMessage = $"Copied hash for {file.FileName}.";
+            StatusMessage = UiText.Format("PanelHashCopied", file.FileName);
         }
         catch (System.Runtime.InteropServices.COMException)
         {
-            StatusMessage = "Could not copy the hash. Check the clipboard and try again.";
+            StatusMessage = UiText.Get("PanelHashCopyError");
         }
     }
 
@@ -129,12 +129,12 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
         try
         {
             if (!await reveal(file.FilePath))
-                StatusMessage = "Could not open the file location in File Explorer.";
+                StatusMessage = UiText.Get("PanelFileLocationError");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException
             or System.Runtime.InteropServices.COMException or ArgumentException)
         {
-            StatusMessage = $"Cannot reveal {file.FileName}. Check that the file is accessible.";
+            StatusMessage = UiText.Format("PanelRevealError", file.FileName);
         }
     }
 
@@ -217,9 +217,9 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
     public void RemoveFile(SfvFileItemViewModel file)
     {
         if (!CanModifyFiles)
-            StatusMessage = "Cancel verification before removing files.";
+            StatusMessage = UiText.Get("PanelCancelBeforeRemoving");
         else if (Files.Remove(file))
-            StatusMessage = $"Removed {file.FileName} from the list.";
+            StatusMessage = UiText.Format("PanelRemovedFile", file.FileName);
     }
 
 #if MEDIAMATH_TESTS
@@ -279,7 +279,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
         try
         {
             if (!File.Exists(manifestPath))
-                throw new FileNotFoundException("Checksum manifest not found.", manifestPath);
+                throw new FileNotFoundException(UiText.Get("PanelManifestMissing"), manifestPath);
 
             var (algorithmIndex, expectedHashLength) = Path.GetExtension(manifestPath).ToLowerInvariant() switch
             {
@@ -288,11 +288,11 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
                 ".sha1" => (2, 40),
                 ".sha256" => (3, 64),
                 ".sha512" => (4, 128),
-                _ => throw new InvalidDataException("Unsupported checksum manifest extension.")
+                _ => throw new InvalidDataException(UiText.Get("PanelManifestExtension"))
             };
 
             var root = Path.GetDirectoryName(Path.GetFullPath(manifestPath))
-                ?? throw new InvalidDataException("Checksum manifest has no containing directory.");
+                ?? throw new InvalidDataException(UiText.Get("PanelManifestDirectory"));
             var parsedFiles = new List<SfvFileItemViewModel>();
 
             foreach (var line in File.ReadLines(manifestPath))
@@ -308,7 +308,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
                     expected.Any(character => !char.IsAsciiHexDigit(character)) ||
                     string.IsNullOrWhiteSpace(relativeName))
                 {
-                    throw new InvalidDataException($"Invalid checksum entry: {trimmed}");
+                    throw new InvalidDataException(UiText.Format("PanelInvalidChecksumEntry", trimmed));
                 }
 
                 var fullPath = Path.GetFullPath(Path.Combine(root, relativeName));
@@ -319,7 +319,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
                             : StringComparison.Ordinal))
                 {
                     throw new InvalidDataException(
-                        $"Checksum manifest path escapes its directory: {relativeName}");
+                        UiText.Format("PanelManifestPathOutsideDirectory", relativeName));
                 }
 
                 var file = new FileInfo(fullPath);
@@ -337,12 +337,12 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
             SelectedAlgorithmIndex = algorithmIndex;
             foreach (var file in parsedFiles)
                 Files.Add(file);
-            StatusMessage = $"{parsedFiles.Count} checksum manifest entries loaded.";
+            StatusMessage = UiText.Format("PanelManifestLoaded", parsedFiles.Count);
             TotalProgressText = StatusMessage;
         }
         catch (Exception ex) when (IsManifestLoadFailure(ex))
         {
-            StatusMessage = $"Checksum manifest could not be loaded: {ex.Message}";
+            StatusMessage = UiText.Format("PanelManifestLoadError", ex.Message);
             TotalProgressText = StatusMessage;
             _logger.LogWarning(
                 ex,
@@ -419,7 +419,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
                 {
                     _logger.LogWarning(ex, "Checksum failed for {File}", file.FileName);
                     file.State = SfvState.Failed;
-                    file.HashValue = "ERROR";
+                    file.HashValue = UiText.Get("PanelHashError");
                 }
 
                 completed++;
@@ -433,7 +433,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
         }
         catch (OperationCanceledException)
         {
-            TotalProgressText = $"Cancelled — {completed} / {files.Count}";
+            TotalProgressText = UiText.Format("PanelCancelled", completed, files.Count);
             StatusMessage = TotalProgressText;
         }
         finally
@@ -477,7 +477,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
             SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
             SuggestedFileName = "checksums"
         };
-        picker.FileTypeChoices.Add("Simple File Verification", [".sfv"]);
+        picker.FileTypeChoices.Add(UiText.Get("PanelSfvFileType"), [".sfv"]);
 
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
@@ -488,14 +488,14 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
         try
         {
             await File.WriteAllTextAsync(file.Path, BuildSfvManifest());
-            StatusMessage = $"SFV manifest exported to {file.Name}.";
+            StatusMessage = UiText.Format("PanelSfvExported", file.Name);
             TotalProgressText = StatusMessage;
         }
         catch (Exception ex) when (
             ex is IOException or UnauthorizedAccessException)
         {
             _logger.LogWarning(ex, "SFV manifest export failed for {ExportPath}", file.Path);
-            StatusMessage = "SFV manifest could not be exported. Try another location.";
+            StatusMessage = UiText.Get("PanelSfvExportError");
             TotalProgressText = StatusMessage;
         }
     }
@@ -510,13 +510,13 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
         var failed = files.Count(file => file.State == SfvState.Failed);
 
         var outcomes = new List<string>();
-        if (calculated > 0) outcomes.Add($"{calculated} calculated");
-        if (matched > 0) outcomes.Add($"{matched} matched");
-        if (mismatched > 0) outcomes.Add($"{mismatched} mismatched");
-        if (missing > 0) outcomes.Add($"{missing} missing");
-        if (failed > 0) outcomes.Add($"{failed} failed");
+        if (calculated > 0) outcomes.Add(UiText.Format("PanelCalculatedCount", calculated));
+        if (matched > 0) outcomes.Add(UiText.Format("PanelMatchedCount", matched));
+        if (mismatched > 0) outcomes.Add(UiText.Format("PanelMismatchedCount", mismatched));
+        if (missing > 0) outcomes.Add(UiText.Format("PanelMissingCount", missing));
+        if (failed > 0) outcomes.Add(UiText.Format("PanelFailedCount", failed));
 
-        StatusMessage = $"Checksum operation complete — {string.Join(", ", outcomes)}.";
+        StatusMessage = UiText.Format("PanelChecksumsComplete", string.Join(", ", outcomes));
         TotalProgressText = StatusMessage;
     }
 
@@ -540,7 +540,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
     {
         var separator = line.LastIndexOf(' ');
         if (separator <= 0)
-            throw new InvalidDataException($"Invalid SFV entry: {line}");
+            throw new InvalidDataException(UiText.Format("PanelInvalidSfvEntry", line));
 
         return (line[(separator + 1)..], line[..separator].Trim());
     }
@@ -549,7 +549,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
     {
         var separator = line.IndexOfAny([' ', '\t']);
         if (separator <= 0)
-            throw new InvalidDataException($"Invalid checksum entry: {line}");
+            throw new InvalidDataException(UiText.Format("PanelInvalidChecksumEntry", line));
 
         return (line[..separator], line[(separator + 1)..].Trim().TrimStart('*'));
     }
@@ -639,16 +639,16 @@ public partial class SfvFileItemViewModel : ViewModelBase
     /// <summary>Gets a visible label for the checksum state.</summary>
     public string StateLabel => State switch
     {
-        SfvState.Calculated when _invalidCrc => "Calculated only (invalid filename CRC32)",
-        SfvState.Calculated => "Calculated",
-        SfvState.Match => "Match",
-        SfvState.Mismatch => "Mismatch",
-        SfvState.Missing => "Missing",
-        SfvState.Failed => "Error",
-        SfvState.InProgress => "Working",
-        _ when _invalidCrc => "Invalid filename CRC32",
-        _ when !FromManifest && ExpectedHash.Length > 0 => "Filename CRC32",
-        _ => "Pending"
+        SfvState.Calculated when _invalidCrc => UiText.Get("PanelCalculatedInvalidCrc"),
+        SfvState.Calculated => UiText.Get("PanelCalculated"),
+        SfvState.Match => UiText.Get("PanelChecksumMatch"),
+        SfvState.Mismatch => UiText.Get("PanelChecksumMismatch"),
+        SfvState.Missing => UiText.Get("PanelMissing"),
+        SfvState.Failed => UiText.Get("PanelError"),
+        SfvState.InProgress => UiText.Get("PanelWorking"),
+        _ when _invalidCrc => UiText.Get("PanelInvalidCrc"),
+        _ when !FromManifest && ExpectedHash.Length > 0 => UiText.Get("PanelFilenameCrc"),
+        _ => UiText.Get("PanelPending")
     };
 
     /// <summary>Gets the accessible row summary.</summary>
@@ -656,9 +656,9 @@ public partial class SfvFileItemViewModel : ViewModelBase
     {
         get
         {
-            var actual = CanCopyHash ? $", actual {HashValue}" : string.Empty;
+            var actual = CanCopyHash ? UiText.Format("PanelActualHash", HashValue) : string.Empty;
             var expected = State == SfvState.Mismatch && !string.IsNullOrEmpty(ExpectedHash)
-                ? $", expected {ExpectedHash}"
+                ? UiText.Format("PanelExpectedHash", ExpectedHash)
                 : string.Empty;
             return $"{FileName}, {StateLabel}{actual}{expected}";
         }

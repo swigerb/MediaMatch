@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 using MediaMatch.Application.Metadata;
+using MediaMatch.Core.Services;
 #if !MEDIAMATH_TESTS
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -47,9 +48,9 @@ public static class AppEnvironmentReport
         string.Join(
             Environment.NewLine,
             $"Media Match {version}",
-            $"OS: {operatingSystem} ({operatingSystemArchitecture})",
-            $"Process: {processArchitecture}",
-            $".NET: {frameworkDescription}");
+            UiText.Format("ConfigOs", operatingSystem, operatingSystemArchitecture),
+            UiText.Format("ConfigProcess", processArchitecture),
+            UiText.Format("ConfigFramework", frameworkDescription));
 }
 
 /// <summary>
@@ -61,10 +62,70 @@ public partial class AboutViewModel : ViewModelBase
     {
         ArgumentNullException.ThrowIfNull(attributions);
         Attributions = attributions;
+        AttributionSources = attributions.Sources.Select(source => source with
+        {
+            DisplayName = LocalizeLinkText(source.DisplayName),
+            AttributionText = LocalizeAttribution(source.AttributionText),
+            PrimaryLink = LocalizeLink(source.PrimaryLink),
+            SecondaryLink = source.SecondaryLink is null ? null : LocalizeLink(source.SecondaryLink)
+        }).ToArray();
     }
 
     /// <summary>Gets registry-backed metadata attribution for the About page.</summary>
     public AboutAttributionModel Attributions { get; }
+
+    public IReadOnlyList<ProviderAttribution> AttributionSources { get; }
+
+    internal static string LocalizeAttribution(string text)
+    {
+        var localized = text switch
+        {
+            "TV data provided by TVmaze, licensed under CC BY-SA 4.0." => UiText.Get("ConfigTvMazeCredit"),
+            "Movie data from Wikidata, available under CC0 1.0 (public domain)." => UiText.Get("ConfigWikidataCredit"),
+            "Anime data provided by the AniList public API." => UiText.Get("ConfigAniListCredit"),
+            "Anime episode data provided by Jikan, an unofficial MyAnimeList API." => UiText.Get("ConfigJikanCredit"),
+            "Optional BYOK provider: OMDb API." => UiText.Get("ConfigOmdbCredit"),
+            "Optional BYOK provider: TheTVDB. Metadata provided by TheTVDB." => UiText.Get("ConfigTvdbCredit"),
+            "Local metadata read from NFO sidecar files." => UiText.Format("ConfigSidecarCredit", "NFO"),
+            "Local metadata read from XML sidecar files." => UiText.Format("ConfigSidecarCredit", "XML"),
+            "Metadata supplied by AniDB." => UiText.Get("ConfigAniDbCredit"),
+            "This product uses the TMDB API but is not endorsed or certified by TMDB." => UiText.Get("ConfigTmdbCredit"),
+            LocalImdbIndexTerms.Notice => UiText.Get("ConfigImdbCredit"),
+            _ => text
+        };
+
+        // Retain the exact required notices alongside their translations.
+        return localized != text && (text == LocalImdbIndexTerms.Notice ||
+            text == "This product uses the TMDB API but is not endorsed or certified by TMDB.")
+            ? string.Join(Environment.NewLine, localized, text)
+            : localized;
+    }
+
+    private static AttributionLink LocalizeLink(AttributionLink link) => link with
+    {
+        Text = LocalizeLinkText(link.Text),
+        AutomationName = link.AutomationName switch
+        {
+            "TVmaze source API" => UiText.Get("ConfigTvMazeApi"),
+            "MediaMatch project for NFO metadata" => UiText.Format("ConfigMetadataProject", "NFO"),
+            "MediaMatch project for XML metadata" => UiText.Format("ConfigMetadataProject", "XML"),
+            var name when name.EndsWith(" website", StringComparison.Ordinal) =>
+                UiText.Format("ConfigWebsite", LocalizeLinkText(name[..^" website".Length])),
+            var name when name.EndsWith(" source", StringComparison.Ordinal) =>
+                UiText.Format("ConfigSource", name[..^" source".Length]),
+            _ => LocalizeLinkText(link.AutomationName)
+        }
+    };
+
+    private static string LocalizeLinkText(string text) => text switch
+    {
+        "TVmaze license, CC BY-SA 4.0" => UiText.Format("ConfigProviderLicense", "TVmaze", "CC BY-SA 4.0"),
+        "Wikidata license, CC0 1.0" => UiText.Format("ConfigProviderLicense", "Wikidata", "CC0 1.0"),
+        "MediaMatch project" => UiText.Get("ConfigProject"),
+        "IMDb Non-Commercial Datasets" => UiText.Get("ConfigImdbDatasets"),
+        var api when api.EndsWith(" API", StringComparison.Ordinal) => UiText.Format("ConfigApi", api[..^4]),
+        _ => text
+    };
 
     /// <summary>Gets the application name.</summary>
     public string AppName => "Media Match";
@@ -73,9 +134,7 @@ public partial class AboutViewModel : ViewModelBase
     public string Version => AppVersionFormatter.GetDisplayVersion(GetType().Assembly);
 
     /// <summary>Gets the application description text.</summary>
-    public string Description => "An open-source desktop tool for matching TV episodes and movies, " +
-        "reviewing proposed names, and organizing media files with Move, Copy, Hardlink, or Symlink. " +
-        "Preview, validation, and undo keep every change explicit.";
+    public string Description => UiText.Get("ConfigDescription");
 
     /// <summary>Gets non-sensitive application and runtime facts for a bug report.</summary>
     public string EnvironmentSummary => AppEnvironmentReport.Format(
@@ -86,10 +145,10 @@ public partial class AboutViewModel : ViewModelBase
         RuntimeInformation.FrameworkDescription);
 
     /// <summary>Gets the software license name.</summary>
-    public string License => "MIT License";
+    public string License => UiText.Get("ConfigLicense");
 
     /// <summary>Gets the copyright notice.</summary>
-    public string Copyright => $"© {DateTime.Now.Year} Media Match Contributors";
+    public string Copyright => UiText.Format("ConfigCopyright", DateTime.Now.Year);
 
     /// <summary>Gets the GitHub repository URL.</summary>
     public string GitHubUrl => "https://github.com/swigerb/MediaMatch";
@@ -115,11 +174,11 @@ public partial class AboutViewModel : ViewModelBase
         try
         {
             Clipboard.SetContent(package);
-            CopyStatus = "Version and environment copied.";
+            CopyStatus = UiText.Get("ConfigEnvironmentCopied");
         }
         catch (COMException)
         {
-            CopyStatus = "Could not copy version and environment. Check the clipboard and try again.";
+            CopyStatus = UiText.Get("ConfigEnvironmentCopyFailed");
         }
     }
 #endif

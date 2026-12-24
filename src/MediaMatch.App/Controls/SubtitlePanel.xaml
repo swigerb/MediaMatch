@@ -1,4 +1,5 @@
 <UserControl
+    x:Uid="SubtitlePanelSubtitleDropArea"
     x:Class="MediaMatch.App.Controls.SubtitlePanel"
     MinHeight="520"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -61,6 +62,7 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <TextBox
+                x:Uid="SubtitlePanelSearchTextBox"
                 x:Name="SearchTextBox"
                 Grid.Row="0"
                 Grid.Column="0"
@@ -72,6 +74,7 @@
                 MinWidth="260" />
 
             <ComboBox
+                x:Uid="SubtitlePanelLanguageSelector"
                 x:Name="LanguageSelector"
                 Grid.Row="0"
                 Grid.Column="1"
@@ -83,6 +86,7 @@
                 MinWidth="140" />
 
             <Button
+                x:Uid="SubtitlePanelUseLoadedFilesButton"
                 x:Name="UseLoadedFilesButton"
                 Grid.Row="0"
                 Grid.Column="2"
@@ -92,11 +96,12 @@
                 AutomationProperties.AutomationId="UseLoadedSubtitleFilesButton">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE8B7;" FontSize="14" />
-                    <TextBlock Text="Use Loaded Files" />
+                    <TextBlock x:Uid="SubtitlePanelTextBlockUseLoadedFiles" Text="Use Loaded Files" />
                 </StackPanel>
             </Button>
 
             <Button
+                x:Uid="SubtitlePanelFindSubtitlesButton"
                 x:Name="FindSubtitlesButton"
                 Grid.Row="0"
                 Grid.Column="3"
@@ -107,7 +112,7 @@
                 Style="{ThemeResource AccentButtonStyle}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE11A;" FontSize="14" />
-                    <TextBlock Text="Find" />
+                    <TextBlock x:Uid="SubtitlePanelTextBlockFind" Text="Find" />
                 </StackPanel>
             </Button>
         </Grid>
@@ -120,6 +125,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBox
+                x:Uid="SubtitlePanelSubtitleDestinationPath"
                 Header="Save to"
                 Text="{x:Bind ViewModel.DestinationDisplayText, Mode=OneWay}"
                 IsReadOnly="True"
@@ -130,6 +136,7 @@
                 AutomationProperties.HelpText="Defaults to the source video's folder. Choose a custom folder to override it."
                 AutomationProperties.AutomationId="SubtitleDestinationPath" />
             <Button
+                x:Uid="SubtitlePanelUseSubtitleSourceFolderButton"
                 Grid.Column="1"
                 Margin="0,28,0,0"
                 Content="Use source folder"
@@ -138,6 +145,7 @@
                 AutomationProperties.Name="Use the source video folder"
                 AutomationProperties.AutomationId="UseSubtitleSourceFolderButton" />
             <Button
+                x:Uid="SubtitlePanelChooseSubtitleFolderButton"
                 Grid.Column="2"
                 Margin="0,28,0,0"
                 Content="Choose folder…"
@@ -149,6 +157,7 @@
         <!-- One configuration or request notice for the active search. -->
         <StackPanel Grid.Row="2" Spacing="4" Margin="12,0">
             <InfoBar
+                x:Uid="SubtitlePanelInfoBarOpenSubtitlesAPIKeyRequired"
                 IsOpen="{x:Bind ViewModel.NeedsLogin, Mode=OneWay}"
                 IsClosable="False"
                 Severity="Warning"
@@ -156,6 +165,7 @@
                 Message="Add an OpenSubtitles API key before searching loaded files or manual queries.">
                 <InfoBar.ActionButton>
                     <Button
+                        x:Uid="SubtitlePanelOpenSubtitleApiKeySettingsButton"
                         Content="Open API key settings"
                         Command="{x:Bind ViewModel.OpenSettingsCommand}"
                         AutomationProperties.Name="Open API key settings"
@@ -163,6 +173,7 @@
                 </InfoBar.ActionButton>
             </InfoBar>
             <InfoBar
+                x:Uid="SubtitlePanelSubtitleFailureInfoBar"
                 x:Name="SubtitleFailureInfoBar"
                 IsOpen="{x:Bind ViewModel.HasSearchFailure, Mode=OneWay}"
                 IsClosable="False"
@@ -171,6 +182,7 @@
                 Message="{x:Bind ViewModel.SearchFailureMessage, Mode=OneWay}">
                 <InfoBar.ActionButton>
                     <Button
+                        x:Uid="SubtitlePanelFixSubtitleApiKeyButton"
                         Content="Open API key settings"
                         Visibility="{x:Bind ViewModel.SearchFailureRequiresConfiguration, Mode=OneWay}"
                         Command="{x:Bind ViewModel.OpenSettingsCommand}"
@@ -188,6 +200,7 @@
                 Margin="12,0">
         <Grid>
             <ListView
+                x:Uid="SubtitlePanelSubtitleResultsList"
                 ItemsSource="{x:Bind ViewModel.Results, Mode=OneTime}"
                 Visibility="{x:Bind ViewModel.HasResults, Mode=OneWay}"
                 SelectionMode="None"
@@ -204,9 +217,9 @@
                                 <ColumnDefinition Width="80" />
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Width="32" />
-                            <TextBlock Grid.Column="1" Text="Title" FontWeight="SemiBold" Style="{ThemeResource CaptionTextBlockStyle}" />
-                            <TextBlock Grid.Column="2" Text="Language" FontWeight="SemiBold" Style="{ThemeResource CaptionTextBlockStyle}" />
-                            <TextBlock Grid.Column="3" Text="Count" FontWeight="SemiBold" Style="{ThemeResource CaptionTextBlockStyle}" />
+                            <TextBlock x:Uid="SubtitlePanelTextBlockTitle" Grid.Column="1" Text="Title" FontWeight="SemiBold" Style="{ThemeResource CaptionTextBlockStyle}" />
+                            <TextBlock x:Uid="SubtitlePanelTextBlockLanguage" Grid.Column="2" Text="Language" FontWeight="SemiBold" Style="{ThemeResource CaptionTextBlockStyle}" />
+                            <TextBlock x:Uid="SubtitlePanelTextBlockCount" Grid.Column="3" Text="Count" FontWeight="SemiBold" Style="{ThemeResource CaptionTextBlockStyle}" />
                         </Grid>
                     </DataTemplate>
                 </ListView.HeaderTemplate>
@@ -268,6 +281,7 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Button
+                x:Uid="SubtitlePanelDownloadSelectedSubtitlesButton"
                 Grid.Column="0"
                 Command="{x:Bind ViewModel.DownloadSelectedCommand}"
                 AutomationProperties.Name="Download selected subtitles"
@@ -275,7 +289,7 @@
                 ToolTipService.ToolTip="Choose a destination folder and select at least one subtitle.">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE118;" FontSize="14" />
-                    <TextBlock Text="Download Selected" />
+                    <TextBlock x:Uid="SubtitlePanelTextBlockDownloadSelected" Text="Download Selected" />
                 </StackPanel>
             </Button>
             <TextBlock

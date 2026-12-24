@@ -27,6 +27,7 @@ public sealed partial class LogViewerDialog : ContentDialog
     {
         ViewModel = new LogViewerViewModel();
         InitializeComponent();
+        AutomationProperties.SetAutomationId(this, "LogsDiagnosticsDialog");
         LogListView.ItemsSource = ViewModel.LogEntries;
         TraceListView.ItemsSource = ViewModel.TraceEntries;
 
@@ -197,13 +198,13 @@ public sealed partial class LogViewerDialog : ContentDialog
         {
             case DiagnosticsExportStatus.Succeeded:
                 ExportStatusText.Text =
-                    $"Exported to {Path.GetFileName(result.Path)}";
+                    UiText.Format("ReviewDiagnosticsExported", Path.GetFileName(result.Path));
                 break;
             case DiagnosticsExportStatus.Failed:
                 Log.Warning(
                     result.Exception,
                     "Failed to export diagnostics");
-                ExportStatusText.Text = "Export failed";
+                ExportStatusText.Text = UiText.Get("ReviewDiagnosticsExportFailed");
                 break;
             case DiagnosticsExportStatus.Cancelled:
                 break;
@@ -226,12 +227,12 @@ public sealed partial class LogViewerDialog : ContentDialog
             if (!await Launcher.LaunchFileAsync(file))
                 throw new IOException($"Windows could not open {Path.GetFileName(path)}.");
 
-            ExportStatusText.Text = $"Opened {Path.GetFileName(path)}";
+            ExportStatusText.Text = UiText.Format("ReviewDiagnosticsOpened", Path.GetFileName(path));
         }
         catch (Exception ex)
         {
             Log.Warning(ex, "Failed to open exported diagnostics file");
-            ExportStatusText.Text = "Could not open exported file";
+            ExportStatusText.Text = UiText.Get("ReviewDiagnosticsOpenError");
         }
 
         LiveRegionAnnouncer.Raise(ExportStatusText, ExportStatusText.Text);
@@ -258,7 +259,7 @@ public sealed partial class LogViewerDialog : ContentDialog
                 SuggestedFileName =
                     $"MediaMatch_Diagnostics_{DateTimeOffset.Now:yyyyMMdd_HHmmss}"
             };
-            picker.FileTypeChoices.Add("Text document", [".txt"]);
+            picker.FileTypeChoices.Add(UiText.Get("ReviewTextDocument"), [".txt"]);
 
             var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
             WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);

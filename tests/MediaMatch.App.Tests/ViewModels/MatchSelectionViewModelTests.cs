@@ -746,11 +746,14 @@ public sealed class MatchSelectionViewModelTests
     public void SelectedMediaType_UnavailableProvider_InvalidatesSelection()
     {
         var sut = CreateProviderIdViewModel(MediaType.Unknown);
-        sut.SelectedMediaTypeName = "Movie";
+        sut.SelectedMediaTypeIndex.Should().Be(-1);
+        sut.SelectedMediaTypeIndex = 0;
+        sut.SelectedMediaTypeName.Should().Be("Movie");
         sut.SelectedProviderName = "Wikidata";
         sut.ProviderId = "42";
 
-        sut.SelectedMediaTypeName = "TV";
+        sut.SelectedMediaTypeIndex = 1;
+        sut.SelectedMediaTypeName.Should().Be("TV");
 
         sut.SelectedProviderName.Should().BeNull();
         sut.ProviderNames.Should().NotContain("Wikidata");

@@ -65,8 +65,8 @@ public sealed class NativeConsoleInteraction : ICommandInteraction
                 var dialog = CreateDialog(
                     ConsoleInteractionPresentation.ConfirmationTitle(prompt),
                     prompt,
-                    "Cancel");
-                dialog.PrimaryButtonText = "Confirm";
+                    ConsoleInteractionPresentation.Text("ConsoleCancel", "Cancel"));
+                dialog.PrimaryButtonText = ConsoleInteractionPresentation.Text("ConsoleConfirm", "Confirm");
                 dialog.DefaultButton = defaultValue
                     ? ContentDialogButton.Primary
                     : ContentDialogButton.Close;
@@ -109,8 +109,10 @@ public sealed class NativeConsoleInteraction : ICommandInteraction
                 });
                 content.Children.Add(list);
 
-                var dialog = CreateDialog("Select a match", null, "Cancel", content);
-                dialog.PrimaryButtonText = "Select";
+                var dialog = CreateDialog(
+                    ConsoleInteractionPresentation.Text("ConsoleSelectMatch", "Select a match"),
+                    null, ConsoleInteractionPresentation.Text("ConsoleCancel", "Cancel"), content);
+                dialog.PrimaryButtonText = ConsoleInteractionPresentation.Text("ConsoleSelect", "Select");
                 dialog.DefaultButton = ContentDialogButton.Primary;
                 var selectedByDoubleTap = false;
                 list.DoubleTapped += (_, args) =>

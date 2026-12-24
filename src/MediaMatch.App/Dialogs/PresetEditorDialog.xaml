@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentDialog
+    x:Uid="PresetEditorDialogContentDialogEditPreset"
     x:Class="MediaMatch.App.Dialogs.PresetEditorDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -21,6 +22,7 @@
     </ContentDialog.Resources>
 
     <ScrollViewer
+        x:Uid="PresetEditorDialogPresetEditorScrollViewer"
         x:Name="PresetEditorScrollViewer"
         BringIntoViewOnFocusChange="True"
         HorizontalScrollBarVisibility="Disabled"
@@ -33,10 +35,12 @@
             <!-- Name -->
             <StackPanel Spacing="4">
                 <TextBlock
+                    x:Uid="PresetEditorDialogTextBlockName"
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Name" />
                 <TextBox
+                    x:Uid="PresetEditorDialogPresetNameTextBox"
                     x:Name="PresetNameTextBox"
                     Text="{x:Bind ViewModel.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     PlaceholderText="e.g., TV Shows → Plex"
@@ -55,6 +59,7 @@
             <!-- Input Folder -->
             <StackPanel Spacing="4">
                 <TextBlock
+                    x:Uid="PresetEditorDialogTextBlockInputFolder"
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Input Folder" />
@@ -64,12 +69,14 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBox
+                        x:Uid="PresetEditorDialogPresetInputFolder"
                         Grid.Column="0"
                         Text="{x:Bind ViewModel.InputFolder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                         PlaceholderText="Source folder path"
                         AutomationProperties.Name="Input folder path"
                         AutomationProperties.AutomationId="PresetInputFolder" />
                     <Button
+                        x:Uid="PresetEditorDialogBrowsePresetInputFolder"
                         Grid.Column="1"
                         MinWidth="32"
                         MinHeight="32"
@@ -83,10 +90,12 @@
             <!-- Include Filter -->
             <StackPanel Spacing="4">
                 <TextBlock
+                    x:Uid="PresetEditorDialogTextBlockIncludeFilter"
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Include Filter" />
                 <TextBox
+                    x:Uid="PresetEditorDialogPresetIncludeFilter"
                     Text="{x:Bind ViewModel.IncludeFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     PlaceholderText="*.mkv, *.mp4"
                     AutomationProperties.Name="Include filter pattern"
@@ -96,10 +105,12 @@
             <!-- Exclude Directories -->
             <StackPanel Spacing="4">
                 <TextBlock
+                    x:Uid="PresetEditorDialogTextBlockExcludeDirectories"
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Exclude Directories" />
                 <TextBox
+                    x:Uid="PresetEditorDialogPresetExcludeDirectories"
                     Text="{x:Bind ViewModel.ExcludeDirectories, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     PlaceholderText="Samples, Extras"
                     AutomationProperties.Name="Excluded directory names"
@@ -109,6 +120,7 @@
             <!-- Expression / Rename Pattern -->
             <StackPanel Spacing="4">
                 <TextBlock
+                    x:Uid="PresetEditorDialogTextBlockExpressionRenamePattern"
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Expression / Rename Pattern" />
@@ -118,6 +130,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBox
+                        x:Uid="PresetEditorDialogRenamePatternTextBox"
                         x:Name="RenamePatternTextBox"
                         Grid.Column="0"
                         Text="{x:Bind ViewModel.RenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -126,6 +139,7 @@
                         AutomationProperties.Name="Rename expression pattern"
                         AutomationProperties.AutomationId="PresetRenamePattern" />
                     <Button
+                        x:Uid="PresetEditorDialogEditPresetExpression"
                         Grid.Column="1"
                         Click="EditExpression_Click"
                         Content="Edit Expression…"
@@ -160,10 +174,12 @@
                     CornerRadius="6">
                     <StackPanel Spacing="2">
                         <TextBlock
+                            x:Uid="PresetEditorDialogTextBlockSampleOutput"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Style="{StaticResource CaptionTextBlockStyle}"
                             Text="Sample output" />
                         <TextBlock
+                            x:Uid="PresetEditorDialogPresetExpressionPreview"
                             FontFamily="Cascadia Code, Consolas, Courier New"
                             IsTextSelectionEnabled="True"
                             Text="{x:Bind ViewModel.RenamePatternPreview, Mode=OneWay}"
@@ -176,13 +192,14 @@
 
             <!-- Options Expander -->
             <Expander
+                x:Uid="PresetEditorDialogPresetOptionsExpander"
                 HorizontalAlignment="Stretch"
                 HorizontalContentAlignment="Stretch"
                 IsExpanded="False"
                 AutomationProperties.Name="Advanced options"
                 AutomationProperties.AutomationId="PresetOptionsExpander">
                 <Expander.Header>
-                    <TextBlock Text="Options" />
+                    <TextBlock x:Uid="PresetEditorDialogTextBlockOptions" Text="Options" />
                 </Expander.Header>
                 <Expander.Content>
                     <StackPanel Margin="0,4,0,12" Spacing="12">
@@ -190,6 +207,7 @@
                         <!-- Datasource -->
                         <StackPanel Spacing="4">
                             <TextBlock
+                                x:Uid="PresetEditorDialogTextBlockDatasource"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Text="Datasource" />
@@ -218,6 +236,7 @@
                                 </Button.Flyout>
                             </Button>
                             <InfoBar
+                                x:Uid="PresetEditorDialogInfoBarDatasourceRecovered"
                                 IsClosable="False"
                                 IsOpen="{x:Bind ViewModel.HasDatasourceRecovery, Mode=OneWay}"
                                 Severity="Warning"
@@ -228,10 +247,12 @@
                         <!-- Language -->
                         <StackPanel Spacing="4">
                             <TextBlock
+                                x:Uid="PresetEditorDialogTextBlockLanguage"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Text="Language" />
                             <local:PresetEditorComboBox
+                                x:Uid="PresetEditorDialogPresetLanguage"
                                 HorizontalAlignment="Stretch"
                                 ItemsSource="{x:Bind ViewModel.LanguageOptions, Mode=OneTime}"
                                 SelectedIndex="{x:Bind ViewModel.SelectedLanguageIndex, Mode=TwoWay}"
@@ -242,10 +263,12 @@
                         <!-- Episode Order -->
                         <StackPanel Spacing="4">
                             <TextBlock
+                                x:Uid="PresetEditorDialogTextBlockEpisodeOrder"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Text="Episode Order" />
                             <local:PresetEditorComboBox
+                                x:Uid="PresetEditorDialogPresetEpisodeOrder"
                                 HorizontalAlignment="Stretch"
                                 ItemsSource="{x:Bind ViewModel.EpisodeOrderOptions, Mode=OneTime}"
                                 SelectedIndex="{x:Bind ViewModel.SelectedEpisodeOrderIndex, Mode=TwoWay}"
@@ -256,10 +279,12 @@
                         <!-- Match Mode -->
                         <StackPanel Spacing="4">
                             <TextBlock
+                                x:Uid="PresetEditorDialogTextBlockMatchMode"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Text="Match Mode" />
                             <local:PresetEditorComboBox
+                                x:Uid="PresetEditorDialogPresetMatchMode"
                                 HorizontalAlignment="Stretch"
                                 ItemsSource="{x:Bind ViewModel.MatchModeOptions, Mode=OneTime}"
                                 SelectedIndex="{x:Bind ViewModel.SelectedMatchModeIndex, Mode=TwoWay}"
@@ -270,10 +295,12 @@
                         <!-- Rename Action -->
                         <StackPanel Spacing="4">
                             <TextBlock
+                                x:Uid="PresetEditorDialogTextBlockRenameAction"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Text="Rename Action" />
                             <local:PresetEditorComboBox
+                                x:Uid="PresetEditorDialogPresetRenameAction"
                                 HorizontalAlignment="Stretch"
                                 ItemsSource="{x:Bind ViewModel.RenameActionOptions, Mode=OneTime}"
                                 SelectedIndex="{x:Bind ViewModel.SelectedRenameActionIndex, Mode=TwoWay}"
@@ -288,10 +315,12 @@
             <!-- Keyboard Shortcut -->
             <StackPanel Spacing="4">
                 <TextBlock
+                    x:Uid="PresetEditorDialogTextBlockKeyboardShortcut"
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Keyboard Shortcut" />
                 <local:PresetEditorComboBox
+                    x:Uid="PresetEditorDialogPresetKeyboardShortcutComboBox"
                     x:Name="PresetKeyboardShortcutComboBox"
                     MaxDropDownHeight="192"
                     ItemsSource="{x:Bind ViewModel.KeyboardShortcutOptions, Mode=OneTime}"
@@ -314,6 +343,7 @@
             <!-- Output Folder -->
             <StackPanel Spacing="4">
                 <TextBlock
+                    x:Uid="PresetEditorDialogTextBlockOutputFolder"
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Output Folder" />
@@ -323,12 +353,14 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBox
+                        x:Uid="PresetEditorDialogPresetOutputFolder"
                         Grid.Column="0"
                         Text="{x:Bind ViewModel.OutputFolder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                         PlaceholderText="Target output folder path"
                         AutomationProperties.Name="Output folder path"
                         AutomationProperties.AutomationId="PresetOutputFolder" />
                     <Button
+                        x:Uid="PresetEditorDialogBrowsePresetOutputFolder"
                         Grid.Column="1"
                         MinWidth="32"
                         MinHeight="32"
