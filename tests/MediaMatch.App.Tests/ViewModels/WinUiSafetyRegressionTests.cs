@@ -4237,6 +4237,26 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void ExplorerLaunch_StartsLoadingAfterHomeSubscribesToItsStatus()
+    {
+        var app = Regex.Replace(Read("src/MediaMatch.App/App.xaml.cs"), @"\s+", string.Empty);
+        var window = Regex.Replace(
+            Read("src/MediaMatch.App/MainWindow.xaml.cs"),
+            @"\s+",
+            string.Empty);
+
+        // A startup load that settles before HomePage.Loaded is baselined, not announced.
+        app.Should().Contain(
+            "awaitMainWindow.WhenCurrentPageLoadedAsync();" +
+            "awaitGetService<HomeViewModel>().AddExplorerSelectionAsync(paths);");
+        window.Should()
+            .Contain("if(NavFrame.ContentisnotFrameworkElementpage||page.IsLoaded)return;")
+            .And.Contain("newTaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)")
+            .And.Contain("page.Loaded+=OnLoaded;")
+            .And.Contain("page.Loaded-=OnLoaded;");
+    }
+
+    [Fact]
     public void HomeStatusAnnouncements_HaveOneExplicitLiveRegionOwner()
     {
         var document = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));

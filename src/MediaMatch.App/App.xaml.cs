@@ -109,6 +109,9 @@ public partial class App : Microsoft.UI.Xaml.Application
         if (!startupSettings.LoadFailed && !startupSettings.CredentialRecoveryOccurred &&
             Environment.GetCommandLineArgs() is [_, "--explorer", .. var paths])
         {
+            // Rename announces a load it watched start and finish; a load that settles before
+            // the page subscribes would be silent for screen reader users.
+            await MainWindow.WhenCurrentPageLoadedAsync();
             await GetService<HomeViewModel>().AddExplorerSelectionAsync(paths);
         }
     }

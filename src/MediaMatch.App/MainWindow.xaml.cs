@@ -516,6 +516,30 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
+    /// Completes after the current page has loaded and attached its status handlers, so work
+    /// started afterwards is observed from its busy state to its result.
+    /// </summary>
+    public async Task WhenCurrentPageLoadedAsync()
+    {
+        if (NavFrame.Content is not FrameworkElement page || page.IsLoaded)
+            return;
+
+        var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnLoaded(object sender, RoutedEventArgs e) => loaded.TrySetResult();
+        page.Loaded += OnLoaded;
+        try
+        {
+            // Loaded always follows navigation in an activated window; the delay only keeps a
+            // startup Explorer selection from waiting forever if that ever stops being true.
+            await Task.WhenAny(loaded.Task, Task.Delay(TimeSpan.FromSeconds(10)));
+        }
+        finally
+        {
+            page.Loaded -= OnLoaded;
+        }
+    }
+
+    /// <summary>
     /// Programmatically navigates to the Settings page.
     /// </summary>
     public void NavigateToSettings()
