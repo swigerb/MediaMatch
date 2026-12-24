@@ -14,7 +14,7 @@ on that GitHub release):
 | --- | --- |
 | `MediaMatch-<version>.msixupload` | The package to upload in Partner Center (bundle plus both symbol packages). |
 | `MediaMatch-<version>.msixbundle` | The same bundle without symbols, for installed validation. |
-| `MediaMatch-1.1.0-store-listing.zip` | The listing folder: one CSV and the PNG screenshots. Unzip it before importing. |
+| `MediaMatch-1.1.1-store-listing.zip` | The listing folder: one CSV and the PNG screenshots. Unzip it before importing. |
 | `store-build-evidence.json`, `qualification.json` | Source commit, run, identity and SHA-256 of every file. |
 | `SHA256SUMS.store.txt` | Checksums of everything above. |
 
@@ -41,18 +41,18 @@ straight from a checkout.
    stops on a mismatch, so a mistyped value cannot produce an uploadable package.
 
    ```powershell
-   gh workflow run store-package.yml --repo swigerb/MediaMatch --ref master -f release_tag=v1.1.0
+   gh workflow run store-package.yml --repo swigerb/MediaMatch --ref master -f store_version=1.1.1.0
    ```
 
 ## Submit
 
-1. Download the `.msixupload` and the listing zip from the release (or the run artifact), check them
-   against `SHA256SUMS.store.txt`, and unzip the listing folder.
+1. Use only the upload promoted by [Store qualification](store-qualification.md). A build-only
+   artifact is not qualified. Verify the listing ZIP against `SHA256SUMS.store.txt` and unzip it.
 2. In Partner Center create or open the submission for Media Match.
 3. **Packages:** upload `MediaMatch-<version>.msixupload`. Confirm that x64 and ARM64 are both listed.
    The first submission used `1.0.0.0`; never overwrite it with a diagnostic build.
 4. **Store listings > English (United States) > Import listings > Import folder:** choose the
-   unzipped `MediaMatch-1.1.0-store-listing` folder. Fix anything the import reports; nothing is
+   unzipped `MediaMatch-1.1.1-store-listing` folder. Fix anything the import reports; nothing is
    saved until every error is resolved. Check the description, screenshots and captions once.
 5. **Properties:** category **Utilities & tools** (no subcategory needed). Select **Yes** for access
    to personal information: paths can contain names and online lookup providers see the IP address.

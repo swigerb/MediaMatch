@@ -7,7 +7,7 @@
 > performs every Partner Center step ([runbook](store-submission.md)).
 
 The source of truth for the English (United States) listing is
-`store-submission/listing-imports/1.1.0/MediaMatch-1.1.0-store-listing/`: one CSV
+`store-submission/listing-imports/1.1.1/MediaMatch-1.1.1-store-listing/`: one CSV
 with the exported `Field,ID,Type (Type),default,en-us` columns plus the PNG
 screenshots under `screenshots/`. In Partner Center choose **Store listings >
 English (United States) > Import listings > Import folder** and select that folder
@@ -27,7 +27,7 @@ claims.
 | Publisher display name | MightyB — confirm against Product identity before the first upload. |
 | Package identity, Store ID, PFN and version | Supplied by the owner as repository variables; see [Submit Media Match to the Microsoft Store](store-submission.md#one-time-setup). Do not infer values. |
 | Short description, description, features, search terms | In the CSV. Plain text, no URLs or HTML. |
-| What's new | The 1.1 CSV includes `ReleaseNotes` for File Explorer, match selection and row editing. Confirm these on the installed package before submission. |
+| What's new | The 1.1.1 CSV includes `ReleaseNotes` for File Explorer, row editing and the Local IMDb selection fix. Confirm these on the installed package before submission. |
 | Category | Suggested: Utilities and tools, if available in Partner Center; owner to confirm the exact category and any subcategory. |
 | Listing language | English (United States) only. No other localization is claimed. |
 | Windows requirement | Windows 11 x64 or ARM64. The Store manifest declares `Windows.Desktop` minimum `10.0.22000.0`. |

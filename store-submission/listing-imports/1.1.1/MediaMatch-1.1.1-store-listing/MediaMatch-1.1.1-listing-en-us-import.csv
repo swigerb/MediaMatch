@@ -1,0 +1,50 @@
+Field,ID,Type (Type),default,en-us
+Description,2,Text,,"Rename and organize movies, TV episodes and anime on Windows 11. Media Match shows every proposed name beside the original so you can review changes before applying them.
+
+Drag in files and folders, or right-click them in File Explorer and choose Open in Media Match. Choose Match when you're ready. Compare titles, posters, years and episode details. Search by title or choose a series for several episodes at once.
+
+Use presets for Plex and Jellyfin, or build your own naming pattern with a live preview. Edit individual filenames, resolve conflicts and test the plan without changing files. Apply only the rows you select. Revert a batch or individual files from History.
+
+No account or API key is required for basic matching. Use NFO or XML files next to your videos to match offline. Online matching sends queries such as titles, years and IDs to metadata providers. Settings and logs stay on your PC.
+
+Media Match is free and open source under the MIT license. TV data provided by TVmaze, licensed under CC BY-SA 4.0. Movie data from Wikidata, available under CC0 1.0 (public domain). Anime data provided by the AniList public API and by Jikan, an unofficial MyAnimeList API. This product uses the TMDB API but is not endorsed or certified by TMDB."
+ReleaseNotes,3,Text,,"Open files and folders from File Explorer, compare matches by year and press F2 to edit individual filenames. Review match now keeps your Local IMDb selection and previews the movie you chose, even when two movies share a title."
+Title,4,Text,,Media Match
+ShortDescription,8,Text,,"Rename movies, TV episodes and anime in batches. Preview names, resolve conflicts and undo changes from History."
+DevStudio,9,Text,,MightyB
+CopyrightTrademarkInformation,12,Text,,Copyright (c) 2025-2026 MediaMatch Contributors. MIT License. Plex and Jellyfin are trademarks of their respective owners.
+DesktopScreenshot1,100,Relative path (or URL to file in Partner Center),,MediaMatch-1.1.1-store-listing/screenshots/01-rename-review-light.png
+DesktopScreenshot2,101,Relative path (or URL to file in Partner Center),,MediaMatch-1.1.1-store-listing/screenshots/02-rename-review-dark.png
+DesktopScreenshot3,102,Relative path (or URL to file in Partner Center),,MediaMatch-1.1.1-store-listing/screenshots/03-test-plan-no-files-changed-light.png
+DesktopScreenshot4,103,Relative path (or URL to file in Partner Center),,MediaMatch-1.1.1-store-listing/screenshots/04-rename-conflict-light.png
+DesktopScreenshot5,104,Relative path (or URL to file in Partner Center),,MediaMatch-1.1.1-store-listing/screenshots/05-batch-complete-revert-light.png
+DesktopScreenshot6,105,Relative path (or URL to file in Partner Center),,MediaMatch-1.1.1-store-listing/screenshots/06-history-revert-light.png
+DesktopScreenshot7,106,Relative path (or URL to file in Partner Center),,MediaMatch-1.1.1-store-listing/screenshots/07-presets-flyout-light.png
+DesktopScreenshot8,107,Relative path (or URL to file in Partner Center),,MediaMatch-1.1.1-store-listing/screenshots/08-tools-filter-light.png
+DesktopScreenshot9,108,Relative path (or URL to file in Partner Center),,MediaMatch-1.1.1-store-listing/screenshots/09-settings-providers-light.png
+DesktopScreenshot10,109,Relative path (or URL to file in Partner Center),,MediaMatch-1.1.1-store-listing/screenshots/10-command-console-light.png
+DesktopScreenshotCaption1,150,Text,,Review proposed names beside the original files before applying changes.
+DesktopScreenshotCaption2,151,Text,,Review the same batch in dark mode.
+DesktopScreenshotCaption3,152,Text,,Test Plan checks the selected files without changing them.
+DesktopScreenshotCaption4,153,Text,,"Resolve a conflict by editing the name, changing folders, numbering, replacing or skipping the file."
+DesktopScreenshotCaption5,154,Text,,Review a completed batch and revert it if needed.
+DesktopScreenshotCaption6,155,Text,,Revert a session or selected files from Rename History.
+DesktopScreenshotCaption7,156,Text,,Choose a preset for Plex or Jellyfin or create your own.
+DesktopScreenshotCaption8,157,Text,,Filter files by type and see what Media Match detected in a filename.
+DesktopScreenshotCaption9,158,Text,,Choose metadata providers and configure offline matching.
+DesktopScreenshotCaption10,159,Text,,Run a scan from the built-in command console.
+Feature1,700,Text,,Open files and folders from the Windows 11 File Explorer menu
+Feature2,701,Text,,"Match movies, TV episodes and anime without an account or API key"
+Feature3,702,Text,,Use local NFO and XML files for offline matching
+Feature4,703,Text,,Search by title or choose a series for multiple episodes
+Feature5,704,Text,,Preview names with presets for Plex and Jellyfin or create a custom format
+Feature6,705,Text,,Edit individual filenames and resolve conflicts before applying changes
+Feature7,706,Text,,Test the whole plan without changing files
+Feature8,707,Text,,Revert a batch or selected files from History
+SearchTerm1,900,Text,,rename files
+SearchTerm2,901,Text,,media renamer
+SearchTerm3,902,Text,,TV episode renamer
+SearchTerm4,903,Text,,movie file organizer
+SearchTerm5,904,Text,,batch rename
+SearchTerm6,905,Text,,NFO metadata
+SearchTerm7,906,Text,,file organizer
