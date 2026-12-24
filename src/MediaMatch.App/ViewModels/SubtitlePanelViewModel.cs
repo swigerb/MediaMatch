@@ -63,6 +63,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DestinationDisplayText))]
     [NotifyPropertyChangedFor(nameof(HasSourceVideo))]
+    [NotifyCanExecuteChangedFor(nameof(UseSourceFolderCommand))]
     public partial string SourceVideoPath { get; private set; } = string.Empty;
 
     /// <summary>Gets the latest actionable subtitle provider failure.</summary>
@@ -262,10 +263,29 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
     {
         ArgumentNullException.ThrowIfNull(provider);
         _loadedFilesProvider = provider;
+        NotifyLoadedFilesChanged();
     }
 
     /// <summary>Notifies the panel that the loaded Rename files changed.</summary>
     public void NotifyLoadedFilesChanged() => UseLoadedFilesCommand.NotifyCanExecuteChanged();
+
+    // Enabled only when Rename holds a supported video, so the button never answers with
+    // guidance that a screen reader would not hear. Existence is checked when it runs.
+    private bool CanUseLoadedFiles()
+    {
+        if (_loadedFilesProvider is null)
+            return false;
+
+        try
+        {
+            return _loadedFilesProvider().Any(MediaFileDiscovery.IsSupportedVideo);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Loaded Rename files could not be read for subtitle search");
+            return false;
+        }
+    }
 
     /// <summary>Loads supported videos dropped directly on the Subtitles panel.</summary>
     public async Task LoadDroppedVideosAsync(IReadOnlyList<string> paths)
@@ -335,7 +355,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
             SearchMode.Query);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanUseLoadedFiles))]
     private async Task UseLoadedFilesAsync()
     {
         var paths = GetLoadedFilePaths();
@@ -695,7 +715,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         SearchFailureMessage = message;
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasSourceVideo))]
     private void UseSourceFolder()
     {
         if (_sourceVideoPaths.Count == 0)

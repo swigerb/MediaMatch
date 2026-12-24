@@ -5537,11 +5537,17 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SubtitlePanelTextBlockUseLoadedFiles.Text" xml:space="preserve">
     <value>Geladene Dateien verwenden</value>
   </data>
+  <data name="SubtitlePanelUseLoadedFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Sucht mit den unter „Umbenennen“ geladenen Videodateien. Verfügbar, sobald Sie unter „Umbenennen“ ein Video laden.</value>
+  </data>
   <data name="SubtitlePanelUseLoadedFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>In „Umbenennen“ geladene Dateien verwenden</value>
   </data>
   <data name="SubtitlePanelUseSubtitleSourceFolderButton.Content" xml:space="preserve">
     <value>Quellordner verwenden</value>
+  </data>
+  <data name="SubtitlePanelUseSubtitleSourceFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Speichert Untertitel neben ihren Quellvideos. Verfügbar, nachdem Sie mit geladenen oder abgelegten Videos gesucht haben.</value>
   </data>
   <data name="SubtitlePanelUseSubtitleSourceFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ordner des Quellvideos verwenden</value>

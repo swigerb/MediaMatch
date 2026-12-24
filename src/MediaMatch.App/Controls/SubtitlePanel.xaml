@@ -93,6 +93,7 @@
                 VerticalAlignment="Bottom"
                 Command="{x:Bind ViewModel.UseLoadedFilesCommand}"
                 AutomationProperties.Name="Use files loaded in Rename"
+                AutomationProperties.HelpText="Searches with the video files loaded in Rename. Available after you load a video in Rename."
                 AutomationProperties.AutomationId="UseLoadedSubtitleFilesButton">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE8B7;" FontSize="14" />
@@ -141,8 +142,8 @@
                 Margin="0,28,0,0"
                 Content="Use source folder"
                 Command="{x:Bind ViewModel.UseSourceFolderCommand}"
-                IsEnabled="{x:Bind ViewModel.HasSourceVideo, Mode=OneWay}"
                 AutomationProperties.Name="Use the source video folder"
+                AutomationProperties.HelpText="Saves subtitles next to their source videos. Available after you search with loaded or dropped videos."
                 AutomationProperties.AutomationId="UseSubtitleSourceFolderButton" />
             <Button
                 x:Uid="SubtitlePanelChooseSubtitleFolderButton"

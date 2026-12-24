@@ -8,6 +8,7 @@ internal sealed class LiveRegionAnnouncementObserver : IDisposable
     private readonly string _propertyName;
     private readonly Func<string?> _getText;
     private readonly Action<string> _announce;
+    private string _lastText = string.Empty;
     private bool _isAttached;
 
     public LiveRegionAnnouncementObserver(
@@ -32,6 +33,8 @@ internal sealed class LiveRegionAnnouncementObserver : IDisposable
         if (_isAttached)
             return;
 
+        // The text already on screen is the baseline: re-raising it would announce no change.
+        _lastText = _getText() ?? string.Empty;
         _source.PropertyChanged += Source_PropertyChanged;
         _isAttached = true;
     }
@@ -52,7 +55,12 @@ internal sealed class LiveRegionAnnouncementObserver : IDisposable
         if (e.PropertyName != _propertyName)
             return;
 
-        _announce(_getText() ?? string.Empty);
+        var text = _getText() ?? string.Empty;
+        if (string.Equals(text, _lastText, StringComparison.Ordinal))
+            return;
+
+        _lastText = text;
+        _announce(text);
     }
 }
 

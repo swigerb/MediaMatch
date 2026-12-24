@@ -5537,11 +5537,17 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SubtitlePanelTextBlockUseLoadedFiles.Text" xml:space="preserve">
     <value>Use Loaded Files</value>
   </data>
+  <data name="SubtitlePanelUseLoadedFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Searches with the video files loaded in Rename. Available after you load a video in Rename.</value>
+  </data>
   <data name="SubtitlePanelUseLoadedFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Use files loaded in Rename</value>
   </data>
   <data name="SubtitlePanelUseSubtitleSourceFolderButton.Content" xml:space="preserve">
     <value>Use source folder</value>
+  </data>
+  <data name="SubtitlePanelUseSubtitleSourceFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Saves subtitles next to their source videos. Available after you search with loaded or dropped videos.</value>
   </data>
   <data name="SubtitlePanelUseSubtitleSourceFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Use the source video folder</value>

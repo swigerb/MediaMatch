@@ -5537,11 +5537,17 @@
   <data name="SubtitlePanelTextBlockUseLoadedFiles.Text" xml:space="preserve">
     <value>読み込んだファイルを使用</value>
   </data>
+  <data name="SubtitlePanelUseLoadedFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>［名前の変更］で読み込んだ動画ファイルで検索します。［名前の変更］で動画を読み込むと使用できます。</value>
+  </data>
   <data name="SubtitlePanelUseLoadedFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>「名前の変更」で読み込んだファイルを使用</value>
   </data>
   <data name="SubtitlePanelUseSubtitleSourceFolderButton.Content" xml:space="preserve">
     <value>元のフォルダーを使用</value>
+  </data>
+  <data name="SubtitlePanelUseSubtitleSourceFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>字幕を元の動画と同じフォルダーに保存します。読み込んだ動画またはドロップした動画で検索すると使用できます。</value>
   </data>
   <data name="SubtitlePanelUseSubtitleSourceFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>元の動画のフォルダーを使用</value>

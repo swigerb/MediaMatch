@@ -5537,11 +5537,17 @@ Descarga: https://ffmpeg.org/download.html</value>
   <data name="SubtitlePanelTextBlockUseLoadedFiles.Text" xml:space="preserve">
     <value>Usar archivos cargados</value>
   </data>
+  <data name="SubtitlePanelUseLoadedFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Busca con los archivos de vídeo cargados en Renombrar. Disponible cuando cargues un vídeo en Renombrar.</value>
+  </data>
   <data name="SubtitlePanelUseLoadedFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Usar archivos cargados en Renombrar</value>
   </data>
   <data name="SubtitlePanelUseSubtitleSourceFolderButton.Content" xml:space="preserve">
     <value>Usar carpeta de origen</value>
+  </data>
+  <data name="SubtitlePanelUseSubtitleSourceFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Guarda los subtítulos junto a sus vídeos de origen. Disponible después de buscar con vídeos cargados o arrastrados.</value>
   </data>
   <data name="SubtitlePanelUseSubtitleSourceFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Usar la carpeta del vídeo de origen</value>

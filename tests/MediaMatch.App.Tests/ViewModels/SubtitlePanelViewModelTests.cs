@@ -303,6 +303,60 @@ public sealed class SubtitlePanelViewModelTests
     }
 
     [Fact]
+    public void UseLoadedFilesCommand_IsAvailableOnlyWhileRenameHoldsASupportedVideo()
+    {
+        var vm = CreateViewModel(provider: null);
+        IReadOnlyList<string> loaded = [];
+        var changes = 0;
+        vm.UseLoadedFilesCommand.CanExecuteChanged += (_, _) => changes++;
+
+        vm.UseLoadedFilesCommand.CanExecute(null).Should().BeFalse("no Rename files are wired");
+        vm.SetLoadedFilesProvider(() => loaded);
+        vm.UseLoadedFilesCommand.CanExecute(null).Should().BeFalse("Rename is empty");
+
+        loaded = [Path.Combine(Path.GetTempPath(), "notes.txt")];
+        vm.NotifyLoadedFilesChanged();
+        vm.UseLoadedFilesCommand.CanExecute(null).Should().BeFalse("Rename holds no video");
+
+        loaded = [Path.Combine(Path.GetTempPath(), "Show.S01E01.mkv")];
+        vm.NotifyLoadedFilesChanged();
+        vm.UseLoadedFilesCommand.CanExecute(null).Should().BeTrue();
+        changes.Should().Be(3, "wiring the provider and each Rename change refresh the button");
+    }
+
+    [Fact]
+    public async Task UseSourceFolderCommand_IsAvailableOnlyAfterASourceVideoSearch()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_subtitle_source_").FullName;
+        try
+        {
+            var video = Path.Combine(root, "Movie.mkv");
+            await File.WriteAllTextAsync(video, "video");
+            var provider = new Mock<ISubtitleProvider>();
+            provider.SetupGet(service => service.IsAvailable).Returns(true);
+            provider.Setup(service => service.SearchAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync([]);
+            var vm = CreateViewModel(provider.Object);
+            var changes = 0;
+            vm.UseSourceFolderCommand.CanExecuteChanged += (_, _) => changes++;
+
+            vm.UseSourceFolderCommand.CanExecute(null).Should().BeFalse();
+
+            await vm.LoadDroppedVideosAsync([video]);
+
+            changes.Should().BeGreaterThan(0);
+            vm.UseSourceFolderCommand.CanExecute(null).Should().BeTrue();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task LoadDroppedVideosAsync_ChangedSources_UpdateSameFolderDefault()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_subtitle_drop_").FullName;

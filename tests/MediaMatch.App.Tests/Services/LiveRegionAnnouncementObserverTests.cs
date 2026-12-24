@@ -143,6 +143,39 @@ public sealed class LiveRegionAnnouncementObserverTests
     }
 
     [Fact]
+    public void PropertyChanges_DoNotForwardTheTextOnScreenWhenAttached()
+    {
+        var source = new RaisedText { Text = "Select at least one subtitle to download." };
+        var forwarded = new List<string>();
+        using var observer = new LiveRegionAnnouncementObserver(
+            source,
+            nameof(RaisedText.Text),
+            () => source.Text,
+            forwarded.Add);
+
+        observer.Attach();
+        source.Raise();
+        source.Text = "Wait for the download to finish.";
+        source.Raise();
+        source.Raise();
+        source.Text = "Select at least one subtitle to download.";
+        source.Raise();
+
+        forwarded.Should().Equal(
+            "Wait for the download to finish.",
+            "Select at least one subtitle to download.");
+    }
+
+    private sealed class RaisedText : System.ComponentModel.INotifyPropertyChanged
+    {
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
+        public string Text { get; set; } = string.Empty;
+
+        public void Raise() => PropertyChanged?.Invoke(this, new(nameof(Text)));
+    }
+
+    [Fact]
     public void HomeStatusPolicy_AnnouncesStartAndTerminalWhileSuppressingProgressFlood()
     {
         var policy = new HomeStatusAnnouncementPolicy();
