@@ -300,7 +300,7 @@
         </Grid>
 
         <!-- Splash Screen Overlay -->
-        <Grid x:Uid="MainWindowSplashOverlay" x:Name="SplashOverlay"
+        <Grid x:Name="SplashOverlay" x:Uid="MainWindowSplashOverlay"
               Grid.RowSpan="3"
               Canvas.ZIndex="100"
               Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
