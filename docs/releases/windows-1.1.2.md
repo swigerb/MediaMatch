@@ -3,6 +3,7 @@
 - **Review match** shows each candidate's year, network, country, status and poster after an automatic match, so shows with the same name are easy to tell apart.
 - **Local IMDb index** updates show two steady progress bars: one for the download and one for indexing. Screen readers announce each 10% of the download and each indexing stage instead of every update.
 - Screen readers announce when files finish loading, are removed or are cleared on **Rename**, and when a match finishes.
+- Loading hundreds of files is faster and no longer freezes the window.
 - The GitHub builds now follow your Windows display language in English, German, Spanish, French and Japanese, like the Store edition.
 
 ## Windows 11 downloads
