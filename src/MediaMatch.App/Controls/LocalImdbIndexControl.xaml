@@ -32,6 +32,7 @@
 
         <controls:WrappingPanel Spacing="8">
             <Button
+                x:Name="LocalImdbDownloadButton"
                 x:Uid="LocalImdbIndexControlLocalImdbDownloadButton"
                 Command="{x:Bind ViewModel.DownloadIndexCommand}"
                 Content="{x:Bind ViewModel.DownloadActionText, Mode=OneWay}"
@@ -39,6 +40,7 @@
                 AutomationProperties.AutomationId="LocalImdbDownloadButton"
                 AutomationProperties.Name="Download or update local IMDb index" />
             <Button
+                x:Name="LocalImdbCancelButton"
                 x:Uid="LocalImdbIndexControlLocalImdbCancelButton"
                 Command="{x:Bind ViewModel.CancelDownloadCommand}"
                 Content="Cancel"
