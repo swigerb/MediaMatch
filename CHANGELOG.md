@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.1.2](docs/releases/windows-1.1.2.md)
 
 - Show each candidate's year, network, country, status and poster in **Review match** after an automatic match, so shows with the same name are easy to tell apart.
-- Show the Local IMDb index update as two steady progress bars, one for the download and one for indexing, with fewer screen reader announcements.
+- Show the Local IMDb index update as two steady progress bars, one for the download and one for indexing, with fewer screen reader announcements. Keyboard focus stays on the index buttons when you start, cancel or finish an update.
 - Announce when files finish loading, are removed or are cleared on **Rename**, and when a match finishes.
 - Load hundreds of files faster without freezing the window.
 - Follow the Windows display language in English, German, Spanish, French and Japanese in the GitHub builds.
