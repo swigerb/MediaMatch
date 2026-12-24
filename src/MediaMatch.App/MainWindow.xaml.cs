@@ -691,7 +691,9 @@ public sealed partial class MainWindow : Window
                 : UiText.Format("ShellPanelStatus", panelName, message, metrics));
         var metricsName = UiText.Format("ShellPanelMetrics", panelName, metrics);
         AutomationProperties.SetHelpText(StatusBarGrid, metricsName);
-        AutomationProperties.SetName(StatusMessageText, $"{panelName}: {message}");
+        AutomationProperties.SetName(
+            StatusMessageText,
+            string.IsNullOrWhiteSpace(message) ? panelName : $"{panelName}: {message}");
         AutomationProperties.SetName(StatusMetricsText, metricsName);
         ApplyShellStatusPresentation();
     }

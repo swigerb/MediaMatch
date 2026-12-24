@@ -4262,6 +4262,10 @@ public sealed class WinUiSafetyRegressionTests
             "string.IsNullOrWhiteSpace(message)" +
             "?UiText.Format(\"ShellPanelStatusMetricsOnly\",panelName,metrics)" +
             ":UiText.Format(\"ShellPanelStatus\",panelName,message,metrics)");
+        // Subtitles leaves its message to the key InfoBar; the message text read "Subtitles: ".
+        window.Should().Contain(
+            "AutomationProperties.SetName(StatusMessageText," +
+            "string.IsNullOrWhiteSpace(message)?panelName:$\"{panelName}:{message}\");");
         foreach (var language in new[] { "en-US", "de-DE", "es-ES", "fr-FR", "ja-JP" })
         {
             var value = XDocument.Parse(Read($"src/MediaMatch.App/Strings/{language}/Resources.resw"))
