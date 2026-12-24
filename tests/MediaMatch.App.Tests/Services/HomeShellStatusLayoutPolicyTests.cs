@@ -12,6 +12,15 @@ public sealed class HomeShellStatusLayoutPolicyTests
         "0 files · 0 matched · 0 selected · 0 to review";
 
     [Theory]
+    [InlineData("Search for subtitles to begin.", "Subtitles status: Search for subtitles to begin. 0 result(s) | 0 selected")]
+    [InlineData("Searching 2 loaded file(s)...", "Subtitles status: Searching 2 loaded file(s). 0 result(s) | 0 selected")]
+    [InlineData("2 subtitle(s) found", "Subtitles status: 2 subtitle(s) found. 0 result(s) | 0 selected")]
+    [InlineData("", "Subtitles status: 0 result(s) | 0 selected")]
+    public void GetAccessibleName_EndsEachPartWithOneMark(string message, string expected) =>
+        HomeShellStatusLayoutPolicy.GetAccessibleName("Subtitles", message, "0 result(s) | 0 selected")
+            .Should().Be(expected);
+
+    [Theory]
     [InlineData(504)]
     [InlineData(784)]
     public void GetPresentation_AtMinimumAndDefault_UsesOneCompactStatus(double width)

@@ -686,9 +686,7 @@ public sealed partial class MainWindow : Window
         ToolTipService.SetToolTip(StatusMetricsText, metrics);
         AutomationProperties.SetName(
             StatusBarGrid,
-            string.IsNullOrWhiteSpace(message)
-                ? UiText.Format("ShellPanelStatusMetricsOnly", panelName, metrics)
-                : UiText.Format("ShellPanelStatus", panelName, message, metrics));
+            HomeShellStatusLayoutPolicy.GetAccessibleName(panelName, message, metrics));
         var metricsName = UiText.Format("ShellPanelMetrics", panelName, metrics);
         AutomationProperties.SetHelpText(StatusBarGrid, metricsName);
         AutomationProperties.SetName(

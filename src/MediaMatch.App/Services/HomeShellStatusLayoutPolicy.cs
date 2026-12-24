@@ -25,4 +25,14 @@ internal static class HomeShellStatusLayoutPolicy
             ? new(message, compactMetrics)
             : new(string.Empty, compactMetrics);
     }
+
+    /// <summary>Names the status bar as one sentence per part, without doubling a message's end mark.</summary>
+    public static string GetAccessibleName(string panelName, string message, string metrics) =>
+        string.IsNullOrWhiteSpace(message)
+            ? UiText.Format("ShellPanelStatusMetricsOnly", panelName, metrics)
+            : UiText.Format(
+                "ShellPanelStatus",
+                panelName,
+                message.TrimEnd().TrimEnd('.', '。', '…'),
+                metrics);
 }

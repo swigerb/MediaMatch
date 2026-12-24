@@ -4259,9 +4259,8 @@ public sealed class WinUiSafetyRegressionTests
 
         // Rename keeps its message in the InfoBar, so the footer name read "Rename status: . 500 file(s)".
         window.Should().Contain(
-            "string.IsNullOrWhiteSpace(message)" +
-            "?UiText.Format(\"ShellPanelStatusMetricsOnly\",panelName,metrics)" +
-            ":UiText.Format(\"ShellPanelStatus\",panelName,message,metrics)");
+            "AutomationProperties.SetName(StatusBarGrid," +
+            "HomeShellStatusLayoutPolicy.GetAccessibleName(panelName,message,metrics));");
         // Subtitles leaves its message to the key InfoBar; the message text read "Subtitles: ".
         window.Should().Contain(
             "AutomationProperties.SetName(StatusMessageText," +
