@@ -1,6 +1,7 @@
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.App.Services;
+using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Services;
 using Microsoft.UI.Xaml;
