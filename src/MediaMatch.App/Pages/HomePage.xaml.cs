@@ -34,6 +34,7 @@ public sealed partial class HomePage : Page
     private readonly EventHandler _notificationContentChangedHandler;
     private readonly NotificationService _notificationService;
     private readonly HomeStatusAnnouncementPolicy _statusAnnouncementPolicy = new();
+    private bool _activeToolStatusQueued;
     private readonly HomeNotificationState _notificationState = new();
     private string _activeMode = "rename";
     private readonly List<KeyboardAccelerator> _presetAccelerators = [];
@@ -96,9 +97,9 @@ public sealed partial class HomePage : Page
             UpdateNotificationScope();
             if (e.PropertyName == nameof(HomeViewModel.PrimaryAction))
                 UpdatePrimaryCallToAction();
-            UpdateActiveToolStatus();
+            QueueActiveToolStatus();
         };
-        _shellStatusPropertyChangedHandler = (_, _) => UpdateActiveToolStatus();
+        _shellStatusPropertyChangedHandler = (_, _) => QueueActiveToolStatus();
         Loaded += HomePage_Loaded;
         Unloaded += HomePage_Unloaded;
     }
@@ -1218,6 +1219,22 @@ public sealed partial class HomePage : Page
         RenameModeSummary.Visibility = renameVisibility;
         UpdateActiveToolStatus();
         UpdateHomeContentHeight();
+    }
+
+    // Adding a file raises about a dozen view-model notifications. Refresh the shell status once
+    // per dispatcher turn so a bulk load doesn't rebuild it thousands of times on the UI thread.
+    private void QueueActiveToolStatus()
+    {
+        if (_activeToolStatusQueued)
+            return;
+
+        _activeToolStatusQueued = DispatcherQueue.TryEnqueue(() =>
+        {
+            _activeToolStatusQueued = false;
+            UpdateActiveToolStatus();
+        });
+        if (!_activeToolStatusQueued)
+            UpdateActiveToolStatus();
     }
 
     private void UpdateActiveToolStatus()

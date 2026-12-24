@@ -2,6 +2,7 @@ using System.Globalization;
 #if MEDIAMATH_TESTS
 using System.Xml.Linq;
 #else
+using System.Collections.Concurrent;
 using Microsoft.Windows.ApplicationModel.Resources;
 #endif
 
@@ -32,7 +33,12 @@ internal static class UiText
     private static readonly Lazy<ResourceMap> Strings = new(() => new ResourceManager(
         Path.Combine(AppContext.BaseDirectory, ResourceFileName)).MainResourceMap.GetSubtree("Resources"));
 
-    public static string Get(string key) => Strings.Value.GetValue(key).ValueAsString;
+    // The UI language is fixed for the process. Bulk updates read the same strings thousands of
+    // times, and each MRT lookup crosses WinRT, so keep the resolved value.
+    private static readonly ConcurrentDictionary<string, string> Resolved = new(StringComparer.Ordinal);
+
+    public static string Get(string key) =>
+        Resolved.GetOrAdd(key, static name => Strings.Value.GetValue(name).ValueAsString);
 #endif
 
     public static string Format(string key, params object?[] args) =>

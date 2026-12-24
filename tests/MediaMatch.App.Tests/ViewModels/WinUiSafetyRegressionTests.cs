@@ -4237,6 +4237,21 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void BulkLoads_CoalesceHomeStatusAndReuseResolvedStrings()
+    {
+        var page = Regex.Replace(Read("src/MediaMatch.App/Pages/HomePage.xaml.cs"), @"\s+", string.Empty);
+
+        // Native validation: a 500-file refresh blocked the UI thread for about 11 s when each
+        // notification rebuilt the localized shell status through uncached MRT lookups.
+        page.Should()
+            .Contain("UpdatePrimaryCallToAction();QueueActiveToolStatus();};")
+            .And.Contain("_shellStatusPropertyChangedHandler=(_,_)=>QueueActiveToolStatus();")
+            .And.Contain("if(_activeToolStatusQueued)return;");
+        Read("src/MediaMatch.App/UiText.cs").Should().Contain(
+            "Resolved.GetOrAdd(key, static name => Strings.Value.GetValue(name).ValueAsString)");
+    }
+
+    [Fact]
     public void ExplorerLaunch_StartsLoadingAfterHomeSubscribesToItsStatus()
     {
         var app = Regex.Replace(Read("src/MediaMatch.App/App.xaml.cs"), @"\s+", string.Empty);
