@@ -48,6 +48,7 @@
                 AutomationProperties.AutomationId="LocalImdbCancelButton"
                 AutomationProperties.Name="Cancel local IMDb index update" />
             <Button
+                x:Name="LocalImdbRemoveButton"
                 x:Uid="LocalImdbIndexControlLocalImdbRemoveButton"
                 Command="{x:Bind ViewModel.RemoveIndexCommand}"
                 Content="Remove Index"

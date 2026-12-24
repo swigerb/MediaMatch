@@ -31,6 +31,40 @@ public sealed class LocalImdbIndexViewModelTests
     }
 
     [Fact]
+    public async Task ConfirmationDialogs_KeepTheirCommandEnabledAndOpenOnlyOnce()
+    {
+        var fixture = CreateFixture(
+            new LocalImdbIndexStatus(true, 25, DateTimeOffset.UtcNow, 4096, false, false, 1));
+        await fixture.ViewModel.LoadAsync();
+        var terms = new TaskCompletionSource<bool>();
+        var remove = new TaskCompletionSource<bool>();
+        var dialogs = 0;
+        fixture.ViewModel.ConfirmTermsAsync = () => { dialogs++; return terms.Task; };
+        fixture.ViewModel.ConfirmRemoveAsync = () => { dialogs++; return remove.Task; };
+
+        // Native validation: a dialog closing over a disabled button sent focus to the title-bar Back button.
+        var download = fixture.ViewModel.DownloadIndexCommand.ExecuteAsync(null);
+        fixture.ViewModel.DownloadIndexCommand.CanExecute(null).Should().BeTrue();
+        var repeatedDownload = fixture.ViewModel.DownloadIndexCommand.ExecuteAsync(null);
+        var removeDuringTerms = fixture.ViewModel.RemoveIndexCommand.ExecuteAsync(null);
+        dialogs.Should().Be(1);
+        terms.SetResult(false);
+        await Task.WhenAll(download, repeatedDownload, removeDuringTerms);
+
+        var removal = fixture.ViewModel.RemoveIndexCommand.ExecuteAsync(null);
+        fixture.ViewModel.RemoveIndexCommand.CanExecute(null).Should().BeTrue();
+        var downloadDuringRemove = fixture.ViewModel.DownloadIndexCommand.ExecuteAsync(null);
+        dialogs.Should().Be(2);
+        remove.SetResult(false);
+        await Task.WhenAll(removal, downloadDuringRemove);
+
+        fixture.ViewModel.IsBusy.Should().BeFalse();
+        fixture.Index.Verify(
+            service => service.RemoveAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
     public async Task LoadAsync_CorruptIndex_OffersSafeRepairAndRemoval()
     {
         var settings = new AppSettings();

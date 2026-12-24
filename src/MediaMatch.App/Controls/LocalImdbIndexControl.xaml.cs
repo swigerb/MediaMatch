@@ -60,7 +60,20 @@ public sealed partial class LocalImdbIndexControl : UserControl
         {
             _cancelFocusToReturn = FocusState.Unfocused;
             LocalImdbCancelButton.Visibility = Visibility.Visible;
-            // The confirmation dialog can't return focus to the running command's disabled button.
+            // Download or Remove started this operation and is disabled next. Hand its focus to Cancel
+            // first; the queued attempt covers focus that hasn't returned from the dialog yet.
+            var invokerFocus = LocalImdbDownloadButton.FocusState != FocusState.Unfocused
+                ? LocalImdbDownloadButton.FocusState
+                : LocalImdbRemoveButton.FocusState;
+            if (invokerFocus != FocusState.Unfocused)
+            {
+                LocalImdbCancelButton.Focus(invokerFocus == FocusState.Keyboard
+                    ? FocusState.Keyboard
+                    : FocusState.Programmatic);
+            }
+            if (LocalImdbCancelButton.FocusState != FocusState.Unfocused)
+                return;
+
             DispatcherQueue.TryEnqueue(() =>
             {
                 if (ViewModel.IsBusy && LocalImdbCancelButton.FocusState == FocusState.Unfocused)

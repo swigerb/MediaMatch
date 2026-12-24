@@ -13,6 +13,7 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
     private readonly LocalImdbIndexCommandService _commands;
     private readonly ISettingsRepository _settingsRepository;
     private CancellationTokenSource? _operationCancellation;
+    private bool _isConfirming;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanDownload))]
@@ -118,15 +119,17 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand(CanExecute = nameof(CanDownload))]
+    // Concurrent executions keep the button enabled while its confirmation dialog is open, so the
+    // dialog can return focus to it. _isConfirming still allows only one dialog at a time.
+    [RelayCommand(CanExecute = nameof(CanDownload), AllowConcurrentExecutions = true)]
     public async Task DownloadIndexAsync()
     {
-        if (IsBusy)
+        if (IsBusy || _isConfirming)
             return;
 
         try
         {
-            if (!await ConfirmTermsAsync())
+            if (!await ConfirmAsync(ConfirmTermsAsync))
                 return;
 
             IsBusy = true;
@@ -175,15 +178,28 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
     public void CancelDownload() =>
         _operationCancellation?.Cancel();
 
-    [RelayCommand(CanExecute = nameof(CanRemove))]
+    private async Task<bool> ConfirmAsync(Func<Task<bool>> confirm)
+    {
+        _isConfirming = true;
+        try
+        {
+            return await confirm();
+        }
+        finally
+        {
+            _isConfirming = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRemove), AllowConcurrentExecutions = true)]
     public async Task RemoveIndexAsync()
     {
-        if (IsBusy)
+        if (IsBusy || _isConfirming)
             return;
 
         try
         {
-            if (!await ConfirmRemoveAsync())
+            if (!await ConfirmAsync(ConfirmRemoveAsync))
                 return;
 
             IsBusy = true;

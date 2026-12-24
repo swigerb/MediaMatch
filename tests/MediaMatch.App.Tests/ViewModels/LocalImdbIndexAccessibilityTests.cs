@@ -176,7 +176,11 @@ public sealed class LocalImdbIndexAccessibilityTests
             .Contain("LocalImdbDownloadButton.IsEnabledChanged += (_, _) => ReturnFocusFromCancel();")
             .And.Contain("if (e.PropertyName == nameof(LocalImdbIndexViewModel.IsBusy))\n            UpdateCancelButton();")
             .And.Contain("_cancelFocusToReturn = LocalImdbCancelButton.FocusState;")
+            // Busy start: the confirming button hands focus to Cancel before its command disables it.
+            .And.Contain("var invokerFocus = LocalImdbDownloadButton.FocusState != FocusState.Unfocused\n                ? LocalImdbDownloadButton.FocusState\n                : LocalImdbRemoveButton.FocusState;")
+            .And.Contain("if (LocalImdbCancelButton.FocusState != FocusState.Unfocused)\n                return;")
             .And.Contain("LocalImdbCancelButton.Focus(FocusState.Programmatic);");
+        ((string?)Button("LocalImdbRemoveButton").Attribute(x + "Name")).Should().Be("LocalImdbRemoveButton");
         var returnFocus = code[code.IndexOf("private void ReturnFocusFromCancel()", StringComparison.Ordinal)..];
         returnFocus.Should().Contain("!LocalImdbDownloadButton.IsEnabled");
         returnFocus.IndexOf("LocalImdbDownloadButton.Focus(focusState);", StringComparison.Ordinal).Should()
