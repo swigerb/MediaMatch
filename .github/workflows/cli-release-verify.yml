@@ -169,7 +169,7 @@ jobs:
             winget install --manifest $manifest --accept-package-agreements --accept-source-agreements --disable-interactivity
             if ($LASTEXITCODE) { throw "winget install exited $LASTEXITCODE." }
             Test-Cli (Join-Path $env:LOCALAPPDATA 'Microsoft/WinGet/Links/mediamatch.exe') 'winget'
-            winget uninstall --id swigerb.MediaMatch --exact --accept-source-agreements --disable-interactivity
+            winget uninstall --manifest $manifest --accept-source-agreements --disable-interactivity
             if ($LASTEXITCODE) { throw "winget uninstall exited $LASTEXITCODE." }
             if (Test-Path (Join-Path $env:LOCALAPPDATA 'Microsoft/WinGet/Links/mediamatch.exe')) { throw 'WinGet left the mediamatch command behind.' }
             'WinGet install, command alias and uninstall verified.'
