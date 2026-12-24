@@ -70,8 +70,9 @@ package-manager installation on the same PATH.
    and runs the offline CLI process suite against that exact archive before
    upload. The test harness uses the SDK, not the packaged application.
    Linux also runs in a runtime-dependencies-only
-   container. Hosted Windows and macOS images have preinstalled runtimes:
-   record separate clean-machine results without .NET before sign-off.
+   container. Hosted Windows and macOS images have preinstalled runtimes; the
+   release verification in step 5 removes them before it runs the published
+   archives.
 2. Copy the per-RID byte size and median of 11 warm `--help` launches from
    the job summaries to the release PR. Windows x64 fails if its median
    exceeds 120% of the interleaved framework-dependent baseline. See the
@@ -93,7 +94,10 @@ package-manager installation on the same PATH.
    .NET JIT entitlements. Notarize a ZIP containing the signed binary using
    `xcrun notarytool submit ... --wait`. Check `codesign --verify --strict`
    and `spctl --assess --type execute` on a clean Mac. Don't bypass Gatekeeper.
-   Signing credentials and notarization aren't configured here. Rebuild the
+   Signing credentials and notarization aren't configured here. Homebrew and
+   `install.sh` downloads don't get the quarantine attribute, so Gatekeeper
+   doesn't block the ad hoc signed command they install; a browser download
+   of the archive does. Rebuild the
    archives, checksums and manifests together after any byte change.
 5. Only after approval and publication of a matching stable tag, dispatch
    **Winget Publish** (`winget-publish.yml`) explicitly with `release_tag`.
@@ -101,12 +105,18 @@ package-manager installation on the same PATH.
    published state and attaches only the CLI assets, checksums last. It never
    creates a release or overwrites assets. Investigate any partial upload
    before retrying. The Store and desktop updater lanes are independent.
-6. From that **release run**, validate the `winget-manifests` version
-   directory with `winget validate --manifest <directory>` and test local
-   manifests on clean x64 and ARM64 Windows machines before submitting to
-   `microsoft/winget-pkgs`. Create or approve `swigerb/homebrew-tap` separately,
-   then open a reviewed bump with `Formula/mediamatch.rb` from the artifact.
-   Run `brew audit --strict swigerb/tap/mediamatch`, install and `brew test`
-   on both supported Unix platforms. Verify `mediamatch --version` and
-   `mediamatch info -o json` from PATH. The workflow generates the bump, not
-   a cross-repository push or catalog submission.
+   The run then calls **CLI release verification** (`cli-release-verify.yml`),
+   which you can also dispatch alone for an existing release. It checks the
+   published `SHA256SUMS` and fails unless the tag regenerates it, the WinGet
+   manifests and the Homebrew formula from the published bytes. On Windows
+   x64, Windows ARM64, Linux x64 and macOS ARM64 runners with every .NET
+   installation removed, it runs the published archive (`--version`,
+   `info -o json`, a live `upgrade --check` and a live
+   `index update --accept-terms`). It then installs through WinGet from the
+   local manifest, `install.sh` and Homebrew, requires the matching
+   `installMethod`, and uninstalls the WinGet and Homebrew packages.
+6. Catalog publication is a separate, reviewed step. Submit the verified
+   `winget-manifests` version directory from that run to
+   `microsoft/winget-pkgs`, and update `Formula/mediamatch.rb` in
+   `swigerb/homebrew-tap` with the generated formula. When the tap exists,
+   the verification installs from it and fails if its formula differs.

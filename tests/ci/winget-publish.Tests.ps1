@@ -185,5 +185,18 @@ Describe 'CLI distribution' {
             $workflow | Should -Match 'RELEASE_TAG_SHA: \$\{\{ needs\.validate\.outputs\.commit \}\}'
             $workflow | Should -Match 'uses: \./\.github/workflows/cli-packages\.yml'
         }
+
+        It 'installs the attached bytes on clean runners before the release run can succeed' {
+            $publish = Get-Content -LiteralPath (Join-Path $script:RepoRoot '.github/workflows/winget-publish.yml') -Raw
+            $publish | Should -Match '(?m)^  verify:\r?\n    needs: publish\r?\n    uses: \./\.github/workflows/cli-release-verify\.yml'
+            $verify = Get-Content -LiteralPath (Join-Path $script:RepoRoot '.github/workflows/cli-release-verify.yml') -Raw
+            foreach ($rid in 'win-x64','win-arm64','linux-x64','osx-arm64') { $verify | Should -Match "rid: $rid \}" }
+            $verify | Should -Match 'sha256sum --check --strict SHA256SUMS'
+            $verify | Should -Match 'The tag does not regenerate the published SHA256SUMS'
+            $removal = $verify.IndexOf('Remove every .NET installation', [StringComparison]::Ordinal)
+            $removal | Should -BeGreaterThan 0
+            $verify.IndexOf('Test-Cli $command', [StringComparison]::Ordinal) | Should -BeGreaterThan $removal
+            foreach ($method in "'winget'", "'homebrew'", "'script'") { $verify | Should -Match "Test-Cli .+ $method" }
+        }
     }
 }

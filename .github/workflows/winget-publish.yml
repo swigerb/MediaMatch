@@ -99,3 +99,9 @@ jobs:
           done
           gh release upload "$RELEASE_TAG" MediaMatch-CLI-*.zip MediaMatch-CLI-*.tar.gz install.sh
           gh release upload "$RELEASE_TAG" SHA256SUMS
+
+  verify:
+    needs: publish
+    uses: ./.github/workflows/cli-release-verify.yml
+    with:
+      release_tag: ${{ inputs.release_tag }}

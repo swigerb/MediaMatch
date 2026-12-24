@@ -46,6 +46,8 @@ internal static class E2ECatalog
     /// <summary>
     /// Commands whose published success path needs a live service. CI runs the named
     /// production CLI integrations with offline substitutes instead, not the apphost.
+    /// <c>cli-release-verify.yml</c> runs <c>index update</c> and <c>upgrade --check</c> live
+    /// against every published apphost; <c>subtitle</c> needs an OpenSubtitles API key.
     /// </summary>
     public static IReadOnlyDictionary<string, string> NetworkOnlySuccess { get; } = new Dictionary<string, string>
     {

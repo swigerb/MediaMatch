@@ -1,0 +1,208 @@
+name: CLI release verification
+
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Published stable release tag whose CLI assets are installed and verified
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: ${{ inputs.release_tag }}
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+  HOMEBREW_NO_ENV_HINTS: '1'
+
+jobs:
+  metadata:
+    name: Rebuild package-manager metadata from published bytes
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.published.outputs.COMMIT }}
+    steps:
+      - name: Validate stable release tag
+        shell: pwsh
+        run: |
+          if ($env:RELEASE_TAG -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+            throw 'release_tag must be a strict label-less stable SemVer tag.'
+          }
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.release_tag }}
+          persist-credentials: false
+      - name: Verify published checksums and regenerate WinGet and Homebrew metadata
+        id: published
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:RELEASE_TAG.Substring(1)
+          $published = Join-Path $env:RUNNER_TEMP 'published'
+          gh release download $env:RELEASE_TAG -R $env:GITHUB_REPOSITORY -D $published -p 'MediaMatch-CLI-*' -p install.sh -p SHA256SUMS
+          if ($LASTEXITCODE) { throw 'Cannot download the published CLI assets.' }
+          Push-Location $published
+          sha256sum --check --strict SHA256SUMS
+          if ($LASTEXITCODE) { throw 'Published CLI assets do not match SHA256SUMS.' }
+          Pop-Location
+          $archives = Join-Path $env:RUNNER_TEMP 'archives'
+          New-Item -ItemType Directory $archives | Out-Null
+          Get-ChildItem $published -Filter 'MediaMatch-CLI-*' | Move-Item -Destination $archives
+          ./scripts/release/New-CliDistribution.ps1 -Archives $archives -Destination distribution -Version $version
+          if ((Get-Content distribution/assets/SHA256SUMS -Raw) -cne (Get-Content (Join-Path $published SHA256SUMS) -Raw)) {
+            throw 'The tag does not regenerate the published SHA256SUMS.'
+          }
+          "COMMIT=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-release-metadata
+          path: |
+            distribution/winget-manifests/
+            distribution/Formula/
+          if-no-files-found: error
+          retention-days: 30
+
+  install:
+    name: ${{ matrix.rid }} without .NET
+    needs: metadata
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64 }
+          - { os: windows-11-arm, rid: win-arm64 }
+          - { os: ubuntu-latest, rid: linux-x64 }
+          - { os: macos-latest, rid: osx-arm64 }
+    runs-on: ${{ matrix.os }}
+    env:
+      RID: ${{ matrix.rid }}
+      RELEASE_COMMIT: ${{ needs.metadata.outputs.commit }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-release-metadata
+          path: metadata
+      - name: Remove every .NET installation from the runner
+        shell: pwsh
+        run: |
+          if ($IsWindows) {
+            foreach ($root in "$env:ProgramFiles\dotnet", "${env:ProgramFiles(x86)}\dotnet", "$env:USERPROFILE\.dotnet", "$env:LOCALAPPDATA\Microsoft\dotnet") {
+              if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+            }
+          } else {
+            sudo rm -rf /usr/share/dotnet /usr/lib/dotnet /usr/local/share/dotnet /etc/dotnet "$HOME/.dotnet"
+            sudo rm -f /usr/bin/dotnet /usr/local/bin/dotnet /opt/homebrew/bin/dotnet
+          }
+          if (Get-Command dotnet -ErrorAction SilentlyContinue) { throw 'A dotnet host is still available.' }
+          'No dotnet host or shared runtime remains on this runner.'
+      - name: Run the published archive, script install and package-manager install
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:RELEASE_TAG.Substring(1)
+          $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE_TAG"
+          $work = Join-Path $env:RUNNER_TEMP 'cli'
+          New-Item -ItemType Directory $work | Out-Null
+          $env:MEDIAMATCH_SETTINGS_DIR = Join-Path $env:RUNNER_TEMP 'MediaMatch-profile/settings'
+          $env:MEDIAMATCH_LOG_DIR = Join-Path $env:RUNNER_TEMP 'MediaMatch-profile/logs'
+
+          function Invoke-Json([string]$Command, [string[]]$Arguments) {
+            $text = & $Command @Arguments
+            if ($LASTEXITCODE) { throw "$Command $($Arguments -join ' ') exited $LASTEXITCODE." }
+            $result = ($text -join "`n") | ConvertFrom-Json
+            if ($result.status -cne 'success') { throw "$Command $($Arguments -join ' ') reported $($result.status)." }
+            $result
+          }
+
+          function Test-Cli([string]$Command, [string]$Method, [switch]$Live) {
+            $reported = & $Command --version
+            if ($LASTEXITCODE -or $reported -cne "$version+$env:RELEASE_COMMIT") { throw "Unexpected version '$reported' from $Command." }
+            $info = (Invoke-Json $Command @('info', '-o', 'json')).items
+            if ($info.version -cne $version -or $info.commit -cne $env:RELEASE_COMMIT -or
+                $info.runtimeIdentifier -cne $env:RID -or $info.selfContained -ne $true -or $info.installMethod -cne $Method) {
+              throw "Unexpected info from ${Command}: $($info | ConvertTo-Json -Compress)"
+            }
+            "$Method -> $reported, $($info.runtimeIdentifier), self-contained, $($info.runtime)"
+            if ($Live) {
+              $upgrade = (Invoke-Json $Command @('upgrade', '--check', '-o', 'json')).items
+              if ($upgrade.currentVersion -cne $version) { throw 'Live upgrade check reported the wrong version.' }
+              "Live upgrade check: current $($upgrade.currentVersion), latest $($upgrade.latestVersion)"
+              $index = (Invoke-Json $Command @('index', 'update', '--accept-terms', '-o', 'json')).items
+              if (!$index.isInstalled -or $index.titleCount -lt 100000) { throw 'Live local IMDb index update installed too few titles.' }
+              "Live index update: $($index.titleCount) titles"
+            }
+          }
+
+          $extension = if ($IsWindows) { '.zip' } else { '.tar.gz' }
+          $name = "MediaMatch-CLI-$version-$env:RID$extension"
+          foreach ($file in $name, 'SHA256SUMS', 'install.sh') {
+            Invoke-WebRequest "$base/$file" -OutFile (Join-Path $work $file)
+          }
+          $sums = Get-Content (Join-Path $work SHA256SUMS)
+          foreach ($file in $name, 'install.sh') {
+            $line = (Get-FileHash (Join-Path $work $file) -Algorithm SHA256).Hash.ToLowerInvariant() + "  $file"
+            if ($sums -cnotcontains $line) { throw "$file does not match the published SHA256SUMS." }
+          }
+
+          $extracted = Join-Path $work 'extracted'
+          New-Item -ItemType Directory $extracted | Out-Null
+          if ($IsWindows) { Expand-Archive (Join-Path $work $name) $extracted } else { tar -xzf (Join-Path $work $name) -C $extracted }
+          $command = Join-Path $extracted ($IsWindows ? 'mediamatch.exe' : 'mediamatch')
+          Test-Cli $command 'unknown' -Live
+
+          if ($IsWindows) {
+            if (!(Get-Command winget -ErrorAction SilentlyContinue)) {
+              $package = Get-AppxPackage Microsoft.DesktopAppInstaller
+              if (!$package) { throw 'This runner needs Windows App Installer for winget.' }
+              $env:PATH = "$($package.InstallLocation);$env:PATH"
+            }
+            winget settings --enable LocalManifestFiles
+            if ($LASTEXITCODE) { throw 'Cannot enable local WinGet manifests.' }
+            $manifest = "metadata/winget-manifests/manifests/s/swigerb/MediaMatch/$version"
+            winget install --manifest $manifest --accept-package-agreements --accept-source-agreements --disable-interactivity
+            if ($LASTEXITCODE) { throw "winget install exited $LASTEXITCODE." }
+            Test-Cli (Join-Path $env:LOCALAPPDATA 'Microsoft/WinGet/Links/mediamatch.exe') 'winget'
+            winget uninstall --id swigerb.MediaMatch --exact --disable-interactivity
+            if ($LASTEXITCODE) { throw "winget uninstall exited $LASTEXITCODE." }
+            if (Test-Path (Join-Path $env:LOCALAPPDATA 'Microsoft/WinGet/Links/mediamatch.exe')) { throw 'WinGet left the mediamatch command behind.' }
+            'WinGet install, command alias and uninstall verified.'
+          } else {
+            sh (Join-Path $work 'install.sh') $env:RELEASE_TAG
+            if ($LASTEXITCODE) { throw "install.sh exited $LASTEXITCODE." }
+            Test-Cli (Join-Path $HOME '.local/bin/mediamatch') 'script'
+          }
+
+          if ($IsMacOS) {
+            $tap = Join-Path (brew --repository) 'Library/Taps/swigerb/homebrew-tap'
+            gh api repos/swigerb/homebrew-tap --silent 2>$null
+            if ($LASTEXITCODE -eq 0) {
+              brew tap swigerb/tap
+              if ($LASTEXITCODE) { throw 'Cannot tap swigerb/tap.' }
+              if ((Get-Content "$tap/Formula/mediamatch.rb" -Raw) -cne (Get-Content metadata/Formula/mediamatch.rb -Raw)) {
+                throw 'The published tap formula differs from the formula generated for this release.'
+              }
+              'Using the published swigerb/tap formula.'
+            } else {
+              New-Item -ItemType Directory "$tap/Formula" -Force | Out-Null
+              Copy-Item metadata/Formula/mediamatch.rb "$tap/Formula/"
+              'swigerb/homebrew-tap is not published; using the generated formula in a local tap.'
+            }
+            brew trust --formula swigerb/tap/mediamatch
+            brew install swigerb/tap/mediamatch
+            if ($LASTEXITCODE) { throw "brew install exited $LASTEXITCODE." }
+            brew test swigerb/tap/mediamatch
+            if ($LASTEXITCODE) { throw "brew test exited $LASTEXITCODE." }
+            Test-Cli (Join-Path (brew --prefix) 'bin/mediamatch') 'homebrew'
+            brew uninstall swigerb/tap/mediamatch
+            if ($LASTEXITCODE) { throw "brew uninstall exited $LASTEXITCODE." }
+            'Homebrew install, test and uninstall verified.'
+          }
+        env:
+          GH_TOKEN: ${{ github.token }}
