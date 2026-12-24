@@ -30,9 +30,7 @@
                 AutomationProperties.Name="Include TV series in local IMDb index" />
         </StackPanel>
 
-        <StackPanel
-            Orientation="Horizontal"
-            Spacing="8">
+        <controls:WrappingPanel Spacing="8">
             <Button
                 x:Uid="LocalImdbIndexControlLocalImdbDownloadButton"
                 Command="{x:Bind ViewModel.DownloadIndexCommand}"
@@ -54,7 +52,7 @@
                 Content="Remove Index"
                 AutomationProperties.AutomationId="LocalImdbRemoveButton"
                 AutomationProperties.Name="Remove local IMDb index" />
-        </StackPanel>
+        </controls:WrappingPanel>
 
         <StackPanel
             Spacing="12"

@@ -131,6 +131,28 @@ public sealed class LocalImdbIndexAccessibilityTests
                 "manual Name updates would lag the exact ProgressBar range value");
     }
 
+    [Fact]
+    public void LocalImdbIndexActions_WrapInsteadOfClippingAtMinimumWidth()
+    {
+        var document = XDocument.Parse(
+            Read("src/MediaMatch.App/Controls/LocalImdbIndexControl.xaml"));
+        var actionRows = new[] { "LocalImdbDownloadButton", "LocalImdbCancelButton", "LocalImdbRemoveButton" }
+            .Select(automationId => document.Descendants()
+                .Single(element =>
+                    (string?)element.Attribute("AutomationProperties.AutomationId") == automationId)
+                .Parent!)
+            .Distinct()
+            .ToList();
+
+        // Native validation clipped "Remove Index" at 520 DIP while Cancel was visible.
+        actionRows.Should().ContainSingle()
+            .Which.Name.LocalName.Should().Be("WrappingPanel");
+        var panel = Read("src/MediaMatch.App/Controls/WrappingPanel.cs");
+        panel.Should()
+            .Contain("if (x > 0 && x + size.Width > availableWidth)")
+            .And.Contain("if (child.Visibility == Visibility.Collapsed)");
+    }
+
     [Theory]
     [InlineData("BusyIMDb title index progress", "IMDb title index progress", "Busy, IMDb title index progress")]
     [InlineData("Busy IMDb title index progress", "IMDb title index progress", "Busy, IMDb title index progress")]
