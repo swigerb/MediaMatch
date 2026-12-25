@@ -1,8 +1,9 @@
 # Self-contained CLI distribution
 
 Starting with v1.1.1, each [GitHub release](https://github.com/swigerb/MediaMatch/releases)
-attaches these self-contained archives, `install.sh` and `SHA256SUMS`. WinGet
-and Homebrew listings need separate catalog approval (step 6). The 1.0 release
+attaches these self-contained archives, `install.sh` and `SHA256SUMS`. Since
+v1.1.2 the `swigerb/tap` Homebrew tap carries the same archives; the WinGet
+listing needs separate catalog approval (step 6). The 1.0 release
 did not use this lane.
 
 | Platform | Release archive (replace `VERSION` with the number, without `v`) | Command |
@@ -50,9 +51,17 @@ to PATH yourself. To upgrade, rerun a verified installer with a new tag.
 To uninstall, remove the command and the corresponding versioned notices;
 your settings and logs remain separate.
 
-After separate catalog approval the package-manager commands are
-`winget install --id swigerb.MediaMatch --exact` (portable `mediamatch` alias)
-and `brew install swigerb/tap/mediamatch` (linked from Homebrew's Cellar).
+Homebrew users can install from the `swigerb/tap` tap. Homebrew 6 asks you
+to [trust](https://docs.brew.sh/Tap-Trust) the formula first:
+
+```sh
+brew tap swigerb/tap
+brew trust --formula swigerb/tap/mediamatch
+brew install swigerb/tap/mediamatch
+```
+
+After WinGet catalog approval, Windows users can run
+`winget install --id swigerb.MediaMatch --exact` (portable `mediamatch` alias).
 Upgrade through the same package manager. Don't mix the installer with a
 package-manager installation on the same PATH.
 
@@ -105,7 +114,11 @@ package-manager installation on the same PATH.
    published state and attaches only the CLI assets, checksums last. It never
    creates a release or overwrites assets. Investigate any partial upload
    before retrying. The Store and desktop updater lanes are independent.
-   The run then calls **CLI release verification** (`cli-release-verify.yml`),
+   It then commits the generated formula to `swigerb/homebrew-tap` with the
+   `HOMEBREW_TAP_DEPLOY_KEY` secret, a write deploy key for that repository
+   only. The update refuses to downgrade the tap or replace a different formula
+   for the same version, and it leaves an identical formula unchanged.
+   Next the run calls **CLI release verification** (`cli-release-verify.yml`),
    which you can also dispatch alone for an existing release. It checks the
    published `SHA256SUMS` and fails unless the tag regenerates it, the WinGet
    manifests and the Homebrew formula from the published bytes. On Windows
@@ -115,8 +128,8 @@ package-manager installation on the same PATH.
    `index update --accept-terms`). It then installs through WinGet from the
    local manifest, `install.sh` and Homebrew, requires the matching
    `installMethod`, and uninstalls the WinGet and Homebrew packages.
-6. Catalog publication is a separate, reviewed step. Submit the verified
-   `winget-manifests` version directory from that run to
-   `microsoft/winget-pkgs`, and update `Formula/mediamatch.rb` in
-   `swigerb/homebrew-tap` with the generated formula. When the tap exists,
-   the verification installs from it and fails if its formula differs.
+   On macOS it installs from the published `swigerb/tap` and fails if the
+   tap's formula differs from the one regenerated from the published bytes.
+6. WinGet catalog publication is a separate, reviewed step. Submit the
+   verified `winget-manifests` version directory from that run to
+   `microsoft/winget-pkgs`.
