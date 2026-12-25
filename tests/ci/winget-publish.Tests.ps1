@@ -204,7 +204,7 @@ Describe 'CLI distribution' {
     Context 'Homebrew tap update' {
         BeforeAll {
             $script:UpdateTap = Join-Path $script:RepoRoot 'scripts/release/Update-HomebrewTap.ps1'
-            function New-TestFormula([string]$Path, [string]$Version, [string]$Hash = 'aa') {
+            function Write-TestFormula([string]$Path, [string]$Version, [string]$Hash = 'aa') {
                 New-Item -ItemType Directory -Path (Split-Path -Parent $Path) -Force | Out-Null
                 $text = "class Mediamatch < Formula`n" +
                     "  url `"https://github.com/swigerb/MediaMatch/releases/download/v$Version/MediaMatch-CLI-$Version-osx-arm64.tar.gz`"`n" +
@@ -219,7 +219,7 @@ Describe 'CLI distribution' {
             $script:Generated = Join-Path $TestDrive 'generated/mediamatch.rb'
             $script:Tap = Join-Path $TestDrive 'tap'
             $script:TapFormula = Join-Path $script:Tap 'Formula/mediamatch.rb'
-            New-TestFormula $script:Generated '1.2.0'
+            Write-TestFormula $script:Generated '1.2.0'
         }
 
         AfterEach {
@@ -230,7 +230,7 @@ Describe 'CLI distribution' {
             @{ Existing = $null },
             @{ Existing = '1.1.2' }
         ) {
-            if ($Existing) { New-TestFormula $script:TapFormula $Existing }
+            if ($Existing) { Write-TestFormula $script:TapFormula $Existing }
             New-Item -ItemType Directory -Path $script:Tap -Force | Out-Null
             & $script:UpdateTap -Formula $script:Generated -Tap $script:Tap -Version '1.2.0' | Should -Be 'updated'
             (Get-FileHash -LiteralPath $script:TapFormula).Hash | Should -Be (Get-FileHash -LiteralPath $script:Generated).Hash
@@ -246,7 +246,7 @@ Describe 'CLI distribution' {
             @{ Existing = '1.10.0'; Hash = 'aa'; Message = '*refusing to downgrade*' },
             @{ Existing = '1.2.0'; Hash = 'bb'; Message = '*different formula for 1.2.0*' }
         ) {
-            New-TestFormula $script:TapFormula $Existing $Hash
+            Write-TestFormula $script:TapFormula $Existing $Hash
             $before = (Get-FileHash -LiteralPath $script:TapFormula).Hash
             { & $script:UpdateTap -Formula $script:Generated -Tap $script:Tap -Version '1.2.0' } | Should -Throw $Message
             (Get-FileHash -LiteralPath $script:TapFormula).Hash | Should -Be $before
