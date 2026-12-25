@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Show each provider key's saved status and last test result as colored status pills in **Settings**, which also take less vertical space.
 - Fix the OpenSubtitles key test, which reported any key as valid. It now checks the key without using a download.
 - Show how many OpenSubtitles downloads remain after each download, and explain when the daily limit is reached instead of showing a generic error, in the app and the CLI.
+- Fix OpenSubtitles downloads that failed when the provider's file name had no subtitle extension. Downloads are now always saved as SubRip (`.srt`).
 - Add **Clear list** to the Rename page's **More options** menu to remove every file from the list without changing the files.
 - Follow the Windows display language in English, German, Spanish, French and Japanese in the GitHub builds.
 

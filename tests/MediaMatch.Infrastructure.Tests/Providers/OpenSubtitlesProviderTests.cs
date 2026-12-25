@@ -125,18 +125,22 @@ public sealed class OpenSubtitlesProviderTests
         results[0].FileName.Should().Be("test.srt");
     }
 
-    [Fact]
-    public async Task SearchAsync_EmptyFormat_UsesSrtFileMetadata()
+    [Theory]
+    [InlineData("", "Episode.en.srt", "Episode.en.srt")]
+    [InlineData("ass", "Show.S01E01.ass", "Show.S01E01.srt")]
+    [InlineData(null, "The.Matrix.1999.720p.HDDVD.DTS.x264-ESiR", "The.Matrix.1999.720p.HDDVD.DTS.x264-ESiR.srt")]
+    public async Task SearchAsync_DescribesDownloadsAsSubRipFiles(
+        string? format, string fileName, string expectedFileName)
     {
-        const string json = """
+        var json = $$"""
             {
                 "data": [{
                     "attributes": {
-                        "release": "Empty.Format",
+                        "release": "Release",
                         "language": "en",
                         "download_count": 7,
-                        "format": "",
-                        "files": [{"file_id": 9, "file_name": "Episode.en.srt"}]
+                        "format": {{(format is null ? "null" : $"\"{format}\"")}},
+                        "files": [{"file_id": 9, "file_name": "{{fileName}}"}]
                     }
                 }]
             }
@@ -147,10 +151,10 @@ public sealed class OpenSubtitlesProviderTests
         var results = await provider.SearchAsync("test", "en");
 
         results.Should().ContainSingle();
-        results[0].Format.Should().Be(Core.Models.SubtitleFormat.Unknown);
+        results[0].Format.Should().Be(Core.Models.SubtitleFormat.SubRip);
         results[0].DownloadUrl.Should().Be("9");
         results[0].Downloads.Should().Be(7);
-        results[0].FileName.Should().Be("Episode.en.srt");
+        results[0].FileName.Should().Be(expectedFileName);
     }
 
     [Fact]
@@ -277,6 +281,7 @@ public sealed class OpenSubtitlesProviderTests
     public async Task DownloadAsync_UsesSharedHttpPolicyForLinkDownload()
     {
         var requestedUris = new List<Uri>();
+        string? downloadBody = null;
         var handler = new Mock<HttpMessageHandler>();
         handler.Protected()
             .Setup<Task<HttpResponseMessage>>(
@@ -286,6 +291,8 @@ public sealed class OpenSubtitlesProviderTests
             .ReturnsAsync((HttpRequestMessage request, CancellationToken _) =>
             {
                 requestedUris.Add(request.RequestUri!);
+                if (request.Method == HttpMethod.Post)
+                    downloadBody = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
                 return request.Method == HttpMethod.Post
                     ? new HttpResponseMessage(HttpStatusCode.OK)
                     {
@@ -314,6 +321,50 @@ public sealed class OpenSubtitlesProviderTests
         requestedUris.Select(uri => uri.Host).Should().Equal(
             "api.opensubtitles.com",
             "download.test");
+        downloadBody.Should().Be("""{"file_id":42,"sub_format":"srt"}""");
+    }
+
+    [Fact]
+    public async Task SearchThenSave_ExtensionlessProviderFileName_SavesSrtNextToMedia()
+    {
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync((HttpRequestMessage request, CancellationToken _) => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = request.RequestUri!.AbsolutePath switch
+                {
+                    "/api/v1/subtitles" => new StringContent(
+                        """{"data":[{"attributes":{"release":"720p.HDDVD.DTS.x264-ESiR","language":"en","files":[{"file_id":42,"file_name":"The.Matrix.1999.720p.HDDVD.DTS.x264-ESiR"}]}}]}""",
+                        Encoding.UTF8,
+                        "application/json"),
+                    "/api/v1/download" => new StringContent(
+                        """{"link":"https://download.test/file.srt","remaining":98}""",
+                        Encoding.UTF8,
+                        "application/json"),
+                    _ => new StringContent("1\r\n00:00:01,000 --> 00:00:02,000\r\nHello\r\n"),
+                },
+            });
+        var provider = CreateProvider(handler.Object);
+        var root = Directory.CreateTempSubdirectory("mediamatch_opensubtitles_").FullName;
+        try
+        {
+            var results = await provider.SearchAsync("The.Matrix.1999", "en");
+            var service = new Application.Services.SubtitleDownloadService(
+                [provider], NullLogger<Application.Services.SubtitleDownloadService>.Instance);
+
+            var path = await service.DownloadAndSaveAsync(results.Single(), root);
+
+            Path.GetFileName(path).Should().Be("The.Matrix.1999.720p.HDDVD.DTS.x264-ESiR.en.srt");
+            (await File.ReadAllTextAsync(path)).Should().Contain(" --> ");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Theory]

@@ -131,7 +131,9 @@ public sealed partial class OpenSubtitlesProvider :
         {
             var response = await _http.PostAsync(
                 $"{BaseUrl}/download",
-                new DownloadRequest(int.Parse(subtitle.DownloadUrl, System.Globalization.CultureInfo.InvariantCulture)),
+                new DownloadRequest(
+                    int.Parse(subtitle.DownloadUrl, System.Globalization.CultureInfo.InvariantCulture),
+                    SubFormat: "srt"),
                 AuthHeaders(apiKey),
                 OpenSubtitlesJsonContext.Default.DownloadRequest,
                 OpenSubtitlesJsonContext.Default.DownloadResponse,
@@ -217,17 +219,17 @@ public sealed partial class OpenSubtitlesProvider :
                 if (attrs is null) continue;
 
                 var file = attrs.Files?.FirstOrDefault();
-                var format = ParseFormat(attrs.Format);
 
+                // Downloads are requested as SubRip, so describe and name the file by what will be saved.
                 results.Add(new SubtitleDescriptor(
                     Name: attrs.Release ?? attrs.FeatureDetails?.Title ?? "Unknown",
                     Language: attrs.Language ?? "en",
-                    Format: format,
+                    Format: SubtitleFormat.SubRip,
                     ProviderName: "OpenSubtitles",
                     DownloadUrl: file?.FileId.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     Hash: attrs.MovieHashMatch is true ? "hash-match" : null,
                     Downloads: attrs.DownloadCount,
-                    FileName: file?.FileName));
+                    FileName: ToSrtFileName(file?.FileName)));
             }
 
             _logger.LogDebug(
@@ -279,14 +281,16 @@ public sealed partial class OpenSubtitlesProvider :
         _failureDiagnostics?.RecordRequestFailure(Name, statusCode);
     }
 
-    private static SubtitleFormat ParseFormat(string? format) => format?.ToUpperInvariant() switch
+    private static string? ToSrtFileName(string? fileName)
     {
-        "SRT" => SubtitleFormat.SubRip,
-        "ASS" or "SSA" => SubtitleFormat.SubStationAlpha,
-        "SUB" => SubtitleFormat.MicroDVD,
-        "SMI" or "SAMI" => SubtitleFormat.Sami,
-        _ => SubtitleFormat.Unknown
-    };
+        if (string.IsNullOrWhiteSpace(fileName))
+            return fileName;
+
+        return Path.GetExtension(fileName).ToLowerInvariant() is
+            ".srt" or ".ass" or ".ssa" or ".sub" or ".smi" or ".vtt" or ".txt"
+            ? Path.ChangeExtension(fileName, ".srt")
+            : fileName + ".srt";
+    }
 
     /// <summary>
     /// Builds the Api-Key header dictionary required by every OpenSubtitles REST API v1 request.
@@ -305,7 +309,8 @@ public sealed partial class OpenSubtitlesProvider :
     // Private DTOs for OpenSubtitles REST API v1
 
     private sealed record DownloadRequest(
-        [property: JsonPropertyName("file_id")] int FileId);
+        [property: JsonPropertyName("file_id")] int FileId,
+        [property: JsonPropertyName("sub_format")] string SubFormat);
 
     private sealed class DownloadResponse
     {
@@ -342,9 +347,6 @@ public sealed partial class OpenSubtitlesProvider :
 
         [JsonPropertyName("download_count")]
         public int? DownloadCount { get; set; }
-
-        [JsonPropertyName("format")]
-        public string? Format { get; set; }
 
         [JsonPropertyName("moviehash_match")]
         public bool? MovieHashMatch { get; set; }

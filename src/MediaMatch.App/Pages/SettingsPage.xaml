@@ -98,7 +98,15 @@
                                     VerticalAlignment="Center"
                                     Content="{TemplateBinding Content}"
                                     FontSize="{ThemeResource ControlContentThemeFontSize}"
-                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}">
+                                    <!-- Pills sit in SettingsCard descriptions, whose implicit caption style would shrink the text to 12. -->
+                                    <ContentPresenter.Resources>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
+                                            <Setter Property="TextWrapping" Value="Wrap" />
+                                        </Style>
+                                    </ContentPresenter.Resources>
+                                </ContentPresenter>
                             </Grid>
                         </Border>
                     </ControlTemplate>

@@ -10,6 +10,7 @@ on:
       - 'src/MediaMatch.Infrastructure/Providers/ProviderKeyValidator.cs'
       - 'src/MediaMatch.Infrastructure/Http/**'
       - 'src/MediaMatch.Commands/SubtitleDownloadCommandHandler.cs'
+      - 'src/MediaMatch.Application/Services/SubtitleDownloadService.cs'
       - 'tests/MediaMatch.Infrastructure.Tests/Providers/CredentialedProviderLiveTests.cs'
       - '.github/workflows/live-provider-tests.yml'
 
@@ -81,18 +82,20 @@ jobs:
           $search = & $cli subtitle --path $movie --lang en -o json | ConvertFrom-Json
           $fileId = @($search.items | Where-Object fileId)[0].fileId
           if (-not $fileId) { throw "Subtitle search returned no OpenSubtitles file ID (status $($search.status))." }
+          $PSNativeCommandUseErrorActionPreference = $false
           $download = & $cli subtitle download --path $movie --lang en --file-id $fileId --to $media --yes -o json |
             ConvertFrom-Json
           $saved = $download.items.path
-          if ($download.status -ne 'success' -or -not (Test-Path -LiteralPath $saved) -or
-              (Split-Path -Parent $saved) -ne $media) {
-            throw "subtitle download did not save next to the media: $($download | ConvertTo-Json -Depth 5 -Compress)"
+          if ($LASTEXITCODE -ne 0 -or $download.status -ne 'success' -or -not $saved -or
+              -not (Test-Path -LiteralPath $saved) -or (Split-Path -Parent $saved) -ne $media) {
+            Get-ChildItem -LiteralPath $env:MEDIAMATCH_LOG_DIR -File -ErrorAction SilentlyContinue |
+              ForEach-Object { Get-Content -LiteralPath $_.FullName -Tail 40 }
+            throw "subtitle download (exit $LASTEXITCODE) did not save next to the media: $($download | ConvertTo-Json -Depth 5 -Compress)"
           }
           if ((Get-Content -LiteralPath $saved -Raw) -notmatch ' --> ') { throw 'The saved subtitle is not SubRip.' }
           if ($null -eq $download.items.remainingDownloads) { throw 'subtitle download did not report remainingDownloads.' }
           "Saved $(Split-Path -Leaf $saved); OpenSubtitles downloads remaining: $($download.items.remainingDownloads)"
 
-          $PSNativeCommandUseErrorActionPreference = $false
           foreach ($case in @(
               @{ Path = $movie; Option = '--movie-api'; Title = 'The Matrix' },
               @{ Path = $episode; Option = '--episode-api'; Title = 'Shameless' })) {
