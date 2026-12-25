@@ -15,7 +15,8 @@
 
     <Page.Resources>
         <converters:BoolToVisibilityConverter x:Key="BoolToVisibility" />
-        <!-- Matches the built-in provider Ready chip; InfoBar severity fills keep primary text readable. -->
+        <!-- Matches the built-in provider Ready chip. Fills draw under the border so every tone is the same height;
+             the attention fill is too faint in Light without its stroke. -->
         <Style TargetType="controls:StatusPill">
             <Setter Property="IsTabStop" Value="False" />
             <Setter Property="Template">
@@ -26,6 +27,7 @@
                             MinHeight="24"
                             Padding="8,3"
                             Background="{ThemeResource SystemFillColorNeutralBackgroundBrush}"
+                            BackgroundSizing="OuterBorderEdge"
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1"
                             CornerRadius="8">
@@ -49,7 +51,6 @@
                                     <VisualState x:Name="Attention">
                                         <VisualState.Setters>
                                             <Setter Target="PillChrome.Background" Value="{ThemeResource SystemFillColorAttentionBackgroundBrush}" />
-                                            <Setter Target="PillChrome.BorderBrush" Value="Transparent" />
                                             <Setter Target="PillIcon.Foreground" Value="{ThemeResource SystemFillColorAttentionBrush}" />
                                             <Setter Target="PillIcon.Glyph" Value="&#xE70F;" />
                                         </VisualState.Setters>
@@ -96,6 +97,7 @@
                                     Grid.Column="1"
                                     VerticalAlignment="Center"
                                     Content="{TemplateBinding Content}"
+                                    FontSize="{ThemeResource ControlContentThemeFontSize}"
                                     Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                             </Grid>
                         </Border>
