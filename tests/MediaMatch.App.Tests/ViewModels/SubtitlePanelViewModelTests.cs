@@ -590,6 +590,34 @@ public sealed class SubtitlePanelViewModelTests
         vm.DownloadSummary.Should().Be(SubtitleDownloadSummary.Error);
     }
 
+    [Fact]
+    public async Task DownloadSelected_ProviderReportsQuota_ShowsRemainingDownloads()
+    {
+        var destination = Path.Combine(Path.GetTempPath(), "mediamatch-subtitle-remaining");
+        var descriptor = new SubtitleDescriptor("Episode", "en", SubtitleFormat.SubRip, "OpenSubtitles", "42");
+        var provider = new Mock<ISubtitleProvider>();
+        provider.SetupGet(p => p.Name).Returns("OpenSubtitles");
+        provider.SetupGet(p => p.IsAvailable).Returns(true);
+        provider.As<ISubtitleDownloadQuotaSource>().SetupGet(p => p.LastDownloadQuota)
+            .Returns(new SubtitleDownloadQuota(99, null));
+        var download = new Mock<ISubtitleDownloadService>();
+        download.Setup(service => service.DownloadAndSaveAsync(descriptor, destination, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Path.Combine(destination, "Episode.en.srt"));
+        var vm = new SubtitlePanelViewModel(
+            provider.Object,
+            download.Object,
+            Mock.Of<App.Services.IFolderPickerService>(),
+            NullLogger<SubtitlePanelViewModel>.Instance) { DestinationFolder = destination };
+        vm.Results.Add(new SubtitleResultViewModel { Title = descriptor.Name, Language = descriptor.Language,
+            Descriptor = descriptor, IsSelected = true });
+
+        await vm.DownloadSelectedCommand.ExecuteAsync(null);
+
+        vm.StatusMessage.Should().Be(
+            $"Downloaded 1 subtitle(s) to {destination}. OpenSubtitles downloads remaining: 99.");
+        vm.DownloadSummary.Should().Be(SubtitleDownloadSummary.Success);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

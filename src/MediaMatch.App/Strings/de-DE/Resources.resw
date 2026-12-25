@@ -3971,6 +3971,9 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="PanelProviderDailyLimit" xml:space="preserve">
     <value>Tageslimit für Downloads bei {0} erreicht. Versuchen Sie es nach dem Zurücksetzen erneut.</value>
   </data>
+  <data name="PanelDownloadsRemaining" xml:space="preserve">
+    <value>Verbleibende Downloads bei {0}: {1}.</value>
+  </data>
   <data name="PanelProviderUnavailable" xml:space="preserve">
     <value>Der Anbieter „{0}“ ist nicht verfügbar.</value>
   </data>

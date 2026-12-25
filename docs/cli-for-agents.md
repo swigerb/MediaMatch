@@ -181,7 +181,10 @@ mediamatch subtitle download --path <video> --lang en --file-id 123 --to <folder
 
 Preview is offline and checks the request, not availability. After confirmation,
 the CLI searches again, requires one matching ID and language, and saves to the
-existing folder without overwriting. This can consume provider quota.
+existing folder without overwriting. Each download uses one of the OpenSubtitles
+daily downloads (100 without an account login). The result's `remainingDownloads`
+shows how many are left, or is `null` if the provider didn't say. At the limit,
+the command fails with exit code 1 and a daily-limit error.
 
 ### History and undo
 

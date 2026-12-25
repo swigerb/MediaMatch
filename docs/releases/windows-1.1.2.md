@@ -7,7 +7,7 @@
 - Loading hundreds of files is faster and no longer freezes the window.
 - **Settings** shows each provider key's saved status and last test result as colored status pills, and the provider cards take less space.
 - The OpenSubtitles key test no longer reports every key as valid. It checks the key without using one of your downloads.
-- When you reach the OpenSubtitles daily download limit, Media Match says so instead of showing a generic error. Without an OpenSubtitles account login, the limit is 100 downloads a day.
+- After each subtitle download, Media Match shows how many OpenSubtitles downloads you have left. At the daily limit it says so instead of showing a generic error. Without an OpenSubtitles account login, the limit is 100 downloads a day.
 - **Rename** has a **Clear list** command under **More options** that removes every file from the list. Your files aren't changed.
 - The GitHub builds now follow your Windows display language in English, German, Spanish, French and Japanese, like the Store edition.
 

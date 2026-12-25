@@ -57,6 +57,39 @@ public sealed class ParityCommandHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task SubtitleDownload_ReportsRemainingQuotaAndExplainsDailyLimit()
+    {
+        var selected = new SubtitleDescriptor("Film", "en", SubtitleFormat.SubRip,
+            "OpenSubtitles", "123", FileName: "Film.srt");
+        var provider = new Mock<ISubtitleProvider>(MockBehavior.Strict);
+        provider.SetupGet(p => p.Name).Returns("OpenSubtitles");
+        provider.SetupGet(p => p.IsAvailable).Returns(true);
+        provider.As<ISubtitleDownloadQuotaSource>().SetupGet(p => p.LastDownloadQuota)
+            .Returns(new SubtitleDownloadQuota(42, null));
+        provider.Setup(p => p.SearchAsync("Film", "en", It.IsAny<CancellationToken>()))
+            .ReturnsAsync([selected]);
+        provider.SetupSequence(p => p.DownloadAsync(selected, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MemoryStream("new subtitle"u8.ToArray()))
+            .ThrowsAsync(new HttpRequestException(
+                "Response status code does not indicate success: 406 (Not Acceptable).",
+                null,
+                System.Net.HttpStatusCode.NotAcceptable));
+        var downloads = new SubtitleDownloadService([provider.Object], NullLogger<SubtitleDownloadService>.Instance);
+        var handler = new SubtitleDownloadCommandHandler([provider.Object], downloads);
+        var request = new SubtitleDownloadCommandRequest("Film.mkv", "en", 123, ".", false, true, Json);
+
+        var saved = await handler.ExecuteAsync(request, Context(), CancellationToken.None);
+        var limited = await handler.ExecuteAsync(request, Context(), CancellationToken.None);
+
+        saved.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+        saved.Message.Should().EndWith("OpenSubtitles downloads remaining: 42.");
+        saved.Items!.Value.GetProperty("remainingDownloads").GetInt32().Should().Be(42);
+        limited.ExitCode.Should().Be(MediaMatchExitCodes.OperationalFailure);
+        limited.EffectiveErrors.Should().Equal(
+            "OpenSubtitles daily download limit reached. Try again after it resets.");
+    }
+
+    [Fact]
     public async Task ContextSet_ValidProvider_NormalizesAndPersistsThroughRepository()
     {
         var repository = new InMemorySettingsRepository();

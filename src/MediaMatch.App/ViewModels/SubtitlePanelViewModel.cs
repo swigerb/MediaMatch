@@ -634,7 +634,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
 
             StatusMessage = HasSearchFailure
                 ? string.Empty
-                : FormatDownloadSuccess(batch, succeeded);
+                : AppendDownloadQuota(FormatDownloadSuccess(batch, succeeded));
             DownloadSummary = succeeded switch
             {
                 0 => SubtitleDownloadSummary.Error,
@@ -794,6 +794,11 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         }
         NotifyDownloadStateChanged();
     }
+
+    private string AppendDownloadQuota(string message) =>
+        _subtitleProvider is ISubtitleDownloadQuotaSource { LastDownloadQuota: { } quota }
+            ? $"{message} {UiText.Format("PanelDownloadsRemaining", _subtitleProvider.Name, quota.Remaining)}"
+            : message;
 
     private static string FormatDownloadSuccess(
         IReadOnlyList<SubtitleDownloadRequest> batch,

@@ -17,7 +17,8 @@ public sealed partial class OpenSubtitlesProvider :
     ISubtitleProvider,
     IProviderIdentity,
     IProviderCapabilitySource,
-    IConfiguredMetadataProvider
+    IConfiguredMetadataProvider,
+    ISubtitleDownloadQuotaSource
 {
     private const string BaseUrl = "https://api.opensubtitles.com/api/v1";
 
@@ -27,9 +28,13 @@ public sealed partial class OpenSubtitlesProvider :
     private readonly ILiveProviderConfiguration? _liveConfiguration;
     private readonly ILogger<OpenSubtitlesProvider> _logger;
     private readonly IProviderFailureDiagnostics? _failureDiagnostics;
+    private SubtitleDownloadQuota? _lastDownloadQuota;
 
     /// <inheritdoc />
     public string Name => "OpenSubtitles";
+
+    /// <inheritdoc />
+    public SubtitleDownloadQuota? LastDownloadQuota => Volatile.Read(ref _lastDownloadQuota);
 
     /// <inheritdoc />
     public string ProviderId => "opensubtitles";
@@ -137,6 +142,18 @@ public sealed partial class OpenSubtitlesProvider :
             {
                 RecordRequestFailure(null);
                 throw new InvalidOperationException("Failed to obtain download link from OpenSubtitles.");
+            }
+
+            if (response.Remaining is { } remaining)
+            {
+                var resetsAt = DateTimeOffset.TryParse(
+                    response.ResetTimeUtc,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal,
+                    out var reset)
+                    ? reset
+                    : (DateTimeOffset?)null;
+                Volatile.Write(ref _lastDownloadQuota, new SubtitleDownloadQuota(remaining, resetsAt));
             }
 
             var stream = await _http.GetStreamAsync(
@@ -294,6 +311,13 @@ public sealed partial class OpenSubtitlesProvider :
     {
         [JsonPropertyName("link")]
         public string? Link { get; set; }
+
+        [JsonPropertyName("remaining")]
+        [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
+        public int? Remaining { get; set; }
+
+        [JsonPropertyName("reset_time_utc")]
+        public string? ResetTimeUtc { get; set; }
     }
 
     private sealed class SearchResponse

@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Load hundreds of files faster without freezing the window.
 - Show each provider key's saved status and last test result as colored status pills in **Settings**, which also take less vertical space.
 - Fix the OpenSubtitles key test, which reported any key as valid. It now checks the key without using a download.
-- Explain when the OpenSubtitles daily download limit is reached instead of showing a generic error.
+- Show how many OpenSubtitles downloads remain after each download, and explain when the daily limit is reached instead of showing a generic error, in the app and the CLI.
 - Add **Clear list** to the Rename page's **More options** menu to remove every file from the list without changing the files.
 - Follow the Windows display language in English, German, Spanish, French and Japanese in the GitHub builds.
 

@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using FluentAssertions;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Providers;
 using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Providers;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -312,6 +314,43 @@ public sealed class OpenSubtitlesProviderTests
         requestedUris.Select(uri => uri.Host).Should().Equal(
             "api.opensubtitles.com",
             "download.test");
+    }
+
+    [Theory]
+    [InlineData("""{"link":"https://download.test/file.srt","remaining":99,"reset_time_utc":"2026-12-26T04:00:00.000Z"}""", 99, "2026-12-26T04:00:00+00:00")]
+    [InlineData("""{"link":"https://download.test/file.srt","remaining":"7","reset_time_utc":"soon"}""", 7, null)]
+    [InlineData("""{"link":"https://download.test/file.srt"}""", null, null)]
+    public async Task DownloadAsync_ReportsRemainingQuotaFromDownloadResponse(
+        string downloadResponse, int? remaining, string? resetsAt)
+    {
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync((HttpRequestMessage request, CancellationToken _) =>
+                request.Method == HttpMethod.Post
+                    ? new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(downloadResponse, Encoding.UTF8, "application/json")
+                    }
+                    : new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new ByteArrayContent("subtitle bytes"u8.ToArray())
+                    });
+        var provider = CreateProvider(handler.Object);
+        provider.LastDownloadQuota.Should().BeNull();
+
+        await using var stream = await provider.DownloadAsync(
+            new Core.Models.SubtitleDescriptor(
+                "Test", "en", Core.Models.SubtitleFormat.SubRip, "OpenSubtitles", "42"));
+
+        provider.LastDownloadQuota.Should().Be(remaining is null
+            ? null
+            : new SubtitleDownloadQuota(
+                remaining.Value,
+                resetsAt is null ? null : DateTimeOffset.Parse(resetsAt, CultureInfo.InvariantCulture)));
     }
 
     [Fact]

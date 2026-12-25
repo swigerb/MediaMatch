@@ -50,6 +50,9 @@ public sealed class CredentialedProviderLiveTests
 
         subtitle.Should().Contain(" --> ");
         failures.Failures.Should().BeEmpty();
+        provider.LastDownloadQuota.Should().NotBeNull();
+        provider.LastDownloadQuota!.Remaining.Should().BeInRange(0, 99);
+        provider.LastDownloadQuota.ResetsAtUtc.Should().NotBeNull();
     }
 
     [CredentialedLiveFact(OmdbKeyVariable)]

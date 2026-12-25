@@ -1,3 +1,4 @@
+using System.Net;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 
@@ -39,8 +40,17 @@ public sealed class SubtitleDownloadCommandHandler(
                     "The file ID did not identify a unique subtitle for this media and language. Run subtitle search again.");
 
             var path = await downloads.DownloadAndSaveAsync(matches[0], destination, ct).ConfigureAwait(false);
+            var remainingDownloads = (provider as ISubtitleDownloadQuotaSource)?.LastDownloadQuota?.Remaining;
+            var message = remainingDownloads is { } remaining
+                ? $"Saved subtitle to {path}. {provider.Name} downloads remaining: {remaining}."
+                : $"Saved subtitle to {path}.";
             return CommandExecutionResult.SuccessWithItems(request.Command,
-                new { request.FileId, request.Language, path, dryRun = false }, $"Saved subtitle to {path}.");
+                new { request.FileId, request.Language, path, dryRun = false, remainingDownloads }, message);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotAcceptable)
+        {
+            return CommandExecutionResult.Failure(request.Command,
+                new ProviderFailure(provider.Name, ProviderFailureKind.QuotaExceeded, ex.StatusCode).Message);
         }
         catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException
                                     or InvalidOperationException or InvalidDataException)
