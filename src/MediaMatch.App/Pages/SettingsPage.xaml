@@ -15,6 +15,11 @@
 
     <Page.Resources>
         <converters:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+        <!-- Pill text sits in SettingsCard descriptions, whose implicit caption style (12) beats inherited sizes. -->
+        <Style x:Key="StatusPillTextStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
         <!-- Matches the built-in provider Ready chip. Fills draw under the border so every tone is the same height;
              the attention fill is too faint in Light without its stroke. -->
         <Style TargetType="controls:StatusPill">
@@ -98,15 +103,7 @@
                                     VerticalAlignment="Center"
                                     Content="{TemplateBinding Content}"
                                     FontSize="{ThemeResource ControlContentThemeFontSize}"
-                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}">
-                                    <!-- Pills sit in SettingsCard descriptions, whose implicit caption style would shrink the text to 12. -->
-                                    <ContentPresenter.Resources>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
-                                            <Setter Property="TextWrapping" Value="Wrap" />
-                                        </Style>
-                                    </ContentPresenter.Resources>
-                                </ContentPresenter>
+                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                             </Grid>
                         </Border>
                     </ControlTemplate>
@@ -354,14 +351,14 @@
                                             <controls:StatusPill Tone="{x:Bind ViewModel.TmdbStatusTone, Mode=OneWay}">
                                                 <TextBlock
                                                     Text="{x:Bind ViewModel.TmdbStatus, Mode=OneWay}"
-                                                    TextWrapping="Wrap"
+                                                    Style="{StaticResource StatusPillTextStyle}"
                                                     AutomationProperties.AutomationId="SettingsTmdbKeyStatus" />
                                             </controls:StatusPill>
                                             <controls:StatusPill Tone="{x:Bind ViewModel.TmdbTestTone, Mode=OneWay}">
                                                 <TextBlock
                                                     x:Name="TmdbKeyTestResult"
                                                     Text="{x:Bind ViewModel.TmdbTestStatus, Mode=OneWay}"
-                                                    TextWrapping="Wrap"
+                                                    Style="{StaticResource StatusPillTextStyle}"
                                                     AutomationProperties.AutomationId="SettingsTmdbKeyTestResult"
                                                     AutomationProperties.LiveSetting="Polite" />
                                             </controls:StatusPill>
@@ -422,14 +419,14 @@
                                             <controls:StatusPill Tone="{x:Bind ViewModel.OmdbStatusTone, Mode=OneWay}">
                                                 <TextBlock
                                                     Text="{x:Bind ViewModel.OmdbStatus, Mode=OneWay}"
-                                                    TextWrapping="Wrap"
+                                                    Style="{StaticResource StatusPillTextStyle}"
                                                     AutomationProperties.AutomationId="SettingsOmdbKeyStatus" />
                                             </controls:StatusPill>
                                             <controls:StatusPill Tone="{x:Bind ViewModel.OmdbTestTone, Mode=OneWay}">
                                                 <TextBlock
                                                     x:Name="OmdbKeyTestResult"
                                                     Text="{x:Bind ViewModel.OmdbTestStatus, Mode=OneWay}"
-                                                    TextWrapping="Wrap"
+                                                    Style="{StaticResource StatusPillTextStyle}"
                                                     AutomationProperties.AutomationId="SettingsOmdbKeyTestResult"
                                                     AutomationProperties.LiveSetting="Polite" />
                                             </controls:StatusPill>
@@ -490,14 +487,14 @@
                                             <controls:StatusPill Tone="{x:Bind ViewModel.TvdbStatusTone, Mode=OneWay}">
                                                 <TextBlock
                                                     Text="{x:Bind ViewModel.TvdbStatus, Mode=OneWay}"
-                                                    TextWrapping="Wrap"
+                                                    Style="{StaticResource StatusPillTextStyle}"
                                                     AutomationProperties.AutomationId="SettingsTvdbKeyStatus" />
                                             </controls:StatusPill>
                                             <controls:StatusPill Tone="{x:Bind ViewModel.TvdbTestTone, Mode=OneWay}">
                                                 <TextBlock
                                                     x:Name="TvdbKeyTestResult"
                                                     Text="{x:Bind ViewModel.TvdbTestStatus, Mode=OneWay}"
-                                                    TextWrapping="Wrap"
+                                                    Style="{StaticResource StatusPillTextStyle}"
                                                     AutomationProperties.AutomationId="SettingsTvdbKeyTestResult"
                                                     AutomationProperties.LiveSetting="Polite" />
                                             </controls:StatusPill>
@@ -566,14 +563,14 @@
                                             <controls:StatusPill Tone="{x:Bind ViewModel.OpenSubtitlesStatusTone, Mode=OneWay}">
                                                 <TextBlock
                                                     Text="{x:Bind ViewModel.OpenSubtitlesStatus, Mode=OneWay}"
-                                                    TextWrapping="Wrap"
+                                                    Style="{StaticResource StatusPillTextStyle}"
                                                     AutomationProperties.AutomationId="SettingsOpenSubtitlesKeyStatus" />
                                             </controls:StatusPill>
                                             <controls:StatusPill Tone="{x:Bind ViewModel.OpenSubtitlesTestTone, Mode=OneWay}">
                                                 <TextBlock
                                                     x:Name="OpenSubtitlesKeyTestResult"
                                                     Text="{x:Bind ViewModel.OpenSubtitlesTestStatus, Mode=OneWay}"
-                                                    TextWrapping="Wrap"
+                                                    Style="{StaticResource StatusPillTextStyle}"
                                                     AutomationProperties.AutomationId="SettingsOpenSubtitlesKeyTestResult"
                                                     AutomationProperties.LiveSetting="Polite" />
                                             </controls:StatusPill>
