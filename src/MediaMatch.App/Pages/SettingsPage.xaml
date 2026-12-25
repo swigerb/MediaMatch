@@ -20,8 +20,9 @@
             <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
-        <!-- Matches the built-in provider Ready chip. Fills draw under the border so every tone is the same height;
-             the attention fill is too faint in Light without its stroke. -->
+        <!-- Matches the built-in provider Ready chip: the 1 DIP border plus 7,2 padding equals Ready's 8,3 padding.
+             Fills draw under the border so every tone is the same height; the attention fill is too faint in Light
+             without its stroke. -->
         <Style TargetType="controls:StatusPill">
             <Setter Property="IsTabStop" Value="False" />
             <Setter Property="Template">
@@ -30,7 +31,7 @@
                         <Border
                             x:Name="PillChrome"
                             MinHeight="24"
-                            Padding="8,3"
+                            Padding="7,2"
                             Background="{ThemeResource SystemFillColorNeutralBackgroundBrush}"
                             BackgroundSizing="OuterBorderEdge"
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
