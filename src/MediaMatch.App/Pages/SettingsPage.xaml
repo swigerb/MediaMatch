@@ -20,29 +20,21 @@
             <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
-        <!-- Matches the built-in provider Ready chip: the 1 DIP border plus 7,2 padding equals Ready's 8,3 padding.
-             Fills draw under the border so every tone is the same height; the attention fill is too faint in Light
-             without its stroke. -->
+        <!-- Laid out exactly like the built-in provider Ready chip (8,3 padding, no layout border) so both round to
+             the same height at every scale. The outline is an overlay that takes no layout space; the attention
+             fill is too faint in Light without it. -->
         <Style TargetType="controls:StatusPill">
             <Setter Property="IsTabStop" Value="False" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="controls:StatusPill">
-                        <Border
-                            x:Name="PillChrome"
-                            MinHeight="24"
-                            Padding="7,2"
-                            Background="{ThemeResource SystemFillColorNeutralBackgroundBrush}"
-                            BackgroundSizing="OuterBorderEdge"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8">
+                        <Grid>
                             <VisualStateManager.VisualStateGroups>
                                 <VisualStateGroup x:Name="ToneStates">
                                     <VisualState x:Name="None">
                                         <VisualState.Setters>
                                             <Setter Target="PillChrome.Background" Value="Transparent" />
-                                            <Setter Target="PillChrome.BorderThickness" Value="0" />
+                                            <Setter Target="PillOutline.Visibility" Value="Collapsed" />
                                             <Setter Target="PillChrome.Padding" Value="0" />
                                             <Setter Target="PillChrome.MinHeight" Value="0" />
                                             <Setter Target="PillIcon.Visibility" Value="Collapsed" />
@@ -64,7 +56,7 @@
                                     <VisualState x:Name="Success">
                                         <VisualState.Setters>
                                             <Setter Target="PillChrome.Background" Value="{ThemeResource SystemFillColorSuccessBackgroundBrush}" />
-                                            <Setter Target="PillChrome.BorderBrush" Value="Transparent" />
+                                            <Setter Target="PillOutline.Visibility" Value="Collapsed" />
                                             <Setter Target="PillIcon.Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
                                             <Setter Target="PillIcon.Glyph" Value="&#xE73E;" />
                                         </VisualState.Setters>
@@ -72,7 +64,7 @@
                                     <VisualState x:Name="Caution">
                                         <VisualState.Setters>
                                             <Setter Target="PillChrome.Background" Value="{ThemeResource SystemFillColorCautionBackgroundBrush}" />
-                                            <Setter Target="PillChrome.BorderBrush" Value="Transparent" />
+                                            <Setter Target="PillOutline.Visibility" Value="Collapsed" />
                                             <Setter Target="PillIcon.Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
                                             <Setter Target="PillIcon.Glyph" Value="&#xE7BA;" />
                                         </VisualState.Setters>
@@ -80,33 +72,46 @@
                                     <VisualState x:Name="Critical">
                                         <VisualState.Setters>
                                             <Setter Target="PillChrome.Background" Value="{ThemeResource SystemFillColorCriticalBackgroundBrush}" />
-                                            <Setter Target="PillChrome.BorderBrush" Value="Transparent" />
+                                            <Setter Target="PillOutline.Visibility" Value="Collapsed" />
                                             <Setter Target="PillIcon.Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
                                             <Setter Target="PillIcon.Glyph" Value="&#xE783;" />
                                         </VisualState.Setters>
                                     </VisualState>
                                 </VisualStateGroup>
                             </VisualStateManager.VisualStateGroups>
-                            <Grid ColumnSpacing="4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <FontIcon
-                                    x:Name="PillIcon"
-                                    VerticalAlignment="Center"
-                                    FontSize="12"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Glyph="&#xE946;"
-                                    AutomationProperties.AccessibilityView="Raw" />
-                                <ContentPresenter
-                                    Grid.Column="1"
-                                    VerticalAlignment="Center"
-                                    Content="{TemplateBinding Content}"
-                                    FontSize="{ThemeResource ControlContentThemeFontSize}"
-                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                            </Grid>
-                        </Border>
+                            <Border
+                                x:Name="PillChrome"
+                                MinHeight="24"
+                                Padding="8,3"
+                                Background="{ThemeResource SystemFillColorNeutralBackgroundBrush}"
+                                CornerRadius="8">
+                                <Grid ColumnSpacing="4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon
+                                        x:Name="PillIcon"
+                                        VerticalAlignment="Center"
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Glyph="&#xE946;"
+                                        AutomationProperties.AccessibilityView="Raw" />
+                                    <ContentPresenter
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        Content="{TemplateBinding Content}"
+                                        FontSize="{ThemeResource ControlContentThemeFontSize}"
+                                        Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                </Grid>
+                            </Border>
+                            <Border
+                                x:Name="PillOutline"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                IsHitTestVisible="False" />
+                        </Grid>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
