@@ -1089,9 +1089,6 @@
   <data name="ConfigValidFileExpression" xml:space="preserve">
     <value>Expression valide pour le fichier chargé</value>
   </data>
-  <data name="ConfigValidUnsaved" xml:space="preserve">
-    <value>Valide · non enregistrée</value>
-  </data>
   <data name="ConfigWebsite" xml:space="preserve">
     <value>Site web de {0}</value>
   </data>
@@ -2303,6 +2300,15 @@
   </data>
   <data name="HomePageRefreshFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Actualiser les fichiers sources</value>
+  </data>
+  <data name="HomePageClearSourceFilesButton.Label" xml:space="preserve">
+    <value>Vider la liste</value>
+  </data>
+  <data name="HomePageClearSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Vos fichiers ne sont pas modifiés.</value>
+  </data>
+  <data name="HomePageClearSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Retirer tous les fichiers de la liste</value>
   </data>
   <data name="HomePageRematchReviewRowMenuItem.Text" xml:space="preserve">
     <value>Relancer la recherche</value>
@@ -3962,6 +3968,9 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="PanelProviderThrottled" xml:space="preserve">
     <value>{0} a limité la fréquence des requêtes (HTTP 429). Patientez et réessayez.</value>
   </data>
+  <data name="PanelProviderDailyLimit" xml:space="preserve">
+    <value>Limite quotidienne de téléchargements {0} atteinte. Réessayez après sa réinitialisation.</value>
+  </data>
   <data name="PanelProviderUnavailable" xml:space="preserve">
     <value>Le fournisseur « {0} » est indisponible.</value>
   </data>
@@ -5192,7 +5201,7 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsOmdbKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ouvrir la page des clés d’API OMDb</value>
   </data>
-  <data name="SettingsPageSettingsOmdbProviderCard.Description" xml:space="preserve">
+  <data name="SettingsPageSettingsOmdbProviderDescription.Text" xml:space="preserve">
     <value>Métadonnées supplémentaires pour les films et épisodes.</value>
   </data>
   <data name="SettingsPageSettingsOpenSubtitlesKeyLink.Content" xml:space="preserve">
@@ -5201,7 +5210,7 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsOpenSubtitlesKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ouvrir la page des clés d’API OpenSubtitles</value>
   </data>
-  <data name="SettingsPageSettingsOpenSubtitlesProviderCard.Description" xml:space="preserve">
+  <data name="SettingsPageSettingsOpenSubtitlesProviderDescription.Text" xml:space="preserve">
     <value>Recherche et téléchargement de sous-titres.</value>
   </data>
   <data name="SettingsPageSettingsOutputFoldersGroup.Description" xml:space="preserve">
@@ -5306,7 +5315,7 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsTmdbKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ouvrir la page des clés d’API TMDB</value>
   </data>
-  <data name="SettingsPageSettingsTmdbProviderCard.Description" xml:space="preserve">
+  <data name="SettingsPageSettingsTmdbProviderDescription.Text" xml:space="preserve">
     <value>Métadonnées enrichies pour les films et la télévision.</value>
   </data>
   <data name="SettingsPageSettingsTvdbKeyLink.Content" xml:space="preserve">
@@ -5324,7 +5333,7 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsTvdbPin.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Code PIN d’abonné TVDB</value>
   </data>
-  <data name="SettingsPageSettingsTvdbProviderCard.Description" xml:space="preserve">
+  <data name="SettingsPageSettingsTvdbProviderDescription.Text" xml:space="preserve">
     <value>Clé de projet TheTVDB v4. Le code PIN d’abonné est facultatif.</value>
   </data>
   <data name="SettingsPageSettingsUpdateAvailable.Title" xml:space="preserve">

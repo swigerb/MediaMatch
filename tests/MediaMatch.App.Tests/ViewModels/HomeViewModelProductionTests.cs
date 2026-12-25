@@ -3042,6 +3042,47 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
+    public async Task ClearFiles_RemovesEveryRowAndLeavesFilesOnDisk()
+    {
+        // Native review: with 500 rows, Ctrl+A then Delete removed only the focused row and
+        // there was no command to empty the list. Delete stays row-scoped; Clear list empties it.
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_clear_list_").FullName;
+        try
+        {
+            var sources = new List<string>();
+            for (var index = 1; index <= 3; index++)
+            {
+                var path = Path.Combine(root, $"source-{index}.mkv");
+                await File.WriteAllTextAsync(path, $"payload-{index}");
+                sources.Add(path);
+            }
+
+            var undo = new Mock<IUndoService>();
+            undo.Setup(service => service.CanUndoAsync()).ReturnsAsync(false);
+            var vm = new HomeViewModel(
+                null,
+                undo.Object,
+                null,
+                NullLogger<HomeViewModel>.Instance);
+            vm.ClearFilesCommand.CanExecute(null).Should().BeFalse();
+            vm.AddFiles(sources);
+            vm.ClearFilesCommand.CanExecute(null).Should().BeTrue();
+
+            vm.ClearFilesCommand.Execute(null);
+
+            vm.OriginalFiles.Should().BeEmpty();
+            vm.PairedReviewRows.Should().BeEmpty();
+            vm.HasFiles.Should().BeFalse();
+            vm.ClearFilesCommand.CanExecute(null).Should().BeFalse();
+            sources.Should().OnlyContain(path => File.Exists(path));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task SourceRows_MirrorMatchedNamesStateForScreenReaders()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_source_status_").FullName;

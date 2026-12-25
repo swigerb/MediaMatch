@@ -149,6 +149,15 @@ public sealed partial class OpenSubtitlesProvider :
             RecordRequestFailure(null);
             throw new InvalidOperationException("OpenSubtitles returned an empty download response.");
         }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotAcceptable)
+        {
+            // /download answers 406 once the daily quota (100 without a user login) is used up.
+            _failureDiagnostics?.Record(new ProviderFailure(
+                Name,
+                ProviderFailureKind.QuotaExceeded,
+                ex.StatusCode));
+            throw;
+        }
         catch (HttpRequestException ex)
         {
             RecordRequestFailure(ex.StatusCode);

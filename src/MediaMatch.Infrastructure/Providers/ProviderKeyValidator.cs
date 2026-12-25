@@ -161,13 +161,23 @@ public sealed class ProviderKeyValidator : IProviderKeyValidator
         string key,
         CancellationToken ct)
     {
+        // Search and format endpoints answer any Api-Key. The download endpoint checks the key
+        // first and then rejects the impossible file_id with 406, so no download quota is used.
         var client = _httpClientFactory.CreateClient(ProviderHttpClientNames.OpenSubtitles);
         using var request = new HttpRequestMessage(
-            HttpMethod.Get,
-            $"{OpenSubtitlesBaseUrl}/infos/formats");
+            HttpMethod.Post,
+            $"{OpenSubtitlesBaseUrl}/download")
+        {
+            Content = new StringContent(
+                """{"file_id":0}""",
+                Encoding.UTF8,
+                "application/json")
+        };
         request.Headers.TryAddWithoutValidation("Api-Key", key);
         using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
-        return BasicResult(response.StatusCode);
+        return response.StatusCode == HttpStatusCode.NotAcceptable
+            ? Valid()
+            : BasicResult(response.StatusCode);
     }
 
     private static ProviderKeyValidationResult BasicResult(HttpStatusCode statusCode) =>

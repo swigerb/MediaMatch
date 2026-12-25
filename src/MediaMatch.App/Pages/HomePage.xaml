@@ -646,6 +646,14 @@
                     AutomationProperties.Name="Refresh source files"
                     AutomationProperties.AutomationId="RefreshFilesButton" />
                 <AppBarButton
+                    x:Uid="HomePageClearSourceFilesButton"
+                    Icon="Clear"
+                    Label="Clear list"
+                    Command="{x:Bind ViewModel.ClearFilesCommand}"
+                    AutomationProperties.HelpText="Your files stay where they are."
+                    AutomationProperties.Name="Remove all files from the list"
+                    AutomationProperties.AutomationId="ClearSourceFilesButton" />
+                <AppBarButton
                     x:Uid="HomePageEditFormatButton"
                     Icon="Edit"
                     Label="Expression sandbox"

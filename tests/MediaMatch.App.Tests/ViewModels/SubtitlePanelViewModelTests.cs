@@ -553,6 +553,43 @@ public sealed class SubtitlePanelViewModelTests
         vm.NeedsLogin.Should().BeFalse();
     }
 
+    [Fact]
+    public async Task DownloadSelected_DailyLimit_ExplainsQuotaInsteadOfHttpStatus()
+    {
+        var destination = Path.Combine(Path.GetTempPath(), "mediamatch-subtitle-quota");
+        var descriptor = new SubtitleDescriptor("Episode", "en", SubtitleFormat.SubRip, "OpenSubtitles", "42");
+        var diagnostics = new ProviderFailureDiagnostics();
+        var download = new Mock<ISubtitleDownloadService>();
+        download.Setup(service => service.DownloadAndSaveAsync(descriptor, destination, It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                diagnostics.Record(new ProviderFailure(
+                    "OpenSubtitles",
+                    ProviderFailureKind.QuotaExceeded,
+                    System.Net.HttpStatusCode.NotAcceptable));
+                return Task.FromException<string>(new HttpRequestException(
+                    "Response status code does not indicate success: 406 (Not Acceptable).",
+                    null,
+                    System.Net.HttpStatusCode.NotAcceptable));
+            });
+        var vm = new SubtitlePanelViewModel(
+            null,
+            download.Object,
+            Mock.Of<App.Services.IFolderPickerService>(),
+            Mock.Of<App.Services.INavigationService>(),
+            NullLogger<SubtitlePanelViewModel>.Instance,
+            diagnostics) { DestinationFolder = destination };
+        vm.Results.Add(new SubtitleResultViewModel { Title = descriptor.Name, Language = descriptor.Language,
+            Descriptor = descriptor, IsSelected = true });
+
+        await vm.DownloadSelectedCommand.ExecuteAsync(null);
+
+        vm.SearchFailureMessage.Should().Be(
+            "OpenSubtitles daily download limit reached. Try again after it resets.");
+        vm.SearchFailureRequiresConfiguration.Should().BeFalse();
+        vm.DownloadSummary.Should().Be(SubtitleDownloadSummary.Error);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

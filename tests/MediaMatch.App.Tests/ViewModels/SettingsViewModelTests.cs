@@ -721,8 +721,70 @@ public sealed class SettingsViewModelTests
 
         viewModel.OmdbTestStatus.Should().BeEmpty();
         viewModel.OmdbTestValidationStatus.Should().BeNull();
-        viewModel.OmdbStatusHasError.Should().BeFalse();
+        viewModel.OmdbTestTone.Should().Be(ProviderStatusTone.None);
+        viewModel.OmdbStatusTone.Should().Be(ProviderStatusTone.Attention);
         viewModel.OmdbStatus.Should().Be("Not saved");
+    }
+
+    [Fact]
+    public async Task ProviderStatus_SavedKeyAndTestResult_ShowAsSeparatePills()
+    {
+        // Native review: "Configured" and "Valid" were two plain lines; an invalid saved key
+        // replaced "Configured" with "Invalid key", so the saved state was lost.
+        var settings = new AppSettings();
+        settings.ApiKeys.TmdbApiKey = "saved-key";
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        var pending = new TaskCompletionSource<ProviderKeyValidationResult>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var validator = new Mock<IProviderKeyValidator>();
+        validator.Setup(service => service.ValidateAsync(
+                "tmdb",
+                "saved-key",
+                null,
+                It.IsAny<CancellationToken>()))
+            .Returns(pending.Task);
+        validator.Setup(service => service.ValidateAsync(
+                "tmdb",
+                "typed-key",
+                null,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProviderKeyValidationResult(
+                ProviderKeyValidationStatus.Valid,
+                "Valid"));
+        var viewModel = new SettingsViewModel(
+            repository.Object,
+            providerKeyValidator: validator.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.TmdbStatus.Should().Be("Configured");
+        viewModel.TmdbStatusTone.Should().Be(ProviderStatusTone.Success);
+        viewModel.TmdbTestTone.Should().Be(ProviderStatusTone.None);
+
+        var test = viewModel.TestTmdbApiKeyCommand.ExecuteAsync(null);
+        viewModel.TmdbTestStatus.Should().Be("Testing…");
+        viewModel.TmdbTestTone.Should().Be(ProviderStatusTone.Busy);
+        pending.SetResult(new(ProviderKeyValidationStatus.InvalidKey, "Invalid key"));
+        await test;
+
+        viewModel.TmdbStatus.Should().Be("Configured");
+        viewModel.TmdbStatusTone.Should().Be(ProviderStatusTone.Success);
+        viewModel.TmdbTestStatus.Should().Be("Invalid key");
+        viewModel.TmdbTestTone.Should().Be(ProviderStatusTone.Critical);
+
+        viewModel.TmdbApiKey = "typed-key";
+        await viewModel.TestTmdbApiKeyCommand.ExecuteAsync(null);
+
+        viewModel.TmdbStatus.Should().Be("Not saved");
+        viewModel.TmdbStatusTone.Should().Be(ProviderStatusTone.Attention);
+        viewModel.TmdbTestStatus.Should().Be("Valid");
+        viewModel.TmdbTestTone.Should().Be(ProviderStatusTone.Success);
+
+        viewModel.TmdbApiKey = "bad key!";
+        viewModel.TmdbStatus.Should().Be("Invalid key");
+        viewModel.TmdbStatusTone.Should().Be(ProviderStatusTone.Critical);
+        viewModel.TmdbTestTone.Should().Be(ProviderStatusTone.None);
     }
 
     [Fact]

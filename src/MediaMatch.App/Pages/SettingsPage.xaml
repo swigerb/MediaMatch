@@ -15,6 +15,94 @@
 
     <Page.Resources>
         <converters:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+        <!-- Matches the built-in provider Ready chip; InfoBar severity fills keep primary text readable. -->
+        <Style TargetType="controls:StatusPill">
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="controls:StatusPill">
+                        <Border
+                            x:Name="PillChrome"
+                            MinHeight="24"
+                            Padding="8,3"
+                            Background="{ThemeResource SystemFillColorNeutralBackgroundBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="ToneStates">
+                                    <VisualState x:Name="None">
+                                        <VisualState.Setters>
+                                            <Setter Target="PillChrome.Background" Value="Transparent" />
+                                            <Setter Target="PillChrome.BorderThickness" Value="0" />
+                                            <Setter Target="PillChrome.Padding" Value="0" />
+                                            <Setter Target="PillChrome.MinHeight" Value="0" />
+                                            <Setter Target="PillIcon.Visibility" Value="Collapsed" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Neutral" />
+                                    <VisualState x:Name="Busy">
+                                        <VisualState.Setters>
+                                            <Setter Target="PillIcon.Glyph" Value="&#xE895;" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Attention">
+                                        <VisualState.Setters>
+                                            <Setter Target="PillChrome.Background" Value="{ThemeResource SystemFillColorAttentionBackgroundBrush}" />
+                                            <Setter Target="PillChrome.BorderBrush" Value="Transparent" />
+                                            <Setter Target="PillIcon.Foreground" Value="{ThemeResource SystemFillColorAttentionBrush}" />
+                                            <Setter Target="PillIcon.Glyph" Value="&#xE70F;" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Success">
+                                        <VisualState.Setters>
+                                            <Setter Target="PillChrome.Background" Value="{ThemeResource SystemFillColorSuccessBackgroundBrush}" />
+                                            <Setter Target="PillChrome.BorderBrush" Value="Transparent" />
+                                            <Setter Target="PillIcon.Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+                                            <Setter Target="PillIcon.Glyph" Value="&#xE73E;" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Caution">
+                                        <VisualState.Setters>
+                                            <Setter Target="PillChrome.Background" Value="{ThemeResource SystemFillColorCautionBackgroundBrush}" />
+                                            <Setter Target="PillChrome.BorderBrush" Value="Transparent" />
+                                            <Setter Target="PillIcon.Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
+                                            <Setter Target="PillIcon.Glyph" Value="&#xE7BA;" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Critical">
+                                        <VisualState.Setters>
+                                            <Setter Target="PillChrome.Background" Value="{ThemeResource SystemFillColorCriticalBackgroundBrush}" />
+                                            <Setter Target="PillChrome.BorderBrush" Value="Transparent" />
+                                            <Setter Target="PillIcon.Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+                                            <Setter Target="PillIcon.Glyph" Value="&#xE783;" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <Grid ColumnSpacing="4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon
+                                    x:Name="PillIcon"
+                                    VerticalAlignment="Center"
+                                    FontSize="12"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Glyph="&#xE946;"
+                                    AutomationProperties.AccessibilityView="Raw" />
+                                <ContentPresenter
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Content="{TemplateBinding Content}"
+                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                            </Grid>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Page.Resources>
 
     <Grid>
@@ -243,11 +331,33 @@
                             </toolkit:SettingsCard>
 
                             <toolkit:SettingsCard
-                                x:Uid="SettingsPageSettingsTmdbProviderCard"
                                 Header="TMDB"
-                                Description="Expanded movie and TV metadata."
                                 IsClickEnabled="False"
                                 AutomationProperties.AutomationId="SettingsTmdbProviderCard">
+                                <toolkit:SettingsCard.Description>
+                                    <StackPanel Spacing="8">
+                                        <TextBlock
+                                            x:Uid="SettingsPageSettingsTmdbProviderDescription"
+                                            Text="Expanded movie and TV metadata."
+                                            TextWrapping="Wrap" />
+                                        <controls:WrappingPanel Spacing="8">
+                                            <controls:StatusPill Tone="{x:Bind ViewModel.TmdbStatusTone, Mode=OneWay}">
+                                                <TextBlock
+                                                    Text="{x:Bind ViewModel.TmdbStatus, Mode=OneWay}"
+                                                    TextWrapping="Wrap"
+                                                    AutomationProperties.AutomationId="SettingsTmdbKeyStatus" />
+                                            </controls:StatusPill>
+                                            <controls:StatusPill Tone="{x:Bind ViewModel.TmdbTestTone, Mode=OneWay}">
+                                                <TextBlock
+                                                    x:Name="TmdbKeyTestResult"
+                                                    Text="{x:Bind ViewModel.TmdbTestStatus, Mode=OneWay}"
+                                                    TextWrapping="Wrap"
+                                                    AutomationProperties.AutomationId="SettingsTmdbKeyTestResult"
+                                                    AutomationProperties.LiveSetting="Polite" />
+                                            </controls:StatusPill>
+                                        </controls:WrappingPanel>
+                                    </StackPanel>
+                                </toolkit:SettingsCard.Description>
                                 <StackPanel MinWidth="280" MaxWidth="420" Spacing="8">
                                     <PasswordBox
                                         x:Uid="SettingsPageTmdbApiKeyBox"
@@ -285,35 +395,37 @@
                                             AutomationProperties.AutomationId="SettingsTmdbKeyLink"
                                             AutomationProperties.Name="Open TMDB API key page" />
                                     </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="6"
-                                        Visibility="{x:Bind ViewModel.TmdbStatusHasError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                                        <FontIcon
-                                            Glyph="&#xE783;"
-                                            Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
-                                        <TextBlock
-                                            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                            Text="{x:Bind ViewModel.TmdbStatus, Mode=OneWay}"
-                                            TextWrapping="Wrap" />
-                                    </StackPanel>
-                                    <TextBlock
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="{x:Bind ViewModel.TmdbStatus, Mode=OneWay}"
-                                        Visibility="{x:Bind ViewModel.TmdbStatusHasError, Mode=OneWay, Converter={StaticResource BoolToVisibility}, ConverterParameter=Inverse}" />
-                                    <TextBlock
-                                        x:Name="TmdbKeyTestResult"
-                                        Text="{x:Bind ViewModel.TmdbTestStatus, Mode=OneWay}"
-                                        TextWrapping="Wrap"
-                                        AutomationProperties.AutomationId="SettingsTmdbKeyTestResult"
-                                        AutomationProperties.LiveSetting="Polite" />
                                 </StackPanel>
                             </toolkit:SettingsCard>
 
                             <toolkit:SettingsCard
-                                x:Uid="SettingsPageSettingsOmdbProviderCard"
                                 Header="OMDb"
-                                Description="Additional movie and episode metadata."
                                 IsClickEnabled="False"
                                 AutomationProperties.AutomationId="SettingsOmdbProviderCard">
+                                <toolkit:SettingsCard.Description>
+                                    <StackPanel Spacing="8">
+                                        <TextBlock
+                                            x:Uid="SettingsPageSettingsOmdbProviderDescription"
+                                            Text="Additional movie and episode metadata."
+                                            TextWrapping="Wrap" />
+                                        <controls:WrappingPanel Spacing="8">
+                                            <controls:StatusPill Tone="{x:Bind ViewModel.OmdbStatusTone, Mode=OneWay}">
+                                                <TextBlock
+                                                    Text="{x:Bind ViewModel.OmdbStatus, Mode=OneWay}"
+                                                    TextWrapping="Wrap"
+                                                    AutomationProperties.AutomationId="SettingsOmdbKeyStatus" />
+                                            </controls:StatusPill>
+                                            <controls:StatusPill Tone="{x:Bind ViewModel.OmdbTestTone, Mode=OneWay}">
+                                                <TextBlock
+                                                    x:Name="OmdbKeyTestResult"
+                                                    Text="{x:Bind ViewModel.OmdbTestStatus, Mode=OneWay}"
+                                                    TextWrapping="Wrap"
+                                                    AutomationProperties.AutomationId="SettingsOmdbKeyTestResult"
+                                                    AutomationProperties.LiveSetting="Polite" />
+                                            </controls:StatusPill>
+                                        </controls:WrappingPanel>
+                                    </StackPanel>
+                                </toolkit:SettingsCard.Description>
                                 <StackPanel MinWidth="280" MaxWidth="420" Spacing="8">
                                     <PasswordBox
                                         x:Uid="SettingsPageOmdbApiKeyBox"
@@ -351,35 +463,37 @@
                                             AutomationProperties.AutomationId="SettingsOmdbKeyLink"
                                             AutomationProperties.Name="Open OMDb API key page" />
                                     </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="6"
-                                        Visibility="{x:Bind ViewModel.OmdbStatusHasError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                                        <FontIcon
-                                            Glyph="&#xE783;"
-                                            Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
-                                        <TextBlock
-                                            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                            Text="{x:Bind ViewModel.OmdbStatus, Mode=OneWay}"
-                                            TextWrapping="Wrap" />
-                                    </StackPanel>
-                                    <TextBlock
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="{x:Bind ViewModel.OmdbStatus, Mode=OneWay}"
-                                        Visibility="{x:Bind ViewModel.OmdbStatusHasError, Mode=OneWay, Converter={StaticResource BoolToVisibility}, ConverterParameter=Inverse}" />
-                                    <TextBlock
-                                        x:Name="OmdbKeyTestResult"
-                                        Text="{x:Bind ViewModel.OmdbTestStatus, Mode=OneWay}"
-                                        TextWrapping="Wrap"
-                                        AutomationProperties.AutomationId="SettingsOmdbKeyTestResult"
-                                        AutomationProperties.LiveSetting="Polite" />
                                 </StackPanel>
                             </toolkit:SettingsCard>
 
                             <toolkit:SettingsCard
-                                x:Uid="SettingsPageSettingsTvdbProviderCard"
                                 Header="TVDB"
-                                Description="Project key for TheTVDB v4; subscriber PIN is optional."
                                 IsClickEnabled="False"
                                 AutomationProperties.AutomationId="SettingsTvdbProviderCard">
+                                <toolkit:SettingsCard.Description>
+                                    <StackPanel Spacing="8">
+                                        <TextBlock
+                                            x:Uid="SettingsPageSettingsTvdbProviderDescription"
+                                            Text="Project key for TheTVDB v4; subscriber PIN is optional."
+                                            TextWrapping="Wrap" />
+                                        <controls:WrappingPanel Spacing="8">
+                                            <controls:StatusPill Tone="{x:Bind ViewModel.TvdbStatusTone, Mode=OneWay}">
+                                                <TextBlock
+                                                    Text="{x:Bind ViewModel.TvdbStatus, Mode=OneWay}"
+                                                    TextWrapping="Wrap"
+                                                    AutomationProperties.AutomationId="SettingsTvdbKeyStatus" />
+                                            </controls:StatusPill>
+                                            <controls:StatusPill Tone="{x:Bind ViewModel.TvdbTestTone, Mode=OneWay}">
+                                                <TextBlock
+                                                    x:Name="TvdbKeyTestResult"
+                                                    Text="{x:Bind ViewModel.TvdbTestStatus, Mode=OneWay}"
+                                                    TextWrapping="Wrap"
+                                                    AutomationProperties.AutomationId="SettingsTvdbKeyTestResult"
+                                                    AutomationProperties.LiveSetting="Polite" />
+                                            </controls:StatusPill>
+                                        </controls:WrappingPanel>
+                                    </StackPanel>
+                                </toolkit:SettingsCard.Description>
                                 <StackPanel MinWidth="280" MaxWidth="420" Spacing="8">
                                     <PasswordBox
                                         x:Uid="SettingsPageTvdbApiKeyBox"
@@ -425,35 +539,37 @@
                                             AutomationProperties.AutomationId="SettingsTvdbKeyLink"
                                             AutomationProperties.Name="Open TVDB API key page" />
                                     </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="6"
-                                        Visibility="{x:Bind ViewModel.TvdbStatusHasError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                                        <FontIcon
-                                            Glyph="&#xE783;"
-                                            Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
-                                        <TextBlock
-                                            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                            Text="{x:Bind ViewModel.TvdbStatus, Mode=OneWay}"
-                                            TextWrapping="Wrap" />
-                                    </StackPanel>
-                                    <TextBlock
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="{x:Bind ViewModel.TvdbStatus, Mode=OneWay}"
-                                        Visibility="{x:Bind ViewModel.TvdbStatusHasError, Mode=OneWay, Converter={StaticResource BoolToVisibility}, ConverterParameter=Inverse}" />
-                                    <TextBlock
-                                        x:Name="TvdbKeyTestResult"
-                                        Text="{x:Bind ViewModel.TvdbTestStatus, Mode=OneWay}"
-                                        TextWrapping="Wrap"
-                                        AutomationProperties.AutomationId="SettingsTvdbKeyTestResult"
-                                        AutomationProperties.LiveSetting="Polite" />
                                 </StackPanel>
                             </toolkit:SettingsCard>
 
                             <toolkit:SettingsCard
-                                x:Uid="SettingsPageSettingsOpenSubtitlesProviderCard"
                                 Header="OpenSubtitles"
-                                Description="Subtitle searches and downloads."
                                 IsClickEnabled="False"
                                 AutomationProperties.AutomationId="SettingsOpenSubtitlesProviderCard">
+                                <toolkit:SettingsCard.Description>
+                                    <StackPanel Spacing="8">
+                                        <TextBlock
+                                            x:Uid="SettingsPageSettingsOpenSubtitlesProviderDescription"
+                                            Text="Subtitle searches and downloads."
+                                            TextWrapping="Wrap" />
+                                        <controls:WrappingPanel Spacing="8">
+                                            <controls:StatusPill Tone="{x:Bind ViewModel.OpenSubtitlesStatusTone, Mode=OneWay}">
+                                                <TextBlock
+                                                    Text="{x:Bind ViewModel.OpenSubtitlesStatus, Mode=OneWay}"
+                                                    TextWrapping="Wrap"
+                                                    AutomationProperties.AutomationId="SettingsOpenSubtitlesKeyStatus" />
+                                            </controls:StatusPill>
+                                            <controls:StatusPill Tone="{x:Bind ViewModel.OpenSubtitlesTestTone, Mode=OneWay}">
+                                                <TextBlock
+                                                    x:Name="OpenSubtitlesKeyTestResult"
+                                                    Text="{x:Bind ViewModel.OpenSubtitlesTestStatus, Mode=OneWay}"
+                                                    TextWrapping="Wrap"
+                                                    AutomationProperties.AutomationId="SettingsOpenSubtitlesKeyTestResult"
+                                                    AutomationProperties.LiveSetting="Polite" />
+                                            </controls:StatusPill>
+                                        </controls:WrappingPanel>
+                                    </StackPanel>
+                                </toolkit:SettingsCard.Description>
                                 <StackPanel MinWidth="280" MaxWidth="420" Spacing="8">
                                     <PasswordBox
                                         x:Uid="SettingsPageOpenSubtitlesKey"
@@ -491,26 +607,6 @@
                                             AutomationProperties.AutomationId="SettingsOpenSubtitlesKeyLink"
                                             AutomationProperties.Name="Open OpenSubtitles API key page" />
                                     </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="6"
-                                        Visibility="{x:Bind ViewModel.OpenSubtitlesStatusHasError, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                                        <FontIcon
-                                            Glyph="&#xE783;"
-                                            Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
-                                        <TextBlock
-                                            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                            Text="{x:Bind ViewModel.OpenSubtitlesStatus, Mode=OneWay}"
-                                            TextWrapping="Wrap" />
-                                    </StackPanel>
-                                    <TextBlock
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="{x:Bind ViewModel.OpenSubtitlesStatus, Mode=OneWay}"
-                                        Visibility="{x:Bind ViewModel.OpenSubtitlesStatusHasError, Mode=OneWay, Converter={StaticResource BoolToVisibility}, ConverterParameter=Inverse}" />
-                                    <TextBlock
-                                        x:Name="OpenSubtitlesKeyTestResult"
-                                        Text="{x:Bind ViewModel.OpenSubtitlesTestStatus, Mode=OneWay}"
-                                        TextWrapping="Wrap"
-                                        AutomationProperties.AutomationId="SettingsOpenSubtitlesKeyTestResult"
-                                        AutomationProperties.LiveSetting="Polite" />
                                 </StackPanel>
                             </toolkit:SettingsCard>
                         </StackPanel>

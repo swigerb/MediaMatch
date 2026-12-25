@@ -38,6 +38,7 @@ For very large selections, select the containing folder or use smaller batches. 
 - **Naming:** Use Plex or Jellyfin presets, preview a custom format such as `{n} ({y})`, or save your own preset.
 - **Review:** Right-click a row to change the match, edit its format or reorder files. Resolve conflicts by editing, skipping, numbering or choosing another folder.
 - **Tools:** Browse episodes, find subtitles, verify checksums, filter files and export lists. Install `ffprobe` for stream details and tokens such as `{resolution}` and `{hdr}`.
+- **Subtitles:** Add a free [OpenSubtitles](https://www.opensubtitles.com/en/consumers) API key in **Settings**. It allows 100 downloads a day without signing in.
 - **Shortcuts:** Press **F1** for the full list or **Ctrl+Shift+C** to open the command console.
 
 ## Command line

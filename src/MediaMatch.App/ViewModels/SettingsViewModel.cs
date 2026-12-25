@@ -29,6 +29,25 @@ public enum SettingsStatusSeverity
     Error
 }
 
+/// <summary>Fluent severity for an inline status pill; <see cref="None"/> hides the pill chrome.</summary>
+public enum ProviderStatusTone
+{
+    /// <summary>No status to show.</summary>
+    None,
+    /// <summary>Optional or informational state.</summary>
+    Neutral,
+    /// <summary>Work in progress.</summary>
+    Busy,
+    /// <summary>Changes that still need an action, such as saving.</summary>
+    Attention,
+    /// <summary>Saved or verified.</summary>
+    Success,
+    /// <summary>A recoverable problem, such as an unreachable provider.</summary>
+    Caution,
+    /// <summary>A problem the user must fix.</summary>
+    Critical
+}
+
 /// <summary>
 /// ViewModel for the Settings page — manages API keys, rename patterns, output paths,
 /// theme mode, font scale settings, cache clearing, and update checks.
@@ -71,7 +90,7 @@ public partial class SettingsViewModel : ViewModelBase
         TmdbTestValidationStatus = null;
         OnPropertyChanged(nameof(HasTmdbApiKey));
         OnPropertyChanged(nameof(TmdbStatus));
-        OnPropertyChanged(nameof(TmdbStatusHasError));
+        OnPropertyChanged(nameof(TmdbStatusTone));
         TmdbTestStatus = string.Empty;
     }
 
@@ -87,7 +106,7 @@ public partial class SettingsViewModel : ViewModelBase
         OmdbTestValidationStatus = null;
         OnPropertyChanged(nameof(HasOmdbApiKey));
         OnPropertyChanged(nameof(OmdbStatus));
-        OnPropertyChanged(nameof(OmdbStatusHasError));
+        OnPropertyChanged(nameof(OmdbStatusTone));
         OmdbTestStatus = string.Empty;
     }
 
@@ -103,7 +122,7 @@ public partial class SettingsViewModel : ViewModelBase
         TvdbTestValidationStatus = null;
         OnPropertyChanged(nameof(HasTvdbApiKey));
         OnPropertyChanged(nameof(TvdbStatus));
-        OnPropertyChanged(nameof(TvdbStatusHasError));
+        OnPropertyChanged(nameof(TvdbStatusTone));
         TvdbTestStatus = string.Empty;
     }
 
@@ -118,7 +137,7 @@ public partial class SettingsViewModel : ViewModelBase
         _tvdbTestVersion++;
         TvdbTestValidationStatus = null;
         OnPropertyChanged(nameof(TvdbStatus));
-        OnPropertyChanged(nameof(TvdbStatusHasError));
+        OnPropertyChanged(nameof(TvdbStatusTone));
         TvdbTestStatus = string.Empty;
     }
 
@@ -134,7 +153,7 @@ public partial class SettingsViewModel : ViewModelBase
         OpenSubtitlesTestValidationStatus = null;
         OnPropertyChanged(nameof(HasOpenSubtitlesApiKey));
         OnPropertyChanged(nameof(OpenSubtitlesStatus));
-        OnPropertyChanged(nameof(OpenSubtitlesStatusHasError));
+        OnPropertyChanged(nameof(OpenSubtitlesStatusTone));
         OpenSubtitlesTestStatus = string.Empty;
     }
 
@@ -258,50 +277,43 @@ public partial class SettingsViewModel : ViewModelBase
             OpenSubtitlesApiKey,
             _savedDraft?.OpenSubtitlesApiKey);
 
-    /// <summary>Gets the display status for TMDB.</summary>
-    public string TmdbStatus => GetProviderStatus(
-        TmdbApiKey,
-        _savedDraft?.TmdbApiKey,
-        TmdbTestValidationStatus,
-        TmdbTestStatus);
+    /// <summary>Gets whether the TMDB key is saved; test results have their own status.</summary>
+    public string TmdbStatus => GetProviderStatus(TmdbStatusTone);
 
-    /// <summary>Gets the display status for OMDb.</summary>
-    public string OmdbStatus => GetProviderStatus(
-        OmdbApiKey,
-        _savedDraft?.OmdbApiKey,
-        OmdbTestValidationStatus,
-        OmdbTestStatus);
+    /// <summary>Gets whether the OMDb key is saved; test results have their own status.</summary>
+    public string OmdbStatus => GetProviderStatus(OmdbStatusTone);
 
-    /// <summary>Gets the display status for TVDB.</summary>
-    public string TvdbStatus => GetProviderStatus(
-        TvdbApiKey,
-        _savedDraft?.TvdbApiKey,
-        TvdbTestValidationStatus,
-        TvdbTestStatus,
-        TvdbPin,
-        _savedDraft?.TvdbPin);
+    /// <summary>Gets whether the TVDB key and PIN are saved; test results have their own status.</summary>
+    public string TvdbStatus => GetProviderStatus(TvdbStatusTone);
 
-    /// <summary>Gets the display status for OpenSubtitles.</summary>
-    public string OpenSubtitlesStatus => GetProviderStatus(
-        OpenSubtitlesApiKey,
-        _savedDraft?.OpenSubtitlesApiKey,
-        OpenSubtitlesTestValidationStatus,
-        OpenSubtitlesTestStatus);
+    /// <summary>Gets whether the OpenSubtitles key is saved; test results have their own status.</summary>
+    public string OpenSubtitlesStatus => GetProviderStatus(OpenSubtitlesStatusTone);
 
-    public bool TmdbStatusHasError =>
-        !IsValidApiKey(TmdbApiKey) ||
-        TmdbTestValidationStatus == ProviderKeyValidationStatus.InvalidKey;
-    public bool OmdbStatusHasError =>
-        !IsValidApiKey(OmdbApiKey) ||
-        OmdbTestValidationStatus == ProviderKeyValidationStatus.InvalidKey;
-    public bool TvdbStatusHasError =>
-        !IsValidApiKey(TvdbApiKey) ||
-        !IsValidApiKey(TvdbPin) ||
-        TvdbTestValidationStatus == ProviderKeyValidationStatus.InvalidKey;
-    public bool OpenSubtitlesStatusHasError =>
-        !IsValidApiKey(OpenSubtitlesApiKey) ||
-        OpenSubtitlesTestValidationStatus ==
-            ProviderKeyValidationStatus.InvalidKey;
+    public ProviderStatusTone TmdbStatusTone =>
+        GetProviderStatusTone(TmdbApiKey, _savedDraft?.TmdbApiKey);
+    public ProviderStatusTone OmdbStatusTone =>
+        GetProviderStatusTone(OmdbApiKey, _savedDraft?.OmdbApiKey);
+    public ProviderStatusTone TvdbStatusTone =>
+        GetProviderStatusTone(
+            TvdbApiKey,
+            _savedDraft?.TvdbApiKey,
+            TvdbPin,
+            _savedDraft?.TvdbPin);
+    public ProviderStatusTone OpenSubtitlesStatusTone =>
+        GetProviderStatusTone(
+            OpenSubtitlesApiKey,
+            _savedDraft?.OpenSubtitlesApiKey);
+
+    public ProviderStatusTone TmdbTestTone =>
+        GetTestTone(TmdbTestValidationStatus, TmdbTestStatus);
+    public ProviderStatusTone OmdbTestTone =>
+        GetTestTone(OmdbTestValidationStatus, OmdbTestStatus);
+    public ProviderStatusTone TvdbTestTone =>
+        GetTestTone(TvdbTestValidationStatus, TvdbTestStatus);
+    public ProviderStatusTone OpenSubtitlesTestTone =>
+        GetTestTone(
+            OpenSubtitlesTestValidationStatus,
+            OpenSubtitlesTestStatus);
 
     public bool CanClearTmdbApiKey =>
         CanClearProviderCredential(TmdbApiKey, _savedDraft?.TmdbApiKey);
@@ -319,38 +331,38 @@ public partial class SettingsViewModel : ViewModelBase
     public IReadOnlyList<ProviderReadySettings> BuiltInProviders { get; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TmdbTestTone))]
     public partial string TmdbTestStatus { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OmdbTestTone))]
     public partial string OmdbTestStatus { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TvdbTestTone))]
     public partial string TvdbTestStatus { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OpenSubtitlesTestTone))]
     public partial string OpenSubtitlesTestStatus { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TmdbStatus))]
-    [NotifyPropertyChangedFor(nameof(TmdbStatusHasError))]
+    [NotifyPropertyChangedFor(nameof(TmdbTestTone))]
     public partial ProviderKeyValidationStatus? TmdbTestValidationStatus
         { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OmdbStatus))]
-    [NotifyPropertyChangedFor(nameof(OmdbStatusHasError))]
+    [NotifyPropertyChangedFor(nameof(OmdbTestTone))]
     public partial ProviderKeyValidationStatus? OmdbTestValidationStatus
         { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TvdbStatus))]
-    [NotifyPropertyChangedFor(nameof(TvdbStatusHasError))]
+    [NotifyPropertyChangedFor(nameof(TvdbTestTone))]
     public partial ProviderKeyValidationStatus? TvdbTestValidationStatus
         { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OpenSubtitlesStatus))]
-    [NotifyPropertyChangedFor(nameof(OpenSubtitlesStatusHasError))]
+    [NotifyPropertyChangedFor(nameof(OpenSubtitlesTestTone))]
     public partial ProviderKeyValidationStatus?
         OpenSubtitlesTestValidationStatus { get; set; }
 
@@ -1360,9 +1372,13 @@ public partial class SettingsViewModel : ViewModelBase
     private void NotifyProviderStateChanged()
     {
         OnPropertyChanged(nameof(TmdbStatus));
+        OnPropertyChanged(nameof(TmdbStatusTone));
         OnPropertyChanged(nameof(OmdbStatus));
+        OnPropertyChanged(nameof(OmdbStatusTone));
         OnPropertyChanged(nameof(TvdbStatus));
+        OnPropertyChanged(nameof(TvdbStatusTone));
         OnPropertyChanged(nameof(OpenSubtitlesStatus));
+        OnPropertyChanged(nameof(OpenSubtitlesStatusTone));
         OnPropertyChanged(nameof(CanClearTmdbApiKey));
         OnPropertyChanged(nameof(CanClearOmdbApiKey));
         OnPropertyChanged(nameof(CanClearTvdbApiKey));
@@ -1512,25 +1528,25 @@ public partial class SettingsViewModel : ViewModelBase
         }
     }
 
-    private string GetProviderStatus(
+    private static string GetProviderStatus(ProviderStatusTone tone) =>
+        tone switch
+        {
+            ProviderStatusTone.Critical => UiText.Get("ConfigInvalidKey"),
+            ProviderStatusTone.Success => UiText.Get("ConfigConfigured"),
+            ProviderStatusTone.Attention => UiText.Get("ConfigUnsaved"),
+            _ => UiText.Get("ConfigOptional")
+        };
+
+    private static ProviderStatusTone GetProviderStatusTone(
         string credential,
         string? savedCredential,
-        ProviderKeyValidationStatus? testResult,
-        string testMessage,
         string? secondaryCredential = null,
         string? savedSecondaryCredential = null)
     {
         if (!IsValidApiKey(credential) ||
-            !IsValidApiKey(secondaryCredential ?? string.Empty) ||
-            testResult == ProviderKeyValidationStatus.InvalidKey)
+            !IsValidApiKey(secondaryCredential ?? string.Empty))
         {
-            return UiText.Get("ConfigInvalidKey");
-        }
-
-        if (testResult == ProviderKeyValidationStatus.Unavailable &&
-            !string.Equals(testMessage, UiText.Get("ConfigTesting"), StringComparison.Ordinal))
-        {
-            return UiText.Get("ConfigProviderUnreachable");
+            return ProviderStatusTone.Critical;
         }
 
         var currentMatchesSaved =
@@ -1543,15 +1559,31 @@ public partial class SettingsViewModel : ViewModelBase
                 savedSecondaryCredential ?? string.Empty,
                 StringComparison.Ordinal);
         if (currentMatchesSaved && !string.IsNullOrWhiteSpace(savedCredential))
-            return UiText.Get("ConfigConfigured");
-        if (!string.IsNullOrWhiteSpace(credential))
-        {
-            return testResult == ProviderKeyValidationStatus.Valid
-                ? UiText.Get("ConfigValidUnsaved")
-                : UiText.Get("ConfigUnsaved");
-        }
+            return ProviderStatusTone.Success;
 
-        return UiText.Get("ConfigOptional");
+        return string.IsNullOrWhiteSpace(credential)
+            ? ProviderStatusTone.Neutral
+            : ProviderStatusTone.Attention;
+    }
+
+    private static ProviderStatusTone GetTestTone(
+        ProviderKeyValidationStatus? result,
+        string message)
+    {
+        if (string.IsNullOrEmpty(message))
+            return ProviderStatusTone.None;
+
+        return result switch
+        {
+            ProviderKeyValidationStatus.Valid => ProviderStatusTone.Success,
+            ProviderKeyValidationStatus.InvalidKey => ProviderStatusTone.Critical,
+            ProviderKeyValidationStatus.Unavailable when string.Equals(
+                message,
+                UiText.Get("ConfigTesting"),
+                StringComparison.Ordinal) => ProviderStatusTone.Busy,
+            ProviderKeyValidationStatus.Unavailable => ProviderStatusTone.Caution,
+            _ => ProviderStatusTone.Neutral
+        };
     }
 
     private async Task TestProviderKeyAsync(

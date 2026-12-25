@@ -1089,9 +1089,6 @@
   <data name="ConfigValidFileExpression" xml:space="preserve">
     <value>Valid expression for the loaded file</value>
   </data>
-  <data name="ConfigValidUnsaved" xml:space="preserve">
-    <value>Valid · not saved</value>
-  </data>
   <data name="ConfigWebsite" xml:space="preserve">
     <value>{0} website</value>
   </data>
@@ -2303,6 +2300,15 @@
   </data>
   <data name="HomePageRefreshFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Refresh source files</value>
+  </data>
+  <data name="HomePageClearSourceFilesButton.Label" xml:space="preserve">
+    <value>Clear list</value>
+  </data>
+  <data name="HomePageClearSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Your files stay where they are.</value>
+  </data>
+  <data name="HomePageClearSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Remove all files from the list</value>
   </data>
   <data name="HomePageRematchReviewRowMenuItem.Text" xml:space="preserve">
     <value>Rematch Row</value>
@@ -3962,6 +3968,9 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="PanelProviderThrottled" xml:space="preserve">
     <value>{0} rate-limited the request (HTTP 429). Wait and try again.</value>
   </data>
+  <data name="PanelProviderDailyLimit" xml:space="preserve">
+    <value>{0} daily download limit reached. Try again after it resets.</value>
+  </data>
   <data name="PanelProviderUnavailable" xml:space="preserve">
     <value>Provider '{0}' is unavailable.</value>
   </data>
@@ -5192,7 +5201,7 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsOmdbKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Open OMDb API key page</value>
   </data>
-  <data name="SettingsPageSettingsOmdbProviderCard.Description" xml:space="preserve">
+  <data name="SettingsPageSettingsOmdbProviderDescription.Text" xml:space="preserve">
     <value>Additional movie and episode metadata.</value>
   </data>
   <data name="SettingsPageSettingsOpenSubtitlesKeyLink.Content" xml:space="preserve">
@@ -5201,7 +5210,7 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsOpenSubtitlesKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Open OpenSubtitles API key page</value>
   </data>
-  <data name="SettingsPageSettingsOpenSubtitlesProviderCard.Description" xml:space="preserve">
+  <data name="SettingsPageSettingsOpenSubtitlesProviderDescription.Text" xml:space="preserve">
     <value>Subtitle searches and downloads.</value>
   </data>
   <data name="SettingsPageSettingsOutputFoldersGroup.Description" xml:space="preserve">
@@ -5306,7 +5315,7 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsTmdbKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Open TMDB API key page</value>
   </data>
-  <data name="SettingsPageSettingsTmdbProviderCard.Description" xml:space="preserve">
+  <data name="SettingsPageSettingsTmdbProviderDescription.Text" xml:space="preserve">
     <value>Expanded movie and TV metadata.</value>
   </data>
   <data name="SettingsPageSettingsTvdbKeyLink.Content" xml:space="preserve">
@@ -5324,7 +5333,7 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsTvdbPin.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>TVDB subscriber PIN</value>
   </data>
-  <data name="SettingsPageSettingsTvdbProviderCard.Description" xml:space="preserve">
+  <data name="SettingsPageSettingsTvdbProviderDescription.Text" xml:space="preserve">
     <value>Project key for TheTVDB v4; subscriber PIN is optional.</value>
   </data>
   <data name="SettingsPageSettingsUpdateAvailable.Title" xml:space="preserve">

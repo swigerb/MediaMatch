@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Announce when files finish loading, are removed or are cleared on **Rename**, and when a match finishes.
 - On **Subtitles**, **Use Loaded Files** and **Use source folder** are available only when they can act, and screen readers explain why.
 - Load hundreds of files faster without freezing the window.
+- Show each provider key's saved status and last test result as colored status pills in **Settings**, which also take less vertical space.
+- Fix the OpenSubtitles key test, which reported any key as valid. It now checks the key without using a download.
+- Explain when the OpenSubtitles daily download limit is reached instead of showing a generic error.
+- Add **Clear list** to the Rename page's **More options** menu to remove every file from the list without changing the files.
 - Follow the Windows display language in English, German, Spanish, French and Japanese in the GitHub builds.
 
 ## [1.1.1](docs/releases/windows-1.1.1.md)

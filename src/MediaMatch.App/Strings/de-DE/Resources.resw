@@ -1089,9 +1089,6 @@
   <data name="ConfigValidFileExpression" xml:space="preserve">
     <value>Gültiger Ausdruck für die geladene Datei</value>
   </data>
-  <data name="ConfigValidUnsaved" xml:space="preserve">
-    <value>Gültig · nicht gespeichert</value>
-  </data>
   <data name="ConfigWebsite" xml:space="preserve">
     <value>Website von {0}</value>
   </data>
@@ -2303,6 +2300,15 @@
   </data>
   <data name="HomePageRefreshFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Quelldateien aktualisieren</value>
+  </data>
+  <data name="HomePageClearSourceFilesButton.Label" xml:space="preserve">
+    <value>Liste leeren</value>
+  </data>
+  <data name="HomePageClearSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Ihre Dateien bleiben unverändert.</value>
+  </data>
+  <data name="HomePageClearSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Alle Dateien aus der Liste entfernen</value>
   </data>
   <data name="HomePageRematchReviewRowMenuItem.Text" xml:space="preserve">
     <value>Zeile neu abgleichen</value>
@@ -3962,6 +3968,9 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="PanelProviderThrottled" xml:space="preserve">
     <value>{0} hat die Anfragerate begrenzt (HTTP 429). Warten Sie und versuchen Sie es erneut.</value>
   </data>
+  <data name="PanelProviderDailyLimit" xml:space="preserve">
+    <value>Tageslimit für Downloads bei {0} erreicht. Versuchen Sie es nach dem Zurücksetzen erneut.</value>
+  </data>
   <data name="PanelProviderUnavailable" xml:space="preserve">
     <value>Der Anbieter „{0}“ ist nicht verfügbar.</value>
   </data>
@@ -5192,7 +5201,7 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsOmdbKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>OMDb-API-Schlüsselseite öffnen</value>
   </data>
-  <data name="SettingsPageSettingsOmdbProviderCard.Description" xml:space="preserve">
+  <data name="SettingsPageSettingsOmdbProviderDescription.Text" xml:space="preserve">
     <value>Zusätzliche Metadaten für Filme und Folgen.</value>
   </data>
   <data name="SettingsPageSettingsOpenSubtitlesKeyLink.Content" xml:space="preserve">
@@ -5201,7 +5210,7 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsOpenSubtitlesKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>OpenSubtitles-API-Schlüsselseite öffnen</value>
   </data>
-  <data name="SettingsPageSettingsOpenSubtitlesProviderCard.Description" xml:space="preserve">
+  <data name="SettingsPageSettingsOpenSubtitlesProviderDescription.Text" xml:space="preserve">
     <value>Untertitel suchen und herunterladen.</value>
   </data>
   <data name="SettingsPageSettingsOutputFoldersGroup.Description" xml:space="preserve">
@@ -5306,7 +5315,7 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsTmdbKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>TMDB-API-Schlüsselseite öffnen</value>
   </data>
-  <data name="SettingsPageSettingsTmdbProviderCard.Description" xml:space="preserve">
+  <data name="SettingsPageSettingsTmdbProviderDescription.Text" xml:space="preserve">
     <value>Erweiterte Metadaten für Filme und TV.</value>
   </data>
   <data name="SettingsPageSettingsTvdbKeyLink.Content" xml:space="preserve">
@@ -5324,7 +5333,7 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsTvdbPin.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>TVDB-Abonnenten-PIN</value>
   </data>
-  <data name="SettingsPageSettingsTvdbProviderCard.Description" xml:space="preserve">
+  <data name="SettingsPageSettingsTvdbProviderDescription.Text" xml:space="preserve">
     <value>Projektschlüssel für TheTVDB v4. Die Abonnenten-PIN ist optional.</value>
   </data>
   <data name="SettingsPageSettingsUpdateAvailable.Title" xml:space="preserve">

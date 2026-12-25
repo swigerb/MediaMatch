@@ -1089,9 +1089,6 @@
   <data name="ConfigValidFileExpression" xml:space="preserve">
     <value>読み込んだファイルで有効な式です</value>
   </data>
-  <data name="ConfigValidUnsaved" xml:space="preserve">
-    <value>有効 · 未保存</value>
-  </data>
   <data name="ConfigWebsite" xml:space="preserve">
     <value>{0} の Web サイト</value>
   </data>
@@ -2303,6 +2300,15 @@
   </data>
   <data name="HomePageRefreshFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>元のファイルを更新</value>
+  </data>
+  <data name="HomePageClearSourceFilesButton.Label" xml:space="preserve">
+    <value>一覧をクリア</value>
+  </data>
+  <data name="HomePageClearSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>ファイル自体は変更されません。</value>
+  </data>
+  <data name="HomePageClearSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>すべてのファイルを一覧から削除</value>
   </data>
   <data name="HomePageRematchReviewRowMenuItem.Text" xml:space="preserve">
     <value>行を再照合</value>
@@ -3962,6 +3968,9 @@
   <data name="PanelProviderThrottled" xml:space="preserve">
     <value>{0} のリクエスト数が上限に達しました (HTTP 429)。しばらくしてからもう一度お試しください。</value>
   </data>
+  <data name="PanelProviderDailyLimit" xml:space="preserve">
+    <value>{0} の 1 日あたりのダウンロード上限に達しました。リセット後にもう一度お試しください。</value>
+  </data>
   <data name="PanelProviderUnavailable" xml:space="preserve">
     <value>プロバイダー「{0}」を利用できません。</value>
   </data>
@@ -5192,7 +5201,7 @@
   <data name="SettingsPageSettingsOmdbKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>OMDb API キーのページを開く</value>
   </data>
-  <data name="SettingsPageSettingsOmdbProviderCard.Description" xml:space="preserve">
+  <data name="SettingsPageSettingsOmdbProviderDescription.Text" xml:space="preserve">
     <value>映画やエピソードの追加メタデータ。</value>
   </data>
   <data name="SettingsPageSettingsOpenSubtitlesKeyLink.Content" xml:space="preserve">
@@ -5201,7 +5210,7 @@
   <data name="SettingsPageSettingsOpenSubtitlesKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>OpenSubtitles API キーのページを開く</value>
   </data>
-  <data name="SettingsPageSettingsOpenSubtitlesProviderCard.Description" xml:space="preserve">
+  <data name="SettingsPageSettingsOpenSubtitlesProviderDescription.Text" xml:space="preserve">
     <value>字幕の検索とダウンロード。</value>
   </data>
   <data name="SettingsPageSettingsOutputFoldersGroup.Description" xml:space="preserve">
@@ -5306,7 +5315,7 @@
   <data name="SettingsPageSettingsTmdbKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>TMDB API キーのページを開く</value>
   </data>
-  <data name="SettingsPageSettingsTmdbProviderCard.Description" xml:space="preserve">
+  <data name="SettingsPageSettingsTmdbProviderDescription.Text" xml:space="preserve">
     <value>映画やテレビ番組の詳細なメタデータ。</value>
   </data>
   <data name="SettingsPageSettingsTvdbKeyLink.Content" xml:space="preserve">
@@ -5324,7 +5333,7 @@
   <data name="SettingsPageSettingsTvdbPin.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>TVDB 加入者 PIN</value>
   </data>
-  <data name="SettingsPageSettingsTvdbProviderCard.Description" xml:space="preserve">
+  <data name="SettingsPageSettingsTvdbProviderDescription.Text" xml:space="preserve">
     <value>TheTVDB v4 のプロジェクト キー。加入者 PIN は任意です。</value>
   </data>
   <data name="SettingsPageSettingsUpdateAvailable.Title" xml:space="preserve">

@@ -111,6 +111,34 @@ public sealed class ProviderAuthenticationDiagnosticsTests
             .And.NotContain(SyntheticSecret);
     }
 
+    [Fact]
+    public async Task OpenSubtitles_DownloadNotAcceptable_RecordsDailyLimit()
+    {
+        // OpenSubtitles answers /download with 406 once the 100-per-day quota is used, which
+        // previously surfaced as "request failed (HTTP 406). Check the request and try again."
+        var diagnostics = new ProviderFailureDiagnostics();
+        using var scope = diagnostics.BeginScope();
+        var provider = new OpenSubtitlesProvider(
+            CreateHttp(HttpStatusCode.NotAcceptable),
+            new ApiConfiguration(),
+            new ApiKeySettings { OpenSubtitlesApiKey = SyntheticSecret },
+            NullLogger<OpenSubtitlesProvider>.Instance,
+            failureDiagnostics: diagnostics);
+
+        var download = () => provider.DownloadAsync(new MediaMatch.Core.Models.SubtitleDescriptor(
+            "Synthetic Movie",
+            "en",
+            MediaMatch.Core.Models.SubtitleFormat.SubRip,
+            "OpenSubtitles",
+            "42"));
+
+        await download.Should().ThrowAsync<HttpRequestException>();
+        scope.Failures.Should().ContainSingle()
+            .Which.Message.Should().Be(
+                "OpenSubtitles daily download limit reached. Try again after it resets.")
+            .And.NotContain(SyntheticSecret);
+    }
+
     private static MediaMatchHttpClient CreateHttp(HttpStatusCode statusCode)
     {
         var handler = new Mock<HttpMessageHandler>();

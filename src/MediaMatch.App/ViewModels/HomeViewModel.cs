@@ -1258,6 +1258,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             }
             OnPropertyChanged(nameof(FileCount));
             OnPropertyChanged(nameof(HasFiles));
+            ClearFilesCommand.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(HasNoFiles));
             OnPropertyChanged(nameof(ShowEmptyState));
             OnPropertyChanged(nameof(FileCountDisplay));
@@ -1564,6 +1565,24 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             if (_completedItemCount == 0)
                 ResetCompletedBatch();
         }
+        UpdateStatusMessage();
+    }
+
+    private bool CanClearFiles => CanEditInput && HasFiles;
+
+    /// <summary>Removes every row from the list without touching the files on disk.</summary>
+    [RelayCommand(CanExecute = nameof(CanClearFiles))]
+    private void ClearFiles()
+    {
+        if (!CanReplaceInput || !HasFiles) return;
+        using var transition = new Transition(this);
+        RevokePreview();
+        InvalidateApprovedPlan(preserveCompletedApplication: HasCompletedBatch);
+        OriginalFiles.Clear();
+        MatchedFiles.Clear();
+        _discardPendingRows = true;
+        if (HasCompletedBatch)
+            ResetCompletedBatch();
         UpdateStatusMessage();
     }
 
@@ -5173,6 +5192,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         NotifyReviewStateChanged();
         OnPropertyChanged(nameof(CanEditInput));
         RemoveSelectedCommand.NotifyCanExecuteChanged();
+        ClearFilesCommand.NotifyCanExecuteChanged();
         RefreshCommand.NotifyCanExecuteChanged();
         ClearMatchesCommand.NotifyCanExecuteChanged();
         SortOriginalFilesCommand.NotifyCanExecuteChanged();

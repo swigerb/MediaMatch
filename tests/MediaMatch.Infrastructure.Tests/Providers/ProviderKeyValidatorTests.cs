@@ -65,6 +65,47 @@ public sealed class ProviderKeyValidatorTests
         result.Status.Should().Be(ProviderKeyValidationStatus.Valid);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.NotAcceptable, """{"message":"Invalid file_id"}""", ProviderKeyValidationStatus.Valid)]
+    [InlineData(HttpStatusCode.Forbidden, """{"message":"You cannot consume this service"}""", ProviderKeyValidationStatus.InvalidKey)]
+    public async Task ValidateAsync_OpenSubtitles_ProbesDownloadKeyCheckWithoutQuota(
+        HttpStatusCode statusCode,
+        string body,
+        ProviderKeyValidationStatus expected)
+    {
+        // Live API: /infos/formats and /subtitles return 200 for a made-up key, so only
+        // /download distinguishes keys. file_id 0 is refused after the key check.
+        HttpRequestMessage? sent = null;
+        string? sentBody = null;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .Returns(async (HttpRequestMessage request, CancellationToken ct) =>
+            {
+                sent = request;
+                sentBody = request.Content is null
+                    ? null
+                    : await request.Content.ReadAsStringAsync(ct);
+                return new HttpResponseMessage(statusCode)
+                {
+                    Content = new StringContent(body, Encoding.UTF8, "application/json")
+                };
+            });
+        var validator = CreateValidator(handler.Object);
+
+        var result = await validator.ValidateAsync("opensubtitles", " typed-key ");
+
+        result.Status.Should().Be(expected);
+        sent.Should().NotBeNull();
+        sent!.Method.Should().Be(HttpMethod.Post);
+        sent.RequestUri!.AbsoluteUri.Should().Be("https://api.opensubtitles.com/api/v1/download");
+        sent.Headers.GetValues("Api-Key").Should().Equal("typed-key");
+        sentBody.Should().Be("""{"file_id":0}""");
+    }
+
     [Fact]
     public async Task ValidateAsync_Timeout_ReturnsUnavailableWithoutEchoingSecret()
     {

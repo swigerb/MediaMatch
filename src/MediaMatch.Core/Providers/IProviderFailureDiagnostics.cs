@@ -20,6 +20,8 @@ public sealed record ProviderFailure(
             $"{ProviderName} rejected the configured API key (HTTP {(int)code}). Update {ConfigurationKey}.",
         ProviderFailureKind.Throttled =>
             $"{ProviderName} rate-limited the request (HTTP 429). Wait and try again.",
+        ProviderFailureKind.QuotaExceeded =>
+            $"{ProviderName} daily download limit reached. Try again after it resets.",
         ProviderFailureKind.ServerError when HttpStatusCode is { } code =>
             $"{ProviderName} server request failed (HTTP {(int)code}). Try again later.",
         ProviderFailureKind.RequestError =>
@@ -47,7 +49,8 @@ public enum ProviderFailureKind
     ServerError,
     RequestError,
     NotConfigured,
-    Unavailable
+    Unavailable,
+    QuotaExceeded
 }
 
 public interface IProviderFailureDiagnostics
