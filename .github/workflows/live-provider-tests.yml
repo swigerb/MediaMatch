@@ -9,6 +9,7 @@ on:
       - 'src/MediaMatch.Infrastructure/Providers/Omdb*.cs'
       - 'src/MediaMatch.Infrastructure/Providers/ProviderKeyValidator.cs'
       - 'src/MediaMatch.Infrastructure/Http/**'
+      - 'src/MediaMatch.Commands/SubtitleDownloadCommandHandler.cs'
       - 'tests/MediaMatch.Infrastructure.Tests/Providers/CredentialedProviderLiveTests.cs'
       - '.github/workflows/live-provider-tests.yml'
 
@@ -53,3 +54,52 @@ jobs:
             --filter "FullyQualifiedName~CredentialedProviderLiveTests" `
             --logger "console;verbosity=normal" `
             -- RunConfiguration.TreatNoTestsAsError=true
+
+      # Uses one more OpenSubtitles download through the same archive the CLI release ships.
+      - name: Run the published CLI with OpenSubtitles and OMDb
+        shell: pwsh
+        env:
+          MEDIAMATCH_OPENSUBTITLES_API_KEY: ${{ secrets.MEDIAMATCH_OPENSUBTITLES_API_KEY }}
+          MEDIAMATCH_OMDB_API_KEY: ${{ secrets.MEDIAMATCH_OMDB_API_KEY }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          ./scripts/release/Publish-Cli.ps1 -Rid win-x64 -Commit $env:GITHUB_SHA -Version $version `
+            -WorkDirectory (Join-Path $env:RUNNER_TEMP 'cli-package')
+          $cli = Join-Path $env:RUNNER_TEMP 'cli-package/extracted/mediamatch.exe'
+          $root = Join-Path $env:RUNNER_TEMP 'MediaMatch-live'
+          $env:MEDIAMATCH_SETTINGS_DIR = Join-Path $root 'settings'
+          $env:MEDIAMATCH_LOG_DIR = Join-Path $root 'logs'
+          $media = (New-Item -ItemType Directory -Force -Path (Join-Path $root 'media')).FullName
+          $movie = Join-Path $media 'The.Matrix.1999.mkv'
+          $episode = Join-Path $media 'Shameless.S01E01.mkv'
+          Set-Content -LiteralPath $movie -Value ''
+          Set-Content -LiteralPath $episode -Value ''
+          & $cli config set opensubtitles_api_key $env:MEDIAMATCH_OPENSUBTITLES_API_KEY | Out-Null
+          & $cli config set omdb_api_key $env:MEDIAMATCH_OMDB_API_KEY | Out-Null
+
+          $search = & $cli subtitle --path $movie --lang en -o json | ConvertFrom-Json
+          $fileId = @($search.items | Where-Object fileId)[0].fileId
+          if (-not $fileId) { throw "Subtitle search returned no OpenSubtitles file ID (status $($search.status))." }
+          $download = & $cli subtitle download --path $movie --lang en --file-id $fileId --to $media --yes -o json |
+            ConvertFrom-Json
+          $saved = $download.items.path
+          if ($download.status -ne 'success' -or -not (Test-Path -LiteralPath $saved) -or
+              (Split-Path -Parent $saved) -ne $media) {
+            throw "subtitle download did not save next to the media: $($download | ConvertTo-Json -Depth 5 -Compress)"
+          }
+          if ((Get-Content -LiteralPath $saved -Raw) -notmatch ' --> ') { throw 'The saved subtitle is not SubRip.' }
+          if ($null -eq $download.items.remainingDownloads) { throw 'subtitle download did not report remainingDownloads.' }
+          "Saved $(Split-Path -Leaf $saved); OpenSubtitles downloads remaining: $($download.items.remainingDownloads)"
+
+          $PSNativeCommandUseErrorActionPreference = $false
+          foreach ($case in @(
+              @{ Path = $movie; Option = '--movie-api'; Title = 'The Matrix' },
+              @{ Path = $episode; Option = '--episode-api'; Title = 'Shameless' })) {
+            $match = & $cli match --path $case.Path $case.Option omdb -o json | ConvertFrom-Json
+            $candidates = @($match.items[0].candidates | Where-Object providerKey -like 'omdb*')
+            if (-not ($candidates | Where-Object title -like "$($case.Title)*")) {
+              throw "OMDb returned no $($case.Title) candidate: $($match | ConvertTo-Json -Depth 6 -Compress)"
+            }
+            "OMDb $($case.Option): $($candidates.Count) candidate(s); first $($candidates[0].displayText) [$($candidates[0].providerId)]"
+          }
