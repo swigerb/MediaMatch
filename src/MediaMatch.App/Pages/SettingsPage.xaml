@@ -107,7 +107,7 @@
                             </Border>
                             <Border
                                 x:Name="PillOutline"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
                                 BorderThickness="1"
                                 CornerRadius="8"
                                 IsHitTestVisible="False" />
