@@ -15,27 +15,55 @@ public sealed class UxAuditHookTests
         RepoRoot, ".github", "hooks", "scripts", "ux-audit-static.ps1");
 
     [Theory]
-    [InlineData("Light", false)]
-    [InlineData("Dark", false)]
-    [InlineData("Light", true)]
-    public void CaptureTheme_CommandStartup_WaitsForReadyHomeOrReportsExit(string theme, bool processExited)
+    [InlineData("Light", null)]
+    [InlineData("Dark", null)]
+    [InlineData("Light", "MEDIAMATCH_SETTINGS_DIR")]
+    [InlineData("Dark", "MEDIAMATCH_LOG_DIR")]
+    public void CaptureTheme_DirectLaunch_RequiresChildProfileConfirmationBeforeInspection(
+        string theme, string? mismatchedOverride)
     {
         using var repo = GitFixture.Create();
+        // Use the app's real path resolver and pre-logging guard without starting WinUI.
+        repo.Write("probe/Probe.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <OutputType>Exe</OutputType>
+                <DefineConstants>MEDIAMATCH_UX_CAPTURE</DefineConstants>
+              </PropertyGroup>
+              <ItemGroup>
+                <RuntimeHostConfigurationOption Include="MediaMatch.UxCapture" Value="true" />
+                <Compile Include="../../../src/MediaMatch.Core/Paths/MediaMatchPaths.cs" />
+                <Compile Include="../../../src/MediaMatch.App/Services/UxCaptureProfile.cs" />
+              </ItemGroup>
+            </Project>
+            """);
+        repo.Write("probe/Program.cs", """
+            using MediaMatch.App;
+            using MediaMatch.Core.Paths;
+            if (Environment.GetEnvironmentVariable("PROBE_MISMATCH") is { Length: > 0 } name)
+                Environment.SetEnvironmentVariable(name, Path.Combine(Environment.CurrentDirectory, "wrong"));
+            var paths = new MediaMatchPaths();
+            File.WriteAllLines("observed.txt", [paths.SettingsDirectory, paths.LogDirectory]);
+            if (!UxCaptureProfile.Confirm()) return 1;
+            Thread.Sleep(30000);
+            return 0;
+            """);
         var script = repo.Write("capture-contract.ps1", """
-            param([string]$CaptureScript, [string]$Theme, [switch]$ProcessExited)
+            param([string]$CaptureScript, [string]$Theme)
             $ErrorActionPreference = 'Stop'
-            $ArtifactDirectory = $PWD.Path
-            $Project = 'fixture folder\MediaMatch.App.csproj'
+            $ArtifactDirectory = Join-Path $PWD 'evidence'
+            $build = dotnet build probe/Probe.csproj -o 'fixture folder' --verbosity quiet
+            if ($LASTEXITCODE) { throw "Probe build failed: $build" }
+            $AppPath = if ($IsWindows) { 'fixture folder/Probe.exe' } else { 'fixture folder/Probe' }
             $captures = [Collections.Generic.List[object]]::new()
             $blocked = [Collections.Generic.List[string]]::new()
-            $processIds = [Collections.Generic.List[int]]::new()
-            $stopped = [Collections.Generic.List[int]]::new()
             $dimensions = [Collections.Generic.List[object]]::new()
             $commands = [Collections.Generic.List[object]]::new()
             $inspectionAttempts = 0
             $homeSelected = $false
+            $originalSettings = $env:MEDIAMATCH_SETTINGS_DIR
+            $originalLogs = $env:MEDIAMATCH_LOG_DIR
             function Set-RunnerTheme { param([string]$Theme) }
-            function Stop-UiProcess { param([int]$ProcessId); $stopped.Add($ProcessId) }
             function Set-UiWindowDimension {
                 param([long]$WindowHandle, [string]$Dimension)
                 $dimensions.Add([pscustomobject]@{ hwnd = $WindowHandle; dimension = $Dimension })
@@ -44,17 +72,11 @@ public sealed class UxAuditHookTests
                 param($Inspection, [long]$WindowHandle, [string]$Dimension)
                 [pscustomobject]@{ ready = $true; detail = "$Dimension is ready" }
             }
-            function Get-Process {
-                [CmdletBinding()]
-                param([int]$Id)
-                if (-not $ProcessExited) { [pscustomobject]@{ Id = $Id } }
-            }
             function Invoke-WinApp {
                 param([Parameter(Mandatory)][string[]]$Arguments)
                 $commands.Add([pscustomobject]@{ arguments = $Arguments })
-                if ($Arguments[0] -eq 'run') {
-                    '{'; '  "ProcessId": 4242'; '}'
-                } elseif ($Arguments[1] -eq 'invoke') {
+                if ($Arguments[0] -ne 'ui') { throw "Unexpected launch via WinApp: $Arguments" }
+                if ($Arguments[1] -eq 'invoke') {
                     if (($Arguments -join ' ') -ne 'ui invoke MainNavigationHome -w 4242 --action select --json') {
                         throw "Unexpected Home navigation: $Arguments"
                     }
@@ -134,33 +156,48 @@ public sealed class UxAuditHookTests
             }, $true)
             . ([scriptblock]::Create($capture.Extent.Text))
             Capture-Theme -Theme $Theme
+            if ($env:MEDIAMATCH_SETTINGS_DIR -ne $originalSettings -or $env:MEDIAMATCH_LOG_DIR -ne $originalLogs) {
+                throw 'Capture leaked its profile into the calling process.'
+            }
+            if ($captures[0].processId -gt 0 -and (Get-Process -Id $captures[0].processId -ErrorAction SilentlyContinue)) {
+                throw 'Capture leaked the child process.'
+            }
             @{
                 captures = @($captures)
                 commands = @($commands)
-                stopped = @($stopped)
                 dimensions = @($dimensions)
             } |
                 ConvertTo-Json -Depth 8
             """);
         var captureScript = Path.Combine(RepoRoot, ".github", "hooks", "scripts", "ux-audit-ci-capture.ps1");
 
-        var arguments = new List<string> { "-CaptureScript", captureScript, "-Theme", theme };
-        if (processExited) { arguments.Add("-ProcessExited"); }
-        var process = RunPowerShell(script, arguments.ToArray(), null, repo.Root);
+        var process = RunPowerShell(script, ["-CaptureScript", captureScript, "-Theme", theme], null, repo.Root,
+            new Dictionary<string, string>
+            {
+                ["MEDIAMATCH_SETTINGS_DIR"] = Path.Combine(repo.Root, "parent-settings"),
+                ["MEDIAMATCH_LOG_DIR"] = Path.Combine(repo.Root, "parent-logs"),
+                ["PROBE_MISMATCH"] = mismatchedOverride ?? string.Empty
+            });
 
         process.ExitCode.Should().Be(0, process.Stderr);
         using var result = JsonDocument.Parse(process.Stdout);
         var captures = result.RootElement.GetProperty("captures").EnumerateArray().ToArray();
+        var processExited = mismatchedOverride is not null;
         captures.Should().HaveCount(processExited ? 1 : 3);
         var capture = captures[0];
         capture.GetProperty("status").GetString().Should().Be(processExited ? "BLOCKED" : "CAPTURED", process.Stdout);
         capture.GetProperty("theme").GetString().Should().Be(theme);
-        capture.GetProperty("processId").GetInt32().Should().Be(4242);
-        result.RootElement.GetProperty("stopped")[0].GetInt32().Should().Be(4242);
+        var childId = capture.GetProperty("processId").GetInt32();
+        childId.Should().BePositive();
+        var profileRoot = Directory.GetDirectories(Path.Combine(repo.Root, "ux-profiles")).Single();
+        var observed = File.ReadAllLines(Path.Combine(profileRoot, "observed.txt"));
+        observed.Should().Equal(
+            Path.Combine(profileRoot, mismatchedOverride == "MEDIAMATCH_SETTINGS_DIR" ? "wrong" : "settings"),
+            Path.Combine(profileRoot, mismatchedOverride == "MEDIAMATCH_LOG_DIR" ? "wrong" : "logs"));
         if (processExited)
         {
-            capture.GetProperty("detail").GetString().Should().Contain("exited");
-            result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(1);
+            capture.GetProperty("detail").GetString().Should().Contain("exited before confirming profile isolation");
+            result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(0);
             return;
         }
         captures.Select(entry => entry.GetProperty("dimension").GetString()).Should()
@@ -171,19 +208,12 @@ public sealed class UxAuditHookTests
         resizedWindows.Should().OnlyContain(entry =>
             entry.GetProperty("hwnd").GetInt64() == 4242,
             "the HWND must belong to the ready window containing MainNavigationHome, not windows[0]");
-        result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(11);
+        result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(10);
         var invokeCommands = result.RootElement.GetProperty("commands").EnumerateArray()
             .Where(command => command.GetProperty("arguments")[1].GetString() == "invoke")
             .ToArray();
         invokeCommands.Should().ContainSingle(
             "an alternate startup state must be replaced by deliberately selecting Rename while its item is visible");
-        result.RootElement.GetProperty("commands")[0].GetProperty("arguments")[1].GetString()
-            .Should().Be(@"fixture folder\MediaMatch.App.csproj");
-        var launchArguments = result.RootElement.GetProperty("commands")[0].GetProperty("arguments")
-            .EnumerateArray().Select(argument => argument.GetString()).ToArray();
-        launchArguments.Should().ContainInOrder("--arch", "x64", "-p", "Platform=x64");
-        launchArguments.Should().Contain("--no-build",
-            "the workflow prebuilds the same layout without mixing build logs into launch JSON");
         var inspectCommands = result.RootElement.GetProperty("commands").EnumerateArray()
             .Where(command => command.GetProperty("arguments").GetArrayLength() > 1 &&
                 command.GetProperty("arguments")[1].GetString() == "inspect")
@@ -193,16 +223,14 @@ public sealed class UxAuditHookTests
         inspectCommands.Should().HaveCount(6);
         var expectedInspectArguments = new[]
         {
-            "ui", "inspect", "-a", "4242", "--depth", "8", "--json"
+            "ui", "inspect", "-a", childId.ToString(), "--depth", "8", "--json"
         };
         inspectCommands.Should().OnlyContain(arguments =>
             arguments.SequenceEqual(expectedInspectArguments),
             "the readiness query must inspect the full non-interactive UIA tree through SplashOverlay");
-        var workflow = File.ReadAllText(Path.Combine(RepoRoot, ".github", "workflows", "ux-audit.yml"));
-        workflow.Should().Contain(
-            "dotnet build src/MediaMatch.App/MediaMatch.App.csproj --no-restore -c Release -p:Platform=x64 -r win-x64");
-        using var launch = JsonDocument.Parse(File.ReadAllText(Path.Combine(repo.Root, theme, "launch.json")));
-        launch.RootElement.GetProperty("ProcessId").GetInt32().Should().Be(4242);
+        using var launch = JsonDocument.Parse(File.ReadAllText(Path.Combine(repo.Root, "evidence", theme, "launch.json")));
+        launch.RootElement.GetProperty("ProcessId").GetInt32().Should().Be(childId);
+        launch.RootElement.GetProperty("profileConfirmed").GetBoolean().Should().BeTrue();
         using var inspection = JsonDocument.Parse(File.ReadAllText(capture.GetProperty("inspect").GetString()!));
         var inspectedElements = inspection.RootElement.GetProperty("windows")[1]
             .GetProperty("elements").EnumerateArray().ToArray();
@@ -219,6 +247,25 @@ public sealed class UxAuditHookTests
             .Select(element => element.GetProperty("automationId").GetString())
             .Should().NotContain("MainNavigationHome",
                 "the collapsed Minimal pane hides the Home item; Home content alone proves minimum readiness");
+    }
+
+    [Theory]
+    [InlineData("ux-audit.yml", "")]
+    [InlineData("ux-designer-review.yml", "pr_under_test/")]
+    public void Workflow_Capture_UsesMatchingUnpackagedBuildAndGuard(string fileName, string prefix)
+    {
+        var workflow = File.ReadAllText(Path.Combine(RepoRoot, ".github", "workflows", fileName));
+        workflow.Should().Contain($"dotnet restore {prefix}src/MediaMatch.App/MediaMatch.App.csproj -p:MediaMatchUxCapture=true");
+        workflow.Should().Contain($"-p:MediaMatchUxCapture=true -p:Platform=x64 -r win-x64 -o {prefix}artifacts/ux-app");
+        workflow.Should().Contain($"-AppPath {prefix}artifacts/ux-app/MediaMatch.App.exe");
+        if (prefix.Length > 0)
+        {
+            workflow.Should().Contain("$capture = '_trusted_gate/.github/hooks/scripts/ux-audit-ci-capture.ps1'");
+            workflow.Should().Contain("if ($actual -ne $env:EXPECTED_CAPTURE_HASH)");
+        }
+        var program = File.ReadAllText(Path.Combine(RepoRoot, "src", "MediaMatch.App", "Program.cs"));
+        program.IndexOf("if (!UxCaptureProfile.Confirm())", StringComparison.Ordinal)
+            .Should().BeInRange(0, program.IndexOf("VelopackApp.Build().Run()", StringComparison.Ordinal) - 1);
     }
 
     [Fact]
