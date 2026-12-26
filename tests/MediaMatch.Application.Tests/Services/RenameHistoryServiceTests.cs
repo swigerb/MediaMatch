@@ -121,7 +121,7 @@ public sealed class RenameHistoryServiceTests
     private static IUndoService Journal(params UndoEntry[] entries)
     {
         var undo = new Mock<IUndoService>();
-        undo.Setup(service => service.GetJournalAsync()).ReturnsAsync(entries);
+        undo.Setup(service => service.GetJournalAsync(includeUndone: true)).ReturnsAsync(entries);
         return undo.Object;
     }
 

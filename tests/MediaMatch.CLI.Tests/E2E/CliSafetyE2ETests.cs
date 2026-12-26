@@ -276,6 +276,16 @@ public sealed class CliSafetyE2ETests
         E2EContract.Envelope(undone, "undo --yes");
         Trees(host).Should().Be(original, "undo restores the exact media and library trees");
 
+        var reverted = E2EContract.Envelope(
+            await host.RunAsync("history", "list", "-o", "json"), "history list after undo");
+        var batch = reverted.GetProperty("items").EnumerateArray().Single();
+        batch.GetProperty("batchId").GetString().Should().Be(batchId);
+        batch.GetProperty("undoableCount").GetInt32().Should().Be(0);
+        var details = E2EContract.Envelope(
+            await host.RunAsync("history", "show", batchId, "-o", "json"), "history show after undo");
+        details.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("state").GetString())
+            .Should().Equal("undone", "undone");
+
         var again = await host.RunAsync(["undo", batchId, "--yes", "-o", "json"], environment: null);
         again.ExitCode.Should().Be(0, "a repeated undo is a no-op");
         E2EContract.Envelope(again, "repeated undo");

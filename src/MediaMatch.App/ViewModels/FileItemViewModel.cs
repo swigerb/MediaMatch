@@ -352,7 +352,7 @@ public partial class FileItemViewModel : ViewModelBase
     /// <summary>Gets a concise badge label for the row's review state.</summary>
     public string ReviewStatusLabel => ReviewState switch
     {
-        _ when IsCompleted => UiText.Get("ReviewRenamed"),
+        _ when IsCompleted => AppliedOperation.From(AppliedAction, _completedOriginalPath ?? FilePath, AppliedPath).Label,
         MatchReviewState.AlreadyOrganized => UiText.Get("ReviewAlreadyOrganized"),
         MatchReviewState.Pending => UiText.Get("ReviewPending"),
         _ when IsReplaceReviewed => UiText.Get("ReviewReplaceReviewed"),
@@ -385,7 +385,7 @@ public partial class FileItemViewModel : ViewModelBase
             string name;
             if (IsCompleted)
             {
-                name = UiText.Format("ReviewRenamedFile", CurrentFileName, MediaTypeDisplay, DisplayDestination);
+                name = UiText.Format("ReviewAppliedFile", CurrentFileName, MediaTypeDisplay, ReviewStatusLabel, DisplayDestination);
             }
             else if (IsAlreadyOrganized)
             {
@@ -427,7 +427,7 @@ public partial class FileItemViewModel : ViewModelBase
     public string SourceAutomationName => SourceStatus switch
     {
         _ when IsCompleted =>
-            UiText.Format("ReviewRenamedFile", CurrentFileName, MediaTypeDisplay, CurrentPath),
+            UiText.Format("ReviewAppliedFile", CurrentFileName, MediaTypeDisplay, ReviewStatusLabel, CurrentPath),
         SourceMatchStatus.Matched =>
             UiText.Format("ReviewMatchedFile", OriginalFileName, MediaTypeDisplay, SourceMatchConfidence),
         SourceMatchStatus.AlreadyOrganized =>

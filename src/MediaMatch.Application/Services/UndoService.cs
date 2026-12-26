@@ -594,13 +594,13 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         }, ct);
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<UndoEntry>> GetJournalAsync()
+    public async Task<IReadOnlyList<UndoEntry>> GetJournalAsync(bool includeUndone = false)
     {
         return await WithJournalLockAsync(async () =>
         {
             var journal = await LoadJournalAsync().ConfigureAwait(false);
-            journal.RemoveAll(entry =>
-                entry.State is UndoEntryState.Undone or UndoEntryState.RolledBack);
+            journal.RemoveAll(entry => entry.State == UndoEntryState.RolledBack ||
+                (!includeUndone && entry.State == UndoEntryState.Undone));
             journal.Reverse();
             return (IReadOnlyList<UndoEntry>)journal;
         }, default).ConfigureAwait(false);

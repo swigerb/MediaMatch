@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.UI.Xaml.Controls;
 #if !MEDIAMATH_TESTS
+using MediaMatch.App.Dialogs;
 using Microsoft.UI.Xaml.Automation;
 using Windows.Storage.Pickers;
 #endif
@@ -34,6 +35,7 @@ public partial class HistoryViewModel : ViewModelBase
     private HistorySessionViewModel? _observedSelectionSession;
     private HistoryRevertScope? _revertingScope;
     private string? _sessionStatus;
+    private bool _historyOutOfDate;
 #if !MEDIAMATH_TESTS
     private readonly IDialogService? _dialogService;
 #endif
@@ -113,6 +115,7 @@ public partial class HistoryViewModel : ViewModelBase
     public bool CanExportHistory => HasHistory;
 
     private bool HasRevertibleSelection =>
+        !_historyOutOfDate &&
         SelectedSession?.HasStableIdentities == true &&
         SelectedSession.RevertibleEntryCount > 0;
 
@@ -296,12 +299,14 @@ public partial class HistoryViewModel : ViewModelBase
             }
 
             IsEmpty = Sessions.Count == 0;
+            _historyOutOfDate = false;
             RefreshFilteredSessions();
             ShowSessionStatus();
             return true;
         }
         catch (Exception ex)
         {
+            _historyOutOfDate = true;
             _logger.LogError(ex, "Could not load rename history");
             StatusMessage = ex is TimeoutException
                 ? UiText.Get("ReviewHistoryBusy")
@@ -328,7 +333,7 @@ public partial class HistoryViewModel : ViewModelBase
 
     private async Task RevertEntriesAsync(HistoryRevertScope scope)
     {
-        if (IsChangingHistory || SelectedSession is not { HasStableIdentities: true } session)
+        if (IsChangingHistory || !HasRevertibleSelection || SelectedSession is not { } session)
             return;
 
         var checkedOnly = scope == HistoryRevertScope.CheckedFiles;
@@ -361,20 +366,24 @@ public partial class HistoryViewModel : ViewModelBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Could not revert history session {SessionId}", session.SessionId);
+            // Files may have changed before a journal write failed. Rebuild the selection from
+            // the journal; if that fails, LoadHistoryCoreAsync keeps both reverts disabled.
+            var refreshed = await LoadHistoryCoreAsync();
             ClearRevertResult();
             LastUndoSummary = UiText.Get("ReviewRevertFailed");
+            var message = ex switch
+            {
+                TimeoutException => UiText.Get("ReviewRevertBusy"),
+                InvalidOperationException when ex.Message.EndsWith("no files were reverted.", StringComparison.Ordinal) =>
+                    UiText.Get("ReviewRevertInvalidSelection"),
+                IOException or UnauthorizedAccessException =>
+                    UiText.Get("ReviewRevertAccessError"),
+                _ => UiText.Get("ReviewRevertRetry")
+            };
             SetRevertResult(
                 InfoBarSeverity.Error,
                 UiText.Get("ReviewRevertFailedTitle"),
-                ex switch
-                {
-                    TimeoutException => UiText.Get("ReviewRevertBusy"),
-                    InvalidOperationException when ex.Message.EndsWith("no files were reverted.", StringComparison.Ordinal) =>
-                        UiText.Get("ReviewRevertInvalidSelection"),
-                    IOException or UnauthorizedAccessException =>
-                        UiText.Get("ReviewRevertAccessError"),
-                    _ => UiText.Get("ReviewRevertRetry")
-                });
+                refreshed ? message : $"{message} {UiText.Get("ReviewHistoryOutOfDate")}");
         }
         finally
         {
@@ -389,9 +398,7 @@ public partial class HistoryViewModel : ViewModelBase
     {
         foreach (var entry in result.Entries)
         {
-            LastUndoResults.Add(entry.Success
-                ? UiText.Format("ReviewFileReverted", Path.GetFileName(entry.NewPath), GetRevertReason(entry))
-                : UiText.Format("ReviewFileNotUndone", Path.GetFileName(entry.NewPath), GetRevertReason(entry)));
+            LastUndoResults.Add(FormatRevertResult(entry, _logger));
         }
 
         var complete = result.Entries.Count == entryIds.Length &&
@@ -486,19 +493,19 @@ public partial class HistoryViewModel : ViewModelBase
         try
         {
             if (!await _revealEntry(entry))
-                throw new IOException($"Windows could not reveal {entry.NewFileName}.");
-            StatusMessage = UiText.Format("ReviewRevealedInExplorer", entry.NewFileName);
+                throw new IOException($"Windows could not reveal {entry.RevealFileName}.");
+            StatusMessage = UiText.Format("ReviewRevealedInExplorer", entry.RevealFileName);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Could not reveal history entry");
-            StatusMessage = UiText.Format("ReviewRevealError", entry.NewFileName);
+            StatusMessage = UiText.Format("ReviewRevealError", entry.RevealFileName);
         }
     }
 
 #if !MEDIAMATH_TESTS
     private static Task<bool> RevealEntryAsync(HistoryEntryViewModel entry) =>
-        FileExplorerService.RevealAsync(entry.NewPath);
+        FileExplorerService.RevealAsync(entry.RevealPath);
 
     private async Task<bool> ConfirmClearHistoryAsync()
     {
@@ -522,12 +529,12 @@ public partial class HistoryViewModel : ViewModelBase
         var dialog = new ContentDialog
         {
             Title = UiText.Get("ReviewRevertSession"),
-            Content = CreateRevertConfirmation(
+            Content = new RevertConfirmation(
                 entries.Count == 1
                     ? UiText.Format("ReviewRevertSessionOne", entries.Count)
                     : UiText.Format("ReviewRevertSessionMany", entries.Count),
                 entries,
-                HistoryRevertScope.Session),
+                UiText.Get("ReviewSessionScope") + " " + UiText.Get("ReviewOtherSessionsUnchanged")),
             PrimaryButtonText = UiText.Get("ReviewRevertSession"),
             CloseButtonText = UiText.Get("ReviewCancel"),
             DefaultButton = ContentDialogButton.Close
@@ -544,12 +551,12 @@ public partial class HistoryViewModel : ViewModelBase
         var dialog = new ContentDialog
         {
             Title = UiText.Format("ReviewRevertChecked", entries.Count),
-            Content = CreateRevertConfirmation(
+            Content = new RevertConfirmation(
                 entries.Count == 1
                     ? UiText.Format("ReviewRevertCheckedOne", entries.Count)
                     : UiText.Format("ReviewRevertCheckedMany", entries.Count),
                 entries,
-                HistoryRevertScope.CheckedFiles),
+                UiText.Get("ReviewCheckedScope") + " " + UiText.Get("ReviewOtherSessionsUnchanged")),
             PrimaryButtonText = entries.Count == 1
                 ? UiText.Format("ReviewRevertOne", entries.Count)
                 : UiText.Format("ReviewRevertMany", entries.Count),
@@ -615,25 +622,12 @@ public partial class HistoryViewModel : ViewModelBase
                 ? UiText.Format("ReviewOperationOne", operationCount)
                 : UiText.Format("ReviewOperationMany", operationCount));
 
-    internal static string FormatRevertConfirmation(
-        string prompt,
-        IReadOnlyList<HistoryEntryViewModel> entries,
-        HistoryRevertScope scope)
+    internal static string FormatRevertEffects(IReadOnlyList<HistoryEntryViewModel> entries)
     {
-        var paths = entries.Select(entry =>
-            $"{entry.OriginalPath}{Environment.NewLine}→ {entry.NewPath}");
-        var scopeDescription = scope switch
-        {
-            HistoryRevertScope.Session =>
-                UiText.Get("ReviewSessionScope"),
-            HistoryRevertScope.CheckedFiles =>
-                UiText.Get("ReviewCheckedScope"),
-            _ => throw new ArgumentOutOfRangeException(nameof(scope), scope, null)
-        };
-        return $"{prompt}{Environment.NewLine}{Environment.NewLine}" +
-            string.Join($"{Environment.NewLine}{Environment.NewLine}", paths) +
-            Environment.NewLine + Environment.NewLine +
-            scopeDescription + " " + UiText.Get("ReviewOtherSessionsUnchanged");
+        var effects = entries.Select(entry => entry.RevertEffect).Distinct();
+        if (entries.Any(entry => entry.RestoresReplacement))
+            effects = effects.Append(UiText.Get("ReviewUndoReplacement"));
+        return string.Join(Environment.NewLine, effects);
     }
 
     private void RefreshFilteredSessions()
@@ -656,6 +650,7 @@ public partial class HistoryViewModel : ViewModelBase
 
         var search = SearchText.Trim();
         return session.Summary.Contains(search, StringComparison.OrdinalIgnoreCase)
+            || session.RevertStatus.Contains(search, StringComparison.OrdinalIgnoreCase)
             || session.MediaType.Contains(search, StringComparison.OrdinalIgnoreCase)
             || session.FormattedTimestamp.Contains(search, StringComparison.OrdinalIgnoreCase)
             || session.Entries.Any(entry =>
@@ -663,7 +658,12 @@ public partial class HistoryViewModel : ViewModelBase
                 || entry.NewPath.Contains(search, StringComparison.OrdinalIgnoreCase));
     }
 
-    private string GetRevertReason(UndoEntryResult entry)
+    internal static string FormatRevertResult(UndoEntryResult entry, ILogger logger) =>
+        entry.Success
+            ? UiText.Format("ReviewFileReverted", Path.GetFileName(entry.NewPath), GetRevertReason(entry, logger))
+            : UiText.Format("ReviewFileNotUndone", Path.GetFileName(entry.NewPath), GetRevertReason(entry, logger));
+
+    private static string GetRevertReason(UndoEntryResult entry, ILogger logger)
     {
         // Only known diagnostic strings are safe to display or announce.
         var reason = entry.Reason switch
@@ -685,7 +685,7 @@ public partial class HistoryViewModel : ViewModelBase
         if (entry.Success)
             return UiText.Get("ReviewUndoCompleted");
 
-        _logger.LogWarning("Could not revert history entry {EntryId}: {Reason}", entry.EntryId, entry.Reason);
+        logger.LogWarning("Could not revert history entry {EntryId}: {Reason}", entry.EntryId, entry.Reason);
         return entry.Reason.StartsWith("Undo failed. Temporary path retained", StringComparison.Ordinal)
             ? UiText.Get("ReviewTemporaryFile")
             : UiText.Get("ReviewFileAccess");
@@ -713,28 +713,6 @@ public partial class HistoryViewModel : ViewModelBase
         if (HasUndoResults)
             LastUndoResults.Clear();
     }
-
-#if !MEDIAMATH_TESTS
-    private static ScrollViewer CreateRevertConfirmation(
-        string prompt,
-        IReadOnlyList<HistoryEntryViewModel> entries,
-        HistoryRevertScope scope)
-    {
-        var scroller = new ScrollViewer
-        {
-            MaxHeight = 420,
-            IsTabStop = true,
-            UseSystemFocusVisuals = true,
-            Content = new TextBlock
-            {
-                Text = FormatRevertConfirmation(prompt, entries, scope),
-                TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
-            }
-        };
-        AutomationProperties.SetName(scroller, UiText.Get("ReviewFilesToRevert"));
-        return scroller;
-    }
-#endif
 }
 
 internal enum HistoryRevertScope

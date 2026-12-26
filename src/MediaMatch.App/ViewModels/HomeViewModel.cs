@@ -720,7 +720,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// <summary>Gets the concise status shown in the post-apply action strip.</summary>
     public string CompletedBatchSummary =>
         HasCompletedBatch
-            ? _completedItemCount == 1 ? UiText.Get("HomeOneRenamed") : UiText.Format("HomeItemsRenamed", _completedItemCount)
+            ? AppliedOperation.Summarize(MatchedFiles.Where(file => file.IsCompleted).Select(file => file.ReviewStatusLabel))
             : string.Empty;
 
     /// <summary>Gets or sets the selected matching mode index.</summary>
@@ -4077,7 +4077,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             else if (job.Status == BatchStatus.Completed && job.FailedCount > 0)
                 _notificationService?.ShowError(UiText.Format("HomeBatchErrors", job.FailedCount));
             else if (job.Status == BatchStatus.Cancelled)
-                _notificationService?.ShowInfo(UiText.Format("HomeBatchCancelled", job.CompletedCount));
+                _notificationService?.ShowInfo(StatusMessage);
             else if (job.Status == BatchStatus.Failed)
                 _notificationService?.ShowError(UiText.Get("HomeBatchNotApplied"));
         }
@@ -4245,10 +4245,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             LastUndoResults.Clear();
             foreach (var entry in result.Entries)
             {
-                LastUndoResults.Add(
-                    entry.Success
-                        ? UiText.Format("HomeFileReverted", Path.GetFileName(entry.NewPath), entry.Reason)
-                        : UiText.Format("HomeFileNotUndone", Path.GetFileName(entry.NewPath), entry.Reason));
+                LastUndoResults.Add(HistoryViewModel.FormatRevertResult(entry, _logger));
             }
 
             foreach (var entry in result.Entries.Where(entry => entry.Success))
@@ -4871,20 +4868,75 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         }
     }
 
-    private async Task<HistorySessionViewModel?> GetUndoSessionAsync(Guid sessionId)
-    {
-        if (_undoService is null)
-            return null;
+    private async Task<HistorySessionViewModel?> GetUndoSessionAsync(Guid sessionId) =>
+        _undoService is null
+            ? null
+            : ToUndoSession(await _undoService.GetJournalAsync(), sessionId);
 
-        var journal = await _undoService.GetJournalAsync();
+    private static HistorySessionViewModel? ToUndoSession(IEnumerable<UndoEntry> journal, Guid sessionId)
+    {
         var entries = journal
             .Where(entry =>
                 entry.SessionId == sessionId &&
                 entry.State is UndoEntryState.Committed or UndoEntryState.RollbackFailed)
             .ToList();
 
-        return entries.Count == 0 ? null : new HistorySessionViewModel(entries);
+        if (entries.Count == 0)
+            return null;
+        var session = new HistorySessionViewModel(entries);
+        return session.RevertibleEntryCount == session.FileCount ? session : null;
     }
+
+    /// <summary>
+    /// Applies reverts recorded outside this page, such as History's session or checked-file
+    /// revert, to the completed batch so reverted rows lose their applied state and Undo only
+    /// offers what the journal can still revert.
+    /// </summary>
+    public async Task ReconcileCompletedBatchAsync()
+    {
+        if (_undoService is null || _completedBatchId is not { } batchId || !CanStart)
+            return;
+
+        IReadOnlyList<UndoEntry> journal;
+        try
+        {
+            journal = await _undoService.GetJournalAsync(includeUndone: true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not reconcile completed batch {BatchId} with history", batchId);
+            if (_completedBatchId == batchId)
+                CanUndo = false;
+            return;
+        }
+
+        if (!CanStart || _completedBatchId != batchId)
+            return;
+
+        var reverted = 0;
+        foreach (var entry in journal.Where(entry =>
+            entry.SessionId == batchId && entry.State == UndoEntryState.Undone))
+        {
+            if (!MatchedFiles.Any(row => IsCompletedRowFor(row, entry.OriginalPath, entry.NewPath)))
+                continue;
+            RestoreCompletedRows(entry.OriginalPath, entry.NewPath);
+            reverted++;
+        }
+
+        CanUndo = _completedBatchId is { } remaining && ToUndoSession(journal, remaining) is not null;
+        if (reverted == 0)
+            return;
+
+        PreserveSourceSelectionIntent();
+        StatusMessage = UiText.Format("ReviewUndoSummary", reverted == 1
+            ? UiText.Format("ReviewRevertedOne", reverted)
+            : UiText.Format("ReviewRevertedMany", reverted));
+    }
+
+    private static bool IsCompletedRowFor(FileItemViewModel row, string originalPath, string newPath) =>
+        row.IsCompleted &&
+        (string.Equals(row.FilePath, originalPath, StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(row.AppliedPath, newPath, StringComparison.OrdinalIgnoreCase));
 
     private void SetCompletedBatch(
         Guid batchId,
@@ -4911,10 +4963,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private void RestoreCompletedRows(string originalPath, string newPath)
     {
-        foreach (var row in MatchedFiles.Where(row =>
-            row.IsCompleted &&
-            (string.Equals(row.FilePath, originalPath, StringComparison.OrdinalIgnoreCase) ||
-             string.Equals(row.AppliedPath, newPath, StringComparison.OrdinalIgnoreCase))))
+        foreach (var row in MatchedFiles.Where(row => IsCompletedRowFor(row, originalPath, newPath)))
         {
             row.ClearCompletedState(restoreOriginalPath: true);
             row.ResetReviewAfterUndo();
@@ -5044,9 +5093,11 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         var dialog = new ContentDialog
         {
             Title = UiText.Get("HomeRevertBatch"),
-            Content = session.FileCount == 1
-                ? UiText.Format("HomeRevertOnePrompt", session.FormattedTimestamp)
-                : UiText.Format("HomeRevertManyPrompt", session.FileCount, session.FormattedTimestamp),
+            Content = new RevertConfirmation(
+                session.FileCount == 1
+                    ? UiText.Format("HomeRevertOnePrompt", session.FormattedTimestamp)
+                    : UiText.Format("HomeRevertManyPrompt", session.FileCount, session.FormattedTimestamp),
+                session.DisplayEntries),
             PrimaryButtonText = UiText.Get("HomeRevertBatch"),
             CloseButtonText = UiText.Get("HomeCancel"),
             DefaultButton = ContentDialogButton.Close

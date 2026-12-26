@@ -23,7 +23,7 @@ public sealed class V5HistoryFocusRegressionTests
             CreateEntry(timestamp.AddSeconds(-1), "second", secondId)
         };
         var undo = new Mock<IUndoService>();
-        undo.Setup(service => service.GetJournalAsync())
+        undo.Setup(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync(() => journal.ToList());
         undo.Setup(service => service.UndoSessionAsync(
                 It.IsAny<Guid>(),
@@ -35,7 +35,7 @@ public sealed class V5HistoryFocusRegressionTests
                 CancellationToken _) =>
             {
                 var entry = journal.Single(item => item.SessionId == sessionId);
-                journal.Remove(entry);
+                journal[journal.IndexOf(entry)] = entry with { State = UndoEntryState.Undone };
                 return new UndoSessionResult(
                 [
                     new UndoEntryResult(
@@ -49,32 +49,35 @@ public sealed class V5HistoryFocusRegressionTests
         var viewModel = new HistoryViewModel(
             undo.Object,
             confirmRevertSession: (_, _) => Task.FromResult(true));
-        var completionSnapshots = new List<(string Summary, int Remaining)>();
-        var presentations = new List<(InfoBarSeverity Severity, string Message, int Remaining)>();
+        var completionSnapshots = new List<(string Summary, int Reverted)>();
+        var presentations = new List<(InfoBarSeverity Severity, string Message, int Reverted)>();
         viewModel.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(viewModel.IsRevertResultOpen) && viewModel.IsRevertResultOpen)
-                presentations.Add((viewModel.RevertResultSeverity, viewModel.RevertResultMessage, viewModel.Sessions.Count));
+                presentations.Add((viewModel.RevertResultSeverity, viewModel.RevertResultMessage,
+                    viewModel.Sessions.Count(session => session.HasRevertedFiles)));
         };
         viewModel.RevertCompleted += (_, _) =>
             completionSnapshots.Add((
                 viewModel.LastUndoSummary,
-                viewModel.Sessions.Count));
+                viewModel.Sessions.Count(session => session.HasRevertedFiles)));
 
         await viewModel.LoadHistoryCommand.ExecuteAsync(null);
         viewModel.SelectedSession = viewModel.Sessions.Single(
             session => session.SessionId == firstId);
         await viewModel.RevertSelectedCommand.ExecuteAsync(null);
+        viewModel.SelectedSession!.SessionId.Should().Be(firstId);
+        viewModel.CanRevertSelected.Should().BeFalse();
         viewModel.SelectedSession = viewModel.Sessions.Single(
             session => session.SessionId == secondId);
         await viewModel.RevertSelectedCommand.ExecuteAsync(null);
 
         completionSnapshots.Should().Equal(
             ("Reverted 1 file.", 1),
-            ("Reverted 1 file.", 0));
-        presentations.Select(item => (item.Severity, item.Remaining)).Should().Equal(
+            ("Reverted 1 file.", 2));
+        presentations.Select(item => (item.Severity, item.Reverted)).Should().Equal(
             (InfoBarSeverity.Success, 1),
-            (InfoBarSeverity.Success, 0));
+            (InfoBarSeverity.Success, 2));
         presentations[0].Message.Should().Contain("Reverted 1 file.").And.Contain("first.mkv");
         presentations[1].Message.Should().Contain("Reverted 1 file.").And.Contain("second.mkv").And.NotContain("first.mkv");
         viewModel.LastUndoResults.Should().ContainSingle().Which.Should().Contain("second.mkv");
@@ -90,7 +93,7 @@ public sealed class V5HistoryFocusRegressionTests
             "failed",
             sessionId);
         var undo = new Mock<IUndoService>();
-        undo.Setup(service => service.GetJournalAsync())
+        undo.Setup(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync([entry]);
         undo.Setup(service => service.UndoSessionAsync(
                 sessionId,
@@ -138,7 +141,7 @@ public sealed class V5HistoryFocusRegressionTests
             CreateEntry(timestamp.AddMinutes(-1), "hidden", Guid.NewGuid())
         };
         var undo = new Mock<IUndoService>();
-        undo.Setup(service => service.GetJournalAsync())
+        undo.Setup(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync(() => journal.ToList());
         undo.Setup(service => service.UndoSessionAsync(
                 successfulId,
@@ -211,7 +214,9 @@ public sealed class V5HistoryFocusRegressionTests
         viewModel.SelectedSession!.SessionId.Should().Be(failedId);
         viewModel.CheckedEntryCount.Should().Be(1);
         viewModel.RevertCheckedFilesCommand.CanExecute(null).Should().BeTrue();
-        undo.Verify(service => service.GetJournalAsync(), Times.Exactly(2));
+        // Initial load, the reload after success, and a reload after each failure so a journal
+        // changed before the exception can't leave a stale selection revertible.
+        undo.Verify(service => service.GetJournalAsync(includeUndone: true), Times.Exactly(4));
         viewModel.LastUndoSummary.Should().Be("Revert failed.");
         viewModel.LastUndoResults.Should().BeEmpty();
         viewModel.IsRevertResultOpen.Should().BeTrue();

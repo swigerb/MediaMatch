@@ -3975,6 +3975,8 @@ public sealed class HomeViewModelProductionTests
 
         confirmed.Should().NotBeNull();
         confirmed!.SessionId.Should().Be(completedBatchId);
+        HistoryViewModel.FormatRevertEffects(confirmed.DisplayEntries).Should()
+            .Contain("Deletes the copied files").And.Contain("originals unchanged");
         undo.Verify(
             service => service.UndoSessionAsync(completedBatchId, It.IsAny<CancellationToken>()),
             Times.Once);
@@ -4142,7 +4144,7 @@ public sealed class HomeViewModelProductionTests
             vm.CompletedBatchId.Should().NotBeNull();
             vm.HasCompletedBatch.Should().BeTrue();
             vm.CanUndoLast.Should().BeTrue();
-            vm.CompletedBatchSummary.Should().Be("2 items renamed");
+            vm.CompletedBatchSummary.Should().Be("Copied: 2 files");
             vm.MatchedFiles[0].IsCompleted.Should().BeTrue();
             vm.MatchedFiles[1].IsCompleted.Should().BeFalse();
             vm.MatchedFiles[2].IsCompleted.Should().BeTrue();
@@ -4414,7 +4416,7 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
-    public async Task RenameCommand_Symlink_MarksDestinationRenamedAndPreservesOriginal()
+    public async Task RenameCommand_Symlink_MarksDestinationSymlinkedAndPreservesOriginal()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_link_completed_").FullName;
         try
@@ -4452,6 +4454,8 @@ public sealed class HomeViewModelProductionTests
 
             vm.MatchedFiles[0].IsCompleted.Should().BeTrue();
             vm.MatchedFiles[0].CurrentPath.Should().Be(destination);
+            vm.PairedReviewRows.Single().ReviewStatusLabel.Should().Be("Symlinked");
+            vm.CompletedBatchSummary.Should().Be("Symlinked: 1 file");
             vm.OriginalFiles[0].FilePath.Should().Be(source);
             vm.OriginalFiles[0].IsCompleted.Should().BeFalse();
             vm.HasCompletedBatch.Should().BeTrue();
@@ -4753,7 +4757,7 @@ public sealed class HomeViewModelProductionTests
             (await File.ReadAllTextAsync(destinations[0])).Should().Be("video");
             (await File.ReadAllTextAsync(destinations[1])).Should().Be("subtitle");
             vm.MatchedFiles.Should().OnlyContain(row => row.IsCompleted);
-            vm.CompletedBatchSummary.Should().Be("2 items renamed");
+            vm.CompletedBatchSummary.Should().Be("Copied: 2 files");
             vm.OriginalFiles.Select(row => row.FilePath)
                 .Should().Equal(video, subtitle);
             preview.Verify(
