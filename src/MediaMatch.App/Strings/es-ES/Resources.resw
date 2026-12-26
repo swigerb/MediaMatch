@@ -4760,6 +4760,15 @@ Descarga: https://ffmpeg.org/download.html</value>
   <data name="ReviewUndoReplacement" xml:space="preserve">
     <value>También restaura los archivos reemplazados en el destino.</value>
   </data>
+  <data name="ReviewNotApplied" xml:space="preserve">
+    <value>Sin aplicar</value>
+  </data>
+  <data name="ReviewOutcomeUncertain" xml:space="preserve">
+    <value>Resultado incierto</value>
+  </data>
+  <data name="ReviewRestoresReplaced" xml:space="preserve">
+    <value>También restaura el archivo anterior {0} que este archivo reemplazó.</value>
+  </data>
   <data name="ReviewReplaceAfterConfirmation" xml:space="preserve">
     <value>{0}, el contenido existente se reemplazará solo tras la confirmación</value>
   </data>

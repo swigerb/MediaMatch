@@ -87,6 +87,53 @@ public sealed class V5UndoReviewStateRegressionTests
         fixture.ViewModel.CanApplyRenames.Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HistoryRevert_OnReturnHome_ClearsRevertedRowsAndOffersOnlyRemainingUndo(bool checkedSubset)
+    {
+        using var fixture = await UndoFixture.CreateAsync(2);
+        var vm = fixture.ViewModel;
+        await vm.MatchCommand.ExecuteAsync(null);
+        await vm.RenameCommand.ExecuteAsync(null);
+        var reverted = fixture.RecordedEntries.Take(checkedSubset ? 1 : 2).ToList();
+        var remaining = fixture.RecordedEntries.Except(reverted).ToList();
+        fixture.Undo.Setup(service => service.GetJournalAsync(true)).ReturnsAsync(fixture.RecordedEntries
+            .Select(entry => reverted.Contains(entry) ? entry with { State = UndoEntryState.Undone } : entry)
+            .ToList());
+        fixture.Undo.Setup(service => service.GetJournalAsync(false)).ReturnsAsync(remaining);
+        vm.CanUndoLast.Should().BeTrue();
+
+        await vm.ReconcileCompletedBatchAsync();
+        await vm.ReconcileCompletedBatchAsync();
+
+        foreach (var entry in reverted)
+        {
+            var row = vm.MatchedFiles.Single(file => file.FilePath == entry.OriginalPath);
+            row.IsCompleted.Should().BeFalse();
+            row.AppliedPath.Should().BeEmpty();
+            row.CurrentPath.Should().Be(entry.OriginalPath);
+            row.ReviewStatusLabel.Should().Be("Pending");
+        }
+        vm.MatchedFiles.Where(file => file.IsCompleted).Select(file => file.AppliedPath)
+            .Should().Equal(remaining.Select(entry => entry.NewPath));
+        vm.HasCompletedBatch.Should().Be(checkedSubset);
+        vm.CompletedBatchSummary.Should().Be(checkedSubset ? "Copied: 1 file" : string.Empty);
+        vm.CanUndoLast.Should().Be(checkedSubset);
+        vm.StatusMessage.Should().Be(checkedSubset ? "Reverted 1 file." : "Reverted 2 files.");
+        if (!checkedSubset)
+            return;
+
+        HistorySessionViewModel? offered = null;
+        vm.ConfirmUndoSessionOverride = session =>
+        {
+            offered = session;
+            return Task.FromResult(false);
+        };
+        await vm.UndoLastCommand.ExecuteAsync(null);
+        offered!.Entries.Should().Equal(remaining);
+    }
+
     private sealed class UndoFixture : IDisposable
     {
         private UndoFixture(

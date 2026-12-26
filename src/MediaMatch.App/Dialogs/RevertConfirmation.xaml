@@ -25,10 +25,13 @@
             <DataTemplate x:DataType="vm:HistoryEntryViewModel">
                 <StackPanel Padding="0,6,8,6" Spacing="2"
                             ToolTipService.ToolTip="{x:Bind FullPathTooltip, Mode=OneTime}"
-                            AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneTime}">
+                            AutomationProperties.Name="{x:Bind ConfirmationAccessibleName, Mode=OneTime}">
                     <TextBlock Text="{x:Bind FileNamePair, Mode=OneTime}" TextWrapping="Wrap" />
                     <TextBlock Text="{x:Bind OperationLabel, Mode=OneTime}" TextWrapping="Wrap"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Style="{StaticResource CaptionTextBlockStyle}" />
+                    <TextBlock Text="{x:Bind ReplacementNote, Mode=OneTime}" TextWrapping="Wrap"
+                               Visibility="{x:Bind RestoresReplacement, Mode=OneTime}"
                                Style="{StaticResource CaptionTextBlockStyle}" />
                 </StackPanel>
             </DataTemplate>

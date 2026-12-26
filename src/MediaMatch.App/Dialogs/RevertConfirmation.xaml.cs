@@ -21,7 +21,7 @@ public sealed partial class RevertConfirmation : UserControl
     {
         if (args.Item is HistoryEntryViewModel entry)
         {
-            AutomationProperties.SetName(args.ItemContainer, entry.AccessibleName);
+            AutomationProperties.SetName(args.ItemContainer, entry.ConfirmationAccessibleName);
             AutomationProperties.SetHelpText(args.ItemContainer, entry.FullPathTooltip);
         }
     }

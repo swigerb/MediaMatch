@@ -1195,6 +1195,138 @@ public sealed class HistoryViewModelTests
             .Contain("original folders").And.NotContain("copied").And.NotContain("replaced");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Revert_JournalWriteFailsAfterMutation_NeverLeavesTheStaleSelectionRevertible(bool reloadFails)
+    {
+        var sessionId = Guid.NewGuid();
+        var entry = CreateEntry(DateTimeOffset.UtcNow, "copied", sessionId, action: RenameAction.Copy);
+        var loads = _undoServiceMock.SetupSequence(service => service.GetJournalAsync(includeUndone: true))
+            .ReturnsAsync([entry]);
+        if (reloadFails)
+            loads.ThrowsAsync(new TimeoutException("Timed out waiting for undo journal lock."));
+        else
+            loads.ReturnsAsync([entry with { State = UndoEntryState.Undone }]);
+        _undoServiceMock.Setup(service => service.UndoSessionAsync(
+                sessionId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("The journal could not be saved."));
+        var vm = new HistoryViewModel(_undoServiceMock.Object,
+            confirmRevertSession: (_, _) => Task.FromResult(true),
+            confirmRevertCheckedFiles: (_, _) => Task.FromResult(true));
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+        vm.SelectedSessionEntries.Single().IsChecked = true;
+
+        await vm.RevertSelectedCommand.ExecuteAsync(null);
+
+        vm.RevertSelectedCommand.CanExecute(null).Should().BeFalse();
+        vm.RevertCheckedFilesCommand.CanExecute(null).Should().BeFalse();
+        vm.RevertResultSeverity.Should().Be(InfoBarSeverity.Error);
+        vm.RevertResultMessage.Should().Contain("permissions");
+        if (reloadFails)
+        {
+            vm.RevertResultMessage.Should().Contain("History may be out of date");
+            vm.StatusMessage.Should().Contain("History is busy");
+        }
+        else
+        {
+            vm.RevertResultMessage.Should().NotContain("out of date");
+            vm.SelectedSession!.RevertStatus.Should().Be("Reverted");
+            vm.SelectedSessionEntries.Single().IsReverted.Should().BeTrue();
+            vm.CheckedEntryCount.Should().Be(0);
+        }
+
+        await vm.RevertSelectedCommand.ExecuteAsync(null);
+        await vm.RevertCheckedFilesCommand.ExecuteAsync(null);
+        _undoServiceMock.Verify(service => service.UndoSessionAsync(sessionId,
+            It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public void MixedReplacementConfirmation_IdentifiesEachRestoredTargetVisiblyAndAccessibly()
+    {
+        var sessionId = Guid.NewGuid();
+        var replacing = CreateEntry(DateTimeOffset.UnixEpoch, "Movie (2020)", sessionId, action: RenameAction.Copy) with
+        {
+            DisplacedPath = @"C:\renamed\.Movie (2020).mkv.displaced"
+        };
+        var plain = CreateEntry(DateTimeOffset.UnixEpoch, "Other (2021)", sessionId, action: RenameAction.Copy);
+        var session = new HistorySessionViewModel([replacing, plain]);
+        var replaced = session.DisplayEntries.Single(entry => entry.EntryId == replacing.EntryId);
+        var unchanged = session.DisplayEntries.Single(entry => entry.EntryId == plain.EntryId);
+
+        replaced.RestoresReplacement.Should().BeTrue();
+        replaced.ReplacementNote.Should().Be("Also restores the earlier Movie (2020).mkv that this file replaced.");
+        replaced.ConfirmationAccessibleName.Should().StartWith(replaced.AccessibleName)
+            .And.EndWith(replaced.ReplacementNote);
+        unchanged.RestoresReplacement.Should().BeFalse();
+        unchanged.ReplacementNote.Should().BeEmpty();
+        unchanged.ConfirmationAccessibleName.Should().Be(unchanged.AccessibleName);
+        HistoryViewModel.FormatRevertEffects(session.DisplayEntries).Should()
+            .Contain("Deletes the copied files", Exactly.Once()).And.Contain("restores any files replaced");
+    }
+
+    [Theory]
+    [InlineData(true, false, "Not applied")]
+    [InlineData(false, false, "Outcome uncertain")]
+    [InlineData(true, true, "Outcome uncertain")]
+    public async Task InterruptedApply_ShowsNotAppliedOnlyWhenRecoveryVerifiedTheOriginal(
+        bool sourceExists, bool destinationExists, string label)
+    {
+        var root = Directory.CreateTempSubdirectory("MediaMatch-history-");
+        try
+        {
+            var journal = Path.Combine(root.FullName, "undo.json");
+            var entry = new UndoEntry(Path.Combine(root.FullName, "a.mkv"), Path.Combine(root.FullName, "b.mkv"),
+                DateTimeOffset.UnixEpoch, MediaType.Movie);
+            if (sourceExists)
+                await File.WriteAllTextAsync(entry.OriginalPath, "original");
+            if (destinationExists)
+                await File.WriteAllTextAsync(entry.NewPath, "original");
+            using (var interrupted = new UndoService(new PhysicalFileSystem(), journalPath: journal))
+                await interrupted.RecordPendingAsync(entry, Guid.NewGuid());
+
+            using var reopened = new UndoService(new PhysicalFileSystem(), journalPath: journal);
+            var vm = new HistoryViewModel(reopened);
+            await vm.LoadHistoryCommand.ExecuteAsync(null);
+
+            var file = vm.SelectedSessionEntries.Single();
+            file.OperationLabel.Should().Be(label);
+            file.AccessibleName.Should().StartWith($"{label}.");
+            file.IsRevertible.Should().BeFalse();
+            file.RevealPath.Should().Be(label == "Not applied" ? entry.OriginalPath : entry.NewPath);
+            vm.SelectedSession!.Summary.Should().Be($"{label}: 1 file");
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("Mutation failed before completion: Access denied.", "Not applied", "Reverted")]
+    [InlineData("Mutation was cancelled before completion.", "Not applied", "Reverted")]
+    [InlineData(@"Mutation failed before completion. Temporary path retained: 'C:\t.tmp'. Busy.",
+        "Outcome uncertain", "Partially reverted")]
+    [InlineData("Interrupted undo left both source and destination.", "Outcome uncertain", "Partially reverted")]
+    public void FailedEntry_OnlyVerifiedNotAppliedReasonsCompleteASessionRevert(
+        string reason, string label, string revertStatus)
+    {
+        var sessionId = Guid.NewGuid();
+        var reverted = CreateEntry(DateTimeOffset.UnixEpoch, "a", sessionId) with { State = UndoEntryState.Undone };
+        var failed = CreateEntry(DateTimeOffset.UnixEpoch, "b", sessionId) with
+        {
+            State = UndoEntryState.Failed,
+            StateReason = reason
+        };
+
+        var session = new HistorySessionViewModel([reverted, failed]);
+
+        session.DisplayEntries.Single(entry => entry.EntryId == failed.EntryId).OperationLabel.Should().Be(label);
+        session.RevertStatus.Should().Be(revertStatus);
+        session.Summary.Should().Contain($"{label}: 1 file").And.NotContain("Not applied.");
+    }
+
     [Fact]
     public async Task RevertCopy_PartialFailureThenRetry_RetainsHistoryAcrossReloadWithoutDoubleUndo()
     {

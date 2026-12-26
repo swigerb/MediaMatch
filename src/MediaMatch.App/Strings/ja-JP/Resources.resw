@@ -4760,6 +4760,15 @@
   <data name="ReviewUndoReplacement" xml:space="preserve">
     <value>処理先で置き換えたファイルも復元します。</value>
   </data>
+  <data name="ReviewNotApplied" xml:space="preserve">
+    <value>未適用</value>
+  </data>
+  <data name="ReviewOutcomeUncertain" xml:space="preserve">
+    <value>結果不明</value>
+  </data>
+  <data name="ReviewRestoresReplaced" xml:space="preserve">
+    <value>このファイルで置き換えた以前の {0} も復元します。</value>
+  </data>
   <data name="ReviewReplaceAfterConfirmation" xml:space="preserve">
     <value>{0}、既存の内容は確認後にのみ置き換えられます</value>
   </data>

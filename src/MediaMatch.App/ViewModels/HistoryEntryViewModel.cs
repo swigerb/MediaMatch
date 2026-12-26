@@ -14,15 +14,29 @@ public sealed partial class HistoryEntryViewModel : ObservableObject
     public bool IsRevertible { get; }
 
     public bool IsReverted { get; }
+
+    /// <summary>Gets whether the journal shows the operation never changed the original file.</summary>
+    public bool IsNotApplied { get; }
+
     public string OperationLabel { get; }
     public string StatusLabel => IsReverted ? $"{OperationLabel} · {UiText.Get("ReviewReverted")}" : OperationLabel;
     public string StatusWithMediaType => $"{StatusLabel} · {MediaType}";
     public string AccessibleName => UiText.Format("ReviewEntryName", StatusLabel, OriginalFileName, NewFileName);
     public string FileNamePair => $"{OriginalFileName} → {NewFileName}";
-    public string RevealPath => IsReverted ? OriginalPath : NewPath;
+    public string RevealPath => IsReverted || IsNotApplied ? OriginalPath : NewPath;
     public string RevealFileName => Path.GetFileName(RevealPath);
     internal string? RevertEffect { get; }
-    internal bool RestoresReplacement { get; }
+
+    /// <summary>Gets whether reverting this file also restores the file it replaced at the target.</summary>
+    public bool RestoresReplacement { get; }
+
+    /// <summary>Gets the per-file note naming the replaced target that a revert restores.</summary>
+    public string ReplacementNote =>
+        RestoresReplacement ? UiText.Format("ReviewRestoresReplaced", NewFileName) : string.Empty;
+
+    /// <summary>Gets the accessible name used when this file is listed for revert confirmation.</summary>
+    public string ConfirmationAccessibleName =>
+        RestoresReplacement ? $"{AccessibleName} {ReplacementNote}" : AccessibleName;
 
     /// <summary>Gets the original file name.</summary>
     public string OriginalFileName { get; }
@@ -65,11 +79,14 @@ public sealed partial class HistoryEntryViewModel : ObservableObject
         NewPath = entry.NewPath;
         var operation = AppliedOperation.From(entry.Action, OriginalPath, NewPath);
         IsReverted = entry.State == UndoEntryState.Undone;
+        IsNotApplied = entry.State == UndoEntryState.RolledBack ||
+            entry.State == UndoEntryState.Failed && IsVerifiedNotApplied(entry.StateReason);
         IsRevertible = operation.RevertEffect is not null &&
             entry.State is UndoEntryState.Committed or UndoEntryState.RollbackFailed;
         OperationLabel = entry.State switch
         {
-            UndoEntryState.Failed or UndoEntryState.RolledBack => UiText.Get("HomeNotApplied"),
+            _ when IsNotApplied => UiText.Get("ReviewNotApplied"),
+            UndoEntryState.Failed => UiText.Get("ReviewOutcomeUncertain"),
             UndoEntryState.Pending or UndoEntryState.Undoing or UndoEntryState.RollbackPending => UiText.Get("ReviewPending"),
             _ => operation.Label
         };
@@ -80,6 +97,15 @@ public sealed partial class HistoryEntryViewModel : ObservableObject
         Directory = GetSharedDirectory(entry.OriginalPath, entry.NewPath);
         MediaType = FormatMediaType(entry.MediaType);
     }
+
+    // Failed also records interrupted recoveries that may have left files at either path. Only
+    // reasons proving the original stayed untouched and no target was created read as not applied.
+    private static bool IsVerifiedNotApplied(string? reason) =>
+        reason is "Mutation was cancelled before completion."
+            or "Mutation was not observed after interruption."
+            or "Interrupted case-only rename was restored to the original path."
+            or "Interrupted replacement was restored before the new destination was created." ||
+        reason?.StartsWith("Mutation failed before completion: ", StringComparison.Ordinal) == true;
 
     internal static string FormatMediaType(MediaType mediaType) =>
         mediaType switch

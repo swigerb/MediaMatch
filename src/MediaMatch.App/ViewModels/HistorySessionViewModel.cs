@@ -68,9 +68,11 @@ public sealed class HistorySessionViewModel
             .ThenBy(entry => entry.OriginalFileName, NaturalStringComparer.Instance)
             .ToList();
         Summary = AppliedOperation.Summarize(DisplayEntries.Select(entry => entry.OperationLabel));
+        // Entries that never ran cannot be reverted, so they don't make a revert partial.
         var reverted = DisplayEntries.Count(entry => entry.IsReverted);
+        var applied = DisplayEntries.Count(entry => !entry.IsNotApplied);
         RevertStatus = reverted == 0 ? string.Empty
-            : reverted == FileCount ? UiText.Get("ReviewReverted") : UiText.Get("ReviewPartiallyReverted");
+            : reverted == applied ? UiText.Get("ReviewReverted") : UiText.Get("ReviewPartiallyReverted");
 
         // Most common media type in the session
         MediaType = HistoryEntryViewModel.FormatMediaType(entries

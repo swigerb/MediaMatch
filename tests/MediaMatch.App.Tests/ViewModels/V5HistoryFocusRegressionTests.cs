@@ -214,7 +214,9 @@ public sealed class V5HistoryFocusRegressionTests
         viewModel.SelectedSession!.SessionId.Should().Be(failedId);
         viewModel.CheckedEntryCount.Should().Be(1);
         viewModel.RevertCheckedFilesCommand.CanExecute(null).Should().BeTrue();
-        undo.Verify(service => service.GetJournalAsync(includeUndone: true), Times.Exactly(2));
+        // Initial load, the reload after success, and a reload after each failure so a journal
+        // changed before the exception can't leave a stale selection revertible.
+        undo.Verify(service => service.GetJournalAsync(includeUndone: true), Times.Exactly(4));
         viewModel.LastUndoSummary.Should().Be("Revert failed.");
         viewModel.LastUndoResults.Should().BeEmpty();
         viewModel.IsRevertResultOpen.Should().BeTrue();

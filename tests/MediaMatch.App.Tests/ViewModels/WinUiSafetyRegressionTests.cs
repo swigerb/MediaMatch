@@ -1455,7 +1455,13 @@ public sealed class WinUiSafetyRegressionTests
         var pair = list.Descendants().Single(element => (string?)element.Attribute("Text") == "{x:Bind FileNamePair, Mode=OneTime}");
         ((string?)pair.Attribute("TextWrapping")).Should().Be("Wrap");
         ((string?)pair.Parent!.Attribute("ToolTipService.ToolTip")).Should().Contain("FullPathTooltip");
-        ((string?)pair.Parent.Attribute("AutomationProperties.Name")).Should().Contain("AccessibleName");
+        ((string?)pair.Parent.Attribute("AutomationProperties.Name")).Should().Be("{x:Bind ConfirmationAccessibleName, Mode=OneTime}");
+        var replacement = pair.Parent.Elements().Single(element =>
+            (string?)element.Attribute("Text") == "{x:Bind ReplacementNote, Mode=OneTime}");
+        ((string?)replacement.Attribute("Visibility")).Should().Be("{x:Bind RestoresReplacement, Mode=OneTime}");
+        ((string?)replacement.Attribute("TextWrapping")).Should().Be("Wrap");
+        Read("src/MediaMatch.App/Dialogs/RevertConfirmation.xaml.cs").Should()
+            .Contain("AutomationProperties.SetName(args.ItemContainer, entry.ConfirmationAccessibleName)");
         viewModel.Should().Contain("SecondaryButtonText = UiText.Get(\"ReviewClear\")")
             .And.Contain("DefaultButton = ContentDialogButton.Close")
             .And.NotContain("PrimaryButtonText = UiText.Get(\"ReviewClear\")")

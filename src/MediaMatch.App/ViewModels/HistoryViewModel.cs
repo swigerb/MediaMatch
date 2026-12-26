@@ -366,20 +366,24 @@ public partial class HistoryViewModel : ViewModelBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Could not revert history session {SessionId}", session.SessionId);
+            // Files may have changed before a journal write failed. Rebuild the selection from
+            // the journal; if that fails, LoadHistoryCoreAsync keeps both reverts disabled.
+            var refreshed = await LoadHistoryCoreAsync();
             ClearRevertResult();
             LastUndoSummary = UiText.Get("ReviewRevertFailed");
+            var message = ex switch
+            {
+                TimeoutException => UiText.Get("ReviewRevertBusy"),
+                InvalidOperationException when ex.Message.EndsWith("no files were reverted.", StringComparison.Ordinal) =>
+                    UiText.Get("ReviewRevertInvalidSelection"),
+                IOException or UnauthorizedAccessException =>
+                    UiText.Get("ReviewRevertAccessError"),
+                _ => UiText.Get("ReviewRevertRetry")
+            };
             SetRevertResult(
                 InfoBarSeverity.Error,
                 UiText.Get("ReviewRevertFailedTitle"),
-                ex switch
-                {
-                    TimeoutException => UiText.Get("ReviewRevertBusy"),
-                    InvalidOperationException when ex.Message.EndsWith("no files were reverted.", StringComparison.Ordinal) =>
-                        UiText.Get("ReviewRevertInvalidSelection"),
-                    IOException or UnauthorizedAccessException =>
-                        UiText.Get("ReviewRevertAccessError"),
-                    _ => UiText.Get("ReviewRevertRetry")
-                });
+                refreshed ? message : $"{message} {UiText.Get("ReviewHistoryOutOfDate")}");
         }
         finally
         {
