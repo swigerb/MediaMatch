@@ -1,11 +1,11 @@
 # Media Match Microsoft Store listing
 
 > [Media Match by MightyB](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) is live
-> at 1.1.1.0. The following listing is for the proposed 1.1.2.0 update, not
+> at 1.1.2.0. The following listing is for the proposed 1.1.3.0 update, not
 > the current Store version.
 
 The source of truth for the five listings is
-`store-submission/listing-imports/1.1.2/MediaMatch-1.1.2-store-listing/`: one CSV
+`store-submission/listing-imports/1.1.3/MediaMatch-1.1.3-store-listing/`: one CSV
 with `Field,ID,Type (Type),default,en-us,de-de,es-es,fr-fr,ja-jp` columns.
 The listings share ten English UI screenshots under `screenshots/`, each with
 localized captions. In Partner Center add the four new languages, then choose
@@ -26,7 +26,7 @@ claims.
 | Publisher display name | MightyB — confirm against Product identity before the first upload. |
 | Package identity, Store ID, PFN and version | Supplied by the owner as repository variables; see [Submit Media Match to the Microsoft Store](store-submission.md#one-time-setup). Do not infer values. |
 | Short description, description, features, search terms | In the CSV. Plain text, no URLs or HTML. |
-| What's new | The 1.1.2 CSV includes `ReleaseNotes` for the Review match details, the separate Local IMDb download and index bars, and the Rename announcements. Confirm these on the installed package before submission. |
+| What's new | The 1.1.3 CSV includes `ReleaseNotes` for the colon naming fix (`Dexter: Resurrection` becomes `Dexter Resurrection`). Confirm it on the installed package before submission. |
 | Category | Suggested: Utilities and tools, if available in Partner Center; owner to confirm the exact category and any subcategory. |
 | Languages | English (US), German (Germany), Spanish (Spain), French (France) and Japanese (Japan). Windows selects a supported UI language; English is the fallback. Metadata language is separate. |
 | Windows requirement | Windows 11 x64 or ARM64. The Store manifest declares `Windows.Desktop` minimum `10.0.22000.0`. |

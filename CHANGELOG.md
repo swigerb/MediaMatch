@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [1.1.3](docs/releases/windows-1.1.3.md)
+
+- Fix names for titles that contain a colon. **Dexter: Resurrection** is now named `Dexter Resurrection` in folder and file names instead of `Dexter- Resurrection`. A colon between numbers, such as `12:30`, still becomes a dash.
+
 ## [1.1.2](docs/releases/windows-1.1.2.md)
 
 - Show each candidate's year, network, country, status and poster in **Review match** after an automatic match, so shows with the same name are easy to tell apart.

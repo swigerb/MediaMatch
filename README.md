@@ -2,9 +2,9 @@
 
 Rename and organize movies, TV episodes and anime on Windows 11. Compare each original filename with its proposed name, fix mismatches and apply only the changes you approve.
 
-[Get Media Match from the Microsoft Store](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) · [GitHub downloads](https://github.com/swigerb/MediaMatch/releases/latest) · [What's new in 1.1.2](docs/releases/windows-1.1.2.md) · [Command line](#command-line)
+[Get Media Match from the Microsoft Store](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) · [GitHub downloads](https://github.com/swigerb/MediaMatch/releases/latest) · [What's new in 1.1.3](docs/releases/windows-1.1.3.md) · [Command line](#command-line)
 
-![Rename review showing original files beside their proposed names](store-submission/listing-imports/1.1.2/MediaMatch-1.1.2-store-listing/screenshots/01-rename-review-light.png)
+![Rename review showing original files beside their proposed names](store-submission/listing-imports/1.1.3/MediaMatch-1.1.3-store-listing/screenshots/01-rename-review-light.png)
 
 ## Downloads
 

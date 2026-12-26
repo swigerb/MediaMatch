@@ -14,7 +14,7 @@
   <Identity
     Name="MediaMatch.StoreIdentityPending"
     Publisher="CN=AppPublisher"
-    Version="1.1.2.0" />
+    Version="1.1.3.0" />
 
   <Properties>
     <DisplayName>Media Match</DisplayName>
