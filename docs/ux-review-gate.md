@@ -8,6 +8,19 @@ the sign-off, and is the only job with the reviewer token. A `windows-latest` ca
 informational because that runner is Windows Server and cannot satisfy the native Windows 11
 requirement.
 
+Both jobs restore and build the unpackaged, self-contained x64 app with
+`-p:MediaMatchUxCapture=true`. The helper checks the build marker and starts the EXE
+directly, not through MSIX activation. WinApp CLI handles UI automation only. Each theme
+gets a fresh working directory under `artifacts/ux-profiles`, outside the evidence upload,
+with child-only `MEDIAMATCH_SETTINGS_DIR` and `MEDIAMATCH_LOG_DIR` overrides. Before
+logging or loading settings, the capture build checks both resolved paths against that
+directory. Missing build or process confirmation blocks capture. These checks prevent
+accidental profile use; they do not make PR code trusted.
+
+The protected job uses the workflow and hash-verified helper from the trusted default
+branch, not the proposed copies from the PR. Do not dispatch it until that branch contains
+the isolation changes and the PR includes the matching capture build.
+
 The trusted default branch is discovered at runtime. It is currently `master`; scripts and
 workflows do not hard-code `main` or `master`.
 

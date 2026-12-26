@@ -13,6 +13,10 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+#if MEDIAMATCH_UX_CAPTURE
+        if (!UxCaptureProfile.Confirm())
+            return 1;
+#endif
 #if !MEDIAMATCH_STORE
         VelopackApp.Build().Run();
         return VelopackStartup.ContinueAfterDispatch(args, RunApplication);
