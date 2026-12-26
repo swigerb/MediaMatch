@@ -108,6 +108,108 @@
   <data name="ConfigAcceptDownload" xml:space="preserve">
     <value>Akzeptieren und herunterladen</value>
   </data>
+  <data name="ConfigAdjustedFieldAMetadataValue" xml:space="preserve">
+    <value>Ein Metadatenwert</value>
+  </data>
+  <data name="ConfigAdjustedFieldAbsoluteEpisodeNumber" xml:space="preserve">
+    <value>Die absolute Folgennummer</value>
+  </data>
+  <data name="ConfigAdjustedFieldAlbumArtist" xml:space="preserve">
+    <value>Der Albuminterpret</value>
+  </data>
+  <data name="ConfigAdjustedFieldAlbumName" xml:space="preserve">
+    <value>Der Albumname</value>
+  </data>
+  <data name="ConfigAdjustedFieldAudioChannelFormat" xml:space="preserve">
+    <value>Das Audiokanalformat</value>
+  </data>
+  <data name="ConfigAdjustedFieldCastMemberName" xml:space="preserve">
+    <value>Der Name eines Besetzungsmitglieds</value>
+  </data>
+  <data name="ConfigAdjustedFieldContentCertification" xml:space="preserve">
+    <value>Die Altersfreigabe</value>
+  </data>
+  <data name="ConfigAdjustedFieldDirectorName" xml:space="preserve">
+    <value>Der Name der Regie</value>
+  </data>
+  <data name="ConfigAdjustedFieldDiscNumber" xml:space="preserve">
+    <value>Die Disc-Nummer</value>
+  </data>
+  <data name="ConfigAdjustedFieldDolbyVisionFlag" xml:space="preserve">
+    <value>Das Dolby Vision-Kennzeichen</value>
+  </data>
+  <data name="ConfigAdjustedFieldEpisodeAirDate" xml:space="preserve">
+    <value>Das Ausstrahlungsdatum der Folge</value>
+  </data>
+  <data name="ConfigAdjustedFieldEpisodeNumber" xml:space="preserve">
+    <value>Die Folgennummer</value>
+  </data>
+  <data name="ConfigAdjustedFieldEpisodeTitle" xml:space="preserve">
+    <value>Der Folgentitel</value>
+  </data>
+  <data name="ConfigAdjustedFieldFeaturedArtists" xml:space="preserve">
+    <value>Die Liste der Gastinterpreten</value>
+  </data>
+  <data name="ConfigAdjustedFieldFileExtension" xml:space="preserve">
+    <value>Die Dateierweiterung</value>
+  </data>
+  <data name="ConfigAdjustedFieldGenre" xml:space="preserve">
+    <value>Das Genre</value>
+  </data>
+  <data name="ConfigAdjustedFieldHDRFormat" xml:space="preserve">
+    <value>Das HDR-Format</value>
+  </data>
+  <data name="ConfigAdjustedFieldIMDbID" xml:space="preserve">
+    <value>Die IMDb-ID</value>
+  </data>
+  <data name="ConfigAdjustedFieldJellyfinCompatibleName" xml:space="preserve">
+    <value>Der mit Jellyfin kompatible Name</value>
+  </data>
+  <data name="ConfigAdjustedFieldMovieTitle" xml:space="preserve">
+    <value>Der Filmtitel</value>
+  </data>
+  <data name="ConfigAdjustedFieldOriginalFileName" xml:space="preserve">
+    <value>Der ursprüngliche Dateiname</value>
+  </data>
+  <data name="ConfigAdjustedFieldOriginalFilePath" xml:space="preserve">
+    <value>Der ursprüngliche Dateipfad</value>
+  </data>
+  <data name="ConfigAdjustedFieldPlexCompatibleName" xml:space="preserve">
+    <value>Der mit Plex kompatible Name</value>
+  </data>
+  <data name="ConfigAdjustedFieldRating" xml:space="preserve">
+    <value>Die Bewertung</value>
+  </data>
+  <data name="ConfigAdjustedFieldSeasonAndEpisodeNumber" xml:space="preserve">
+    <value>Die Staffel- und Folgennummer</value>
+  </data>
+  <data name="ConfigAdjustedFieldSeasonNumber" xml:space="preserve">
+    <value>Die Staffelnummer</value>
+  </data>
+  <data name="ConfigAdjustedFieldSeriesName" xml:space="preserve">
+    <value>Der Serienname</value>
+  </data>
+  <data name="ConfigAdjustedFieldTMDbID" xml:space="preserve">
+    <value>Die TMDb-ID</value>
+  </data>
+  <data name="ConfigAdjustedFieldTrackArtist" xml:space="preserve">
+    <value>Der Interpret des Titels</value>
+  </data>
+  <data name="ConfigAdjustedFieldTrackNumber" xml:space="preserve">
+    <value>Die Titelnummer</value>
+  </data>
+  <data name="ConfigAdjustedFieldTrackTitle" xml:space="preserve">
+    <value>Der Titelname</value>
+  </data>
+  <data name="ConfigAdjustedFieldVideoBitDepth" xml:space="preserve">
+    <value>Die Video-Bittiefe</value>
+  </data>
+  <data name="ConfigAdjustedFieldVideoResolution" xml:space="preserve">
+    <value>Die Videoauflösung</value>
+  </data>
+  <data name="ConfigAdjustedFieldYear" xml:space="preserve">
+    <value>Das Jahr</value>
+  </data>
   <data name="ConfigAdjustedName" xml:space="preserve">
     <value>{0} wurde für einen sicheren Dateinamen angepasst: „{1}“ wurde zu „{2}“</value>
   </data>
@@ -4477,6 +4579,9 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="ReviewFileNotUndone" xml:space="preserve">
     <value>{0}: Nicht zurückgesetzt — {1}</value>
+  </data>
+  <data name="ReviewFileNote" xml:space="preserve">
+    <value>{0}, Hinweis: {1}</value>
   </data>
   <data name="ReviewFileReverted" xml:space="preserve">
     <value>{0}: Zurückgesetzt — {1}</value>

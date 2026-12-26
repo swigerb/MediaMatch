@@ -154,6 +154,10 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
         : _review?.DisplayDestinationFileName ?? UiText.Get("ReviewNotGenerated");
     public string PreviewWarning => _review?.DisplayPreviewWarning ?? string.Empty;
     public bool HasPreviewWarning => !string.IsNullOrWhiteSpace(PreviewWarning) && _review?.NeedsOnlyMatchChoice != true;
+
+    /// <summary>Gets informational notes, such as safe file naming adjustments, shown without error styling.</summary>
+    public string PreviewNote => _review?.DisplayPreviewNote ?? string.Empty;
+    public bool HasPreviewNote => !string.IsNullOrWhiteSpace(PreviewNote);
     public bool IsReviewMatched => _review?.IsReadyPreview == true;
     public bool IsCompleted => _review?.IsCompleted == true;
     public bool IsPendingPreview => !IsCompleted;

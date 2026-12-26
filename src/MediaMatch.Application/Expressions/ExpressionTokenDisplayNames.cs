@@ -49,6 +49,14 @@ internal static class ExpressionTokenDisplayNames
         ["bitdepth"] = "Video bit depth",
     };
 
+    /// <summary>Gets every name <see cref="Resolve"/> can return, including <see cref="Fallback"/>.</summary>
+    public static IReadOnlySet<string> All { get; } = SharedNames.Keys
+        .Append("n")
+        .Append("t")
+        .SelectMany(token => Enum.GetValues<ExpressionMediaKind>().Select(kind => Resolve(token, kind)))
+        .Append(Fallback)
+        .ToHashSet(StringComparer.Ordinal);
+
     /// <summary>
     /// Returns the display name for <paramref name="token"/>, or <see cref="Fallback"/>
     /// when the binding is unknown (for example a custom or misspelled token).

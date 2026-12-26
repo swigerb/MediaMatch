@@ -486,6 +486,56 @@ public sealed class FileOrganizationServiceTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BatchExecuteAsync_SafeNamingNoteThenPreExistingDestination_ReportsTheActualError(
+        bool legacyPath)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_batch_note_").FullName;
+        try
+        {
+            const string note =
+                "Episode title was adjusted for safe file naming: 'Cat's in the Bag...' became 'Cat's in the Bag'";
+            var source = Path.Combine(root, "Breaking.Bad.S01E02.mkv");
+            var destination = Path.Combine(root, "Breaking Bad - S01E02 - Cat's in the Bag.mkv");
+            await File.WriteAllTextAsync(source, "source-content");
+            await File.WriteAllTextAsync(destination, "pre-existing-content");
+            var item = new FileOrganizationResult(
+                source,
+                destination,
+                0.9f,
+                MediaType.TvSeries,
+                [note],
+                true);
+            _previewService
+                .Setup(service => service.PreviewAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync([item]);
+            var batch = new BatchOperationService(
+                new FileOrganizationService(_previewService.Object, new PhysicalFileSystem()));
+
+            var job = legacyPath
+                ? await batch.ExecuteAsync([source], "{n} - {s00e00} - {t}")
+                : await batch.ExecuteAsync(
+                    new FileOrganizationPlan(Guid.NewGuid(), root, RenameAction.Move, [item]));
+
+            var file = job.Files.Should().ContainSingle().Subject;
+            file.Status.Should().Be(BatchFileStatus.Failed);
+            file.Error.Should().Be(
+                $"Destination already exists: {destination}",
+                "a safe naming note must never stand in for the failure reason");
+            (await File.ReadAllTextAsync(source)).Should().Be("source-content");
+            (await File.ReadAllTextAsync(destination)).Should().Be("pre-existing-content");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
     [InlineData(RenameAction.Move)]
     [InlineData(RenameAction.Copy)]
     [InlineData(RenameAction.Hardlink)]
