@@ -2203,6 +2203,61 @@ public sealed class ProductionEntrypointTests
         File.Exists(second).Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task Rename_ExplicitSubtitle_ReportsOnlyOwnCollisionAndMovesAtomically(
+        bool videoExists, bool subtitleExists)
+    {
+        using var fixture = new CliProcessFixture();
+        var input = Directory.CreateDirectory(Path.Combine(fixture.Root, "input")).FullName;
+        var output = Directory.CreateDirectory(Path.Combine(fixture.Root, "output")).FullName;
+        var video = Path.Combine(input, "Sample.Movie.2020.mkv");
+        var subtitle = Path.Combine(input, "Sample.Movie.2020.en.srt");
+        var videoTarget = Path.Combine(output, "Sample Movie (2020).mkv");
+        var subtitleTarget = Path.Combine(output, "Sample Movie (2020).en.srt");
+        await File.WriteAllTextAsync(video, "video");
+        await File.WriteAllTextAsync(subtitle, "subtitle");
+        await File.WriteAllTextAsync(Path.ChangeExtension(video, ".nfo"),
+            "<movie><title>Sample Movie</title><year>2020</year></movie>");
+        if (videoExists)
+            await File.WriteAllTextAsync(videoTarget, "existing video");
+        if (subtitleExists)
+            await File.WriteAllTextAsync(subtitleTarget, "existing subtitle");
+
+        var result = await fixture.RunAsync(
+            "rename", "--path", video, "--path", subtitle, "--output", output,
+            "--pattern", "{n} ({y})", "--action", "move", "--format", "json");
+
+        var blocked = videoExists || subtitleExists;
+        result.ExitCode.Should().Be(blocked ? CliExitCodes.Failure : CliExitCodes.Success,
+            result.StandardOutput + result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        var items = document.RootElement.GetProperty("items").EnumerateArray()
+            .ToDictionary(item => item.GetProperty("original").GetString()!);
+        foreach (var (source, target, exists, content) in new[]
+                 {
+                     (video, videoTarget, videoExists, "video"),
+                     (subtitle, subtitleTarget, subtitleExists, "subtitle")
+                 })
+        {
+            var item = items[source];
+            item.GetProperty("newPath").GetString().Should().Be(target);
+            item.GetProperty("success").GetBoolean().Should().Be(!blocked);
+            var warnings = item.GetProperty("warnings").EnumerateArray().Select(w => w.GetString());
+            if (blocked)
+                warnings.Should().Equal(exists ? $"Destination already exists: {target}" : "Skipped because plan preflight failed.");
+            File.Exists(source).Should().Be(blocked);
+            if (blocked)
+                (await File.ReadAllTextAsync(source)).Should().Be(content);
+            File.Exists(target).Should().Be(exists || !blocked);
+            if (exists || !blocked)
+                (await File.ReadAllTextAsync(target)).Should().Be(exists ? $"existing {content}" : content);
+        }
+    }
+
     [Fact]
     public async Task ReviewedPlan_AbsentOutputRoot_AppliesCompanionsAndUndoRestoresSources()
     {

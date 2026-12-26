@@ -246,6 +246,11 @@ movie/episode directory or preset output folder remains authoritative and
 preserves the generated directory structure. Supplying an explicit root is
 therefore the way to request organization into folders.
 
+Media Match checks each companion's own destination. For example, if
+`Movie.mkv` already exists but `Movie.en.srt` doesn't, only the video reports
+an occupied path. The GUI blocks the pair until you resolve the conflict.
+CLI apply stops the entire plan before moving any files.
+
 Default native console match output is formatted for reading, for example
 `[MATCHED] old.mkv -> Title (2026) (TMDb #123)`. JSON remains available only
 when `--json` or `--format json` is requested and retains the documented
