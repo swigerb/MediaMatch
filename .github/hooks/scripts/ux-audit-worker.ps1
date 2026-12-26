@@ -68,7 +68,7 @@ try {
     $reviewer = [ordered]@{
         status = 'BLOCKED'
         exitCode = $null
-        detail = 'not run: MEDIAMATCH_UX_REVIEWER=0 disables automatic review'
+        detail = 'not run: model-backed review requires MEDIAMATCH_UX_REVIEWER=1'
         output = ''
         target = $target
         liveUi = if ($targetApproved) { 'AUTHORIZED' } else { 'BLOCKED' }
@@ -85,7 +85,8 @@ try {
         'BLOCKED'
     }
 
-    $optedIn = $env:MEDIAMATCH_UX_REVIEWER -ne '0'
+    # Model-backed review is an explicit opt-in; deterministic results are always recorded.
+    $optedIn = $env:MEDIAMATCH_UX_REVIEWER -ceq '1'
     $override = $env:MEDIAMATCH_UX_REVIEWER_COMMAND
     $copilotCommand = if ($override) { $override } elseif (Get-Command copilot -ErrorAction SilentlyContinue) { 'copilot' } else { $null }
     if ($deterministic.verdict -eq 'NOT_APPLICABLE') {

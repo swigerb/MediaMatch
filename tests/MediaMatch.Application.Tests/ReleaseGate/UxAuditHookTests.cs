@@ -1029,31 +1029,38 @@ public sealed class UxAuditHookTests
         reviewer.GetProperty("blockedChecks").GetArrayLength().Should().Be(missingEvidence ? 1 : 0);
     }
 
-    [Fact]
-    public void SessionEnd_NoReviewerOptOut_InvokesReviewerWithoutHostPermission()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("0")]
+    [InlineData("true")]
+    [InlineData(" 1")]
+    public void SessionEnd_ReviewerNotExplicitlyOptedIn_SkipsModelReviewerAndKeepsDeterministicResult(
+        string? optIn)
     {
         using var repo = GitFixture.Create();
         repo.Write("Page.xaml", Xaml("<TextBlock Text=\"before\" />"));
         repo.Commit("baseline");
         var marker = Path.Combine(repo.Root, "reviewer-ran.txt");
-        var stub = repo.WriteReviewerStub(marker, exitCode: 17);
+        var stub = repo.WriteReviewerStub(marker, exitCode: 0);
         Hook(repo, "sessionStart", Payload(repo, "session", null, null));
-        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"after\" />"));
+        repo.Write("Page.xaml", Xaml("<TextBlock Foreground=\"#fff\" />"));
+        var environment = new Dictionary<string, string> { ["MEDIAMATCH_UX_REVIEWER_COMMAND"] = stub };
+        if (optIn is not null) { environment["MEDIAMATCH_UX_REVIEWER"] = optIn; }
 
-        Hook(repo, "sessionEnd", Payload(repo, "session", null, null), new Dictionary<string, string>
-        {
-            ["MEDIAMATCH_UX_REVIEWER"] = "",
-            ["MEDIAMATCH_UX_REVIEWER_COMMAND"] = stub
-        });
+        Hook(repo, "sessionEnd", Payload(repo, "session", null, null), environment);
         using var result = repo.WaitForResult("session");
 
-        File.Exists(marker).Should().BeTrue();
-        result.RootElement.GetProperty("reviewer").GetProperty("liveUi").GetString()
-            .Should().Be("BLOCKED");
+        File.Exists(marker).Should().BeFalse();
+        result.RootElement.GetProperty("deterministic").GetProperty("verdict").GetString()
+            .Should().Be("NOT_SIGNED_OFF");
+        result.RootElement.GetProperty("verdict").GetString().Should().Be("NOT_SIGNED_OFF");
+        result.RootElement.GetProperty("reviewer").GetProperty("detail").GetString()
+            .Should().Contain("MEDIAMATCH_UX_REVIEWER=1");
     }
 
     [Fact]
-    public void SessionEnd_ReviewerOptOut_RecordsDeterministicBlockedResult()
+    public void SessionEnd_DefaultEnvironment_RecordsDeterministicBlockedResult()
     {
         using var repo = GitFixture.Create();
         repo.Write("Page.xaml", Xaml("<TextBlock Text=\"before\" />"));
@@ -1280,7 +1287,7 @@ public sealed class UxAuditHookTests
         startInfo.ArgumentList.Add("-File");
         startInfo.ArgumentList.Add(script);
         foreach (var argument in arguments) { startInfo.ArgumentList.Add(argument); }
-        startInfo.Environment["MEDIAMATCH_UX_REVIEWER"] = "0";
+        startInfo.Environment.Remove("MEDIAMATCH_UX_REVIEWER");
         startInfo.Environment.Remove("MEDIAMATCH_UX_TARGET");
         startInfo.Environment.Remove("MEDIAMATCH_UX_REVIEWER_COMMAND");
         if (environment is not null)
