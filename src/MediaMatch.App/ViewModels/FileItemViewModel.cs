@@ -94,14 +94,19 @@ public partial class FileItemViewModel : ViewModelBase
             FileOrganizationNoOp.HasAlreadyOrganizedMessage(preview);
         IsMatched = !alreadyOrganized && preview.Success && identity is not null;
         CanMatchByProviderId = canMatchByProviderId;
-        var warning = string.Join(
-            Environment.NewLine,
-            preview.Warnings.Where(value =>
+        var warnings = preview.Warnings
+            .Where(value =>
                 !string.Equals(
                     value,
                     FileOrganizationNoOp.Message,
-                    StringComparison.OrdinalIgnoreCase)));
-        var occupiedDestination = warning.Contains(
+                    StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var warning = string.Join(Environment.NewLine, warnings);
+        // A safe naming note quotes metadata; its words must not classify the row.
+        var blocking = string.Join(
+            Environment.NewLine,
+            warnings.Where(value => !SafeNamingAdjustment.IsAdjustment(value)));
+        var occupiedDestination = blocking.Contains(
             "destination already exists",
             StringComparison.OrdinalIgnoreCase);
         if (occupiedDestination)
@@ -109,7 +114,7 @@ public partial class FileItemViewModel : ViewModelBase
         else if (!pathsUnchanged)
             DestinationFileExists = false;
         RetainedCandidates = preview.Candidates ?? [];
-        ReviewState = GetReviewState(preview, warning, alreadyOrganized);
+        ReviewState = GetReviewState(preview, blocking, alreadyOrganized);
         PreviewWarning = IsSkipped ? string.Empty : warning;
         ClearCompletedState(restoreOriginalPath: true);
         if (resetSelection)
@@ -270,9 +275,17 @@ public partial class FileItemViewModel : ViewModelBase
     public partial string PreviewWarning { get; set; } = string.Empty;
 
     // Eligibility checks compare the original service diagnostic, not its translation.
-    public string DisplayPreviewWarning => string.IsNullOrEmpty(PreviewWarning)
+    /// <summary>Gets the localized preview, collision, or apply warnings that need attention.</summary>
+    public string DisplayPreviewWarning => DisplayPreviewLines(notes: false);
+
+    /// <summary>Gets localized informational notes, such as safe file naming adjustments, that do not block Apply.</summary>
+    public string DisplayPreviewNote => DisplayPreviewLines(notes: true);
+
+    private string DisplayPreviewLines(bool notes) => string.IsNullOrEmpty(PreviewWarning)
         ? string.Empty
-        : string.Join(Environment.NewLine, PreviewWarning.Split(Environment.NewLine).Select(HomeViewModel.DisplayWarning));
+        : string.Join(Environment.NewLine, PreviewWarning.Split(Environment.NewLine)
+            .Where(line => SafeNamingAdjustment.IsAdjustment(line) == notes)
+            .Select(HomeViewModel.DisplayWarning));
 
     /// <summary>Gets or sets whether this row can recover its owning primary by exact ID.</summary>
     [ObservableProperty]
@@ -395,7 +408,10 @@ public partial class FileItemViewModel : ViewModelBase
                 name = UiText.Format("ReviewUnmatchedFile", OriginalFileName, MediaTypeDisplay);
             }
             var warning = SingleLine(DisplayPreviewWarning);
-            return warning.Length == 0 ? name : UiText.Format("ReviewFileWarning", name, warning);
+            if (warning.Length > 0)
+                name = UiText.Format("ReviewFileWarning", name, warning);
+            var note = SingleLine(DisplayPreviewNote);
+            return note.Length == 0 ? name : UiText.Format("ReviewFileNote", name, note);
         }
     }
 
@@ -712,6 +728,7 @@ public partial class FileItemViewModel : ViewModelBase
     partial void OnPreviewWarningChanged(string value)
     {
         OnPropertyChanged(nameof(DisplayPreviewWarning));
+        OnPropertyChanged(nameof(DisplayPreviewNote));
         OnPropertyChanged(nameof(AutomationName));
     }
 

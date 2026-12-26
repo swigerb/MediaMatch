@@ -3726,6 +3726,40 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
+    public async Task UpdateReviewedDestination_SafeNamingNoteThenMissingSource_ReportsTheActualError()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_edit_note_").FullName;
+        try
+        {
+            const string note =
+                "Episode title was adjusted for safe file naming: 'Cat's in the Bag...' became 'Cat's in the Bag'";
+            var source = Path.Combine(root, "Breaking.Bad.S01E02.mkv");
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            await File.WriteAllTextAsync(source, "source");
+            var plan = CreatePlan(output, RenameAction.Move, [source],
+                [Path.Combine(output, "Breaking Bad - S01E02 - Cat's in the Bag.mkv")]);
+            plan = plan with { Items = [plan.Items[0] with { Warnings = [note] }] };
+            var (vm, _) = CreateViewModel(output, plan);
+            vm.AddFiles([source]);
+            await vm.MatchCommand.ExecuteAsync(null);
+            var pair = vm.PairedReviewRows.Single();
+            pair.HasPreviewNote.Should().BeTrue();
+            pair.HasPreviewWarning.Should().BeFalse();
+            File.Delete(source);
+
+            vm.UpdateReviewedDestination(pair.Review!, "Renamed.mkv", output).Should().BeFalse();
+
+            vm.StatusMessage.Should().Be($"Destination needs review: Reviewed source is missing: {source}");
+            pair.PreviewWarning.Should().Be($"Reviewed source is missing: {source}");
+            pair.PreviewNote.Should().Be(note);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task RenameCommand_CompanionOnlyFailure_DemotesEntireUnitAndClearsGreenState()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_companion_failure_").FullName;

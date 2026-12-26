@@ -2896,7 +2896,7 @@ public sealed class WinUiSafetyRegressionTests
         var row = document.Descendants()
             .Single(element =>
                 (string?)element.Attribute(xamlNamespace + "Name") == "PairedReviewRow");
-        foreach (var binding in new[] { "CurrentFileName", "DisplayDestinationFileName", "PreviewWarning" })
+        foreach (var binding in new[] { "CurrentFileName", "DisplayDestinationFileName", "PreviewWarning", "PreviewNote" })
         {
             var text = row.Descendants().Single(element =>
                 element.Name.LocalName == "TextBlock" &&
@@ -2920,6 +2920,21 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)destinationName.Attribute("AutomationProperties.Name")).Should().Be("{x:Bind DestinationAutomationName, Mode=OneWay}");
         row.Descendants().Single(element => (string?)element.Attribute("Text") == "{x:Bind PreviewWarning, Mode=OneWay}")
             .Attribute("Visibility")!.Value.Should().Be("{x:Bind HasPreviewWarning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+        ((string?)row.Descendants().Single(element => (string?)element.Attribute("Text") == "{x:Bind PreviewWarning, Mode=OneWay}")
+            .Attribute("Foreground")).Should().Be("{ThemeResource SystemFillColorCriticalBrush}", "blocking errors keep the error style");
+        var notePanel = row.Descendants().Single(element =>
+            (string?)element.Attribute(xamlNamespace + "Name") == "PreviewNotePanel");
+        ((string?)notePanel.Attribute("Visibility")).Should().Be(
+            "{x:Bind HasPreviewNote, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+        var noteIcon = notePanel.Elements().Single(element => element.Name.LocalName == "FontIcon");
+        ((string?)noteIcon.Attribute("Glyph")).Should().Be("\uE946", "an Info glyph marks the note without relying on color");
+        ((string?)noteIcon.Attribute("Foreground")).Should().Be("{ThemeResource TextFillColorSecondaryBrush}");
+        ((string?)noteIcon.Attribute("AutomationProperties.AccessibilityView")).Should().Be("Raw");
+        var noteText = notePanel.Elements().Single(element => element.Name.LocalName == "TextBlock");
+        ((string?)noteText.Attribute("Text")).Should().Be("{x:Bind PreviewNote, Mode=OneWay}");
+        ((string?)noteText.Attribute("Foreground")).Should().Be("{ThemeResource TextFillColorSecondaryBrush}");
+        notePanel.Descendants().Should().NotContain(element =>
+            ((string?)element.Attribute("Foreground") ?? string.Empty).Contains("Critical"));
         row.Descendants().Single(element => (string?)element.Attribute("Text") == "{x:Bind ReviewStatusLabel, Mode=OneWay}")
             .Attribute("Visibility")!.Value.Should().Be("{x:Bind ShowReviewStatusLabel, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
         row.Parent!.Name.LocalName.Should().Be("DataTemplate", "keyboard invocation looks at ContentTemplateRoot.ContextFlyout");

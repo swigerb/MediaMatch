@@ -3360,7 +3360,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         var updatedUnit = UnitItems(validated.Plan, replacement).ToList();
         if (updatedUnit.Any(item => !item.Success))
         {
-            var warning = updatedUnit.SelectMany(item => item.Warnings).FirstOrDefault();
+            var warning = updatedUnit.SelectMany(item => item.Warnings)
+                .FirstOrDefault(value => !SafeNamingAdjustment.IsAdjustment(value));
             StatusMessage = UiText.Format("HomeDestinationReview",
                 warning is null ? UiText.Get("HomeResolveConflict") : DisplayWarning(warning));
             _notificationService?.ShowError(StatusMessage);

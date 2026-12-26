@@ -482,6 +482,75 @@ public sealed class PairedReviewTests
             "movie.mkv, TV Series, already organized");
     }
 
+    private const string EpisodeTitleNote =
+        "Episode title was adjusted for safe file naming: 'Cat's in the Bag...' became 'Cat's in the Bag'";
+
+    [Fact]
+    public void SafeNamingNote_ReadyRow_IsInformationalAndStaysReady()
+    {
+        var source = Source(@"C:\Incoming\Breaking.Bad.S01E02.mkv");
+        var review = Review(source.FilePath, "Breaking Bad - S01E02 - Cat's in the Bag.mkv", success: true, EpisodeTitleNote);
+
+        var pair = new PairedReviewItemViewModel(source, review);
+
+        pair.IsReviewMatched.Should().BeTrue();
+        pair.ReviewStatusLabel.Should().Be("Ready");
+        pair.CanResolveConflict.Should().BeFalse();
+        pair.HasPreviewWarning.Should().BeFalse();
+        pair.PreviewWarning.Should().BeEmpty();
+        pair.HasPreviewNote.Should().BeTrue();
+        pair.PreviewNote.Should().Be(EpisodeTitleNote);
+        review.PreviewWarning.Should().Be(EpisodeTitleNote, "the original and adjusted titles stay intact");
+        review.AutomationName.Should().EndWith(", note: " + EpisodeTitleNote).And.NotContain("warning:");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SafeNamingNote_TrueConflict_KeepsTheErrorAlongsideAnyNote(bool withNote)
+    {
+        const string conflict = @"Destination already exists: C:\Library\Breaking Bad - S01E02 - Cat's in the Bag.mkv";
+        var source = Source(@"C:\Incoming\Breaking.Bad.S01E02.mkv");
+        var review = Review(
+            source.FilePath,
+            "Breaking Bad - S01E02 - Cat's in the Bag.mkv",
+            success: false,
+            withNote ? [EpisodeTitleNote, conflict] : [conflict]);
+
+        var pair = new PairedReviewItemViewModel(source, review);
+
+        review.ReviewState.Should().Be(MatchReviewState.Conflict);
+        pair.ReviewStatusLabel.Should().Be("Conflict");
+        pair.CanResolveConflict.Should().BeTrue();
+        pair.CanReplaceConflict.Should().BeTrue();
+        pair.HasPreviewWarning.Should().BeTrue();
+        pair.PreviewWarning.Should().Be(conflict);
+        pair.HasPreviewNote.Should().Be(withNote);
+        pair.PreviewNote.Should().Be(withNote ? EpisodeTitleNote : string.Empty);
+        review.AutomationName.Should().Contain(", warning: " + conflict);
+        if (withNote)
+            review.AutomationName.Should().EndWith(", note: " + EpisodeTitleNote);
+        else
+            review.AutomationName.Should().NotContain("note:");
+    }
+
+    [Fact]
+    public void SafeNamingNote_QuotingConflictWords_DoesNotTurnAnErrorIntoAConflict()
+    {
+        const string note =
+            "Episode title was adjusted for safe file naming: 'Destination/Conflict' became 'Destination-Conflict'";
+        var review = Review(
+            @"C:\Incoming\Show.S01E01.mkv",
+            "Show.S01E01.mkv",
+            success: false,
+            ["Pattern produced empty result", note]);
+
+        review.ReviewState.Should().Be(MatchReviewState.Error);
+        review.CanResolveConflict.Should().BeFalse();
+        review.DisplayPreviewWarning.Should().Be("Pattern produced empty result");
+        review.DisplayPreviewNote.Should().Be(note);
+    }
+
     private static HomeViewModel CreateViewModel(
         string root,
         IRenamePreviewService preview)
@@ -548,6 +617,28 @@ public sealed class PairedReviewTests
                 "fixture",
                 "42"),
             UnitId: unitId));
+
+    private static FileItemViewModel Review(
+        string path,
+        string name,
+        bool success,
+        params string[] warnings) =>
+        FileItemViewModel.FromPreview(new FileOrganizationResult(
+            path,
+            Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, name),
+            1,
+            MediaType.TvSeries,
+            warnings,
+            success,
+            new MatchIdentity(
+                MediaType.TvSeries,
+                "Show",
+                2026,
+                1,
+                2,
+                "Episode",
+                "fixture",
+                "42")));
 
     private static async Task<string> CreateFileAsync(string root, string name)
     {
