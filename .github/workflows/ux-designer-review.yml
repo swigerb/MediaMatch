@@ -250,19 +250,21 @@ jobs:
             -OutputJson artifacts/ux-audit/static-result.json | Out-Null
 
       - name: Restore and build untrusted pull request
+        id: build
         run: |
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          dotnet restore pr_under_test/MediaMatch.slnx `
-            --source https://api.nuget.org/v3/index.json
+          dotnet restore pr_under_test/src/MediaMatch.App/MediaMatch.App.csproj -p:MediaMatchUxCapture=true `
+            -p:Platform=x64 -r win-x64 --source https://api.nuget.org/v3/index.json
           dotnet build pr_under_test/src/MediaMatch.App/MediaMatch.App.csproj `
-            --no-restore -c Release -p:Platform=x64 -r win-x64 `
+            --no-restore -c Release `
+            -p:MediaMatchUxCapture=true -p:Platform=x64 -r win-x64 -o pr_under_test/artifacts/ux-app `
             -nodeReuse:false -p:UseSharedCompilation=false
 
       - name: Capture complete native Windows 11 evidence
         id: vm-capture
-        if: always()
+        if: always() && steps.build.outcome == 'success'
         continue-on-error: true
         env:
           WINAPP_UI_WORKFLOW_ID: ${{ github.run_id }}-${{ github.run_attempt }}
@@ -295,7 +297,7 @@ jobs:
             throw 'Trusted capture script changed after PR-controlled build execution.'
           }
           & $capture `
-            -Project (Resolve-Path pr_under_test/src/MediaMatch.App/MediaMatch.App.csproj).Path `
+            -AppPath pr_under_test/artifacts/ux-app/MediaMatch.App.exe `
             -ArtifactDirectory (Resolve-Path artifacts/ux-audit).Path `
             -StaticResult (Resolve-Path artifacts/ux-audit/static-result.json).Path `
             -WinAppPath $env:TRUSTED_WINAPP_PATH
@@ -630,10 +632,8 @@ jobs:
           HEAD_SHA: ${{ needs.authorize.outputs.head_sha }}
           PR_NUMBER: ${{ needs.authorize.outputs.pr_number }}
         run: |
-          gh workflow run ux-audit.yml --ref "$DEFAULT_BRANCH" -f "pr_number=$PR_NUMBER"
-          latest=$(gh run list --workflow ux-audit.yml --event pull_request --limit 100 \
-            --json databaseId,headSha --jq \
-            ".[] | select(.headSha == \"$HEAD_SHA\") | .databaseId" | head -n 1)
-          if [ -n "$latest" ]; then
-            gh run rerun "$latest"
-          fi
+          # The dispatched audit verifies this sign-off for the pinned head and publishes the
+          # ux-audit / overall-gate status. The pull_request job runs only the static check,
+          # so rerunning it is not a substitute.
+          gh workflow run ux-audit.yml --ref "$DEFAULT_BRANCH" \
+            -f "pr_number=$PR_NUMBER" -f "head_sha=$HEAD_SHA"

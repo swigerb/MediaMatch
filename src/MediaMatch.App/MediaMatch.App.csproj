@@ -21,7 +21,7 @@
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(MediaMatchVelopack)' == 'true'">
+  <PropertyGroup Condition="'$(MediaMatchVelopack)' == 'true' or '$(MediaMatchUxCapture)' == 'true'">
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
@@ -29,6 +29,13 @@
     <Platform Condition="'$(RuntimeIdentifier)' == 'win-x64'">x64</Platform>
     <Platform Condition="'$(RuntimeIdentifier)' == 'win-arm64'">arm64</Platform>
   </PropertyGroup>
+
+  <PropertyGroup Condition="'$(MediaMatchUxCapture)' == 'true'">
+    <DefineConstants>$(DefineConstants);MEDIAMATCH_UX_CAPTURE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MediaMatchUxCapture)' == 'true'">
+    <RuntimeHostConfigurationOption Include="MediaMatch.UxCapture" Value="true" />
+  </ItemGroup>
 
   <PropertyGroup Condition="'$(MediaMatchStore)' == 'true'">
     <WindowsPackageType>MSIX</WindowsPackageType>
@@ -181,6 +188,8 @@
   </Target>
 
   <Target Name="ValidateMediaMatchPackagingChannel" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(MediaMatchUxCapture)' == 'true' and '$(WindowsPackageType)' != 'None'"
+           Text="UX capture requires an unpackaged build." />
     <Error Condition="'$(MediaMatchStore)' == 'true' and '$(MediaMatchVelopack)' == 'true'"
            Text="MediaMatchStore and MediaMatchVelopack cannot be enabled together." />
     <Error Condition="'$(MediaMatchStore)' == 'true' and '$(AppxPackageSigningEnabled)' != 'false'"

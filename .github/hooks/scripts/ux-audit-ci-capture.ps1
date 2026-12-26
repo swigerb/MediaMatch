@@ -3,7 +3,7 @@
     Justification = 'Top-level parameters are consumed in the script workflow body.')]
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][string]$Project,
+    [Parameter(Mandatory)][string]$AppPath,
     [Parameter(Mandatory)][string]$ArtifactDirectory,
     [Parameter(Mandatory)][string]$StaticResult,
     [string]$WorkflowId = [guid]::NewGuid().ToString('N'),
@@ -19,7 +19,6 @@ $resultPath = Join-Path $ArtifactDirectory 'result.json'
 $findingsPath = Join-Path $ArtifactDirectory 'findings.md'
 $captures = [Collections.Generic.List[object]]::new()
 $blocked = [Collections.Generic.List[string]]::new()
-$processIds = [Collections.Generic.List[int]]::new()
 $previousWorkflowId = $env:WINAPP_UI_WORKFLOW_ID
 $env:WINAPP_UI_WORKFLOW_ID = $WorkflowId
 $personalizeKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
@@ -34,16 +33,6 @@ function Invoke-WinApp {
         throw "winapp $($Arguments -join ' ') failed with exit $exitCode. $($output -join "`n")"
     }
     return $output
-}
-
-function Stop-UiProcess {
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
-        'PSUseShouldProcessForStateChangingFunctions', '',
-        Justification = 'This cleanup targets only PIDs started by the ephemeral capture job.')]
-    param([int]$ProcessId)
-    if ($ProcessId -gt 0) {
-        Stop-Process -Id $ProcessId -Force -ErrorAction SilentlyContinue
-    }
 }
 
 function Set-RunnerTheme {
@@ -463,17 +452,33 @@ function Capture-Theme {
     $themeDirectory = Join-Path $ArtifactDirectory $Theme
     New-Item -ItemType Directory -Force -Path $themeDirectory | Out-Null
     $pidValue = 0
+    $app = $null
     try {
+        # AUMID activation does not inherit a private environment. Launch the unpackaged app directly.
+        $start = [Diagnostics.ProcessStartInfo]::new((Resolve-Path -LiteralPath $AppPath).Path)
+        $start.UseShellExecute = $false
+        $configPath = [IO.Path]::ChangeExtension($start.FileName, 'runtimeconfig.json')
+        $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+        $captureBuild = Get-UxOptionalProperty -InputObject $config.runtimeOptions.configProperties -Name 'MediaMatch.UxCapture'
+        if (-not [object]::Equals($captureBuild, $true)) { throw 'An unpackaged UX capture build is required.' }
+        $profileRoot = Join-Path (Split-Path -Parent $ArtifactDirectory) 'ux-profiles' ([guid]::NewGuid().ToString('N'))
+        $start.WorkingDirectory = $profileRoot
+        $start.Environment['MEDIAMATCH_SETTINGS_DIR'] = [IO.Directory]::CreateDirectory(
+            (Join-Path $profileRoot 'settings')).FullName
+        $start.Environment['MEDIAMATCH_LOG_DIR'] = [IO.Directory]::CreateDirectory(
+            (Join-Path $profileRoot 'logs')).FullName
         Set-RunnerTheme -Theme $Theme
-        $launchJson = @(Invoke-WinApp @(
-            'run', $Project, '-c', 'Release', '--arch', 'x64', '-p', 'Platform=x64', '--no-restore',
-            '--no-build', '--detach', '--json'
-        )) -join "`n"
-        Set-Content -LiteralPath (Join-Path $themeDirectory 'launch.json') -Value $launchJson -Encoding utf8
-        $launch = $launchJson | ConvertFrom-Json
-        $pidValue = [int]$launch.ProcessId
-        if ($pidValue -le 0) { throw "WinApp CLI did not return a ProcessId: $launchJson" }
-        $processIds.Add($pidValue)
+        $app = [Diagnostics.Process]::Start($start)
+        $pidValue = $app.Id
+        $confirmation = Join-Path $profileRoot "profile-ready-$pidValue"
+        $deadline = [DateTimeOffset]::UtcNow.AddSeconds(10)
+        while (-not [IO.File]::Exists($confirmation)) {
+            if ($app.HasExited) { throw "MediaMatch PID $pidValue exited before confirming profile isolation." }
+            if ([DateTimeOffset]::UtcNow -ge $deadline) { throw 'MediaMatch did not confirm profile isolation.' }
+            Start-Sleep -Milliseconds 25
+        }
+        @{ ProcessId = $pidValue; profileConfirmed = $true } | ConvertTo-Json |
+            Set-Content -LiteralPath (Join-Path $themeDirectory 'launch.json') -Encoding utf8
 
         $splashWasObserved = $false
         $windowHandle = 0L
@@ -503,7 +508,7 @@ function Capture-Theme {
                 $deadline = [DateTimeOffset]::UtcNow.AddSeconds(30)
                 $lastDetail = 'MediaMatch capture readiness has not been evaluated.'
                 do {
-                    if (-not (Get-Process -Id $pidValue -ErrorAction SilentlyContinue)) {
+                    if ($app.HasExited) {
                         throw "MediaMatch PID $pidValue exited before the $dimension capture."
                     }
                     $inspectOutput = @(Invoke-WinApp @(
@@ -563,7 +568,7 @@ function Capture-Theme {
                 $blocked.Add("$Theme/${dimension}: $($_.Exception.Message)")
             }
             $captures.Add([pscustomobject]$entry)
-            if (-not (Get-Process -Id $pidValue -ErrorAction SilentlyContinue)) { break }
+            if ($app.HasExited) { break }
         }
     } catch {
         $blocked.Add("${Theme}: $($_.Exception.Message)")
@@ -577,7 +582,13 @@ function Capture-Theme {
             detail = $_.Exception.Message
         })
     } finally {
-        Stop-UiProcess -ProcessId $pidValue
+        if ($null -ne $app) {
+            if (-not $app.HasExited) {
+                Stop-Process -Id $pidValue -Force -ErrorAction SilentlyContinue
+                if (-not $app.WaitForExit(5000)) { throw "MediaMatch PID $pidValue failed to stop." }
+            }
+            $app.Dispose()
+        }
     }
 }
 
@@ -710,7 +721,6 @@ try {
     }
     exit 1
 } finally {
-    foreach ($processId in $processIds) { Stop-UiProcess -ProcessId $processId }
     try { Invoke-WinApp @('ui', 'yield') | Out-Null } catch {
         $null = $_.Exception
     }

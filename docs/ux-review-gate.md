@@ -1,12 +1,51 @@
 # Windows 11 UX review gate
 
-MediaMatch keeps deterministic UX checks on hosted GitHub Actions runners and accepts interactive
-designer approval only from a protected, disposable Windows 11 Hyper-V target. The self-hosted VM
+UX and designer reviews run only on request. Maintainer policy (2026-12-26): "We do NOT need a
+UX review each and every time, ONLY when I request one explicitly."
+
+- **Every pull request**, including documentation-only and other non-UI changes, gets the
+  required `Overall Gate Evaluation` check from the `UX audit` workflow. It runs only the
+  trusted deterministic static audit from the default branch over the changed UI files at the
+  exact head SHA. A clean or `NOT_APPLICABLE` result passes. Passing is not a designer review
+  and implies no designer approval.
+
+  | Code | Result |
+  | --- | --- |
+  | `STATIC_CLEAN` | Pass. The static audit reported no blocking findings. |
+  | `STATIC_NOT_APPLICABLE` | Pass. No existing UI file changed. |
+  | `STATIC_BLOCKED` | Fail. The static audit reported a blocking finding. |
+  | `INTEGRITY_FAILURE` | Fail. The static result is missing or invalid, or the audit failed. |
+
+- **A requested review** runs only through `workflow_dispatch`. The Hyper-V orchestrator
+  dispatches `ux-designer-review.yml`. Its report job, or the maintainer, dispatches `UX audit`
+  with `pr_number` and optionally `head_sha`. Only these runs do hosted capture, sign-off
+  verification and the hosted capture report. They check the exact head, fail closed and
+  publish the `ux-audit / overall-gate` commit status. Rerunning the pull request's job only
+  repeats the static check and doesn't substitute for them.
+- **Locally**, the repository hook gives deterministic XAML feedback after edits. Its
+  model-backed session-end reviewer runs only when `MEDIAMATCH_UX_REVIEWER=1` is set.
+
+For a requested review, MediaMatch keeps deterministic UX checks on hosted GitHub Actions
+runners and accepts interactive designer approval only from a protected, disposable Windows 11
+Hyper-V target. The self-hosted VM
 job produces untrusted capture evidence. A separate, clean GitHub-hosted runner verifies the
 evidence artifact digest, computes the PR diff from Git, runs the independent reviewer, assembles
 the sign-off, and is the only job with the reviewer token. A `windows-latest` capture is
 informational because that runner is Windows Server and cannot satisfy the native Windows 11
 requirement.
+
+Both capture jobs restore and build the unpackaged, self-contained x64 app with
+`-p:MediaMatchUxCapture=true`. The helper checks the build marker and starts the EXE
+directly, not through MSIX activation. WinApp CLI handles UI automation only. Each theme
+gets a fresh working directory under `artifacts/ux-profiles`, outside the evidence upload,
+with child-only `MEDIAMATCH_SETTINGS_DIR` and `MEDIAMATCH_LOG_DIR` overrides. Before
+logging or loading settings, the capture build checks both resolved paths against that
+directory. Missing build or process confirmation blocks capture. These checks prevent
+accidental profile use; they do not make PR code trusted.
+
+The protected job uses the workflow and hash-verified helper from the trusted default
+branch, not the proposed copies from the PR. Do not dispatch it until that branch contains
+the isolation changes and the PR includes the matching capture build.
 
 The trusted default branch is discovered at runtime. It is currently `master`; scripts and
 workflows do not hard-code `main` or `master`.
@@ -179,16 +218,17 @@ Configure a repository ruleset for the protected default branch:
 - Require approval for workflows from all outside collaborators, including forks, before they can
   run.
 
-`CODEOWNERS` is advisory without the ruleset. The pull request cannot satisfy its own gate:
-`ux-designer-review.yml` must exist on the default branch before an authorized run can produce
-trusted evidence.
+`CODEOWNERS` is advisory without the ruleset. A pull request cannot produce trusted designer
+evidence for itself: `ux-designer-review.yml` must exist on the default branch before an
+authorized run can produce trusted evidence.
 
-Changes under `docs/validation/` also start the PR audit, even if the PR contains only release
-evidence. This gives the protected review a PR run to re-evaluate. Neither a `NOT_APPLICABLE`
-static result nor the manual `ux-audit / overall-gate` status replaces the required GitHub
-Actions check.
+The `UX audit` workflow has no path filter, so the required check reports on every pull request.
+The `ux-audit / overall-gate` status from a requested review is separate from that check and
+doesn't replace it.
 
 ## Day-to-day maintainer flow
+
+Use this flow only when the maintainer explicitly requests a UX review.
 
 1. Inspect the complete PR diff for untrusted commands, scripts, dependencies, and prompt-injection
    content before authorizing a run. Never run the orchestrator for an unreviewed PR.
@@ -211,12 +251,17 @@ Actions check.
    unrelated queued workflow cannot consume the one-shot registration.
 4. Wait for the VM evidence job to finish. As soon as it completes, the orchestrator turns off and
    reverts the VM. The clean hosted job then verifies the VM artifact bytes, runs the reviewer, and
-   assembles and uploads the sign-off. The report job re-evaluates the PR check only after the
-   authorization and relevant jobs have run.
-5. Wait for the PR check to turn green. The normal hosted job's Windows Server capture remains
-   informational and cannot replace native sign-off.
-6. Treat the approval as SHA-specific. Any follow-up push invalidates it with `STALE_EVIDENCE`; run
-   the command again only after reviewing the new diff.
+   assembles and uploads the sign-off. The report job then dispatches `UX audit` for the PR,
+   pinned to the reviewed `head_sha`. It doesn't rerun the pull request's job.
+5. Wait for the dispatched run to publish the `ux-audit / overall-gate` status for that SHA. It
+   fails if the PR moved. The hosted Windows Server capture in that run is informational and
+   cannot replace native sign-off.
+6. Treat the approval as SHA-specific. A follow-up push leaves the new head without a
+   `ux-audit / overall-gate` status; the `pull_request` run checks only the static result.
+   To confirm the old approval no longer applies, dispatch
+   `gh workflow run ux-audit.yml -f pr_number=<N>` without `head_sha`; it fails with
+   `STALE_EVIDENCE`. If another review is requested, run the command again only after
+   reviewing the new diff.
 
 For a read-only safety check of the host and PR:
 
@@ -295,9 +340,9 @@ After this PR is on the default branch, use an active UX PR such as #96:
 - [ ] Inspect the active PR diff and record the exact live head SHA.
 - [ ] Run the Hyper-V command and approve the protected environment deployment.
 - [ ] Verify all six captures are present and `review.scope` is `full`.
-- [ ] Verify the `Overall Gate Evaluation` job in the pull request's `UX audit` run is green for that SHA.
+- [ ] Verify the dispatched `UX audit` run publishes a `success` `ux-audit / overall-gate` status for that SHA.
 - [ ] Push a follow-up commit to the test PR.
-- [ ] Verify the former approval produces `STALE_EVIDENCE`.
+- [ ] Dispatch `UX audit` with `pr_number` and no `head_sha`; verify the former approval produces `STALE_EVIDENCE`.
 - [ ] Re-run the review for the new head and obtain a new `SIGNED_OFF` artifact.
 
 ## Residual risks
@@ -326,7 +371,8 @@ After this PR is on the default branch, use an active UX PR such as #96:
 
 ## Interactive worker permissions
 
-The optional interactive worker invokes Copilot CLI with `-p`. Copilot CLI matches shell
+The optional interactive worker runs only when `MEDIAMATCH_UX_REVIEWER=1` is set. It invokes
+Copilot CLI with `-p`. Copilot CLI matches shell
 `--allow-tool` rules by command name, so verb-scoped rules such as `shell(winapp run:*)`,
 `shell(winapp ui inspect:*)`, and `shell(winapp ui screenshot:*)` match no command. The interactive
 worker has no WinApp shell access under `-p`; do not broaden its permission boundary to

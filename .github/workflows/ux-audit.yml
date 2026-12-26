@@ -1,28 +1,19 @@
 name: UX audit
 
+# Every pull request gets the required static-only Overall Gate Evaluation. Hosted capture,
+# designer sign-off verification and the hosted report run only for an explicit dispatch.
 on:
   pull_request:
-    paths:
-      - '**/*.xaml'
-      - '**/*.xaml.cs'
-      - 'src/MediaMatch.App/**'
-      - '**/Themes/**'
-      - '**/Styles/**'
-      - '**/Resources/**'
-      - 'docs/validation/**'
-      - '.github/hooks/**'
-      - '.github/workflows/ux-audit*.yml'
-      - '.github/workflows/ux-designer-review.yml'
-      - '.github/schemas/ux-designer-signoff.schema.json'
-      - '.github/agents/ux-designer-reviewer.agent.md'
-      - 'infra/ux-runner/**'
-      - 'tests/ci/**'
   workflow_dispatch:
     inputs:
       pr_number:
-        description: Pull request number to re-evaluate
+        description: Pull request number for an explicitly requested UX review
         required: true
         type: number
+      head_sha:
+        description: Optional exact pull request head SHA; the run fails if the PR moved
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -57,6 +48,7 @@ jobs:
           EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           EVENT_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           INPUT_PR_NUMBER: ${{ inputs.pr_number }}
+          INPUT_HEAD_SHA: ${{ inputs.head_sha }}
         run: |
           $defaultBranch = $env:EVENT_DEFAULT_BRANCH
           if ([string]::IsNullOrWhiteSpace($defaultBranch)) {
@@ -78,6 +70,14 @@ jobs:
             $baseSha = [string]$pr.base.sha
             $headSha = [string]$pr.head.sha
             $headRepo = [string]$pr.head.repo.full_name
+            if (-not [string]::IsNullOrEmpty($env:INPUT_HEAD_SHA)) {
+              if ($env:INPUT_HEAD_SHA -cnotmatch '^[0-9a-f]{40}$') {
+                throw 'head_sha must be a lowercase 40-character Git SHA.'
+              }
+              if ($headSha -cne $env:INPUT_HEAD_SHA) {
+                throw "PR #$prNumber moved from $env:INPUT_HEAD_SHA to $headSha."
+              }
+            }
           } else {
             $prNumber = [int]$env:EVENT_PR_NUMBER
             $baseSha = $env:EVENT_BASE_SHA
@@ -95,6 +95,7 @@ jobs:
   ux-capture:
     name: Deterministic audit and UI capture (informational)
     needs: context
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     continue-on-error: true
     permissions:
@@ -117,15 +118,18 @@ jobs:
         with:
           version: v0.8.0
 
-      - name: Restore MediaMatch
+      - name: Restore unpackaged capture app
         shell: pwsh
         run: |
-          dotnet restore MediaMatch.slnx --source https://api.nuget.org/v3/index.json
+          dotnet restore src/MediaMatch.App/MediaMatch.App.csproj -p:MediaMatchUxCapture=true `
+            -p:Platform=x64 -r win-x64 --source https://api.nuget.org/v3/index.json
 
-      - name: Build Windows GUI (Release x64)
+      - name: Build unpackaged capture app (Release x64)
+        id: build
         shell: pwsh
         run: |
-          dotnet build src/MediaMatch.App/MediaMatch.App.csproj --no-restore -c Release -p:Platform=x64 -r win-x64
+          dotnet build src/MediaMatch.App/MediaMatch.App.csproj --no-restore -c Release `
+            -p:MediaMatchUxCapture=true -p:Platform=x64 -r win-x64 -o artifacts/ux-app
 
       - name: Collect changed UI files
         shell: pwsh
@@ -153,14 +157,14 @@ jobs:
 
       - name: Capture Light and Dark UI evidence
         id: capture
-        if: always()
+        if: always() && steps.build.outcome == 'success'
         continue-on-error: true
         shell: pwsh
         env:
           WINAPP_UI_WORKFLOW_ID: ${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           & .github/hooks/scripts/ux-audit-ci-capture.ps1 `
-            -Project src/MediaMatch.App/MediaMatch.App.csproj `
+            -AppPath artifacts/ux-app/MediaMatch.App.exe `
             -ArtifactDirectory artifacts/ux-audit `
             -StaticResult artifacts/ux-audit/static-result.json
 
@@ -213,7 +217,7 @@ jobs:
       - name: Checkout pull request revision as data
         uses: actions/checkout@v4
         with:
-          ref: refs/pull/${{ needs.context.outputs.pr_number }}/head
+          ref: ${{ needs.context.outputs.head_sha }}
           fetch-depth: 0
           path: pr_under_test
           persist-credentials: false
@@ -229,6 +233,10 @@ jobs:
           New-Item -ItemType Directory -Force -Path artifacts/ux-audit | Out-Null
           Push-Location pr_under_test
           try {
+            $actualHead = git rev-parse HEAD
+            if ($LASTEXITCODE -ne 0 -or "$actualHead".Trim() -cne $env:UX_HEAD_SHA) {
+              throw "Checked-out revision '$actualHead' differs from head_sha '$env:UX_HEAD_SHA'."
+            }
             $changed = git diff --name-only --diff-filter=d "$env:UX_BASE_SHA...$env:UX_HEAD_SHA"
             if ($LASTEXITCODE -ne 0) { throw "git diff failed with exit $LASTEXITCODE" }
           } finally {
@@ -244,8 +252,88 @@ jobs:
             -FilesFrom artifacts/ux-audit/changed-files.txt `
             -OutputJson artifacts/ux-audit/static-result.json | Out-Null
 
-      - name: Overall Gate Evaluation
-        if: always()
+      # Ordinary pull requests: the required check is the trusted static audit only. Passing is
+      # not a designer review; requested reviews use the workflow_dispatch step below instead.
+      - name: Evaluate trusted static result
+        if: always() && github.event_name != 'workflow_dispatch'
+        shell: pwsh
+        env:
+          STATIC_OUTCOME: ${{ steps.static.outcome }}
+          HEAD_SHA: ${{ needs.context.outputs.head_sha }}
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $resultPath = 'artifacts/ux-audit/static-result.json'
+          $code = 'INTEGRITY_FAILURE'
+          $detail = 'The trusted static result was not evaluated.'
+          $findings = @()
+          try {
+            if ($env:STATIC_OUTCOME -cne 'success') {
+              throw "The trusted static audit step ended with '$env:STATIC_OUTCOME'."
+            }
+            if (-not (Test-Path -LiteralPath $resultPath -PathType Leaf)) {
+              throw 'The trusted static result is missing.'
+            }
+            $static = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json -NoEnumerate -ErrorAction Stop
+            if ($static -isnot [Management.Automation.PSCustomObject]) {
+              throw 'The trusted static result is not a JSON object.'
+            }
+            $verdictProperty = $static.PSObject.Properties['verdict']
+            $findingsProperty = $static.PSObject.Properties['findings']
+            if ($null -eq $verdictProperty -or $verdictProperty.Value -isnot [string] -or
+                $null -eq $findingsProperty -or $findingsProperty.Value -isnot [array]) {
+              throw 'The trusted static result lacks a string verdict and a findings array.'
+            }
+            $verdict = $verdictProperty.Value
+            $findings = @($findingsProperty.Value)
+            if ($verdict -ceq 'NOT_SIGNED_OFF' -or $findings.Count -gt 0) {
+              $code = 'STATIC_BLOCKED'
+              $detail = "The trusted static audit reported $($findings.Count) blocking finding(s)."
+            } elseif ($verdict -ceq 'SIGNED_OFF') {
+              $code = 'STATIC_CLEAN'
+              $detail = 'The trusted static audit reported no blocking findings.'
+            } elseif ($verdict -ceq 'NOT_APPLICABLE') {
+              $code = 'STATIC_NOT_APPLICABLE'
+              $detail = 'No existing UI file changed, so the static audit had nothing to check.'
+            } else {
+              throw "The trusted static verdict '$verdict' is not recognized."
+            }
+          } catch {
+            $code = 'INTEGRITY_FAILURE'
+            $detail = $_.Exception.Message
+          }
+          $passed = $code -in @('STATIC_CLEAN', 'STATIC_NOT_APPLICABLE')
+          $lines = [Collections.Generic.List[string]]::new()
+          $lines.Add('## Overall UX gate: deterministic static check')
+          $lines.Add('')
+          $lines.Add("**Result:** $(if ($passed) { 'PASSED' } else { 'FAILED' })")
+          $lines.Add('')
+          $lines.Add("**Code:** $code")
+          $lines.Add('')
+          $lines.Add("**Revision:** ``$env:HEAD_SHA``")
+          $lines.Add('')
+          $lines.Add($detail)
+          foreach ($finding in @($findings | Select-Object -First 50)) {
+            $fields = foreach ($name in 'rule', 'file', 'line', 'message') {
+              $property = $finding.PSObject.Properties[$name]
+              if ($null -eq $property) { '?' } else { ([string]$property.Value -replace '\s+', ' ') }
+            }
+            $lines.Add("- $($fields[0]) at $($fields[1]):$($fields[2]): $($fields[3])")
+          }
+          $lines.Add('')
+          $lines.Add('This required check runs only the trusted deterministic static audit. ' +
+            'Passing it is not a UX or designer review and implies no designer approval. ' +
+            'Hosted capture, designer review and sign-off verification run only when the ' +
+            'maintainer explicitly requests a review.')
+          if ($env:GITHUB_STEP_SUMMARY) {
+            Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value ($lines -join "`n") -Encoding utf8
+          }
+          Write-Output "Overall UX gate (static only): $code. $detail"
+          if (-not $passed) { exit 1 }
+          exit 0
+
+      - name: Verify requested designer sign-off
+        if: always() && github.event_name == 'workflow_dispatch'
         id: gate
         shell: pwsh
         env:
@@ -309,7 +397,7 @@ jobs:
   ux-report:
     name: Post hosted UX capture comment
     needs: [context, ux-capture, overall-gate]
-    if: ${{ always() && github.event_name == 'pull_request' }}
+    if: ${{ always() && github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -319,7 +407,7 @@ jobs:
         if: needs.context.outputs.head_repo != github.repository
         shell: bash
         run: |
-          echo "Fork PR: GITHUB_TOKEN is read-only, so the hosted UX review comment is intentionally skipped." >> "$GITHUB_STEP_SUMMARY"
+          echo "Fork PR: the hosted UX review comment is intentionally skipped for fork pull requests." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Download UX evidence
         id: download
@@ -407,7 +495,7 @@ jobs:
           $details
           $fence
 
-          This job is informational. Only an exact-SHA artifact from the trusted ``ux-designer-review.yml`` run on an authorized Windows 11 Hyper-V target can satisfy the overall gate.
+          This job is informational. Only an exact-SHA artifact from the trusted ``ux-designer-review.yml`` run on an authorized Windows 11 Hyper-V target can satisfy a requested designer review.
           "@
             if ($body.Length -gt 60000) {
               $body = $body.Substring(0, 60000) + "`n`n... truncated; inspect the UX audit artifact."

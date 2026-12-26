@@ -7,11 +7,13 @@ specialists. Kobayashi never implements the reviewed change or approves its own 
 
 Requested by swigerb (2026-12-12).
 
-## When the gate applies
-- Before implementation for non-trivial UI proposals, layout sketches, control choices, and theme
-  resource plans.
-- Before merge for any diff touching `.xaml`, `.xaml.cs`, resource/theme dictionaries, styles,
-  title bar/window chrome, navigation, dialogs, or view-model behavior controlling UI state.
+## When a review runs
+Only when swigerb explicitly requests a UX review. Policy (2026-12-26): "We do NOT need a UX
+review each and every time, ONLY when I request one explicitly." A requested review may cover:
+- Non-trivial UI proposals, layout sketches, control choices, and theme resource plans, before
+  implementation.
+- Any diff touching `.xaml`, `.xaml.cs`, resource/theme dictionaries, styles, title bar/window
+  chrome, navigation, dialogs, or view-model behavior controlling UI state.
 
 ## Mandatory skills
 1. Invoke `winui-design` for layout, Fluent 2 controls, typography, spacing, theme brushes,
@@ -80,9 +82,13 @@ full result in the session `files/` directory. State the scope as "Windows-previ
 "cross-platform signoff." Do not weaken `BLOCKED / not verified` or `NOT SIGNED OFF`.
 
 ## Trigger mechanism
-The gate is Squad policy enforced by routing and local hooks, plus the deterministic `ux-audit`
-GitHub Actions workflow. CI capture is not an AI approval; hosted Windows Server limitations and
-missing interactive Windows 11 evidence must be reported as BLOCKED.
+Kobayashi runs only on swigerb's explicit request; Squad routing and the UI ceremonies are manual.
+The local hook gives deterministic XAML feedback after edits. Its model-backed session-end
+reviewer runs only with `MEDIAMATCH_UX_REVIEWER=1`. Every PR gets the deterministic static
+`Overall Gate Evaluation` check from the `ux-audit` workflow, which is not a designer approval.
+Hosted capture and native sign-off run only through an explicit `workflow_dispatch`. CI capture
+is not an AI approval; hosted Windows Server limitations and missing interactive Windows 11
+evidence must be reported as BLOCKED.
 
 ## Capability status (2026-12-12)
 | Requirement | Status |
