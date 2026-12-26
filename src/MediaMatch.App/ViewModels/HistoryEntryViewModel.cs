@@ -13,6 +13,17 @@ public sealed partial class HistoryEntryViewModel : ObservableObject
     /// <summary>Gets whether this journal record can be safely retried.</summary>
     public bool IsRevertible { get; }
 
+    public bool IsReverted { get; }
+    public string OperationLabel { get; }
+    public string StatusLabel => IsReverted ? $"{OperationLabel} · {UiText.Get("ReviewReverted")}" : OperationLabel;
+    public string StatusWithMediaType => $"{StatusLabel} · {MediaType}";
+    public string AccessibleName => UiText.Format("ReviewEntryName", StatusLabel, OriginalFileName, NewFileName);
+    public string FileNamePair => $"{OriginalFileName} → {NewFileName}";
+    public string RevealPath => IsReverted ? OriginalPath : NewPath;
+    public string RevealFileName => Path.GetFileName(RevealPath);
+    internal string? RevertEffect { get; }
+    internal bool RestoresReplacement { get; }
+
     /// <summary>Gets the original file name.</summary>
     public string OriginalFileName { get; }
 
@@ -50,11 +61,20 @@ public sealed partial class HistoryEntryViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(entry);
 
         EntryId = entry.EntryId;
-        IsRevertible = entry.State is
-            UndoEntryState.Committed or
-            UndoEntryState.RollbackFailed;
         OriginalPath = entry.OriginalPath;
         NewPath = entry.NewPath;
+        var operation = AppliedOperation.From(entry.Action, OriginalPath, NewPath);
+        IsReverted = entry.State == UndoEntryState.Undone;
+        IsRevertible = operation.RevertEffect is not null &&
+            entry.State is UndoEntryState.Committed or UndoEntryState.RollbackFailed;
+        OperationLabel = entry.State switch
+        {
+            UndoEntryState.Failed or UndoEntryState.RolledBack => UiText.Get("HomeNotApplied"),
+            UndoEntryState.Pending or UndoEntryState.Undoing or UndoEntryState.RollbackPending => UiText.Get("ReviewPending"),
+            _ => operation.Label
+        };
+        RevertEffect = operation.RevertEffect;
+        RestoresReplacement = entry.DisplacedPath is not null;
         OriginalFileName = Path.GetFileName(entry.OriginalPath);
         NewFileName = Path.GetFileName(entry.NewPath);
         Directory = GetSharedDirectory(entry.OriginalPath, entry.NewPath);

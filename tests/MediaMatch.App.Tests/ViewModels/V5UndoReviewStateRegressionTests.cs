@@ -59,7 +59,7 @@ public sealed class V5UndoReviewStateRegressionTests
         fixture.ViewModel.PairedReviewRows.Should()
             .OnlyContain(row =>
                 row.IsCompleted &&
-                row.ReviewStatusLabel == "Renamed");
+                row.ReviewStatusLabel == "Copied");
         fixture.ViewModel.CompletedBatchId.Should().NotBeNull();
         var sessionId = fixture.ViewModel.CompletedBatchId!.Value;
         fixture.Undo.Setup(service => service.GetJournalAsync())

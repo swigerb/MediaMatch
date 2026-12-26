@@ -247,9 +247,6 @@ public sealed partial class HistoryPage : Page
             ? AutomationLiveSetting.Assertive
             : AutomationLiveSetting.Polite;
 
-    public static string EntryAutomationName(string originalPath, string newPath) =>
-        UiText.Format("ReviewRenamedTo", Path.GetFileName(originalPath), Path.GetFileName(newPath));
-
     public static string RevealAutomationName(string newFileName) =>
         UiText.Format("ReviewRevealInExplorer", newFileName);
 

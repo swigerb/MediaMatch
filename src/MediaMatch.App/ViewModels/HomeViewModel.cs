@@ -720,7 +720,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// <summary>Gets the concise status shown in the post-apply action strip.</summary>
     public string CompletedBatchSummary =>
         HasCompletedBatch
-            ? _completedItemCount == 1 ? UiText.Get("HomeOneRenamed") : UiText.Format("HomeItemsRenamed", _completedItemCount)
+            ? AppliedOperation.Summarize(MatchedFiles.Where(file => file.IsCompleted).Select(file => file.ReviewStatusLabel))
             : string.Empty;
 
     /// <summary>Gets or sets the selected matching mode index.</summary>
@@ -4076,7 +4076,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             else if (job.Status == BatchStatus.Completed && job.FailedCount > 0)
                 _notificationService?.ShowError(UiText.Format("HomeBatchErrors", job.FailedCount));
             else if (job.Status == BatchStatus.Cancelled)
-                _notificationService?.ShowInfo(UiText.Format("HomeBatchCancelled", job.CompletedCount));
+                _notificationService?.ShowInfo(StatusMessage);
             else if (job.Status == BatchStatus.Failed)
                 _notificationService?.ShowError(UiText.Get("HomeBatchNotApplied"));
         }
@@ -4244,10 +4244,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             LastUndoResults.Clear();
             foreach (var entry in result.Entries)
             {
-                LastUndoResults.Add(
-                    entry.Success
-                        ? UiText.Format("HomeFileReverted", Path.GetFileName(entry.NewPath), entry.Reason)
-                        : UiText.Format("HomeFileNotUndone", Path.GetFileName(entry.NewPath), entry.Reason));
+                LastUndoResults.Add(HistoryViewModel.FormatRevertResult(entry, _logger));
             }
 
             foreach (var entry in result.Entries.Where(entry => entry.Success))
@@ -4882,7 +4879,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 entry.State is UndoEntryState.Committed or UndoEntryState.RollbackFailed)
             .ToList();
 
-        return entries.Count == 0 ? null : new HistorySessionViewModel(entries);
+        if (entries.Count == 0)
+            return null;
+        var session = new HistorySessionViewModel(entries);
+        return session.RevertibleEntryCount == session.FileCount ? session : null;
     }
 
     private void SetCompletedBatch(
@@ -5043,9 +5043,11 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         var dialog = new ContentDialog
         {
             Title = UiText.Get("HomeRevertBatch"),
-            Content = session.FileCount == 1
-                ? UiText.Format("HomeRevertOnePrompt", session.FormattedTimestamp)
-                : UiText.Format("HomeRevertManyPrompt", session.FileCount, session.FormattedTimestamp),
+            Content = new RevertConfirmation(
+                session.FileCount == 1
+                    ? UiText.Format("HomeRevertOnePrompt", session.FormattedTimestamp)
+                    : UiText.Format("HomeRevertManyPrompt", session.FileCount, session.FormattedTimestamp),
+                session.DisplayEntries),
             PrimaryButtonText = UiText.Get("HomeRevertBatch"),
             CloseButtonText = UiText.Get("HomeCancel"),
             DefaultButton = ContentDialogButton.Close

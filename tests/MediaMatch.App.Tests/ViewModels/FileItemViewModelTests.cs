@@ -256,8 +256,10 @@ public sealed class FileItemViewModelTests
         item.DisplayDestination.Should().Be(@"D:\Library\Episode 01.mkv");
         item.DestinationAutomationName.Should().Be(
             @"Current path: D:\Library\Episode 01.mkv");
-        item.ReviewStatusLabel.Should().Be("Renamed");
-        item.AutomationName.Should().Contain("renamed, current path:");
+        item.ReviewStatusLabel.Should().Be("Moved");
+        item.AutomationName.Should().Contain("Moved, current path:");
+        item.SourceAutomationName.Should().Contain("Moved, current path:");
+        new PairedReviewItemViewModel(item, null).SourceStatusDisplay.Should().Be("Moved");
 
         item.ClearCompletedState(restoreOriginalPath: true);
 

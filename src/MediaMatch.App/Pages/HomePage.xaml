@@ -1170,6 +1170,10 @@
                                             ToolTipService.ToolTip="{x:Bind PreviewDestination, Mode=OneWay}"
                                             AutomationProperties.Name="{x:Bind DestinationAutomationName, Mode=OneWay}" />
                                         <Grid Grid.Row="1" ColumnSpacing="8">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
@@ -1191,10 +1195,13 @@
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                 Style="{StaticResource CaptionTextBlockStyle}" />
                                             <Border
-                                                Grid.Column="1"
+                                                Grid.Row="1"
+                                                Grid.ColumnSpan="2"
+                                                HorizontalAlignment="Left"
+                                                Margin="0,4,0,4"
                                                 Style="{StaticResource CompletedStatusBadgeStyle}"
                                                 Visibility="{x:Bind IsCompleted, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                                                <TextBlock x:Uid="HomePageTextBlockRenamed" Text="Renamed" Style="{ThemeResource CaptionTextBlockStyle}" />
+                                                <TextBlock Text="{x:Bind ReviewStatusLabel, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
                                             </Border>
                                         </Grid>
                                         <StackPanel

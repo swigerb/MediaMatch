@@ -82,7 +82,7 @@ public sealed class RenameHistoryService : IRenameHistoryService
 
     public async Task<IReadOnlyList<RenameHistoryBatch>> GetBatchesAsync(CancellationToken ct = default)
     {
-        var journal = await _undoService.GetJournalAsync().ConfigureAwait(false);
+        var journal = await _undoService.GetJournalAsync(includeUndone: true).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         return Group(journal);
     }
@@ -99,7 +99,7 @@ public sealed class RenameHistoryService : IRenameHistoryService
         RenameHistoryExportFormat format,
         CancellationToken ct = default)
     {
-        var journal = await _undoService.GetJournalAsync().ConfigureAwait(false);
+        var journal = await _undoService.GetJournalAsync(includeUndone: true).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         return format switch
         {

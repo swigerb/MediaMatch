@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="MediaMatch.App.Dialogs.RevertConfirmation"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:MediaMatch.App.ViewModels">
+    <ListView
+        x:Name="Files"
+        MaxHeight="340"
+        SelectionMode="None"
+        IsTabStop="True"
+        TabFocusNavigation="Once"
+        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+        ScrollViewer.VerticalScrollBarVisibility="Auto"
+        ContainerContentChanging="Files_ContainerContentChanging"
+        AutomationProperties.Name="{x:Bind FilesLabel, Mode=OneTime}"
+        AutomationProperties.AutomationId="RevertFileList">
+        <ListView.Header>
+            <StackPanel Spacing="8" Margin="0,0,16,12">
+                <TextBlock x:Name="Prompt" TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock x:Name="Effects" TextWrapping="Wrap" />
+            </StackPanel>
+        </ListView.Header>
+        <ListView.ItemTemplate>
+            <DataTemplate x:DataType="vm:HistoryEntryViewModel">
+                <StackPanel Padding="0,6,8,6" Spacing="2"
+                            ToolTipService.ToolTip="{x:Bind FullPathTooltip, Mode=OneTime}"
+                            AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneTime}">
+                    <TextBlock Text="{x:Bind FileNamePair, Mode=OneTime}" TextWrapping="Wrap" />
+                    <TextBlock Text="{x:Bind OperationLabel, Mode=OneTime}" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Style="{StaticResource CaptionTextBlockStyle}" />
+                </StackPanel>
+            </DataTemplate>
+        </ListView.ItemTemplate>
+        <ListView.Footer>
+            <TextBlock x:Name="Scope" Margin="0,12,16,0" TextWrapping="Wrap" />
+        </ListView.Footer>
+    </ListView>
+</UserControl>

@@ -79,7 +79,7 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
         _source?.SourceSelectionAutomationName ?? UiText.Format("ReviewSelectSource", SourceFileName));
     public string SourceStatusDisplay => WithSourceFolder(_source?.SourceStatus switch
     {
-        _ when _source?.IsCompleted == true => UiText.Get("ReviewRenamed"),
+        _ when _source?.IsCompleted == true => _source.ReviewStatusLabel,
         SourceMatchStatus.Matched => UiText.Format("ReviewMatched", _source.SourceMatchConfidence),
         SourceMatchStatus.AlreadyOrganized => UiText.Get("ReviewAlreadyOrganized"),
         SourceMatchStatus.NoMatch => UiText.Get("ReviewNeedsReview"),

@@ -20,7 +20,7 @@ public sealed class HistoryAccessibilityRegressionTests
             DateTimeOffset.UnixEpoch.AddMinutes(-index), MediaType.Movie,
             EntryId: Guid.NewGuid(), SessionId: Guid.NewGuid())).ToList();
         var undo = new Mock<IUndoService>();
-        undo.Setup(service => service.GetJournalAsync()).ReturnsAsync(() => journal.ToArray());
+        undo.Setup(service => service.GetJournalAsync(includeUndone: true)).ReturnsAsync(() => journal.ToArray());
         undo.Setup(service => service.UndoSessionAsync(It.IsAny<Guid>(),
                 It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Guid sessionId, IReadOnlyCollection<Guid> ids, CancellationToken _) =>
@@ -136,7 +136,7 @@ public sealed class HistoryAccessibilityRegressionTests
             file.EntryId, file.OriginalPath, file.NewPath, file != failed,
             file == failed ? @"Access denied: C:\private\file-64.mkv" : "Restored.")).ToArray();
         var undo = new Mock<IUndoService>();
-        undo.SetupSequence(service => service.GetJournalAsync()).ReturnsAsync(files)
+        undo.SetupSequence(service => service.GetJournalAsync(includeUndone: true)).ReturnsAsync(files)
             .ReturnsAsync(files.Where(file => file == failed || (checkedOnly && file == files[0])).ToArray());
         undo.Setup(service => service.UndoSessionAsync(session,
                 It.Is<IReadOnlyCollection<Guid>>(ids => ids.SequenceEqual(requested.Select(file => file.EntryId))),

@@ -40,6 +40,16 @@ public sealed class LocalizationTests
     }
 
     [Fact]
+    public void FrenchRevert_UsesTheSameDistinctVerbOnTheToolbarAndConfirmation()
+    {
+        var french = Load("fr-FR");
+        french["HomePageRevertBatchButton.Content"].Should().Be("Rétablir le lot").And.Be(french["HomeRevertBatch"]);
+        french["HistoryPageRevertSessionButton.Label"].Should().Be("Rétablir la session").And.Be(french["ReviewRevertSession"]);
+        french["HomeCancel"].Should().Be("Annuler");
+        french["ReviewCancel"].Should().Be("Annuler");
+    }
+
+    [Fact]
     public void Resources_XamlOverrides_MatchRealPropertiesAndEnglishDefaults()
     {
         XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";

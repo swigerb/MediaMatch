@@ -68,8 +68,9 @@ public interface IUndoService
     /// <summary>
     /// Get the current undo journal entries (most recent first).
     /// </summary>
+    /// <param name="includeUndone">Include reverted entries for history and export, not undo selection.</param>
     /// <returns>A read-only list of undo journal entries.</returns>
-    Task<IReadOnlyList<UndoEntry>> GetJournalAsync();
+    Task<IReadOnlyList<UndoEntry>> GetJournalAsync(bool includeUndone = false);
 
     /// <summary>
     /// Returns whether every recorded entry of a session was already undone or rolled back, so a

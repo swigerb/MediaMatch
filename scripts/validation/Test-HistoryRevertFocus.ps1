@@ -154,6 +154,12 @@ try {
     Assert-Result 'Revert complete' 'Breaking-renamed-2.mkv'
     Assert-File 2 $true
 
+    # Reverted sessions stay selected. Explicitly advance to the next filtered session.
+    $null = Uia @('wait-for','HistoryCheckedSelectionSummary','--value','0 of 0 checked','-t','3000')
+    $null = Uia @('wait-for','RevertSessionButton','--property','IsEnabled','--value','False','-t','3000')
+    $null = Uia @('focus','HistorySearchBox')
+    $null = Uia @('send-keys','tab home down','--via','send-input')
+    $null = Uia @('wait-for','HistoryCheckedSelectionSummary','--value','0 of 1 checked','-t','3000')
     $lock = Hold-Journal
     try {
         Revert
@@ -166,6 +172,10 @@ try {
     # Export is also WinUI's automatic toolbar fallback. Exercise both direct UIA
     # focus and a detour through the window footer, without invoking either button.
     foreach ($viaFooter in $false,$true) {
+        if ($viaFooter) {
+            $null = Uia @('focus','HistorySearchBox')
+            $null = Uia @('send-keys','tab home down down','--via','send-input')
+        }
         $lock = Hold-Journal
         try {
             Revert
@@ -178,6 +188,7 @@ try {
         } finally { $lock.Dispose() }
         Assert-Result 'Revert complete' 'Reverted 1 file.'
         Assert-Focus 'ExportHistoryButton'
+        $null = Uia @('wait-for','RevertSessionButton','--property','IsEnabled','--value','False','-t','3000')
     }
     foreach ($n in 1..4) { Assert-File $n $true }
     Assert-File 5 $false

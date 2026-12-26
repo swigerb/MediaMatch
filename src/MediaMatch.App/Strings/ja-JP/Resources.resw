@@ -1665,9 +1665,6 @@
   <data name="HomeAutoNumber" xml:space="preserve">
     <value>自動連番</value>
   </data>
-  <data name="HomeBatchCancelled" xml:space="preserve">
-    <value>一括処理をキャンセルしました。停止前に {0} 件の名前を変更しました。</value>
-  </data>
   <data name="HomeBatchComplete" xml:space="preserve">
     <value>一括処理が完了しました。{0} 件のファイルに適用しました。</value>
   </data>
@@ -1875,12 +1872,6 @@
   <data name="HomeFileGone" xml:space="preserve">
     <value>{0} は指定された場所にありません。</value>
   </data>
-  <data name="HomeFileNotUndone" xml:space="preserve">
-    <value>{0}: 元に戻せませんでした — {1}</value>
-  </data>
-  <data name="HomeFileReverted" xml:space="preserve">
-    <value>{0}: 復元済み — {1}</value>
-  </data>
   <data name="HomeFilenameExists" xml:space="preserve">
     <value>このファイル名はすでに存在します: {0}</value>
   </data>
@@ -1919,9 +1910,6 @@
   </data>
   <data name="HomeInvalidExplorerPaths" xml:space="preserve">
     <value>エクスプローラーから有効なファイルまたはフォルダーのパスを取得できませんでした。ファイルは追加されていません。</value>
-  </data>
-  <data name="HomeItemsRenamed" xml:space="preserve">
-    <value>{0} 件の名前を変更しました</value>
   </data>
   <data name="HomeMatchAllPlural" xml:space="preserve">
     <value>「照合」を選択すると、全 {0} 件のファイルをプレビューできます。</value>
@@ -2027,9 +2015,6 @@
   </data>
   <data name="HomeOneNeedsMatch" xml:space="preserve">
     <value>1 件のファイルに照合結果が必要です</value>
-  </data>
-  <data name="HomeOneRenamed" xml:space="preserve">
-    <value>1 件の名前を変更しました</value>
   </data>
   <data name="HomeOneValidRow" xml:space="preserve">
     <value>有効な行 1 件</value>
@@ -2438,9 +2423,6 @@
   </data>
   <data name="HomePageTextBlockMatchedNames.Text" xml:space="preserve">
     <value>照合後の名前</value>
-  </data>
-  <data name="HomePageTextBlockRenamed.Text" xml:space="preserve">
-    <value>名前変更済み</value>
   </data>
   <data name="HomePageTextBlockScanning.Text" xml:space="preserve">
     <value>スキャン中…</value>
@@ -4724,17 +4706,59 @@
   <data name="ReviewRenamed" xml:space="preserve">
     <value>名前の変更済み</value>
   </data>
-  <data name="ReviewRenamedFile" xml:space="preserve">
-    <value>{0}、{1}、名前の変更済み、現在のパス: {2}</value>
+  <data name="ReviewAppliedFile" xml:space="preserve">
+    <value>{0}、{1}、{2}、現在のパス: {3}</value>
   </data>
-  <data name="ReviewRenamedMany" xml:space="preserve">
-    <value>{0} 個のファイルの名前を変更しました</value>
+  <data name="ReviewActionMany" xml:space="preserve">
+    <value>{0}: {1} 件</value>
   </data>
-  <data name="ReviewRenamedOne" xml:space="preserve">
-    <value>{0} 個のファイルの名前を変更しました</value>
+  <data name="ReviewActionOne" xml:space="preserve">
+    <value>{0}: {1} 件</value>
   </data>
-  <data name="ReviewRenamedTo" xml:space="preserve">
-    <value>{0} の名前を {1} に変更しました</value>
+  <data name="ReviewEntryName" xml:space="preserve">
+    <value>{0}。元のファイル: {1}。処理先: {2}。</value>
+  </data>
+  <data name="ReviewMoved" xml:space="preserve">
+    <value>移動済み</value>
+  </data>
+  <data name="ReviewCopied" xml:space="preserve">
+    <value>コピー済み</value>
+  </data>
+  <data name="ReviewHardlinked" xml:space="preserve">
+    <value>ハードリンク作成済み</value>
+  </data>
+  <data name="ReviewSymlinked" xml:space="preserve">
+    <value>シンボリックリンク作成済み</value>
+  </data>
+  <data name="ReviewCloned" xml:space="preserve">
+    <value>クローン作成済み</value>
+  </data>
+  <data name="ReviewReverted" xml:space="preserve">
+    <value>復元済み</value>
+  </data>
+  <data name="ReviewPartiallyReverted" xml:space="preserve">
+    <value>一部復元済み</value>
+  </data>
+  <data name="ReviewUndoRename" xml:space="preserve">
+    <value>ファイルを移動せずに元の名前に戻します。</value>
+  </data>
+  <data name="ReviewUndoMove" xml:space="preserve">
+    <value>ファイルを元のフォルダーに移動し、元の名前に戻します。</value>
+  </data>
+  <data name="ReviewUndoCopy" xml:space="preserve">
+    <value>コピーを削除します。元のファイルは変更しません。</value>
+  </data>
+  <data name="ReviewUndoHardlink" xml:space="preserve">
+    <value>作成したハードリンクだけを削除します。元のファイルは残ります。</value>
+  </data>
+  <data name="ReviewUndoSymlink" xml:space="preserve">
+    <value>作成したシンボリックリンクだけを削除します。リンク先のファイルは残ります。</value>
+  </data>
+  <data name="ReviewUndoClone" xml:space="preserve">
+    <value>クローンを削除します。元のファイルは変更しません。</value>
+  </data>
+  <data name="ReviewUndoReplacement" xml:space="preserve">
+    <value>処理先で置き換えたファイルも復元します。</value>
   </data>
   <data name="ReviewReplaceAfterConfirmation" xml:space="preserve">
     <value>{0}、既存の内容は確認後にのみ置き換えられます</value>
