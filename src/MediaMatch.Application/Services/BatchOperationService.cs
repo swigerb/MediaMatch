@@ -95,7 +95,7 @@ public sealed class BatchOperationService : IBatchOperationService
                 else
                 {
                     batchItem.Status = BatchFileStatus.Failed;
-                    batchItem.Error = result.Warnings.FirstOrDefault();
+                    batchItem.Error = SafeNamingAdjustment.FirstBlockingWarning(result.Warnings);
                     job.FailedCount++;
                 }
 
@@ -221,7 +221,8 @@ public sealed class BatchOperationService : IBatchOperationService
                         else
                         {
                             batchItem.Status = BatchFileStatus.Failed;
-                            batchItem.Error = result?.Warnings.FirstOrDefault() ?? "Unknown error";
+                            batchItem.Error = SafeNamingAdjustment.FirstBlockingWarning(result?.Warnings)
+                                ?? "Unknown error";
                             Interlocked.Increment(ref failed);
                         }
                     }

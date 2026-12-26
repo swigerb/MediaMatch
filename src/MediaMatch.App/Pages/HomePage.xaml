@@ -1160,6 +1160,7 @@
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
                                         <TextBlock
                                             x:Name="DestinationFileNameText"
@@ -1236,9 +1237,38 @@
                                             TextWrapping="Wrap"
                                             TextTrimming="None"
                                             Visibility="{x:Bind HasPreviewWarning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+                                        <!-- A safe naming adjustment is information, not a blocking error. -->
                                         <Grid
+                                            x:Name="PreviewNotePanel"
                                             Grid.ColumnSpan="3"
                                             Grid.Row="3"
+                                            ColumnSpacing="4"
+                                            Visibility="{x:Bind HasPreviewNote, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <FontIcon
+                                                x:Name="PreviewNoteIcon"
+                                                Margin="0,2,0,0"
+                                                VerticalAlignment="Top"
+                                                FontSize="12"
+                                                Glyph="&#xE946;"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                AutomationProperties.AccessibilityView="Raw" />
+                                            <TextBlock
+                                                x:Name="PreviewNoteText"
+                                                Grid.Column="1"
+                                                Text="{x:Bind PreviewNote, Mode=OneWay}"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Style="{StaticResource CaptionTextBlockStyle}"
+                                                TextWrapping="Wrap"
+                                                TextTrimming="None"
+                                                AutomationProperties.AutomationId="PreviewNoteText" />
+                                        </Grid>
+                                        <Grid
+                                            Grid.ColumnSpan="3"
+                                            Grid.Row="4"
                                             Margin="0,2,0,0"
                                             ColumnSpacing="12"
                                             Visibility="{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">

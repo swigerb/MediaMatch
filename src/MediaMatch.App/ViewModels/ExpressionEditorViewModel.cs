@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Application.Expressions;
+using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Services;
@@ -676,6 +677,12 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         IsPreviewLoading = false;
     }
 
+    // Resource key for an English field name: "Episode title" -> "ConfigAdjustedFieldEpisodeTitle".
+    internal static string AdjustedFieldKey(string field) =>
+        "ConfigAdjustedField" + string.Concat(
+            field.Split([' ', '-'], StringSplitOptions.RemoveEmptyEntries)
+                .Select(word => char.ToUpperInvariant(word[0]) + word[1..]));
+
     // Shared engine and preview services return text, not error codes. Keep unknown
     // diagnostics intact and substitute only the variable parts of known messages.
     internal static string LocalizeDiagnostic(string? message)
@@ -723,16 +730,8 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         if (Extract("Destination path is invalid: ") is string pathError)
             return UiText.Format("ConfigInvalidPath", pathError);
 
-        const string adjusted = " was adjusted for safe file naming: '";
-        const string became = "' became '";
-        var marker = message.IndexOf(adjusted, StringComparison.Ordinal);
-        if (marker > 0 && message.EndsWith('\''))
-        {
-            var start = marker + adjusted.Length;
-            var end = message.IndexOf(became, start, StringComparison.Ordinal);
-            if (end >= start)
-                return UiText.Format("ConfigAdjustedName", message[..marker], message[start..end], message[(end + became.Length)..^1]);
-        }
+        if (SafeNamingAdjustment.TryParse(message, out var field, out var original, out var adjusted))
+            return UiText.Format("ConfigAdjustedName", UiText.Get(AdjustedFieldKey(field)), original, adjusted);
 
         return message switch
         {
