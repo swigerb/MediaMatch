@@ -632,10 +632,8 @@ jobs:
           HEAD_SHA: ${{ needs.authorize.outputs.head_sha }}
           PR_NUMBER: ${{ needs.authorize.outputs.pr_number }}
         run: |
-          gh workflow run ux-audit.yml --ref "$DEFAULT_BRANCH" -f "pr_number=$PR_NUMBER"
-          latest=$(gh run list --workflow ux-audit.yml --event pull_request --limit 100 \
-            --json databaseId,headSha --jq \
-            ".[] | select(.headSha == \"$HEAD_SHA\") | .databaseId" | head -n 1)
-          if [ -n "$latest" ]; then
-            gh run rerun "$latest"
-          fi
+          # The dispatched audit verifies this sign-off for the pinned head and publishes the
+          # ux-audit / overall-gate status. The pull_request job runs only the static check,
+          # so rerunning it is not a substitute.
+          gh workflow run ux-audit.yml --ref "$DEFAULT_BRANCH" \
+            -f "pr_number=$PR_NUMBER" -f "head_sha=$HEAD_SHA"

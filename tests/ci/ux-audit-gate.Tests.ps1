@@ -927,6 +927,48 @@ exit /b 0
 }
 
 Describe 'ux-audit hosted report workflow' {
+    BeforeAll {
+        $script:WorkflowRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+
+        function Get-UxWorkflowLine {
+            param([Parameter(Mandatory)][string]$Name)
+            return , [string[]](Get-Content -LiteralPath (Join-Path $script:WorkflowRoot ".github/workflows/$Name"))
+        }
+
+        function Get-UxWorkflowJob {
+            param([Parameter(Mandatory)][AllowEmptyString()][string[]]$Lines, [Parameter(Mandatory)][string]$JobId)
+            $start = [Array]::IndexOf($Lines, "  ${JobId}:")
+            if ($start -lt 0) { throw "Job '$JobId' was not found." }
+            $end = $start + 1
+            while ($end -lt $Lines.Count -and $Lines[$end] -notmatch '^  \S') { $end++ }
+            return , [string[]]$Lines[$start..($end - 1)]
+        }
+
+        function Get-UxWorkflowStep {
+            param([Parameter(Mandatory)][AllowEmptyString()][string[]]$Lines, [Parameter(Mandatory)][string]$StepName)
+            $start = [Array]::IndexOf($Lines, "      - name: $StepName")
+            if ($start -lt 0) { throw "Step '$StepName' was not found." }
+            $end = $start + 1
+            while ($end -lt $Lines.Count -and $Lines[$end] -notmatch '^ {0,6}\S') { $end++ }
+            return , [string[]]$Lines[$start..($end - 1)]
+        }
+
+        function Get-UxWorkflowStepScript {
+            param([Parameter(Mandatory)][AllowEmptyString()][string[]]$Step)
+            $runIndex = [Array]::IndexOf($Step, '        run: |')
+            if ($runIndex -lt 0) { throw 'The step has no run block.' }
+            $scriptLines = @(
+                for ($index = $runIndex + 1; $index -lt $Step.Count; $index++) {
+                    $line = $Step[$index]
+                    if ([string]::IsNullOrWhiteSpace($line)) { ''; continue }
+                    if (-not $line.StartsWith('          ', [StringComparison]::Ordinal)) { break }
+                    $line.Substring(10)
+                }
+            )
+            return $scriptLines -join [Environment]::NewLine
+        }
+    }
+
     It 'quotes the review run-name so the Hyper-V orchestrator can find its dispatched run' {
         $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
         $workflow = Get-Content -LiteralPath (Join-Path $repoRoot '.github/workflows/ux-designer-review.yml')
@@ -944,16 +986,104 @@ Describe 'ux-audit hosted report workflow' {
         $rendered | Should -BeExactly "PR #96 @ $('a' * 40) [11111111-1111-4111-8111-111111111111]"
     }
 
-    It 'schedules the required pull request job for validation-only evidence updates' {
-        $workflow = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../.github/workflows/ux-audit.yml') -Raw
-        $paths = [regex]::Match($workflow, '(?m)^  pull_request:\s+paths:\r?\n((?:      - .+\r?\n)+)').Groups[1].Value
-        $filters = ($paths -split '\r?\n') -replace "^      - '(.+)'$", '$1'
+    It 'schedules the required static gate for every pull request' {
+        $lines = Get-UxWorkflowLine 'ux-audit.yml'
+        $onIndex = [Array]::IndexOf($lines, 'on:')
+        $dispatchIndex = [Array]::IndexOf($lines, '  workflow_dispatch:')
+        $lines[$onIndex + 1] | Should -BeExactly '  pull_request:'
+        $dispatchIndex | Should -Be ($onIndex + 2) -Because 'pull_request must have no path, branch or type filter'
 
-        foreach ($file in 'docs/validation/MAINTAINER-DECISIONS.md', 'docs/validation/scout/SCOUT-ACTION-REQUIRED.md',
-            'docs/validation/kobayashi/20261219/README.md') {
-            @($filters | Where-Object { $file -clike $_ }) | Should -Not -BeNullOrEmpty -Because "$file needs a PR audit run"
+        $gate = Get-UxWorkflowJob $lines 'overall-gate'
+        $gate[1] | Should -BeExactly '    name: Overall Gate Evaluation'
+        @($gate | Where-Object { $_ -match '^    if:' }) | Should -BeNullOrEmpty
+        $static = Get-UxWorkflowStep $gate 'Evaluate trusted static result'
+        $static | Should -Contain "        if: always() && github.event_name != 'workflow_dispatch'"
+        $static | Should -Not -Contain '        continue-on-error: true'
+    }
+
+    It 'restricts hosted capture, sign-off verification and the hosted report to explicit dispatch' {
+        $lines = Get-UxWorkflowLine 'ux-audit.yml'
+        $capture = Get-UxWorkflowJob $lines 'ux-capture'
+        $capture | Should -Contain "    if: github.event_name == 'workflow_dispatch'"
+        $report = Get-UxWorkflowJob $lines 'ux-report'
+        $report | Should -Contain "    if: `${{ always() && github.event_name == 'workflow_dispatch' }}"
+        $gate = Get-UxWorkflowJob $lines 'overall-gate'
+        $verify = Get-UxWorkflowStep $gate 'Verify requested designer sign-off'
+        $verify | Should -Contain "        if: always() && github.event_name == 'workflow_dispatch'"
+        ($verify -join "`n") | Should -Match 'ux-audit-verify-signoff\.ps1'
+        @($gate | Where-Object { $_ -match 'ux-audit-verify-signoff\.ps1' }).Count | Should -Be 1
+        $publish = Get-UxWorkflowStep $gate 'Publish re-evaluation status'
+        $publish | Should -Contain "        if: `${{ always() && github.event_name == 'workflow_dispatch' }}"
+    }
+
+    It 'pins requested re-evaluations to the reviewed head instead of rerunning the pull request job' {
+        $audit = Get-UxWorkflowLine 'ux-audit.yml'
+        $context = (Get-UxWorkflowStep (Get-UxWorkflowJob $audit 'context') 'Resolve event inputs') -join "`n"
+        $context | Should -Match ([regex]::Escape('if ($headSha -cne $env:INPUT_HEAD_SHA) {'))
+        $gate = Get-UxWorkflowJob $audit 'overall-gate'
+        $checkout = Get-UxWorkflowStep $gate 'Checkout pull request revision as data'
+        $checkout | Should -Contain '          ref: ${{ needs.context.outputs.head_sha }}'
+        (Get-UxWorkflowStep $gate 'Run trusted deterministic audit') -join "`n" |
+            Should -Match ([regex]::Escape('"$actualHead".Trim() -cne $env:UX_HEAD_SHA'))
+
+        $review = Get-UxWorkflowLine 'ux-designer-review.yml'
+        $report = (Get-UxWorkflowJob $review 'report') -join "`n"
+        $report | Should -Not -Match 'gh run rerun'
+        $report | Should -Not -Match '--event pull_request'
+        $report | Should -Match ([regex]::Escape('-f "pr_number=$PR_NUMBER" -f "head_sha=$HEAD_SHA"'))
+    }
+
+    It 'fails the static gate closed and never reports designer approval' -TestCases @(
+        @{ Case = 'clean'; Outcome = 'success'; Json = '{"verdict":"SIGNED_OFF","findings":[]}'; Exit = 0; Code = 'STATIC_CLEAN' }
+        @{ Case = 'not applicable'; Outcome = 'success'; Json = '{"verdict":"NOT_APPLICABLE","findings":[]}'; Exit = 0; Code = 'STATIC_NOT_APPLICABLE' }
+        @{ Case = 'finding'; Outcome = 'success'; Json = '{"verdict":"NOT_SIGNED_OFF","findings":[{"rule":"hardcoded-color","file":"Page.xaml","line":3,"message":"Use a\ntheme brush"}]}'; Exit = 1; Code = 'STATIC_BLOCKED' }
+        @{ Case = 'clean verdict with finding'; Outcome = 'success'; Json = '{"verdict":"SIGNED_OFF","findings":[{"rule":"r"}]}'; Exit = 1; Code = 'STATIC_BLOCKED' }
+        @{ Case = 'blocked verdict without findings'; Outcome = 'success'; Json = '{"verdict":"NOT_SIGNED_OFF","findings":[]}'; Exit = 1; Code = 'STATIC_BLOCKED' }
+        @{ Case = 'null finding'; Outcome = 'success'; Json = '{"verdict":"NOT_SIGNED_OFF","findings":[null]}'; Exit = 1; Code = 'STATIC_BLOCKED' }
+        @{ Case = 'unknown verdict'; Outcome = 'success'; Json = '{"verdict":"BLOCKED","findings":[]}'; Exit = 1; Code = 'INTEGRITY_FAILURE' }
+        @{ Case = 'findings not an array'; Outcome = 'success'; Json = '{"verdict":"SIGNED_OFF","findings":{}}'; Exit = 1; Code = 'INTEGRITY_FAILURE' }
+        @{ Case = 'missing verdict'; Outcome = 'success'; Json = '{"findings":[]}'; Exit = 1; Code = 'INTEGRITY_FAILURE' }
+        @{ Case = 'top-level array'; Outcome = 'success'; Json = '[{"verdict":"SIGNED_OFF","findings":[]}]'; Exit = 1; Code = 'INTEGRITY_FAILURE' }
+        @{ Case = 'invalid JSON'; Outcome = 'success'; Json = '{"verdict":'; Exit = 1; Code = 'INTEGRITY_FAILURE' }
+        @{ Case = 'missing result'; Outcome = 'success'; Json = $null; Exit = 1; Code = 'INTEGRITY_FAILURE' }
+        @{ Case = 'audit step error'; Outcome = 'failure'; Json = '{"verdict":"SIGNED_OFF","findings":[]}'; Exit = 1; Code = 'INTEGRITY_FAILURE' }
+    ) {
+        $gate = Get-UxWorkflowJob (Get-UxWorkflowLine 'ux-audit.yml') 'overall-gate'
+        $scriptPath = Join-Path $TestDrive 'static-gate.ps1'
+        Get-UxWorkflowStepScript (Get-UxWorkflowStep $gate 'Evaluate trusted static result') |
+            Set-Content -LiteralPath $scriptPath -Encoding utf8
+        $caseRoot = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Force -Path (Join-Path $caseRoot 'artifacts/ux-audit') | Out-Null
+        if ($null -ne $Json) {
+            Set-Content -LiteralPath (Join-Path $caseRoot 'artifacts/ux-audit/static-result.json') -Value $Json -Encoding utf8
         }
-        $workflow | Should -Match '(?m)^  overall-gate:\s+name: Overall Gate Evaluation\r?$'
+        $summaryPath = Join-Path $caseRoot 'summary.md'
+        $saved = @{}
+        foreach ($name in 'STATIC_OUTCOME', 'HEAD_SHA', 'GITHUB_STEP_SUMMARY') {
+            $saved[$name] = [Environment]::GetEnvironmentVariable($name)
+        }
+        Push-Location $caseRoot
+        try {
+            $env:STATIC_OUTCOME = $Outcome
+            $env:HEAD_SHA = 'c' * 40
+            $env:GITHUB_STEP_SUMMARY = $summaryPath
+            $output = @(& pwsh -NoProfile -NonInteractive -File $scriptPath 2>&1) -join "`n"
+            $exitCode = $LASTEXITCODE
+        } finally {
+            Pop-Location
+            foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+        }
+
+        $exitCode | Should -Be $Exit -Because "$Case`: $output"
+        $output | Should -Match "static only\): $Code\."
+        $summary = Get-Content -LiteralPath $summaryPath -Raw
+        $summary | Should -Match "\*\*Code:\*\* $Code"
+        $summary | Should -Match ([regex]::Escape("``$('c' * 40)``"))
+        $summary | Should -Match 'not a UX or designer review and implies no designer approval'
+        $summary | Should -Not -Match 'SIGNED_OFF|signed off'
+        if ($Case -eq 'finding') {
+            $summary | Should -Match ([regex]::Escape('- hardcoded-color at Page.xaml:3: Use a theme brush'))
+        }
     }
 
     It 'posts the verifier result code from the overall gate job' {

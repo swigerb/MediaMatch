@@ -278,8 +278,9 @@ records a session baseline so pre-existing dirty files are not falsely attribute
 Interactive controls require an explicit `AutomationProperties.Name` or `LabeledBy` under the
 MediaMatch review policy, even when they contain visible text. The static pass cannot verify
 resolved bindings, accessibility peer behavior, contrast, or the live focus order.
-Session-end review starts a detached `copilot` reviewer automatically when UI files change.
-Set `MEDIAMATCH_UX_REVIEWER=0` to disable that model-backed pass. A live UI pass additionally
+Session-end review records the deterministic result when UI files change. The model-backed
+`copilot` reviewer runs only when `MEDIAMATCH_UX_REVIEWER=1` is set; any other value, or none,
+skips it. A live UI pass additionally
 requires `MEDIAMATCH_UX_TARGET=sandbox` and an explicitly authorized disposable Sandbox;
 otherwise shell access is denied, WinApp CLI checks remain **BLOCKED / not verified**, and no
 MediaMatch process is launched by the hook worker. The reviewer retains its agent tool allowlist;
