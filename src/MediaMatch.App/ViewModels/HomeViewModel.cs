@@ -3017,7 +3017,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 exactPreview.Identity is null ||
                 string.IsNullOrWhiteSpace(exactPreview.NewPath))
             {
-                var error = exactPreview.Warnings.FirstOrDefault() is { } warning
+                var error = SafeNamingAdjustment.FirstBlockingWarning(exactPreview.Warnings) is { } warning
                     ? DisplayWarning(warning) : UiText.Get("HomeNoExactMatch");
                 StatusMessage = UiText.Format("HomeIdPreviewFailed", error);
                 _notificationService?.ShowError(StatusMessage);
@@ -3360,8 +3360,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         var updatedUnit = UnitItems(validated.Plan, replacement).ToList();
         if (updatedUnit.Any(item => !item.Success))
         {
-            var warning = updatedUnit.SelectMany(item => item.Warnings)
-                .FirstOrDefault(value => !SafeNamingAdjustment.IsAdjustment(value));
+            var warning = SafeNamingAdjustment.FirstBlockingWarning(
+                updatedUnit.SelectMany(item => item.Warnings));
             StatusMessage = UiText.Format("HomeDestinationReview",
                 warning is null ? UiText.Get("HomeResolveConflict") : DisplayWarning(warning));
             _notificationService?.ShowError(StatusMessage);

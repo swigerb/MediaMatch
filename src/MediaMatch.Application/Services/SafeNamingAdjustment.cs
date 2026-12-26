@@ -23,6 +23,13 @@ public static class SafeNamingAdjustment
         TryParse(message, out _, out _, out _);
 
     /// <summary>
+    /// Returns the first warning that is not a safe naming adjustment, or null when there is none.
+    /// Failures append their reason after any notes, so this is the warning that explains a failure.
+    /// </summary>
+    public static string? FirstBlockingWarning(IEnumerable<string>? warnings) =>
+        warnings?.FirstOrDefault(warning => !IsAdjustment(warning));
+
+    /// <summary>
     /// Parses a diagnostic produced by <see cref="Format"/>. The field must be a known name and
     /// the adjusted value must be the sanitized original, so errors that quote similar text do not match.
     /// </summary>
