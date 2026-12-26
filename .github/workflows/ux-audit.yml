@@ -117,15 +117,18 @@ jobs:
         with:
           version: v0.8.0
 
-      - name: Restore MediaMatch
+      - name: Restore unpackaged capture app
         shell: pwsh
         run: |
-          dotnet restore MediaMatch.slnx --source https://api.nuget.org/v3/index.json
+          dotnet restore src/MediaMatch.App/MediaMatch.App.csproj -p:MediaMatchUxCapture=true `
+            -p:Platform=x64 -r win-x64 --source https://api.nuget.org/v3/index.json
 
-      - name: Build Windows GUI (Release x64)
+      - name: Build unpackaged capture app (Release x64)
+        id: build
         shell: pwsh
         run: |
-          dotnet build src/MediaMatch.App/MediaMatch.App.csproj --no-restore -c Release -p:Platform=x64 -r win-x64
+          dotnet build src/MediaMatch.App/MediaMatch.App.csproj --no-restore -c Release `
+            -p:MediaMatchUxCapture=true -p:Platform=x64 -r win-x64 -o artifacts/ux-app
 
       - name: Collect changed UI files
         shell: pwsh
@@ -153,14 +156,14 @@ jobs:
 
       - name: Capture Light and Dark UI evidence
         id: capture
-        if: always()
+        if: always() && steps.build.outcome == 'success'
         continue-on-error: true
         shell: pwsh
         env:
           WINAPP_UI_WORKFLOW_ID: ${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           & .github/hooks/scripts/ux-audit-ci-capture.ps1 `
-            -Project src/MediaMatch.App/MediaMatch.App.csproj `
+            -AppPath artifacts/ux-app/MediaMatch.App.exe `
             -ArtifactDirectory artifacts/ux-audit `
             -StaticResult artifacts/ux-audit/static-result.json
 
