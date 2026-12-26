@@ -129,6 +129,10 @@ public sealed class RenamePreviewServiceTests
     [InlineData("Fate/Zero", "{n}", "Fate-Zero")]
     [InlineData("Name. ", "{n}", "Name")]
     [InlineData("Bad:Name?*", "{n}", "Bad-Name--")]
+    [InlineData("Dexter: Resurrection", "{n}", "Dexter Resurrection")]
+    [InlineData("Title : Part Two", "{n}", "Title Part Two")]
+    [InlineData("Countdown 12:30", "{n}", "Countdown 12-30")]
+    [InlineData("Ends With:", "{n}", "Ends With")]
     public async Task PreviewPlanAsync_MetadataNameRequiringSanitization_ProducesContainedName(
         string metadataName,
         string pattern,
@@ -758,7 +762,7 @@ public sealed class RenamePreviewServiceTests
             preview.Success.Should().BeTrue();
             preview.Identity!.ProviderId.Should().Be("42");
             preview.Identity.Title.Should().Be("Dune: Exact");
-            preview.NewPath.Should().EndWith("Dune- Exact (2021).mkv");
+            preview.NewPath.Should().EndWith("Dune Exact (2021).mkv");
             preview.Candidates.Should().ContainSingle();
             provider.Verify(
                 candidate => candidate.SearchAsync(
@@ -891,6 +895,49 @@ public sealed class RenamePreviewServiceTests
     }
 
     [Fact]
+    public async Task PreviewPlanAsync_SeriesNameWithTitleColon_DropsColonInFolderAndFileWithoutBlockingSelection()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_colon_preview_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Dexter.Resurrection.S02E09.1080p.x265-ELiTE.mkv");
+            await File.WriteAllTextAsync(source, "original");
+            _pipeline
+                .Setup(p => p.ProcessAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MatchResult(
+                    MediaType.TvSeries,
+                    0.95f,
+                    "TVmaze",
+                    Episode: new Episode(
+                        "Dexter: Resurrection",
+                        2,
+                        9,
+                        "Credit Where Credit Is Due")));
+
+            var plan = await CreateService().PreviewPlanAsync(
+                [source],
+                "{n}/Season {s00}/{n} - {s00e00} - {t}",
+                root,
+                RenameAction.Move);
+
+            plan.Items.Should().ContainSingle();
+            plan.Items[0].Success.Should().BeTrue();
+            plan.Items[0].NewPath.Should().Be(Path.Combine(
+                root,
+                "Dexter Resurrection",
+                "Season 02",
+                "Dexter Resurrection - S02E09 - Credit Where Credit Is Due.mkv"));
+            // A warning would leave the row unchecked after Match, so a corrected
+            // title separator stays silent like other plain character replacements.
+            plan.Items[0].Warnings.Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void SanitizedBindings_UnknownToken_WarnsWithGenericPhrasingWithoutBraces()
     {
         var wrapperType = typeof(RenamePreviewService).Assembly
@@ -939,7 +986,7 @@ public sealed class RenamePreviewServiceTests
             plan.Items.Should().ContainSingle();
             plan.Items[0].Success.Should().BeTrue();
             Path.GetDirectoryName(plan.Items[0].NewPath).Should().Be(root);
-            Path.GetFileName(plan.Items[0].NewPath).Should().Be("Fate-Zero- ---.mkv");
+            Path.GetFileName(plan.Items[0].NewPath).Should().Be("Fate-Zero ---.mkv");
         }
         finally
         {

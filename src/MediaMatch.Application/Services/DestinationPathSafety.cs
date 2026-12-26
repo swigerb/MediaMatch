@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace MediaMatch.Application.Services;
@@ -29,9 +30,7 @@ internal static partial class DestinationPathSafety
         var containsPathSeparator =
             value.Contains('/') ||
             value.Contains('\\');
-        var chars = value.Select(ch =>
-            ch < 32 || InvalidSegmentCharacters.Contains(ch) ? '-' : ch).ToArray();
-        var sanitized = new string(chars).TrimEnd(' ', '.');
+        var sanitized = ReplaceInvalidCharacters(value).TrimEnd(' ', '.');
         if (string.IsNullOrWhiteSpace(sanitized))
         {
             sanitized = "_";
@@ -52,6 +51,30 @@ internal static partial class DestinationPathSafety
             trimmedTrailingPathSyntax ||
             containsPathSeparator;
         return sanitized;
+    }
+
+    // A title separator colon ("Dexter: Resurrection") is dropped so the name reads
+    // "Dexter Resurrection"; any other colon ("12:30") becomes a dash.
+    private static string ReplaceInvalidCharacters(string value)
+    {
+        var builder = new StringBuilder(value.Length);
+        for (var index = 0; index < value.Length; index++)
+        {
+            var ch = value[index];
+            if (ch == ':' &&
+                (index == value.Length - 1 || char.IsWhiteSpace(value[index + 1])))
+            {
+                if (index < value.Length - 1 &&
+                    builder.Length > 0 &&
+                    char.IsWhiteSpace(builder[^1]))
+                    builder.Length--;
+                continue;
+            }
+
+            builder.Append(ch < 32 || InvalidSegmentCharacters.Contains(ch) ? '-' : ch);
+        }
+
+        return builder.ToString();
     }
 
     public static bool TryCreateDestination(
