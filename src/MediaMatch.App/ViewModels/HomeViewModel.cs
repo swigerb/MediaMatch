@@ -364,6 +364,9 @@ public enum HomeWorkflowSeverity
 /// </summary>
 public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 {
+    private const string UnitConflictWarning = "The reviewed unit has a destination conflict.";
+    private const string UnitNotValidatedWarning = "The reviewed unit could not be validated.";
+    private const string MissingSourcePrefix = "Reviewed source is missing: ";
     private readonly IBatchOperationService? _batchService;
     private readonly IUndoService? _undoService;
     private readonly IRenameAuditLog? _auditLog;
@@ -2780,18 +2783,25 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         return plan with { Items = ordered };
     }
 
+    // Companion names follow their primary, so a companion row edits the primary's name.
     [RelayCommand(CanExecute = nameof(CanResolveReviewedConflict))]
     private async Task EditDestinationFileNameAsync(FileItemViewModel? row)
     {
-        if (!CanStart || row is null || !CanResolveReviewedConflict(row)) return;
+        if (!CanStart || row is null || !CanResolveReviewedConflict(row) ||
+            FindPrimaryRow(row) is not { } primaryRow)
+        {
+            return;
+        }
+
         var review = _review;
         var fileName = DestinationFileNameEditor is not null
-            ? await DestinationFileNameEditor(row)
-            : await PromptForDestinationFileNameAsync(row);
+            ? await DestinationFileNameEditor(primaryRow)
+            : await PromptForDestinationFileNameAsync(primaryRow);
         if (fileName is not null && ReferenceEquals(_review, review))
-            UpdateReviewedDestination(row, fileName, row.PreviewDestinationFolder);
+            UpdateReviewedDestination(primaryRow, fileName, primaryRow.PreviewDestinationFolder);
     }
 
+    // The whole unit moves; each companion keeps its own suffix after the primary's name.
     [RelayCommand(CanExecute = nameof(CanResolveReviewedConflict))]
     private async Task ChooseDestinationFolderAsync(FileItemViewModel? row)
     {
@@ -2800,9 +2810,18 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         var folder = DestinationFolderSelector is not null
             ? await DestinationFolderSelector(row)
             : await PromptForDestinationFolderAsync(row);
-        if (folder is not null && ReferenceEquals(_review, review))
-            UpdateReviewedDestination(row, row.PreviewDestinationFileName, folder);
+        if (folder is not null && ReferenceEquals(_review, review) &&
+            FindPrimaryRow(row) is { } primaryRow)
+        {
+            UpdateReviewedDestination(primaryRow, primaryRow.PreviewDestinationFileName, folder);
+        }
     }
+
+    private FileItemViewModel? FindPrimaryRow(FileItemViewModel row) =>
+        TryResolveRecoveryTarget(row, out var primary)
+            ? MatchedFiles.FirstOrDefault(candidate =>
+                PathsReferToSameLocation(candidate.FilePath, primary.OriginalPath))
+            : null;
 
     [RelayCommand(CanExecute = nameof(CanResolveReviewedConflict))]
     private void SkipReviewedUnit(FileItemViewModel? row)
@@ -3521,7 +3540,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         return $"{size ?? UiText.Get("HomeSizeUnavailable")} · {resolution}";
     }
 
-    /// <summary>Replaces one reviewed destination safely and resets approval for its full unit.</summary>
+    /// <summary>
+    /// Replaces a unit primary's reviewed destination safely and resets approval for its full unit.
+    /// Companion rows are rejected: each companion follows the primary under its own suffixed name.
+    /// </summary>
     public bool UpdateReviewedDestination(
         FileItemViewModel row,
         string fileName,
@@ -3530,6 +3552,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         ArgumentNullException.ThrowIfNull(row);
         if (!CanStart || _review is not { } review ||
             !TryResolveRecoveryTarget(row, out var primary) ||
+            !PathsReferToSameLocation(primary.OriginalPath, row.FilePath) ||
             primary.Identity is null)
         {
             return false;
@@ -3567,7 +3590,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         var validated = ValidatePlanSafety(updatedPlan);
         _review = review with { Plan = validated.Plan };
         RefreshPreviewRows(validated.Plan, resetPaths);
-        var updatedUnit = UnitItems(validated.Plan, replacement).ToList();
+        // A unit placeholder only points at a sibling, so report the error of the row that owns it.
+        var updatedUnit = UnitItems(validated.Plan, replacement)
+            .Select(item => item with { Warnings = item.Warnings.Where(value => !IsUnitPlaceholder(value)).ToList() })
+            .ToList();
         if (updatedUnit.Any(item => !item.Success))
         {
             var warning = updatedUnit.SelectMany(item => item.Warnings).FirstOrDefault();
@@ -3591,7 +3617,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         string? folder = null)
     {
         if (_review is not { } review ||
-            !TryResolveRecoveryTarget(row, out var primary))
+            !TryResolveRecoveryTarget(row, out var primary) ||
+            !PathsReferToSameLocation(primary.OriginalPath, row.FilePath))
         {
             return UiText.Get("HomeDestinationUnavailable");
         }
@@ -3627,15 +3654,16 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
         return warning switch
         {
-            "The reviewed unit has a destination conflict." => UiText.Get("HomeUnitConflict"),
+            UnitConflictWarning => UiText.Get("HomeUnitConflict"),
             "Destination paths must be absolute." => UiText.Get("HomeAbsolutePaths"),
             "Enter a destination filename." => UiText.Get("HomeEnterFilename"),
             "Use only a filename, not a path." => UiText.Get("HomeFilenameOnly"),
             "Choose a valid destination folder." => UiText.Get("HomeValidFolder"),
             "Destination is required." => UiText.Get("HomeDestinationRequired"),
             "Pattern produced an empty destination filename." => UiText.Get("HomeEmptyFilename"),
-            "The reviewed unit could not be validated." => UiText.Get("HomeUnitNotValidated"),
-            "The reviewed unit could not be applied." => UiText.Get("HomeUnitNotApplied"),
+            UnitNotValidatedWarning => UiText.Get("HomeUnitNotValidated"),
+            "The reviewed unit could not be applied." or
+            "Skipped because plan preflight failed." => UiText.Get("HomeUnitNotApplied"),
             _ => ExpressionEditorViewModel.LocalizeDiagnostic(warning)
         };
     }
@@ -3664,13 +3692,16 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         {
             Items = plan.Items
                 .Select(item => IsSameUnit(plan, item, primary)
-                    ? item with
-                    {
-                        Warnings = item.Warnings.Append(warning).ToArray(),
-                        Success = false
-                    }
+                    ? WithValidationFailure(item, ReferenceEquals(item, primary) ? warning : UnitConflictWarning)
                     : item)
                 .ToList()
+        };
+
+    private static FileOrganizationResult WithValidationFailure(FileOrganizationResult item, string warning) =>
+        item with
+        {
+            Warnings = item.Warnings.Contains(warning) ? item.Warnings : item.Warnings.Append(warning).ToArray(),
+            Success = false
         };
 
     private static IReadOnlySet<string> UnitPaths(
@@ -3710,10 +3741,16 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             comparer);
     }
 
+    private static bool IsUnitPlaceholder(string warning) =>
+        warning is UnitConflictWarning or UnitNotValidatedWarning;
+
+    // Validation results are recomputed for every replacement; companions copy what remains.
     private static IReadOnlyList<string> RemoveSafetyWarnings(
         IReadOnlyList<string> warnings) =>
         warnings
             .Where(warning =>
+                !IsUnitPlaceholder(warning) &&
+                !warning.StartsWith(MissingSourcePrefix, StringComparison.Ordinal) &&
                 !warning.Contains("Destination", StringComparison.OrdinalIgnoreCase) &&
                 !warning.Contains("conflict", StringComparison.OrdinalIgnoreCase) &&
                 !warning.Contains("preflight", StringComparison.OrdinalIgnoreCase) &&
@@ -3737,7 +3774,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         foreach (var item in ready)
         {
             if (!File.Exists(item.OriginalPath))
-                errors[item.OriginalPath] = $"Reviewed source is missing: {item.OriginalPath}";
+                errors[item.OriginalPath] = MissingSourcePrefix + item.OriginalPath;
             else if (item.ConflictResolution == ConflictResolution.Replace &&
                 (string.IsNullOrWhiteSpace(item.ExistingDestinationSha256) ||
                  string.IsNullOrWhiteSpace(item.ReviewedSourceSha256) ||
@@ -3787,56 +3824,23 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         if (errors.Count == 0)
             return (plan, false);
 
-        var failedUnits = plan.Items
-            .Where(item => errors.ContainsKey(item.OriginalPath))
-            .SelectMany(item => errors.Keys
-                .Select(errorPath => plan.Items.First(candidate =>
-                    string.Equals(
-                        candidate.OriginalPath,
-                        errorPath,
-                        OperatingSystem.IsWindows()
-                            ? StringComparison.OrdinalIgnoreCase
-                            : StringComparison.Ordinal)))
-                .Where(errorItem => IsSameUnit(plan, item, errorItem)))
-            .Select(item => item.UnitId)
-            .ToHashSet();
-        var failedPaths = new HashSet<string>(
-            plan.Items
-                .Where(item =>
-                    errors.ContainsKey(item.OriginalPath) ||
-                    item.UnitId != Guid.Empty && failedUnits.Contains(item.UnitId))
-                .Select(item => item.OriginalPath),
-            OperatingSystem.IsWindows()
-                ? StringComparer.OrdinalIgnoreCase
-                : StringComparer.Ordinal);
+        // Block the whole unit, but only the affected row owns its error. Siblings report a
+        // destination conflict only when the unit has one; a missing source is not one.
+        var unitWarnings = plan.Items
+            .Where(item => item.UnitId != Guid.Empty && errors.ContainsKey(item.OriginalPath))
+            .GroupBy(item => item.UnitId)
+            .ToDictionary(
+                unit => unit.Key,
+                unit => unit.All(item =>
+                    errors[item.OriginalPath].StartsWith(MissingSourcePrefix, StringComparison.Ordinal))
+                    ? UnitNotValidatedWarning
+                    : UnitConflictWarning);
         var validated = plan.Items
             .Select(item =>
-            {
-                if (!failedPaths.Contains(item.OriginalPath))
-                    return item;
-
-                var warning = errors.TryGetValue(item.OriginalPath, out var direct)
-                    ? direct
-                    : errors
-                        .Where(entry => plan.Items.Any(candidate =>
-                            string.Equals(
-                                candidate.OriginalPath,
-                                entry.Key,
-                                OperatingSystem.IsWindows()
-                                    ? StringComparison.OrdinalIgnoreCase
-                                    : StringComparison.Ordinal) &&
-                            IsSameUnit(plan, item, candidate)))
-                        .Select(entry => entry.Value)
-                        .FirstOrDefault()
-                        ?? "The reviewed unit has a destination conflict.";
-                return item with
-                {
-                    Warnings = item.Warnings.Contains(warning)
-                        ? item.Warnings
-                        : item.Warnings.Append(warning).ToArray(),
-                    Success = false
-                };
-            })
+                errors.TryGetValue(item.OriginalPath, out var warning) ||
+                unitWarnings.TryGetValue(item.UnitId, out warning)
+                    ? WithValidationFailure(item, warning)
+                    : item)
             .ToList();
         return (plan with { Items = validated }, true);
     }
@@ -4233,18 +4237,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             }
 
             if (job.Status == BatchStatus.Failed || job.FailedCount > 0)
-            {
-                var failedPaths = job.Files
-                    .Where(file => file.Status == BatchFileStatus.Failed)
-                    .Select(file => file.FilePath)
-                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                MarkPlanRowsFailed(
-                    approvedPlan,
-                    failedPaths,
-                    job.Files
-                        .FirstOrDefault(file => failedPaths.Contains(file.FilePath))
-                        ?.Error ?? (testPlan ? "The reviewed unit could not be validated." : "The reviewed unit could not be applied."));
-            }
+                MarkPlanRowsFailed(approvedPlan, job.Files);
 
             if (approvedPlan.Action == RenameAction.Test)
             {
@@ -4293,10 +4286,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         catch (Exception ex)
         {
             failedApplication = true;
-            MarkPlanRowsFailed(
-                approvedPlan,
-                new HashSet<string>(StringComparer.OrdinalIgnoreCase),
-                ex.Message);
+            MarkPlanRowsFailed(approvedPlan, []);
             _logger.LogError(ex, "Batch {Action} failed", approvedPlan.Action);
             StatusMessage = testPlan ? UiText.Format("HomeTestError", ex.Message) : UiText.Format("HomeRenameError", ex.Message);
             _notificationService?.ShowError(StatusMessage);
@@ -4348,21 +4338,20 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private void MarkPlanRowsFailed(
         FileOrganizationPlan plan,
-        IReadOnlySet<string> failedPaths,
-        string error)
+        IReadOnlyList<BatchFileItem> files)
     {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var errors = files.Where(file => file.Status == BatchFileStatus.Failed)
+            .ToDictionary(file => file.FilePath, file => file.Error, comparer);
+        var unitError = plan.Action == RenameAction.Test
+            ? UnitNotValidatedWarning
+            : "The reviewed unit could not be applied.";
         var failedItems = plan.Items
-            .Where(item =>
-                failedPaths.Count == 0 ||
-                failedPaths.Contains(item.OriginalPath))
+            .Where(item => errors.Count == 0 || errors.ContainsKey(item.OriginalPath))
             .ToList();
         foreach (var row in MatchedFiles)
         {
-            var planItem = plan.Items.FirstOrDefault(item =>
-                string.Equals(
-                    item.OriginalPath,
-                    row.FilePath,
-                    StringComparison.OrdinalIgnoreCase));
+            var planItem = plan.Items.FirstOrDefault(item => comparer.Equals(item.OriginalPath, row.FilePath));
             if (planItem is null ||
                 !failedItems.Any(failed =>
                     IsSameUnit(plan, planItem, failed)))
@@ -4371,16 +4360,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             }
 
             row.UpdateFromPreview(
-                planItem with
-                {
-                    Success = false,
-                    Warnings = planItem.Warnings.Append(error).ToArray()
-                },
-                OriginalFiles.FirstOrDefault(source =>
-                    string.Equals(
-                        source.FilePath,
-                        row.FilePath,
-                        StringComparison.OrdinalIgnoreCase)),
+                WithValidationFailure(planItem, errors.GetValueOrDefault(planItem.OriginalPath) ?? unitError),
+                OriginalFiles.FirstOrDefault(source => comparer.Equals(source.FilePath, row.FilePath)),
                 row.CanMatchByProviderId,
                 resetSelection: true,
                 action: plan.Action);
