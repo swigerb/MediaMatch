@@ -67,6 +67,52 @@ public sealed class HomeWorkflowStateTests
         guidance.Message.Should().Contain("Tick at least one reviewed row");
     }
 
+    [Theory]
+    [InlineData(RenameAction.Copy, 1, 1, 4, 0, 0, 0, 0,
+        "Ready to Copy 1 file · 1 valid unchecked · 4 conflicts need review")]
+    [InlineData(RenameAction.Move, 0, 0, 0, 0, 0, 0, 0, "Ready to Move 0 files")]
+    [InlineData(RenameAction.Hardlink, 2, 0, 1, 1, 3, 4, 5,
+        "Ready to Hardlink 2 files · 1 conflict needs review · 1 file needs review · " +
+        "3 skipped · 4 already organized · 5 completed")]
+    [InlineData(RenameAction.Symlink, 1, 0, 0, 2, 0, 0, 0, "Ready to Symlink 1 file · 2 files need review")]
+    [InlineData(RenameAction.Test, 3, 0, 0, 0, 0, 0, 0, "Ready to Apply 3 files")]
+    public void ApplyScope_Describe_LeadsWithCheckedRowsThenNamesEveryExclusion(
+        RenameAction action,
+        int isChecked,
+        int validUnchecked,
+        int conflicts,
+        int otherNeedsReview,
+        int skipped,
+        int alreadyOrganized,
+        int completed,
+        string expected)
+    {
+        var scope = new HomeApplyScope(
+            isChecked, validUnchecked, conflicts, otherNeedsReview, skipped, alreadyOrganized, completed);
+
+        scope.Describe(action).Should().Be(expected);
+        scope.Ready.Should().Be(isChecked + validUnchecked);
+        scope.NeedsReview.Should().Be(conflicts + otherNeedsReview);
+    }
+
+    [Fact]
+    public void GetGuidance_WithApplyScope_PrefixesTheSharedSummary()
+    {
+        const string summary = "Ready to Copy 1 file · 1 valid unchecked";
+
+        var guidance = HomeWorkflowState.GetGuidance(
+            fileCount: 2,
+            matchedCount: 2,
+            selectedReviewedFileCount: 1,
+            isProcessing: false,
+            hasApprovedPlan: true,
+            isActionAvailable: true,
+            applyScopeSummary: summary);
+
+        guidance.Title.Should().Be("Step 4 of 4: Apply");
+        guidance.Message.Should().Be($"{summary}. Apply will use the exact reviewed plan.");
+    }
+
     [Fact]
     public void GetGuidance_WithNoFiles_ProvidesScreenReaderFriendlyFirstStep()
     {

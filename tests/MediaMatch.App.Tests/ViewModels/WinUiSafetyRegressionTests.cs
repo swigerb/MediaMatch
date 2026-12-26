@@ -505,6 +505,7 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("!IsLoaded")
             .And.Contain("ViewModel.IsProcessing")
             .And.Contain("ViewModel.PairedReviewRows.FirstOrDefault(")
+            .And.Contain("if (ViewModel.VisiblePairedReviewRows.Contains(row))")
             .And.Contain("PairedReviewList.ScrollIntoView(row)")
             .And.Contain("PairedReviewList.ContainerFromItem(row)")
             .And.Contain("ReferenceEquals(item.Content, row)")
@@ -2958,8 +2959,47 @@ public sealed class WinUiSafetyRegressionTests
         xaml.Should().Contain("Tag=\"source\"");
         xaml.Should().Contain("Tag=\"review\"");
         xaml.Should().Contain(
-            "ItemsSource=\"{x:Bind ViewModel.PairedReviewRows, Mode=OneWay}\"");
+            "ItemsSource=\"{x:Bind ViewModel.VisiblePairedReviewRows, Mode=OneWay}\"");
         xaml.Split("AutomationProperties.AutomationId=\"PairedReviewList\"").Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void HomePage_ReviewFiltersAreNamedKeyboardChipsThatOnlyChangeVisibleRows()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var filters = document.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "ReviewFilters");
+
+        filters.Ancestors().Should().Contain(element =>
+            (string?)element.Attribute(xamlNamespace + "Name") == "RenameModeSummary",
+            "the fixed Rename rows above the list already reserve this height");
+        ((string?)filters.Attribute("Visibility")).Should().Be(
+            "{x:Bind ViewModel.HasReviewRows, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+        ((string?)filters.Attribute("AutomationProperties.Name")).Should().NotBeNullOrWhiteSpace();
+        var chips = filters.Descendants().Where(element => element.Name.LocalName == "ToggleButton").ToList();
+        chips.Select(chip => (string?)chip.Attribute("Tag")).Should().Equal(Enum.GetNames<ReviewRowFilter>());
+        foreach (var chip in chips)
+        {
+            var filter = (string)chip.Attribute("Tag")!;
+            var stem = filter.EndsWith("Review", StringComparison.Ordinal) ? filter : filter + "Review";
+            ((string?)chip.Attribute("IsChecked")).Should().Be($"{{x:Bind ViewModel.Is{stem}Filter, Mode=OneWay}}");
+            ((string?)chip.Attribute("Content")).Should().Be($"{{x:Bind ViewModel.{stem}FilterLabel, Mode=OneWay}}");
+            ((string?)chip.Attribute("AutomationProperties.Name")).Should().Be((string?)chip.Attribute("Content"));
+            ((string?)chip.Attribute("AutomationProperties.HelpText")).Should().Contain("Apply still uses every checked row");
+            ((string?)chip.Attribute("Click")).Should().Be("ReviewFilterChip_Click");
+        }
+
+        codeBehind.Should().Match("*ViewModel.SetReviewRowFilter(filter);*" +
+            "ReviewFilterAllChip.IsChecked = ViewModel.IsAllReviewFilter;*" +
+            "ReviewFilterReadyChip.IsChecked = ViewModel.IsReadyReviewFilter;*" +
+            "ReviewFilterNeedsReviewChip.IsChecked = ViewModel.IsNeedsReviewFilter;*");
+        var empty = document.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "ReviewFilterEmptyText");
+        ((string?)empty.Attribute("Visibility")).Should().Be(
+            "{x:Bind ViewModel.ShowEmptyReviewFilter, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+        ((string?)empty.Attribute("Foreground")).Should().StartWith("{ThemeResource ");
     }
 
     [Fact]

@@ -721,11 +721,12 @@
         </StackPanel>
         </Grid>
 
-        <!-- Compact active match mode pill. -->
+        <!-- Compact active match mode pill and review row filters. -->
         <Grid
             x:Name="RenameModeSummary"
             Grid.Row="5"
             Margin="0,8,0,0">
+        <StackPanel x:Name="RenameModeSummaryContent" Spacing="8">
         <Border
             x:Name="MatchModeBannerBackground"
             Padding="10,5"
@@ -757,6 +758,56 @@
                 </StackPanel>
             </Grid>
         </Border>
+
+        <!-- Filters change only the visible rows. Selection and Apply always use the whole plan. -->
+        <ScrollViewer
+            x:Uid="HomePageReviewFiltersScrollViewer"
+            x:Name="ReviewFilters"
+            HorizontalScrollBarVisibility="Auto"
+            HorizontalScrollMode="Enabled"
+            VerticalScrollBarVisibility="Disabled"
+            VerticalScrollMode="Disabled"
+            ZoomMode="Disabled"
+            Visibility="{x:Bind ViewModel.HasReviewRows, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+            AutomationProperties.Name="Review row filters"
+            AutomationProperties.AutomationId="ReviewFilters">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <ToggleButton
+                    x:Uid="HomePageReviewFilterAllChip"
+                    x:Name="ReviewFilterAllChip"
+                    Tag="All"
+                    Content="{x:Bind ViewModel.AllReviewFilterLabel, Mode=OneWay}"
+                    IsChecked="{x:Bind ViewModel.IsAllReviewFilter, Mode=OneWay}"
+                    Click="ReviewFilterChip_Click"
+                    ToolTipService.ToolTip="Show every row. Apply still uses every checked row."
+                    AutomationProperties.Name="{x:Bind ViewModel.AllReviewFilterLabel, Mode=OneWay}"
+                    AutomationProperties.HelpText="Show every row. Apply still uses every checked row."
+                    AutomationProperties.AutomationId="ReviewFilterAllChip" />
+                <ToggleButton
+                    x:Uid="HomePageReviewFilterReadyChip"
+                    x:Name="ReviewFilterReadyChip"
+                    Tag="Ready"
+                    Content="{x:Bind ViewModel.ReadyReviewFilterLabel, Mode=OneWay}"
+                    IsChecked="{x:Bind ViewModel.IsReadyReviewFilter, Mode=OneWay}"
+                    Click="ReviewFilterChip_Click"
+                    ToolTipService.ToolTip="Show only valid rows. Apply still uses every checked row."
+                    AutomationProperties.Name="{x:Bind ViewModel.ReadyReviewFilterLabel, Mode=OneWay}"
+                    AutomationProperties.HelpText="Show only valid rows. Apply still uses every checked row."
+                    AutomationProperties.AutomationId="ReviewFilterReadyChip" />
+                <ToggleButton
+                    x:Uid="HomePageReviewFilterNeedsReviewChip"
+                    x:Name="ReviewFilterNeedsReviewChip"
+                    Tag="NeedsReview"
+                    Content="{x:Bind ViewModel.NeedsReviewFilterLabel, Mode=OneWay}"
+                    IsChecked="{x:Bind ViewModel.IsNeedsReviewFilter, Mode=OneWay}"
+                    Click="ReviewFilterChip_Click"
+                    ToolTipService.ToolTip="Show only rows that need review. Apply still uses every checked row."
+                    AutomationProperties.Name="{x:Bind ViewModel.NeedsReviewFilterLabel, Mode=OneWay}"
+                    AutomationProperties.HelpText="Show only rows that need review. Apply still uses every checked row."
+                    AutomationProperties.AutomationId="ReviewFilterNeedsReviewChip" />
+            </StackPanel>
+        </ScrollViewer>
+        </StackPanel>
         </Grid>
 
         <!-- Rename mode uses one virtualized source/review row collection and one scroll owner. -->
@@ -910,7 +961,7 @@
                     <ListView
                         x:Uid="HomePagePairedReviewList"
                         x:Name="PairedReviewList"
-                        ItemsSource="{x:Bind ViewModel.PairedReviewRows, Mode=OneWay}"
+                        ItemsSource="{x:Bind ViewModel.VisiblePairedReviewRows, Mode=OneWay}"
                         SelectionMode="None"
                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                         ScrollViewer.HorizontalScrollMode="Disabled"
@@ -1359,6 +1410,19 @@
                             </DataTemplate>
                         </ListView.ItemTemplate>
                     </ListView>
+
+                    <TextBlock
+                        x:Name="ReviewFilterEmptyText"
+                        Margin="24"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        IsHitTestVisible="False"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="{x:Bind ViewModel.ReviewFilterEmptyMessage, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.ShowEmptyReviewFilter, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                        AutomationProperties.AutomationId="ReviewFilterEmptyText" />
                 </Grid>
             </Border>
         </Grid>

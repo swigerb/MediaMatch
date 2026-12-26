@@ -82,13 +82,13 @@ public sealed class V5MatchAllGuidanceRegressionTests
             .Which.Should().Equal(fixture.SourcePaths[0], fixture.SourcePaths[2]);
         AssertMatchHelp(
             "Step 4 of 4: Apply",
-            "2 reviewed rows selected. Apply will use the exact reviewed plan.",
+            "Ready to Move 2 files. Apply will use the exact reviewed plan.",
             canMatch: true);
 
         viewModel.SetReviewedFilesSelected(false);
         AssertMatchHelp(
             "Step 3 of 4: Review",
-            "Tick at least one reviewed row to enable Apply.",
+            "Ready to Move 0 files · 2 valid unchecked. Tick at least one reviewed row to enable Apply.",
             canMatch: true);
 
         // The Match button's tooltip and HelpText are one-way x:Bind targets of WorkflowGuidance.

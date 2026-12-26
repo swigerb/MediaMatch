@@ -1623,17 +1623,92 @@
   <data name="HomeApplyButton" xml:space="preserve">
     <value>Anwenden ({0})</value>
   </data>
+  <data name="HomeScopeReadyMoveOne" xml:space="preserve">
+    <value>Bereit zum Verschieben: 1 Datei</value>
+  </data>
+  <data name="HomeScopeReadyMoveMany" xml:space="preserve">
+    <value>Bereit zum Verschieben: {0} Dateien</value>
+  </data>
+  <data name="HomeScopeReadyCopyOne" xml:space="preserve">
+    <value>Bereit zum Kopieren: 1 Datei</value>
+  </data>
+  <data name="HomeScopeReadyCopyMany" xml:space="preserve">
+    <value>Bereit zum Kopieren: {0} Dateien</value>
+  </data>
+  <data name="HomeScopeReadyHardlinkOne" xml:space="preserve">
+    <value>Bereit für Hardlink: 1 Datei</value>
+  </data>
+  <data name="HomeScopeReadyHardlinkMany" xml:space="preserve">
+    <value>Bereit für Hardlink: {0} Dateien</value>
+  </data>
+  <data name="HomeScopeReadySymlinkOne" xml:space="preserve">
+    <value>Bereit für symbolischen Link: 1 Datei</value>
+  </data>
+  <data name="HomeScopeReadySymlinkMany" xml:space="preserve">
+    <value>Bereit für symbolischen Link: {0} Dateien</value>
+  </data>
+  <data name="HomeScopeReadyApplyOne" xml:space="preserve">
+    <value>Bereit zum Anwenden: 1 Datei</value>
+  </data>
+  <data name="HomeScopeReadyApplyMany" xml:space="preserve">
+    <value>Bereit zum Anwenden: {0} Dateien</value>
+  </data>
+  <data name="HomeScopeValidUnchecked" xml:space="preserve">
+    <value>Gültig, nicht markiert: {0}</value>
+  </data>
+  <data name="HomeScopeConflictOne" xml:space="preserve">
+    <value>Konflikte zu prüfen: 1</value>
+  </data>
+  <data name="HomeScopeConflictMany" xml:space="preserve">
+    <value>Konflikte zu prüfen: {0}</value>
+  </data>
+  <data name="HomeScopeReviewOne" xml:space="preserve">
+    <value>Zu überprüfen: 1</value>
+  </data>
+  <data name="HomeScopeReviewMany" xml:space="preserve">
+    <value>Zu überprüfen: {0}</value>
+  </data>
+  <data name="HomeScopeSkipped" xml:space="preserve">
+    <value>Übersprungen: {0}</value>
+  </data>
+  <data name="HomeScopeOrganized" xml:space="preserve">
+    <value>Bereits organisiert: {0}</value>
+  </data>
+  <data name="HomeScopeCompleted" xml:space="preserve">
+    <value>Abgeschlossen: {0}</value>
+  </data>
+  <data name="HomeScopeGuidance" xml:space="preserve">
+    <value>{0}. {1}</value>
+  </data>
+  <data name="HomeApplyExactPlanHint" xml:space="preserve">
+    <value>„Anwenden“ verwendet den überprüften Plan unverändert.</value>
+  </data>
+  <data name="HomeFileCountOne" xml:space="preserve">
+    <value>Quelldateien: 1</value>
+  </data>
+  <data name="HomeFileCountMany" xml:space="preserve">
+    <value>Quelldateien: {0}</value>
+  </data>
+  <data name="HomeFilterAll" xml:space="preserve">
+    <value>Alle ({0})</value>
+  </data>
+  <data name="HomeFilterReady" xml:space="preserve">
+    <value>Bereit ({0})</value>
+  </data>
+  <data name="HomeFilterNeedsReview" xml:space="preserve">
+    <value>Prüfung erforderlich ({0})</value>
+  </data>
+  <data name="HomeFilterEmptyReady" xml:space="preserve">
+    <value>Keine Zeilen sind bereit zum Anwenden.</value>
+  </data>
+  <data name="HomeFilterEmptyNeedsReview" xml:space="preserve">
+    <value>Keine Zeilen müssen überprüft werden.</value>
+  </data>
   <data name="HomeApplyFailedTitle" xml:space="preserve">
     <value>Anwenden fehlgeschlagen</value>
   </data>
-  <data name="HomeApplyManyHint" xml:space="preserve">
-    <value>{0} überprüfte Zeilen ausgewählt. „Anwenden“ verwendet den überprüften Plan unverändert.</value>
-  </data>
   <data name="HomeApplyNotStarted" xml:space="preserve">
     <value>Anwenden vor dem Start abgebrochen. Es wurden keine Dateien geändert.</value>
-  </data>
-  <data name="HomeApplyOneHint" xml:space="preserve">
-    <value>1 überprüfte Zeile ausgewählt. „Anwenden“ verwendet den überprüften Plan unverändert.</value>
   </data>
   <data name="HomeApplyPolicy" xml:space="preserve">
     <value>Ausgewählte Regel anwenden</value>
@@ -1706,9 +1781,6 @@
   </data>
   <data name="HomeClipboardComingSoon" xml:space="preserve">
     <value>Einfügen aus der Zwischenablage ist bald verfügbar.</value>
-  </data>
-  <data name="HomeCompactCounts" xml:space="preserve">
-    <value>Dateien: {0} · Zugeordnet: {1} · Ausgewählt: {2} · Zu überprüfen: {3}</value>
   </data>
   <data name="HomeCompletedCleared" xml:space="preserve">
     <value>Abgeschlossene Elemente entfernt.</value>
@@ -1868,9 +1940,6 @@
   </data>
   <data name="HomeFileActionName" xml:space="preserve">
     <value>Dateiaktion: {0}. {1}</value>
-  </data>
-  <data name="HomeFileCounts" xml:space="preserve">
-    <value>Dateien: {0} | Zugeordnet: {1} | Zum Anwenden ausgewählt: {2}/{3} | Zu überprüfen: {4}</value>
   </data>
   <data name="HomeFileGone" xml:space="preserve">
     <value>{0} befindet sich nicht mehr am angegebenen Ort.</value>
@@ -2387,6 +2456,27 @@
   </data>
   <data name="HomePageSelectAllIncludedFilesCheckBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Alle enthaltenen Dateien auswählen</value>
+  </data>
+  <data name="HomePageReviewFiltersScrollViewer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Zeilenfilter für die Überprüfung</value>
+  </data>
+  <data name="HomePageReviewFilterAllChip.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Alle Zeilen anzeigen. „Anwenden“ verwendet weiterhin alle markierten Zeilen.</value>
+  </data>
+  <data name="HomePageReviewFilterAllChip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Alle Zeilen anzeigen. „Anwenden“ verwendet weiterhin alle markierten Zeilen.</value>
+  </data>
+  <data name="HomePageReviewFilterReadyChip.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Nur gültige Zeilen anzeigen. „Anwenden“ verwendet weiterhin alle markierten Zeilen.</value>
+  </data>
+  <data name="HomePageReviewFilterReadyChip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Nur gültige Zeilen anzeigen. „Anwenden“ verwendet weiterhin alle markierten Zeilen.</value>
+  </data>
+  <data name="HomePageReviewFilterNeedsReviewChip.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Nur zu überprüfende Zeilen anzeigen. „Anwenden“ verwendet weiterhin alle markierten Zeilen.</value>
+  </data>
+  <data name="HomePageReviewFilterNeedsReviewChip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Nur zu überprüfende Zeilen anzeigen. „Anwenden“ verwendet weiterhin alle markierten Zeilen.</value>
   </data>
   <data name="HomePageSkipConflictButton.Content" xml:space="preserve">
     <value>Überspringen</value>

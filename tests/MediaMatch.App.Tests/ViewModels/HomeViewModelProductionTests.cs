@@ -589,7 +589,7 @@ public sealed class HomeViewModelProductionTests
             vm.SelectedReviewedFileCount.Should().Be(0);
             vm.CanApplyRenames.Should().BeFalse();
             vm.MatchedFiles.Should().OnlyContain(row => !row.IsSelected);
-            vm.FileCountDisplay.Should().Contain("0/0 selected for Apply");
+            vm.FileCountDisplay.Should().Be("2 source files · Ready to Copy 0 files · 2 already organized");
             vm.StatusMessage.Should().ContainEquivalentOf("already organized");
             vm.StatusMessage.Should().ContainEquivalentOf("nothing to apply");
             vm.WorkflowStepTitle.Should().Be("Already organized");
@@ -3230,8 +3230,7 @@ public sealed class HomeViewModelProductionTests
             vm.MatchedFiles[0].IsMatched.Should().BeFalse();
             vm.MatchedFiles[0].PreviewWarning.Should().Be(RenamePreviewService.AmbiguousSelectionWarning)
                 .And.Contain("Ambiguous");
-            vm.FileCountDisplay.Should().EndWith(
-                " | 0 matched | 0/0 selected for Apply | 1 needs review");
+            vm.FileCountDisplay.Should().Be("1 source file · Ready to Move 0 files · 1 file needs review");
             vm.WorkflowStepTitle.Should().Be("1 file needs a match");
             vm.WorkflowGuidance.Should().Be("Use Choose match on each flagged row to preview its new name.");
             vm.WorkflowSeverity.Should().Be(HomeWorkflowSeverity.Warning);
@@ -3726,6 +3725,124 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
+    public async Task ReviewFilters_TriageEditsAndSkipsWithoutChangingSelectionOrApplyScope()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_review_filters_").FullName;
+        try
+        {
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var sources = await CreateSourcesAsync(root, 4);
+            var destinations = sources
+                .Select((_, index) => Path.Combine(output, $"Episode {index + 1}.mkv"))
+                .ToArray();
+            await File.WriteAllTextAsync(destinations[2], "existing");
+            await File.WriteAllTextAsync(destinations[3], "existing");
+            var plan = CreatePlan(output, RenameAction.Copy, sources, destinations);
+            var (vm, _) = CreateViewModel(output, plan);
+            vm.SelectedRenameActionIndex = 1;
+            vm.AddFiles(sources);
+            await vm.MatchCommand.ExecuteAsync(null);
+            vm.PairedReviewRows[1].IsReviewSelected = false;
+
+            AssertCounts(
+                "Ready to Copy 1 file · 1 valid unchecked · 2 conflicts need review",
+                ready: 2,
+                needsReview: 2);
+            vm.ApplyButtonLabel.Should().Be("Apply (1)");
+            vm.WorkflowGuidance.Should().StartWith(
+                "Ready to Copy 1 file · 1 valid unchecked · 2 conflicts need review. ");
+            vm.VisiblePairedReviewRows.Should().Equal(vm.PairedReviewRows);
+            var selection = vm.MatchedFiles.Select(row => row.IsSelected).ToArray();
+            var canApply = vm.CanApplyRenames;
+
+            vm.SetReviewRowFilter(ReviewRowFilter.Ready);
+            VisibleSources().Should().Equal(sources[0], sources[1]);
+            vm.SetReviewRowFilter(ReviewRowFilter.NeedsReview);
+            VisibleSources().Should().Equal(sources[2], sources[3]);
+            vm.MatchedFiles.Select(row => row.IsSelected).Should().Equal(selection);
+            vm.SelectedReviewedFileCount.Should().Be(1);
+            vm.CanApplyRenames.Should().Be(canApply);
+            vm.MoveReviewRowUpCommand.CanExecute(vm.OriginalFiles[3]).Should().BeFalse(
+                "a filtered list hides the neighbour a row would move past");
+
+            // A second click on the active chip must re-assert its pressed state.
+            var changes = new List<string?>();
+            vm.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
+            vm.SetReviewRowFilter(ReviewRowFilter.NeedsReview);
+            changes.Should().Contain(nameof(HomeViewModel.IsNeedsReviewFilter));
+
+            vm.UpdateReviewedDestination(vm.MatchedFiles[2], "Episode 3 (new).mkv", output).Should().BeTrue();
+            VisibleSources().Should().Equal(sources[3]);
+            AssertCounts(
+                "Ready to Copy 1 file · 2 valid unchecked · 1 conflict needs review",
+                ready: 3,
+                needsReview: 1);
+
+            vm.SkipReviewedUnitCommand.Execute(vm.MatchedFiles[3]);
+            vm.VisiblePairedReviewRows.Should().BeEmpty();
+            vm.ShowEmptyReviewFilter.Should().BeTrue();
+            vm.ReviewFilterEmptyMessage.Should().Be("No rows need review.");
+            AssertCounts("Ready to Copy 1 file · 2 valid unchecked · 1 skipped", ready: 3, needsReview: 0);
+
+            await vm.RenameCommand.ExecuteAsync(null);
+
+            (await File.ReadAllTextAsync(destinations[0])).Should().Be("payload-1",
+                "Apply uses the checked row even though the active filter hides it");
+            File.Exists(destinations[1]).Should().BeFalse();
+            File.Exists(Path.Combine(output, "Episode 3 (new).mkv")).Should().BeFalse();
+            (await File.ReadAllTextAsync(destinations[3])).Should().Be("existing");
+            vm.IsNeedsReviewFilter.Should().BeTrue();
+            AssertCounts(
+                "Ready to Copy 0 files · 2 valid unchecked · 1 skipped · 1 completed",
+                ready: 2,
+                needsReview: 0);
+
+            vm.ClearMatchesCommand.Execute(null);
+
+            vm.IsAllReviewFilter.Should().BeTrue("Clear matches starts the list over");
+            vm.VisiblePairedReviewRows.Should().Equal(vm.PairedReviewRows);
+            vm.ShowEmptyReviewFilter.Should().BeFalse();
+
+            vm.SetReviewRowFilter(ReviewRowFilter.Ready);
+            await vm.MatchCommand.ExecuteAsync(null);
+
+            vm.IsAllReviewFilter.Should().BeTrue("a new preview starts the list over");
+            vm.VisiblePairedReviewRows.Should().Equal(vm.PairedReviewRows);
+            vm.ApplyButtonLabel.Should().Be($"Apply ({vm.ApplyScope.Checked})");
+            vm.FileCountDisplay.Should().Be($"4 source files · {vm.ApplyScopeSummary}");
+            vm.ReadyReviewFilterLabel.Should().Be($"Ready ({vm.ApplyScope.Ready})");
+
+            vm.ClearFilesCommand.Execute(null);
+
+            vm.HasReviewRows.Should().BeFalse();
+            vm.VisiblePairedReviewRows.Should().BeEmpty();
+            vm.FileCountDisplay.Should().Be("0 source files");
+            vm.ShellCompactStatusMetrics.Should().Be("0 source files");
+            vm.SetReviewRowFilter(ReviewRowFilter.Ready);
+            vm.IsAllReviewFilter.Should().BeTrue("there is no reviewed plan to filter");
+            vm.ShowEmptyReviewFilter.Should().BeFalse();
+
+            void AssertCounts(string summary, int ready, int needsReview)
+            {
+                vm.ApplyScopeSummary.Should().Be(summary);
+                vm.FileCountDisplay.Should().Be($"4 source files · {summary}");
+                vm.ShellCompactStatusMetrics.Should().Be(summary);
+                vm.AllReviewFilterLabel.Should().Be("All (4)");
+                vm.ReadyReviewFilterLabel.Should().Be($"Ready ({ready})");
+                vm.NeedsReviewFilterLabel.Should().Be($"Needs review ({needsReview})");
+                vm.ApplyScope.Checked.Should().Be(vm.SelectedReviewedFileCount);
+            }
+
+            IEnumerable<string?> VisibleSources() =>
+                vm.VisiblePairedReviewRows.Select(pair => pair.Source?.FilePath);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task RenameCommand_CompanionOnlyFailure_DemotesEntireUnitAndClearsGreenState()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_companion_failure_").FullName;
@@ -3783,7 +3900,7 @@ public sealed class HomeViewModelProductionTests
             batch.VerifyAll();
             vm.MatchedFiles.Should().OnlyContain(row => !row.IsMatched && !row.IsSelected);
             vm.MatchedCount.Should().Be(0);
-            vm.FileCountDisplay.Should().Contain("0 matched");
+            vm.FileCountDisplay.Should().Be("2 source files · Ready to Move 0 files · 2 conflicts need review");
             vm.StatusMessage.Should().Be("Batch operation failed.");
             vm.WorkflowStepTitle.Should().Be("Apply failed");
             vm.WorkflowSeverity.Should().Be(HomeWorkflowSeverity.Error);
@@ -4228,7 +4345,8 @@ public sealed class HomeViewModelProductionTests
             vm.PairedReviewRows[0].DestinationSecondaryDisplay.Should().Be(destinations[0]);
             vm.PairedReviewRows[0].ShowMatchActions.Should().BeFalse();
             vm.PairedReviewRows[0].IsReviewMatched.Should().BeFalse();
-            vm.FileCountDisplay.Should().Contain("0/1 selected for Apply");
+            vm.FileCountDisplay.Should().Be(
+                "3 source files · Ready to Move 0 files · 1 valid unchecked · 2 completed");
             vm.OriginalFiles.Select(row => row.FilePath).Should().Equal(
                 destinations[0],
                 sources[1],

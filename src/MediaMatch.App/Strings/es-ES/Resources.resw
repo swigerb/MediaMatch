@@ -1623,17 +1623,92 @@
   <data name="HomeApplyButton" xml:space="preserve">
     <value>Aplicar ({0})</value>
   </data>
+  <data name="HomeScopeReadyMoveOne" xml:space="preserve">
+    <value>Listo para mover: 1 archivo</value>
+  </data>
+  <data name="HomeScopeReadyMoveMany" xml:space="preserve">
+    <value>Listo para mover: {0} archivos</value>
+  </data>
+  <data name="HomeScopeReadyCopyOne" xml:space="preserve">
+    <value>Listo para copiar: 1 archivo</value>
+  </data>
+  <data name="HomeScopeReadyCopyMany" xml:space="preserve">
+    <value>Listo para copiar: {0} archivos</value>
+  </data>
+  <data name="HomeScopeReadyHardlinkOne" xml:space="preserve">
+    <value>Listo para enlace físico: 1 archivo</value>
+  </data>
+  <data name="HomeScopeReadyHardlinkMany" xml:space="preserve">
+    <value>Listo para enlace físico: {0} archivos</value>
+  </data>
+  <data name="HomeScopeReadySymlinkOne" xml:space="preserve">
+    <value>Listo para enlace simbólico: 1 archivo</value>
+  </data>
+  <data name="HomeScopeReadySymlinkMany" xml:space="preserve">
+    <value>Listo para enlace simbólico: {0} archivos</value>
+  </data>
+  <data name="HomeScopeReadyApplyOne" xml:space="preserve">
+    <value>Listo para aplicar: 1 archivo</value>
+  </data>
+  <data name="HomeScopeReadyApplyMany" xml:space="preserve">
+    <value>Listo para aplicar: {0} archivos</value>
+  </data>
+  <data name="HomeScopeValidUnchecked" xml:space="preserve">
+    <value>Válidos sin marcar: {0}</value>
+  </data>
+  <data name="HomeScopeConflictOne" xml:space="preserve">
+    <value>Conflictos por revisar: 1</value>
+  </data>
+  <data name="HomeScopeConflictMany" xml:space="preserve">
+    <value>Conflictos por revisar: {0}</value>
+  </data>
+  <data name="HomeScopeReviewOne" xml:space="preserve">
+    <value>Por revisar: 1</value>
+  </data>
+  <data name="HomeScopeReviewMany" xml:space="preserve">
+    <value>Por revisar: {0}</value>
+  </data>
+  <data name="HomeScopeSkipped" xml:space="preserve">
+    <value>Omitidos: {0}</value>
+  </data>
+  <data name="HomeScopeOrganized" xml:space="preserve">
+    <value>Ya organizados: {0}</value>
+  </data>
+  <data name="HomeScopeCompleted" xml:space="preserve">
+    <value>Completados: {0}</value>
+  </data>
+  <data name="HomeScopeGuidance" xml:space="preserve">
+    <value>{0}. {1}</value>
+  </data>
+  <data name="HomeApplyExactPlanHint" xml:space="preserve">
+    <value>Aplicar usará el plan tal como se revisó.</value>
+  </data>
+  <data name="HomeFileCountOne" xml:space="preserve">
+    <value>Archivos de origen: 1</value>
+  </data>
+  <data name="HomeFileCountMany" xml:space="preserve">
+    <value>Archivos de origen: {0}</value>
+  </data>
+  <data name="HomeFilterAll" xml:space="preserve">
+    <value>Todos ({0})</value>
+  </data>
+  <data name="HomeFilterReady" xml:space="preserve">
+    <value>Listos ({0})</value>
+  </data>
+  <data name="HomeFilterNeedsReview" xml:space="preserve">
+    <value>Requieren revisión ({0})</value>
+  </data>
+  <data name="HomeFilterEmptyReady" xml:space="preserve">
+    <value>No hay filas listas para aplicar.</value>
+  </data>
+  <data name="HomeFilterEmptyNeedsReview" xml:space="preserve">
+    <value>No hay filas que requieran revisión.</value>
+  </data>
   <data name="HomeApplyFailedTitle" xml:space="preserve">
     <value>Error al aplicar</value>
   </data>
-  <data name="HomeApplyManyHint" xml:space="preserve">
-    <value>Se seleccionaron {0} filas revisadas. Aplicar usará el plan tal como se revisó.</value>
-  </data>
   <data name="HomeApplyNotStarted" xml:space="preserve">
     <value>Se canceló la aplicación antes de comenzar. No se modificó ningún archivo.</value>
-  </data>
-  <data name="HomeApplyOneHint" xml:space="preserve">
-    <value>Se seleccionó 1 fila revisada. Aplicar usará el plan tal como se revisó.</value>
   </data>
   <data name="HomeApplyPolicy" xml:space="preserve">
     <value>Aplicar la regla seleccionada</value>
@@ -1706,9 +1781,6 @@
   </data>
   <data name="HomeClipboardComingSoon" xml:space="preserve">
     <value>Próximamente podrás pegar desde el portapapeles.</value>
-  </data>
-  <data name="HomeCompactCounts" xml:space="preserve">
-    <value>Archivos: {0} · Coincidencias: {1} · Selección: {2} · Por revisar: {3}</value>
   </data>
   <data name="HomeCompletedCleared" xml:space="preserve">
     <value>Se quitaron los elementos completados.</value>
@@ -1868,9 +1940,6 @@
   </data>
   <data name="HomeFileActionName" xml:space="preserve">
     <value>Acción de archivo: {0}. {1}</value>
-  </data>
-  <data name="HomeFileCounts" xml:space="preserve">
-    <value>Archivos: {0} | Coincidencias: {1} | Selección para Aplicar: {2}/{3} | Por revisar: {4}</value>
   </data>
   <data name="HomeFileGone" xml:space="preserve">
     <value>{0} ya no está en la ubicación indicada.</value>
@@ -2387,6 +2456,27 @@
   </data>
   <data name="HomePageSelectAllIncludedFilesCheckBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Seleccionar todos los archivos incluidos</value>
+  </data>
+  <data name="HomePageReviewFiltersScrollViewer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Filtros de filas de revisión</value>
+  </data>
+  <data name="HomePageReviewFilterAllChip.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Muestra todas las filas. Aplicar sigue usando todas las filas marcadas.</value>
+  </data>
+  <data name="HomePageReviewFilterAllChip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Muestra todas las filas. Aplicar sigue usando todas las filas marcadas.</value>
+  </data>
+  <data name="HomePageReviewFilterReadyChip.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Muestra solo las filas válidas. Aplicar sigue usando todas las filas marcadas.</value>
+  </data>
+  <data name="HomePageReviewFilterReadyChip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Muestra solo las filas válidas. Aplicar sigue usando todas las filas marcadas.</value>
+  </data>
+  <data name="HomePageReviewFilterNeedsReviewChip.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Muestra solo las filas que requieren revisión. Aplicar sigue usando todas las filas marcadas.</value>
+  </data>
+  <data name="HomePageReviewFilterNeedsReviewChip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Muestra solo las filas que requieren revisión. Aplicar sigue usando todas las filas marcadas.</value>
   </data>
   <data name="HomePageSkipConflictButton.Content" xml:space="preserve">
     <value>Omitir</value>

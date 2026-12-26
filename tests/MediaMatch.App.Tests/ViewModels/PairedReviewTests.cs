@@ -176,17 +176,17 @@ public sealed class PairedReviewTests
             vm.MatchedFiles.Single(row => row.FilePath == uncertain).IsSelected.Should().BeFalse();
             vm.SelectedReviewedFileCount.Should().Be(1);
             vm.AreAllReviewedFilesSelected.Should().BeNull();
-            vm.FileCountDisplay.Should().Contain("1/2 selected for Apply");
+            vm.FileCountDisplay.Should().Be("2 source files · Ready to Move 1 file · 1 valid unchecked");
             vm.PrimaryAction.Should().Be(RenamePrimaryAction.Apply);
             vm.ApplyButtonLabel.Should().Be("Apply (1)");
 
             vm.SetReviewedFilesSelected(false);
             vm.SelectedReviewedFileCount.Should().Be(0);
-            vm.FileCountDisplay.Should().Contain("0/2 selected for Apply");
+            vm.FileCountDisplay.Should().Be("2 source files · Ready to Move 0 files · 2 valid unchecked");
 
             vm.MatchedFiles[1].IsSelected = true;
             vm.SelectedReviewedFileCount.Should().Be(1);
-            vm.FileCountDisplay.Should().Contain("1/2 selected for Apply");
+            vm.FileCountDisplay.Should().Be("2 source files · Ready to Move 1 file · 1 valid unchecked");
         }
         finally
         {
