@@ -249,7 +249,11 @@ therefore the way to request organization into folders.
 Media Match checks each companion's own destination. For example, if
 `Movie.mkv` already exists but `Movie.en.srt` doesn't, only the video reports
 an occupied path. The GUI blocks the pair until you resolve the conflict.
-CLI apply stops the entire plan before moving any files.
+CLI apply stops the entire plan before moving any files. In the GUI, **Edit
+filename** and **Choose folder** on a subtitle row change the video's name or
+folder, and the subtitle keeps its own suffix, such as `.en.srt`. If a source
+file goes missing, the GUI blocks its pair without reporting a destination
+conflict.
 
 Default native console match output is formatted for reading, for example
 `[MATCHED] old.mkv -> Title (2026) (TMDb #123)`. JSON remains available only
