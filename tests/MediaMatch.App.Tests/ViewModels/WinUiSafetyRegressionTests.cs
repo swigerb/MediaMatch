@@ -1524,6 +1524,28 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void SettingsPage_FontPreviewWrapsBelowItsHeaderWithoutFixedTextMetrics()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/SettingsPage.xaml"));
+        var card = document.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "SettingsFontPreviewCard");
+
+        ((string?)card.Attribute("ContentAlignment")).Should().Be("Vertical",
+            "the localized header and description must not compete with the preview for width");
+        ((string?)card.Attribute("HorizontalContentAlignment")).Should().Be("Stretch");
+        card.DescendantsAndSelf().Attributes("MinWidth").Should().BeEmpty();
+
+        foreach (var id in new[] { "SettingsFontPreviewText", "SettingsFontPreviewCaption" })
+        {
+            var text = card.Descendants().Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") == id);
+            ((string?)text.Attribute("TextWrapping")).Should().Be("Wrap",
+                $"{id} must break even a long word at the edge of the viewport");
+            text.Attribute("LineHeight").Should().BeNull("Windows text scaling determines the line height");
+        }
+    }
+
+    [Fact]
     public void SettingsPage_ProviderDeepLinksDoNotWaitForScrollingToRealizeTheirTargets()
     {
         var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/SettingsPage.xaml"));

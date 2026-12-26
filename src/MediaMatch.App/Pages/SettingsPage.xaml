@@ -213,12 +213,13 @@
                         </toolkit:SettingsCard>
                         <toolkit:SettingsCard
                             x:Uid="SettingsPageSettingsFontPreviewCard"
+                            HorizontalContentAlignment="Stretch"
+                            ContentAlignment="Vertical"
                             Description="Live sample at the selected text size."
                             Header="Preview"
                             IsClickEnabled="False"
                             AutomationProperties.AutomationId="SettingsFontPreviewCard">
                             <Border
-                                MinWidth="280"
                                 Padding="16"
                                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
@@ -228,19 +229,17 @@
                                     <TextBlock
                                         x:Uid="SettingsPageSettingsFontPreviewText"
                                         FontSize="{x:Bind ViewModel.FontPreviewSize, Mode=OneWay}"
-                                        LineHeight="26"
                                         Text="{x:Bind ViewModel.FontPreviewText, Mode=OneWay}"
                                         TextTrimming="None"
-                                        TextWrapping="WrapWholeWords"
+                                        TextWrapping="Wrap"
                                         AutomationProperties.AutomationId="SettingsFontPreviewText"
                                         AutomationProperties.Name="Font size preview text" />
                                     <TextBlock
-                                        MinHeight="22"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Style="{StaticResource CaptionTextBlockStyle}"
                                         Text="{x:Bind ViewModel.FontPreviewCaption, Mode=OneWay}"
                                         TextTrimming="None"
-                                        TextWrapping="WrapWholeWords"
+                                        TextWrapping="Wrap"
                                         AutomationProperties.AutomationId="SettingsFontPreviewCaption" />
                                 </StackPanel>
                             </Border>
