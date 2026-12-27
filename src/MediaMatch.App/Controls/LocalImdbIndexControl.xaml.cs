@@ -34,6 +34,8 @@ public sealed partial class LocalImdbIndexControl : UserControl
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
         ViewModel.PropertyChanged += _viewModelPropertyChangedHandler;
         LocalImdbCancelButton.Visibility = ViewModel.IsBusy ? Visibility.Visible : Visibility.Collapsed;
+        LocalImdbCancelConfirmation.Visibility =
+            ViewModel.IsConfirmingCancel ? Visibility.Visible : Visibility.Collapsed;
         try
         {
             await ViewModel.LoadAsync();
@@ -111,8 +113,36 @@ public sealed partial class LocalImdbIndexControl : UserControl
         LocalImdbCancelButton.Visibility = Visibility.Collapsed;
     }
 
+    // The question opens on its safe answer and hands focus back to Cancel, which stays visible
+    // until the update ends, so focus never falls out of the card.
+    private void UpdateCancelConfirmation()
+    {
+        if (ViewModel.IsConfirmingCancel)
+        {
+            LocalImdbCancelConfirmation.Visibility = Visibility.Visible;
+            LiveRegionAnnouncer.Raise(LocalImdbCancelPrompt, ViewModel.CancelPromptText);
+            LocalImdbKeepButton.Focus(LocalImdbCancelButton.FocusState == FocusState.Keyboard
+                ? FocusState.Keyboard
+                : FocusState.Programmatic);
+            return;
+        }
+
+        var answerFocus = LocalImdbKeepButton.FocusState != FocusState.Unfocused
+            ? LocalImdbKeepButton.FocusState
+            : LocalImdbStopButton.FocusState;
+        if (answerFocus != FocusState.Unfocused)
+        {
+            LocalImdbCancelButton.Focus(answerFocus == FocusState.Keyboard
+                ? FocusState.Keyboard
+                : FocusState.Programmatic);
+        }
+        LocalImdbCancelConfirmation.Visibility = Visibility.Collapsed;
+    }
+
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(LocalImdbIndexViewModel.IsConfirmingCancel))
+            UpdateCancelConfirmation();
         if (e.PropertyName == nameof(LocalImdbIndexViewModel.IsBusy))
             UpdateCancelButton();
 
@@ -134,11 +164,13 @@ public sealed partial class LocalImdbIndexControl : UserControl
                 LocalImdbIndexProgressText,
                 ViewModel.IndexText);
         }
-        else if (target == LocalImdbIndexLiveRegion.Status)
+        else if (target == LocalImdbIndexLiveRegion.Status && !ViewModel.IsBusy ||
+                 e.PropertyName == nameof(LocalImdbIndexViewModel.IsBusy) && !ViewModel.IsBusy && !ViewModel.HasError)
         {
+            // While an operation runs the progress regions speak; its result is read once, at the end.
             LiveRegionAnnouncer.Raise(
                 LocalImdbIndexStatus,
-                ViewModel.StatusText);
+                ViewModel.CardStatusText);
         }
     }
 

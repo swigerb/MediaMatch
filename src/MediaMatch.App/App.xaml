@@ -33,6 +33,10 @@
                 <Setter Property="Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource AccentControlElevationBorderBrush}" />
             </Style>
+            <!-- Lets long localized actions wrap at 200% text size instead of clipping. -->
+            <DataTemplate x:Key="WrappingButtonContentTemplate">
+                <TextBlock Text="{Binding}" TextAlignment="Center" TextWrapping="Wrap" />
+            </DataTemplate>
             <FontFamily x:Key="ConsoleMonospaceFontFamily">Cascadia Mono</FontFamily>
             <Style x:Key="ConsoleMonospaceTextStyle" TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="{StaticResource ConsoleMonospaceFontFamily}" />

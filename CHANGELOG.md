@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - After you send episodes to **Rename**, move files and episodes independently: drag either side of a card, use its move button, or press Alt+Up or Alt+Down. Episodes without a file and files without an episode stay visible, and every changed pair is previewed again and must be checked again.
 - Fix anime lookups with AniList, which rejected every request (HTTP 400). A provider that doesn't answer in time now counts as failed, so the match goes on with the next provider instead of stopping.
 - **Settings** labels AniList and Jikan as anime providers and shows **No key required** for the free providers. If a provider's last lookup failed, its row says so until a lookup works again. A rejected key that isn't saved shows one status, **Invalid key · not saved**.
+- The local IMDb index card says what it is doing, from **Downloading** and **Indexing** to the installed title count or **Cancelled**. **Cancel** first asks in the card and says whether an installed index is kept. Long actions, such as accepting the IMDb terms, wrap at large text sizes instead of being cut off.
+- Failures in the app are explained in your language, without command-line options. **Subtitles** asks for the OpenSubtitles key as soon as you open it, links to the setting and removes the notice once a key is saved.
 - While **Review match** is open, the Rename page says it is waiting for your selection instead of **Working**. The dialog's cards and options wrap at large text sizes, and everything scrolls as one list.
 
 ## [1.1.3](docs/releases/windows-1.1.3.md)

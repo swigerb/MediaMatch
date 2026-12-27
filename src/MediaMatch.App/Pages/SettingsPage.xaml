@@ -844,6 +844,8 @@
                             IsClickEnabled="False">
                             <ToggleSwitch
                                 x:Uid="SettingsPageRenameCompanionsToggle"
+                                OffContent="Off"
+                                OnContent="On"
                                 IsOn="{x:Bind ViewModel.RenameCompanionFiles, Mode=TwoWay}"
                                 AutomationProperties.AutomationId="SettingsRenameCompanionFiles"
                                 AutomationProperties.Name="Rename companion files with their video" />
@@ -855,6 +857,8 @@
                             IsClickEnabled="False">
                             <ToggleSwitch
                                 x:Uid="SettingsPageRemoveEmptyFoldersToggle"
+                                OffContent="Off"
+                                OnContent="On"
                                 IsOn="{x:Bind ViewModel.RemoveEmptySourceFolders, Mode=TwoWay}"
                                 AutomationProperties.AutomationId="SettingsRemoveEmptySourceFolders"
                                 AutomationProperties.Name="Remove empty source folders after a move" />

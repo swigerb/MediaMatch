@@ -531,14 +531,32 @@
   <data name="ConfigIndexAccessFailed" xml:space="preserve">
     <value>ローカル IMDb インデックスにアクセスできませんでした。ほかの MediaMatch ウィンドウを閉じ、アクセス権を確認してから [修復 / 再ダウンロード] をお試しください。</value>
   </data>
-  <data name="ConfigIndexCancelled" xml:space="preserve">
-    <value>インデックスの更新をキャンセルしました。以前のインデックスは保持されています。</value>
+  <data name="ConfigIndexCancelPromptInstalled" xml:space="preserve">
+    <value>この更新を停止しますか? インストール済みのインデックスはそのまま残ります。</value>
+  </data>
+  <data name="ConfigIndexCancelPromptMissing" xml:space="preserve">
+    <value>このダウンロードを停止しますか? インデックスはまだインストールされていないため、オフライン検索は利用できません。</value>
+  </data>
+  <data name="ConfigIndexCancelledInstalled" xml:space="preserve">
+    <value>キャンセルしました。{0}</value>
+  </data>
+  <data name="ConfigIndexCancelledMissing" xml:space="preserve">
+    <value>キャンセルしました。インデックスはインストールされていません。</value>
+  </data>
+  <data name="ConfigIndexCancelling" xml:space="preserve">
+    <value>キャンセルしています…</value>
   </data>
   <data name="ConfigIndexDamaged" xml:space="preserve">
     <value>ローカル IMDb インデックスが破損しているか、サポートされていない形式です。[修復 / 再ダウンロード] を選択して置き換えるか、先に破損したインデックスを削除してください。</value>
   </data>
   <data name="ConfigIndexDownload" xml:space="preserve">
     <value>インデックスのダウンロード / 更新</value>
+  </data>
+  <data name="ConfigIndexPhaseDownloading" xml:space="preserve">
+    <value>ダウンロードしています…</value>
+  </data>
+  <data name="ConfigIndexPhaseIndexing" xml:space="preserve">
+    <value>インデックスを作成しています…</value>
   </data>
   <data name="ConfigIndexPreparing" xml:space="preserve">
     <value>インデックスのダウンロードを準備しています…</value>
@@ -563,6 +581,9 @@
   </data>
   <data name="ConfigIndexUpdateFailed" xml:space="preserve">
     <value>ローカル IMDb インデックスを更新できませんでした。接続を確認し、[修復 / 再ダウンロード] を選択して再試行してください。以前のインデックスは保持されています。</value>
+  </data>
+  <data name="ConfigIndexUpdateFailedMissing" xml:space="preserve">
+    <value>IMDb のローカル インデックスをダウンロードできませんでした。接続を確認し、[修復 / 再ダウンロード] を選択して再試行してください。インデックスはインストールされていません。</value>
   </data>
   <data name="ConfigIndexing" xml:space="preserve">
     <value>タイトルのインデックスを作成しています…</value>
@@ -1571,6 +1592,42 @@
   </data>
   <data name="ExpressionEditorDialogUsePattern.Content" xml:space="preserve">
     <value>パターンを使用</value>
+  </data>
+  <data name="FailureAccessDenied" xml:space="preserve">
+    <value>ファイルまたはフォルダーへのアクセスが Windows によって拒否されました。アクセス許可を確認してもう一度お試しください。</value>
+  </data>
+  <data name="FailureDifferentVolumes" xml:space="preserve">
+    <value>異なるドライブのファイルを同時にその場で名前変更することはできません。設定で出力フォルダーを選択するか、ドライブごとに名前を変更してください。</value>
+  </data>
+  <data name="FailureDiskFull" xml:space="preserve">
+    <value>ディスクがいっぱいです。空き容量を増やしてもう一度お試しください。</value>
+  </data>
+  <data name="FailureFileInUse" xml:space="preserve">
+    <value>ファイルが別のアプリで使用されています。閉じてからもう一度お試しください。</value>
+  </data>
+  <data name="FailureFileOperation" xml:space="preserve">
+    <value>ファイル操作を完了できませんでした。詳細はログに記録されています。</value>
+  </data>
+  <data name="FailureNotFound" xml:space="preserve">
+    <value>ファイルまたはフォルダーが見つかりません。ファイルを読み込み直してもう一度お試しください。</value>
+  </data>
+  <data name="FailureOutputInvalid" xml:space="preserve">
+    <value>出力フォルダー「{0}」は有効なパスではありません。設定またはプリセットで別のフォルダーを選択してください。</value>
+  </data>
+  <data name="FailureOutputIsFile" xml:space="preserve">
+    <value>出力フォルダー「{0}」はファイルです。設定またはプリセットでフォルダーを選択してください。</value>
+  </data>
+  <data name="FailurePathTooLong" xml:space="preserve">
+    <value>ファイル パスが長すぎます。短い名前またはフォルダーを選択してください。</value>
+  </data>
+  <data name="FailureServiceStatus" xml:space="preserve">
+    <value>オンライン サービスからエラー (HTTP {0}) が返されました。後でもう一度お試しください。</value>
+  </data>
+  <data name="FailureServiceUnavailable" xml:space="preserve">
+    <value>オンライン サービスに接続できませんでした。接続を確認してもう一度お試しください。</value>
+  </data>
+  <data name="FailureUnexpected" xml:space="preserve">
+    <value>予期しない問題が発生しました。詳細はログに記録されています。</value>
   </data>
   <data name="FilterPanelFileListView.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>絞り込んだファイルの一覧</value>
@@ -3336,6 +3393,12 @@
   <data name="LocalImdbIndexControlLocalImdbDownloadButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ローカル IMDb インデックスをダウンロードまたは更新</value>
   </data>
+  <data name="LocalImdbIndexControlLocalImdbIncludeTvToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbIncludeTvToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
+  </data>
   <data name="LocalImdbIndexControlLocalImdbIncludeTvToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>次回のインデックスのダウンロードにテレビシリーズとミニシリーズを含める</value>
   </data>
@@ -3348,11 +3411,23 @@
   <data name="LocalImdbIndexControlLocalImdbIndexProgress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>IMDb タイトルのインデックス作成の進行状況</value>
   </data>
+  <data name="LocalImdbIndexControlLocalImdbKeepButton.Content" xml:space="preserve">
+    <value>更新を続ける</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbKeepButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>更新を続ける</value>
+  </data>
   <data name="LocalImdbIndexControlLocalImdbRemoveButton.Content" xml:space="preserve">
     <value>インデックスを削除</value>
   </data>
   <data name="LocalImdbIndexControlLocalImdbRemoveButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ローカル IMDb インデックスを削除</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbStopButton.Content" xml:space="preserve">
+    <value>更新を停止</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbStopButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>更新を停止</value>
   </data>
   <data name="LocalImdbIndexControlTextBlockIncludeTVSeries.Text" xml:space="preserve">
     <value>テレビシリーズを含める</value>
@@ -3668,6 +3743,12 @@
   </data>
   <data name="MediaInfoInspectorDialogShowRawMediaInfoToggle.Header" xml:space="preserve">
     <value>生のタグ</value>
+  </data>
+  <data name="MediaInfoInspectorDialogShowRawMediaInfoToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="MediaInfoInspectorDialogShowRawMediaInfoToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
   </data>
   <data name="MediaInfoInspectorDialogShowRawMediaInfoToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ffprobe の生のタグを表示</value>
@@ -5369,6 +5450,12 @@
   <data name="SettingsPageRemoveEmptyFoldersCard.Header" xml:space="preserve">
     <value>空の元フォルダーを削除</value>
   </data>
+  <data name="SettingsPageRemoveEmptyFoldersToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
+  </data>
   <data name="SettingsPageRemoveEmptyFoldersToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>移動後に空の元フォルダーを削除</value>
   </data>
@@ -5377,6 +5464,12 @@
   </data>
   <data name="SettingsPageRenameCompanionsCard.Header" xml:space="preserve">
     <value>字幕、メタデータ、アートワーク</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
   </data>
   <data name="SettingsPageRenameCompanionsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>関連ファイルの名前を動画と一緒に変更</value>

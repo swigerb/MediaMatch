@@ -1783,8 +1783,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to scan folder {Folder}", folder.Path);
-            StatusMessage = UiText.Format("HomeScanError", ex.Message);
-            _notificationService?.ShowError(UiText.Format("HomeScanFailed", ex.Message));
+            StatusMessage = UiText.Format("HomeScanError", FailureText.Describe(ex));
+            _notificationService?.ShowError(UiText.Format("HomeScanFailed", FailureText.Describe(ex)));
         }
         finally
         {
@@ -2086,7 +2086,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 else
                 {
                     throw new NotSupportedException(
-                        UiText.Format("HomeUnsupportedDatasource", input.Datasource));
+                        UiText.Format("HomeUnsupportedDatasource", input.Datasource)).Localized();
                 }
 
                 ct.ThrowIfCancellationRequested();
@@ -2117,7 +2117,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 (CompanionFileMatcher.FindOwningPrimary(item.OriginalPath, filePaths) is not { } primary ||
                  !requested.Contains(primary))))
             {
-                throw new InvalidOperationException(UiText.Get("HomeUnrequestedSource"));
+                throw new InvalidOperationException(UiText.Get("HomeUnrequestedSource")).Localized();
             }
 
             RefreshPreviewRows(plan, resetPaths: null, ct);
@@ -2195,8 +2195,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             _discardPendingRows = true;
             _logger.LogError(ex, "Matching failed");
             StatusMessage = handoff is null
-                ? UiText.Format("HomeMatchError", ex.Message)
-                : UiText.Format("HomeEpisodePreviewError", ex.Message);
+                ? UiText.Format("HomeMatchError", FailureText.Describe(ex))
+                : UiText.Format("HomeEpisodePreviewError", FailureText.Describe(ex));
             _notificationService?.ShowError(StatusMessage);
         }
         return null;
@@ -2627,14 +2627,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             else
             {
                 throw new NotSupportedException(
-                    UiText.Format("HomeUnsupportedDatasource", review.Input.Datasource));
+                    UiText.Format("HomeUnsupportedDatasource", review.Input.Datasource)).Localized();
             }
 
             if (!operation.IsCurrent || !ReferenceEquals(_review, review) || !HasCurrentReview) return;
             using var transition = new Transition(this);
             var replacement = rematch.Items.FirstOrDefault(item =>
                 PathsReferToSameLocation(item.OriginalPath, primary.OriginalPath)) ??
-                throw new InvalidOperationException(UiText.Get("HomeRematchSourceMissing"));
+                throw new InvalidOperationException(UiText.Get("HomeRematchSourceMissing")).Localized();
             replacement = review.Configuration.ResolveDestination(replacement);
             var (updatedPlan, resetPaths) = CompanionPlanBuilder.ReplaceReviewedUnit(
                 review.Plan, primary, replacement, review.Configuration.IncludeCompanions);
@@ -2661,7 +2661,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Row rematch failed for {FilePath}", primary.OriginalPath);
-            StatusMessage = UiText.Format("HomeRematchFailed", fileName, ex.Message);
+            StatusMessage = UiText.Format("HomeRematchFailed", fileName, FailureText.Describe(ex));
             _notificationService?.ShowError(StatusMessage);
         }
     }
@@ -3349,7 +3349,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 ex,
                 "Provider ID recovery failed for {FilePath}",
                 primary.OriginalPath);
-            StatusMessage = UiText.Format("HomeIdPreviewFailed", ex.Message);
+            StatusMessage = UiText.Format("HomeIdPreviewFailed", FailureText.Describe(ex));
             _notificationService?.ShowError(StatusMessage);
         }
     }
@@ -4410,7 +4410,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             failedApplication = true;
             MarkPlanRowsFailed(approvedPlan, []);
             _logger.LogError(ex, "Batch {Action} failed", approvedPlan.Action);
-            StatusMessage = testPlan ? UiText.Format("HomeTestError", ex.Message) : UiText.Format("HomeRenameError", ex.Message);
+            StatusMessage = testPlan ? UiText.Format("HomeTestError", FailureText.Describe(ex)) : UiText.Format("HomeRenameError", FailureText.Describe(ex));
             _notificationService?.ShowError(StatusMessage);
         }
         finally
@@ -4531,7 +4531,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         {
             if (!CanStart || _completedBatchId != completedBatchId) return;
             _logger.LogError(ex, "Undo failed");
-            StatusMessage = UiText.Format("HomeUndoError", ex.Message);
+            StatusMessage = UiText.Format("HomeUndoError", FailureText.Describe(ex));
             CanUndo = false;
             return;
         }
@@ -4578,7 +4578,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         catch (Exception ex)
         {
             _logger.LogError(ex, "Revert failed");
-            StatusMessage = UiText.Format("HomeRevertError", ex.Message);
+            StatusMessage = UiText.Format("HomeRevertError", FailureText.Describe(ex));
         }
         finally
         {
@@ -4603,13 +4603,13 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 : await OpenFolderAsync(outputRoot);
 #endif
             if (!opened)
-                throw new IOException(UiText.Get("HomeCannotOpenOutput"));
+                throw new IOException(UiText.Get("HomeCannotOpenOutput")).Localized();
             StatusMessage = UiText.Format("HomeOpenedOutput", outputRoot);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to open completed output folder {OutputRoot}", outputRoot);
-            StatusMessage = UiText.Format("HomeOpenFolderError", ex.Message);
+            StatusMessage = UiText.Format("HomeOpenFolderError", FailureText.Describe(ex));
             _notificationService?.ShowError(StatusMessage);
         }
     }
@@ -4662,7 +4662,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         catch (Exception ex)
         {
             _logger.LogError(ex, "Refresh failed");
-            StatusMessage = UiText.Format("HomeRefreshError", ex.Message);
+            StatusMessage = UiText.Format("HomeRefreshError", FailureText.Describe(ex));
         }
         finally
         {
@@ -5189,7 +5189,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private static string SourceFolder(string path) =>
         Path.GetDirectoryName(Path.GetFullPath(path))
-            ?? throw new InvalidOperationException(UiText.Format("HomeCannotDetermineFolder", path));
+            ?? throw new InvalidOperationException(UiText.Format("HomeCannotDetermineFolder", path)).Localized();
 
     private async Task<PreviewConfiguration> GetPreviewConfigurationAsync(
         IReadOnlyList<string> filePaths,
@@ -5874,7 +5874,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to manage presets");
-            _notificationService?.ShowError(UiText.Format("HomePresetsError", ex.Message));
+            _notificationService?.ShowError(UiText.Format("HomePresetsError", FailureText.Describe(ex)));
         }
     }
 #endif

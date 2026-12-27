@@ -217,7 +217,7 @@ public partial class HomeViewModel
                     ct);
                 ct.ThrowIfCancellationRequested();
                 var preview = plan.Items.FirstOrDefault(item => PathsReferToSameLocation(item.OriginalPath, path)) ??
-                    throw new InvalidOperationException(UiText.Get("HomeRematchSourceMissing"));
+                    throw new InvalidOperationException(UiText.Get("HomeRematchSourceMissing")).Localized();
                 changes.Add((path, configuration.ResolveDestination(preview)));
             }
 
@@ -254,7 +254,7 @@ public partial class HomeViewModel
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Reordering episodes failed for {SeriesName}", alignment.Handoff.Series.Name);
-            StatusMessage = UiText.Format("HomeEpisodePreviewError", ex.Message);
+            StatusMessage = UiText.Format("HomeEpisodePreviewError", FailureText.Describe(ex));
             _notificationService?.ShowError(StatusMessage);
         }
 

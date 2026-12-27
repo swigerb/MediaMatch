@@ -16,6 +16,7 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
     private bool _isConfirming;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CardStatusText))]
     [NotifyPropertyChangedFor(nameof(CanDownload))]
     [NotifyPropertyChangedFor(nameof(CanRemove))]
     [NotifyCanExecuteChangedFor(nameof(DownloadIndexCommand))]
@@ -27,13 +28,30 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanRemove))]
+    [NotifyPropertyChangedFor(nameof(CancelPromptText))]
     [NotifyCanExecuteChangedFor(nameof(RemoveIndexCommand))]
     public partial bool IsInstalled { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CardStatusText))]
     public partial string StatusText { get; set; } = UiText.Get("ConfigNotInstalled");
 
+    /// <summary>Gets or sets whether an update, rather than a removal, is running.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CardStatusText))]
+    public partial bool IsUpdating { get; set; }
+
+    /// <summary>Gets or sets whether the card asks to confirm stopping the running update.</summary>
+    [ObservableProperty]
+    public partial bool IsConfirmingCancel { get; set; }
+
+    /// <summary>Gets or sets whether a confirmed cancellation is still winding down.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CardStatusText))]
+    public partial bool IsCancelling { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CardStatusText))]
     [NotifyPropertyChangedFor(nameof(DownloadBarValue))]
     [NotifyPropertyChangedFor(nameof(IsDownloadIndeterminate))]
     public partial double? DownloadPercent { get; set; }
@@ -42,7 +60,7 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsDownloadIndeterminate))]
     public partial string DownloadText { get; set; } = string.Empty;
 
-    /// <summary>Gets the indexing stage: Waiting, Indexing, Rebuilding, Finalizing, Complete or Cancelled.</summary>
+    /// <summary>Gets the indexing stage: Waiting, Indexing, Rebuilding, Finalizing or Complete.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIndexIndeterminate))]
     [NotifyPropertyChangedFor(nameof(IndexBarValue))]
@@ -60,6 +78,23 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial string ErrorText { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets the card's headline: Downloading, then Indexing, then the installed or cancelled result.
+    /// </summary>
+    public string CardStatusText => (IsUpdating, IsCancelling, DownloadPercent) switch
+    {
+        (false, _, _) => StatusText,
+        (_, true, _) => UiText.Get("ConfigIndexCancelling"),
+        // Titles are indexed while they arrive, so indexing leads only once every byte is here.
+        (_, _, 100) => UiText.Get("ConfigIndexPhaseIndexing"),
+        _ => UiText.Get("ConfigIndexPhaseDownloading")
+    };
+
+    /// <summary>Gets what stopping the update does to the index that is installed now, if any.</summary>
+    public string CancelPromptText => UiText.Get(IsInstalled
+        ? "ConfigIndexCancelPromptInstalled"
+        : "ConfigIndexCancelPromptMissing");
 
     public bool CanDownload => !IsBusy;
 
@@ -132,10 +167,11 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
             if (!await ConfirmAsync(ConfirmTermsAsync))
                 return;
 
-            IsBusy = true;
             _operationCancellation = new CancellationTokenSource();
             ClearError();
             SetDownload(0, UiText.Get("ConfigIndexPreparing"));
+            IsUpdating = true;
+            IsBusy = true;
             SetIndex("Waiting", UiText.Get("ConfigIndexWaiting"));
             var progress = new Progress<LocalImdbIndexProgress>(ApplyProgress);
             var result = await _commands
@@ -146,9 +182,8 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
                     _operationCancellation.Token);
             if (result.ExitCode != MediaMatchExitCodes.Success)
             {
-                SetError(
-                    UiText.Get("ConfigIndexUpdateFailed"),
-                    needsRepair: true);
+                SetError(GetUpdateFailedMessage(), needsRepair: true);
+                await RefreshStatusAfterFailureAsync();
                 return;
             }
 
@@ -157,12 +192,22 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
         }
         catch (OperationCanceledException)
         {
-            SetIndex("Cancelled", UiText.Get("ConfigIndexCancelled"));
             await RefreshStatusAfterFailureAsync();
+            if (!HasError)
+            {
+                StatusText = IsInstalled
+                    ? UiText.Format("ConfigIndexCancelledInstalled", StatusText)
+                    : UiText.Get("ConfigIndexCancelledMissing");
+            }
         }
         catch (Exception ex)
         {
-            SetError(GetIndexProblemMessage(ex), needsRepair: true);
+            // A lost connection says nothing about the index that is already installed.
+            SetError(
+                ex is HttpRequestException or HttpIOException
+                    ? GetUpdateFailedMessage()
+                    : GetIndexProblemMessage(ex),
+                needsRepair: true);
             await RefreshStatusAfterFailureAsync();
         }
         finally
@@ -170,13 +215,34 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
             _operationCancellation?.Dispose();
             _operationCancellation = null;
             ClearProgress();
+            IsConfirmingCancel = false;
+            IsCancelling = false;
+            IsUpdating = false;
             IsBusy = false;
         }
     }
 
+    /// <summary>Asks inline whether to stop. The update keeps running until the user confirms.</summary>
     [RelayCommand]
-    public void CancelDownload() =>
-        _operationCancellation?.Cancel();
+    public void CancelDownload()
+    {
+        if (_operationCancellation is not null && !IsCancelling)
+            IsConfirmingCancel = true;
+    }
+
+    [RelayCommand]
+    public void ConfirmCancel()
+    {
+        if (!IsConfirmingCancel || _operationCancellation is not { } cancellation)
+            return;
+
+        IsCancelling = true;
+        IsConfirmingCancel = false;
+        cancellation.Cancel();
+    }
+
+    [RelayCommand]
+    public void KeepDownloading() => IsConfirmingCancel = false;
 
     private async Task<bool> ConfirmAsync(Func<Task<bool>> confirm)
     {
@@ -263,6 +329,10 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
         ErrorText = message;
         NeedsRepair = needsRepair;
     }
+
+    private string GetUpdateFailedMessage() => UiText.Get(IsInstalled
+        ? "ConfigIndexUpdateFailed"
+        : "ConfigIndexUpdateFailedMissing");
 
     private static string GetIndexProblemMessage(Exception ex) =>
         ex is InvalidDataException or NotSupportedException ||

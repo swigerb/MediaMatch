@@ -738,6 +738,8 @@ public sealed partial class HomePage : Page
         RenamePanel.Visibility = _activeMode == "rename" ? Visibility.Visible : Visibility.Collapsed;
         EpisodesPanel.Visibility = _activeMode == "episodes" ? Visibility.Visible : Visibility.Collapsed;
         SubtitlesPanel.Visibility = _activeMode == "subtitles" ? Visibility.Visible : Visibility.Collapsed;
+        if (_activeMode == "subtitles")
+            SubtitlesPanel.ViewModel.RefreshProviderAvailability();
         SfvPanel.Visibility = _activeMode == "checksums" ? Visibility.Visible : Visibility.Collapsed;
         FilterPanel.Visibility = _activeMode == "filter" ? Visibility.Visible : Visibility.Collapsed;
         ListPanel.Visibility = _activeMode == "list" ? Visibility.Visible : Visibility.Collapsed;

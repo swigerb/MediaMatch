@@ -531,14 +531,32 @@
   <data name="ConfigIndexAccessFailed" xml:space="preserve">
     <value>No se ha podido acceder al índice local de IMDb. Cierra las demás ventanas de MediaMatch, comprueba el acceso y elige Reparar / Volver a descargar.</value>
   </data>
-  <data name="ConfigIndexCancelled" xml:space="preserve">
-    <value>Se ha cancelado la actualización del índice. Se ha conservado el índice anterior.</value>
+  <data name="ConfigIndexCancelPromptInstalled" xml:space="preserve">
+    <value>¿Detener esta actualización? El índice ya instalado se conserva sin cambios.</value>
+  </data>
+  <data name="ConfigIndexCancelPromptMissing" xml:space="preserve">
+    <value>¿Detener esta descarga? Aún no hay ningún índice instalado, así que no habrá nada disponible para las búsquedas sin conexión.</value>
+  </data>
+  <data name="ConfigIndexCancelledInstalled" xml:space="preserve">
+    <value>Cancelado. {0}</value>
+  </data>
+  <data name="ConfigIndexCancelledMissing" xml:space="preserve">
+    <value>Cancelado. No hay ningún índice instalado.</value>
+  </data>
+  <data name="ConfigIndexCancelling" xml:space="preserve">
+    <value>Cancelando…</value>
   </data>
   <data name="ConfigIndexDamaged" xml:space="preserve">
     <value>El índice local de IMDb está dañado o usa un formato no compatible. Elige Reparar / Volver a descargar para reemplazarlo o quita primero el índice dañado.</value>
   </data>
   <data name="ConfigIndexDownload" xml:space="preserve">
     <value>Descargar / Actualizar índice</value>
+  </data>
+  <data name="ConfigIndexPhaseDownloading" xml:space="preserve">
+    <value>Descargando…</value>
+  </data>
+  <data name="ConfigIndexPhaseIndexing" xml:space="preserve">
+    <value>Indexando…</value>
   </data>
   <data name="ConfigIndexPreparing" xml:space="preserve">
     <value>Preparando la descarga del índice…</value>
@@ -563,6 +581,9 @@
   </data>
   <data name="ConfigIndexUpdateFailed" xml:space="preserve">
     <value>No se ha podido actualizar el índice local de IMDb. Comprueba la conexión y elige Reparar / Volver a descargar para reintentarlo. Se ha conservado el índice anterior.</value>
+  </data>
+  <data name="ConfigIndexUpdateFailedMissing" xml:space="preserve">
+    <value>No se ha podido descargar el índice local de IMDb. Comprueba la conexión y elige Reparar / Volver a descargar para reintentarlo. No hay ningún índice instalado.</value>
   </data>
   <data name="ConfigIndexing" xml:space="preserve">
     <value>Indexando títulos…</value>
@@ -1571,6 +1592,42 @@
   </data>
   <data name="ExpressionEditorDialogUsePattern.Content" xml:space="preserve">
     <value>Usar patrón</value>
+  </data>
+  <data name="FailureAccessDenied" xml:space="preserve">
+    <value>Windows ha denegado el acceso a un archivo o una carpeta. Comprueba los permisos e inténtalo de nuevo.</value>
+  </data>
+  <data name="FailureDifferentVolumes" xml:space="preserve">
+    <value>Los archivos de unidades distintas no se pueden renombrar juntos en su ubicación. Elige una carpeta de salida en Configuración o cambia el nombre de los archivos de cada unidad por separado.</value>
+  </data>
+  <data name="FailureDiskFull" xml:space="preserve">
+    <value>El disco está lleno. Libera espacio e inténtalo de nuevo.</value>
+  </data>
+  <data name="FailureFileInUse" xml:space="preserve">
+    <value>Otra aplicación está usando un archivo. Ciérralo e inténtalo de nuevo.</value>
+  </data>
+  <data name="FailureFileOperation" xml:space="preserve">
+    <value>No se ha podido completar una operación de archivo. Los detalles están en el registro.</value>
+  </data>
+  <data name="FailureNotFound" xml:space="preserve">
+    <value>Un archivo o una carpeta ya no existe. Vuelve a cargar los archivos e inténtalo de nuevo.</value>
+  </data>
+  <data name="FailureOutputInvalid" xml:space="preserve">
+    <value>La carpeta de salida «{0}» no es una ruta válida. Elige otra carpeta en Configuración o en el ajuste preestablecido.</value>
+  </data>
+  <data name="FailureOutputIsFile" xml:space="preserve">
+    <value>La carpeta de salida «{0}» es un archivo. Elige una carpeta en Configuración o en el ajuste preestablecido.</value>
+  </data>
+  <data name="FailurePathTooLong" xml:space="preserve">
+    <value>Una ruta de archivo es demasiado larga. Elige un nombre o una carpeta más cortos.</value>
+  </data>
+  <data name="FailureServiceStatus" xml:space="preserve">
+    <value>El servicio en línea ha respondido con un error (HTTP {0}). Inténtalo de nuevo más tarde.</value>
+  </data>
+  <data name="FailureServiceUnavailable" xml:space="preserve">
+    <value>No se ha podido conectar con el servicio en línea. Comprueba la conexión e inténtalo de nuevo.</value>
+  </data>
+  <data name="FailureUnexpected" xml:space="preserve">
+    <value>Se ha producido un problema inesperado. Los detalles están en el registro.</value>
   </data>
   <data name="FilterPanelFileListView.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Lista de archivos filtrados</value>
@@ -3336,6 +3393,12 @@
   <data name="LocalImdbIndexControlLocalImdbDownloadButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Descargar o actualizar el índice local de IMDb</value>
   </data>
+  <data name="LocalImdbIndexControlLocalImdbIncludeTvToggle.OffContent" xml:space="preserve">
+    <value>Desactivado</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbIncludeTvToggle.OnContent" xml:space="preserve">
+    <value>Activado</value>
+  </data>
   <data name="LocalImdbIndexControlLocalImdbIncludeTvToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Incluir series de TV y miniseries la próxima vez que se descargue el índice</value>
   </data>
@@ -3348,11 +3411,23 @@
   <data name="LocalImdbIndexControlLocalImdbIndexProgress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Progreso de la indexación de títulos de IMDb</value>
   </data>
+  <data name="LocalImdbIndexControlLocalImdbKeepButton.Content" xml:space="preserve">
+    <value>Seguir actualizando</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbKeepButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Seguir actualizando</value>
+  </data>
   <data name="LocalImdbIndexControlLocalImdbRemoveButton.Content" xml:space="preserve">
     <value>Quitar índice</value>
   </data>
   <data name="LocalImdbIndexControlLocalImdbRemoveButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Eliminar el índice local de IMDb</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbStopButton.Content" xml:space="preserve">
+    <value>Detener actualización</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbStopButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Detener actualización</value>
   </data>
   <data name="LocalImdbIndexControlTextBlockIncludeTVSeries.Text" xml:space="preserve">
     <value>Incluir series de TV</value>
@@ -3668,6 +3743,12 @@
   </data>
   <data name="MediaInfoInspectorDialogShowRawMediaInfoToggle.Header" xml:space="preserve">
     <value>Etiquetas sin procesar</value>
+  </data>
+  <data name="MediaInfoInspectorDialogShowRawMediaInfoToggle.OffContent" xml:space="preserve">
+    <value>Desactivado</value>
+  </data>
+  <data name="MediaInfoInspectorDialogShowRawMediaInfoToggle.OnContent" xml:space="preserve">
+    <value>Activado</value>
   </data>
   <data name="MediaInfoInspectorDialogShowRawMediaInfoToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Mostrar etiquetas sin procesar de ffprobe</value>
@@ -5369,6 +5450,12 @@ Descarga: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageRemoveEmptyFoldersCard.Header" xml:space="preserve">
     <value>Quitar carpetas de origen vacías</value>
   </data>
+  <data name="SettingsPageRemoveEmptyFoldersToggle.OffContent" xml:space="preserve">
+    <value>Desactivado</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersToggle.OnContent" xml:space="preserve">
+    <value>Activado</value>
+  </data>
   <data name="SettingsPageRemoveEmptyFoldersToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Quitar las carpetas de origen vacías después de mover</value>
   </data>
@@ -5377,6 +5464,12 @@ Descarga: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageRenameCompanionsCard.Header" xml:space="preserve">
     <value>Subtítulos, metadatos e imágenes</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsToggle.OffContent" xml:space="preserve">
+    <value>Desactivado</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsToggle.OnContent" xml:space="preserve">
+    <value>Activado</value>
   </data>
   <data name="SettingsPageRenameCompanionsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Cambiar el nombre de los archivos complementarios junto con su vídeo</value>

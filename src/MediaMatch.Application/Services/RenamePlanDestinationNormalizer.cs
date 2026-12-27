@@ -73,9 +73,11 @@ public static class RenamePlanDestinationNormalizer
                 var parent = Path.GetDirectoryName(common);
                 if (string.IsNullOrEmpty(parent))
                 {
-                    throw new InvalidOperationException(
+                    throw new RenameTargetException(
+                        RenameTargetProblem.DifferentVolumes,
                         "In-place rename cannot combine files from different volumes. " +
-                        "Process each volume separately.");
+                        "Process each volume separately.",
+                        folder);
                 }
 
                 common = Path.TrimEndingDirectorySeparator(parent);

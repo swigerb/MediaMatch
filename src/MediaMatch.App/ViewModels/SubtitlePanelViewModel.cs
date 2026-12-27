@@ -266,6 +266,12 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         NotifyLoadedFilesChanged();
     }
 
+    /// <summary>
+    /// Shows the missing-key guidance before the first search and removes it once a key is saved.
+    /// </summary>
+    public void RefreshProviderAvailability() =>
+        NeedsLogin = _subtitleProvider is not { IsAvailable: true };
+
     /// <summary>Notifies the panel that the loaded Rename files changed.</summary>
     public void NotifyLoadedFilesChanged() => UseLoadedFilesCommand.NotifyCanExecuteChanged();
 

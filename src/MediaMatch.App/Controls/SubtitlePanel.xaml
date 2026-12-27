@@ -168,6 +168,7 @@
                     <Button
                         x:Uid="SubtitlePanelOpenSubtitleApiKeySettingsButton"
                         Content="Open API key settings"
+                        ContentTemplate="{StaticResource WrappingButtonContentTemplate}"
                         Command="{x:Bind ViewModel.OpenSettingsCommand}"
                         AutomationProperties.Name="Open API key settings"
                         AutomationProperties.AutomationId="OpenSubtitleApiKeySettingsButton" />
@@ -185,6 +186,7 @@
                     <Button
                         x:Uid="SubtitlePanelFixSubtitleApiKeyButton"
                         Content="Open API key settings"
+                        ContentTemplate="{StaticResource WrappingButtonContentTemplate}"
                         Visibility="{x:Bind ViewModel.SearchFailureRequiresConfiguration, Mode=OneWay}"
                         Command="{x:Bind ViewModel.OpenSettingsCommand}"
                         AutomationProperties.Name="Open API key settings"

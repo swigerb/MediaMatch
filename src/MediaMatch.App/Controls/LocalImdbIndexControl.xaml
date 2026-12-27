@@ -15,7 +15,9 @@
     <StackPanel MinWidth="280" MaxWidth="420" Spacing="12">
         <TextBlock
             x:Name="LocalImdbIndexStatus"
-            Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"
+            Style="{StaticResource BodyStrongTextBlockStyle}"
+            Text="{x:Bind ViewModel.CardStatusText, Mode=OneWay}"
+            TextWrapping="Wrap"
             AutomationProperties.AutomationId="LocalImdbIndexStatus"
             AutomationProperties.LiveSetting="Polite" />
 
@@ -23,6 +25,8 @@
             <TextBlock x:Uid="LocalImdbIndexControlTextBlockIncludeTVSeries" Text="Include TV series" TextWrapping="Wrap" />
             <ToggleSwitch
                 x:Uid="LocalImdbIndexControlLocalImdbIncludeTvToggle"
+                OffContent="Off"
+                OnContent="On"
                 IsOn="{x:Bind ViewModel.IncludeTv, Mode=TwoWay}"
                 IsEnabled="{x:Bind ViewModel.CanDownload, Mode=OneWay}"
                 AutomationProperties.AutomationId="LocalImdbIncludeTvToggle"
@@ -36,29 +40,69 @@
                 x:Uid="LocalImdbIndexControlLocalImdbDownloadButton"
                 Command="{x:Bind ViewModel.DownloadIndexCommand}"
                 Content="{x:Bind ViewModel.DownloadActionText, Mode=OneWay}"
+                ContentTemplate="{StaticResource WrappingButtonContentTemplate}"
                 Style="{StaticResource AccentButtonStyle}"
                 AutomationProperties.AutomationId="LocalImdbDownloadButton"
                 AutomationProperties.Name="Download or update local IMDb index" />
-            <Button
-                x:Name="LocalImdbCancelButton"
-                x:Uid="LocalImdbIndexControlLocalImdbCancelButton"
-                Command="{x:Bind ViewModel.CancelDownloadCommand}"
-                Content="Cancel"
-                Visibility="Collapsed"
-                AutomationProperties.AutomationId="LocalImdbCancelButton"
-                AutomationProperties.Name="Cancel local IMDb index update" />
             <Button
                 x:Name="LocalImdbRemoveButton"
                 x:Uid="LocalImdbIndexControlLocalImdbRemoveButton"
                 Command="{x:Bind ViewModel.RemoveIndexCommand}"
                 Content="Remove Index"
+                ContentTemplate="{StaticResource WrappingButtonContentTemplate}"
                 AutomationProperties.AutomationId="LocalImdbRemoveButton"
                 AutomationProperties.Name="Remove local IMDb index" />
+            <Button
+                x:Name="LocalImdbCancelButton"
+                x:Uid="LocalImdbIndexControlLocalImdbCancelButton"
+                Command="{x:Bind ViewModel.CancelDownloadCommand}"
+                Content="Cancel"
+                ContentTemplate="{StaticResource WrappingButtonContentTemplate}"
+                Visibility="Collapsed"
+                AutomationProperties.AutomationId="LocalImdbCancelButton"
+                AutomationProperties.Name="Cancel local IMDb index update" />
         </controls:WrappingPanel>
+
+        <!-- The update keeps running while this question is open. -->
+        <Border
+            x:Name="LocalImdbCancelConfirmation"
+            Padding="12"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="{ThemeResource ControlCornerRadius}"
+            Visibility="Collapsed">
+            <StackPanel Spacing="12">
+                <TextBlock
+                    x:Name="LocalImdbCancelPrompt"
+                    Text="{x:Bind ViewModel.CancelPromptText, Mode=OneWay}"
+                    TextWrapping="Wrap"
+                    AutomationProperties.AutomationId="LocalImdbCancelPrompt"
+                    AutomationProperties.LiveSetting="Polite" />
+                <controls:WrappingPanel Spacing="8">
+                    <Button
+                        x:Name="LocalImdbKeepButton"
+                        x:Uid="LocalImdbIndexControlLocalImdbKeepButton"
+                        Command="{x:Bind ViewModel.KeepDownloadingCommand}"
+                        Content="Keep updating"
+                        ContentTemplate="{StaticResource WrappingButtonContentTemplate}"
+                        AutomationProperties.AutomationId="LocalImdbKeepButton"
+                        AutomationProperties.Name="Keep updating" />
+                    <Button
+                        x:Name="LocalImdbStopButton"
+                        x:Uid="LocalImdbIndexControlLocalImdbStopButton"
+                        Command="{x:Bind ViewModel.ConfirmCancelCommand}"
+                        Content="Stop update"
+                        ContentTemplate="{StaticResource WrappingButtonContentTemplate}"
+                        AutomationProperties.AutomationId="LocalImdbStopButton"
+                        AutomationProperties.Name="Stop update" />
+                </controls:WrappingPanel>
+            </StackPanel>
+        </Border>
 
         <StackPanel
             Spacing="12"
-            Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+            Visibility="{x:Bind ViewModel.IsUpdating, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
             <StackPanel Spacing="4">
                 <TextBlock
                     x:Uid="LocalImdbIndexControlLocalImdbDownloadHeading"
