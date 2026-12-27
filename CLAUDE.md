@@ -1,0 +1,21 @@
+# MediaMatch
+
+Project conventions are shared with GitHub Copilot. Read them first:
+
+@.github/copilot-instructions.md
+
+<!-- squad:begin (managed by Squad; do not edit between markers) -->
+## Squad
+
+This project uses Squad. Run `claude --agent squad --mcp-config .mcp.json` (interactive Claude Code does not load project-scoped `.mcp.json` servers until approved, so pass the config explicitly; or delegate to the `squad` subagent) to work with the team defined in `.squad/team.md`. Shared state is served by the `squad_state` MCP server in `.mcp.json`.
+<!-- squad:end -->
+
+## MediaMatch rules for Squad on Claude Code
+
+These rules win over the Squad block above, `.claude/agents/squad.md` and the Squad skills.
+
+- **Branches:** start work from `master` and open pull requests against `master`. The `git-workflow` skill describes Squad's own `dev` / `insiders` model, which this repository does not use.
+- **Member models:** when you spawn a member, omit `model` so the member's own `.claude/agents/<member>.md` model applies, unless the user names a model for that spawn. The models in `.squad/config.json` are for GitHub Copilot. Do not pass the session model to members.
+- **Keep Copilot working:** do not change `.squad/config.json` models, `.github/agents/`, `.github/skills/` or `.github/hooks/` to suit Claude.
+- **UX review:** Kobayashi reviews only when swigerb asks for it. The XAML audit hook runs in Copilot only, so rely on the `ux-audit` pull request check for UI changes made here.
+- **Upgrading Squad:** `squad upgrade` replaces this repository's customized `squad-heartbeat.yml`, its template and `ralph-reference.md`. Restore them afterwards and delete the `.local-backup` files. Use `@bradygaster/squad-cli`; plain `npx squad` is a different package.
