@@ -3605,7 +3605,68 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
-    public async Task MatchCommand_OccupiedDestination_BlocksWholeCompanionUnitAndCountsNoMatch()
+    public async Task WaitForConflictComparisonsAsync_ReadCompletesInline_AppliesResultOnlyWhenPumped()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_comparison_dispatch_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Severance.S01E01.mkv");
+            var destination = Path.Combine(root, "Pilot.mkv");
+            await File.WriteAllTextAsync(source, "incoming");
+            await File.WriteAllTextAsync(destination, "disk");
+            var plan = CreatePlan(root, RenameAction.Move, [source], [destination]);
+            var preview = new Mock<IRenamePreviewService>();
+            preview.As<IOptionsRenamePreviewService>()
+                .Setup(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), root,
+                    RenameAction.Move, It.IsAny<MatchingOptions>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(plan);
+            // Synchronous continuations: completing this read resumes the comparison inline.
+            var existingRead = new TaskCompletionSource<MediaInfoResult?>();
+            var existingReadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var info = new Mock<IMediaInfoService>();
+            info.Setup(service => service.GetMediaInfoAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MediaInfoResult { FilePath = source });
+            info.Setup(service => service.GetMediaInfoAsync(destination, It.IsAny<CancellationToken>()))
+                .Returns(() =>
+                {
+                    existingReadStarted.TrySetResult();
+                    return existingRead.Task;
+                });
+
+            // Without a synchronization context, the read resumes on whichever thread completes it.
+            await Task.Run(async () =>
+            {
+                var vm = new HomeViewModel(null, null, null, null,
+                    previewService: preview.Object, mediaInfoService: info.Object);
+                vm.AddFiles([source]);
+                await vm.MatchCommand.ExecuteAsync(null);
+                var row = vm.MatchedFiles.Single();
+                await existingReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                var loading = row.ExistingFileSummary;
+
+                existingRead.SetResult(new MediaInfoResult { FilePath = destination });
+
+                row.ExistingFileSummary.Should().Be(loading,
+                    "the comparison result belongs to the UI thread, not the thread that finished the read");
+                await vm.WaitForConflictComparisonsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                row.IncomingFileSummary.Should().Be("8 B · Resolution unavailable");
+                row.ExistingFileSummary.Should().Be("4 B · Resolution unavailable");
+            });
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task MatchCommand_CompanionDestinations_OnlyReportOwnCollisionAndBlockWholeUnit(
+        bool videoExists, bool subtitleExists)
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_occupied_").FullName;
         try
@@ -3614,10 +3675,14 @@ public sealed class HomeViewModelProductionTests
             var subtitle = Path.Combine(root, "Barry.S01E01.en.srt");
             var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
             var destination = Path.Combine(output, "Barry - S01E01.mkv");
+            var subtitleDestination = Path.Combine(output, "Barry - S01E01.en.srt");
             await File.WriteAllTextAsync(source, "source");
             await File.WriteAllTextAsync(subtitle, "subtitle");
-            await File.WriteAllTextAsync(destination, "existing");
-            var plan = CreatePlan(output, RenameAction.Move, [source], [destination]);
+            if (videoExists)
+                await File.WriteAllTextAsync(destination, "existing");
+            if (subtitleExists)
+                await File.WriteAllTextAsync(subtitleDestination, "existing subtitle");
+            var plan = CreatePlan(output, RenameAction.Move, [source, subtitle], [destination, destination]);
             var (vm, _) = CreateViewModel(output, plan);
             vm.AddFiles([source, subtitle]);
             var origin = vm.PairedReviewRows.Single(pair => pair.CurrentPath == source);
@@ -3626,6 +3691,27 @@ public sealed class HomeViewModelProductionTests
             await vm.MatchCommand.ExecuteAsync(null);
 
             vm.MatchedFiles.Should().HaveCount(2);
+            var videoRow = vm.MatchedFiles.Single(row => row.FilePath == source);
+            var subtitleRow = vm.MatchedFiles.Single(row => row.FilePath == subtitle);
+            subtitleRow.NewFileName.Should().Be(Path.GetFileName(subtitleDestination));
+            subtitleRow.UnitId.Should().NotBeEmpty().And.Be(videoRow.UnitId);
+            var blocked = videoExists || subtitleExists;
+            var unitWarning = blocked ? "The reviewed unit has a destination conflict." : string.Empty;
+            videoRow.DisplayPreviewWarning.Should().Be(videoExists
+                ? $"Destination already exists: {destination}" : unitWarning);
+            subtitleRow.DisplayPreviewWarning.Should().Be(subtitleExists
+                ? $"Destination already exists: {subtitleDestination}" : unitWarning);
+            await vm.WaitForConflictComparisonsAsync();
+            videoRow.CanReplaceConflict.Should().Be(videoExists);
+            subtitleRow.CanReplaceConflict.Should().Be(subtitleExists);
+            vm.DestinationConflictCount.Should().Be(blocked ? 1 : 0);
+            if (!blocked)
+            {
+                vm.MatchedFiles.Should().OnlyContain(row => row.IsMatched && !row.IsConflict);
+                vm.CanApplyRenames.Should().BeTrue();
+                return;
+            }
+
             vm.MatchedFiles.Should().OnlyContain(row => !row.IsMatched && row.IsConflict);
             var affectedRow = shortcut.ResolveRow(vm.PairedReviewRows);
             affectedRow.Should().BeSameAs(origin);
@@ -3638,7 +3724,43 @@ public sealed class HomeViewModelProductionTests
             vm.NeedsReviewCount.Should().Be(2);
             vm.WorkflowSeverity.Should().Be(HomeWorkflowSeverity.Error);
             vm.CanApplyRenames.Should().BeFalse();
-            (await File.ReadAllTextAsync(destination)).Should().Be("existing");
+            if (videoExists)
+                (await File.ReadAllTextAsync(destination)).Should().Be("existing");
+            if (subtitleExists)
+                (await File.ReadAllTextAsync(subtitleDestination)).Should().Be("existing subtitle");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MatchCommand_DuplicateSubtitleDestination_BlocksBothUnitsWithoutBlamingVideos()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_duplicate_").FullName;
+        try
+        {
+            var first = await CreateFileAsync(root, "Barry.S01E01.mkv");
+            var second = await CreateFileAsync(root, "Barry.S01E02.mp4");
+            var firstSubtitle = await CreateFileAsync(root, "Barry.S01E01.en.srt");
+            var secondSubtitle = await CreateFileAsync(root, "Barry.S01E02.en.srt");
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var plan = CreatePlan(output, RenameAction.Move, [first, second],
+                [Path.Combine(output, "Barry.mkv"), Path.Combine(output, "Barry.mp4")]);
+            var (vm, _) = CreateViewModel(output, plan);
+            vm.AddFiles([first, firstSubtitle, second, secondSubtitle]);
+
+            await vm.MatchCommand.ExecuteAsync(null);
+            await vm.WaitForConflictComparisonsAsync();
+
+            var conflict = $"Destination conflicts with another reviewed row: {Path.Combine(output, "Barry.en.srt")}";
+            vm.MatchedFiles.Should().HaveCount(4).And.OnlyContain(row =>
+                row.IsConflict && !row.IsMatched && !row.CanReplaceConflict);
+            foreach (var row in vm.MatchedFiles)
+                row.DisplayPreviewWarning.Should().Be(row.FilePath == firstSubtitle || row.FilePath == secondSubtitle
+                    ? conflict : "The reviewed unit has a destination conflict.");
+            vm.CanApplyRenames.Should().BeFalse();
         }
         finally
         {
@@ -3712,6 +3834,9 @@ public sealed class HomeViewModelProductionTests
 
             var primary = vm.MatchedFiles.Single(row => row.FilePath == source);
             primary.ShowMatchActions.Should().BeFalse();
+            vm.UpdateReviewedDestination(primary, Path.GetFileName(destination), output).Should().BeFalse();
+            vm.MatchedFiles.Single(row => row.FilePath == subtitle)
+                .DisplayPreviewWarning.Should().NotContain(".mkv");
             vm.UpdateReviewedDestination(primary, Path.Combine("nested", "invalid.mkv"), output).Should().BeFalse();
             primary.CanResolveConflict.Should().BeTrue();
             vm.UpdateReviewedDestination(
@@ -3726,6 +3851,195 @@ public sealed class HomeViewModelProductionTests
             vm.MatchedFiles.Single(row => row.FilePath == subtitle)
                 .NewFileName.Should().Be("Barry - S01E01 (new).en.srt");
             vm.CanApplyRenames.Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ChooseDestinationFolderCommand_FromSubtitleRow_ValidatesEachFileAtItsOwnDestination(
+        bool videoOccupied, bool subtitleOccupied)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_subtitle_folder_").FullName;
+        try
+        {
+            var source = await CreateFileAsync(root, "Barry.S01E01.mkv");
+            var subtitle = await CreateFileAsync(root, "Barry.S01E01.en.srt");
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var destination = Path.Combine(output, "Barry - S01E01.mkv");
+            var subtitleDestination = Path.Combine(output, "Barry - S01E01.en.srt");
+            await File.WriteAllTextAsync(subtitleDestination, "existing subtitle");
+            var folder = Directory.CreateDirectory(Path.Combine(output, "Season 01")).FullName;
+            var videoTarget = Path.Combine(folder, "Barry - S01E01.mkv");
+            var subtitleTarget = Path.Combine(folder, "Barry - S01E01.en.srt");
+            if (videoOccupied)
+                await File.WriteAllTextAsync(videoTarget, "existing video");
+            if (subtitleOccupied)
+                await File.WriteAllTextAsync(subtitleTarget, "existing subtitle");
+            var plan = CreatePlan(output, RenameAction.Move, [source], [destination]);
+            var (vm, _) = CreateViewModel(output, plan);
+            vm.AddFiles([source, subtitle]);
+            await vm.MatchCommand.ExecuteAsync(null);
+            var videoRow = vm.MatchedFiles.Single(row => row.FilePath == source);
+            var subtitleRow = vm.MatchedFiles.Single(row => row.FilePath == subtitle);
+            subtitleRow.DisplayPreviewWarning.Should().Be($"Destination already exists: {subtitleDestination}");
+            FileItemViewModel? pickerRow = null;
+            vm.DestinationFolderSelector = row =>
+            {
+                pickerRow = row;
+                return Task.FromResult<string?>(folder);
+            };
+
+            await vm.ChooseDestinationFolderCommand.ExecuteAsync(subtitleRow);
+
+            pickerRow.Should().BeSameAs(subtitleRow);
+            videoRow.NewFileName.Should().Be("Barry - S01E01.mkv");
+            videoRow.DisplayPreviewWarning.Should().NotContain(".en.srt");
+            subtitleRow.DisplayPreviewWarning.Should().NotContain(".mkv");
+            if (videoOccupied)
+            {
+                videoRow.DisplayPreviewWarning.Should().Contain("This filename already exists: Barry - S01E01.mkv");
+                vm.StatusMessage.Should().Be("This filename already exists: Barry - S01E01.mkv");
+                videoRow.PreviewDestination.Should().Be(destination);
+                subtitleRow.PreviewDestination.Should().Be(subtitleDestination);
+                vm.MatchedFiles.Should().OnlyContain(row => !row.IsMatched && row.IsConflict);
+                (await File.ReadAllTextAsync(videoTarget)).Should().Be("existing video");
+            }
+            else if (subtitleOccupied)
+            {
+                videoRow.PreviewDestination.Should().Be(videoTarget);
+                subtitleRow.PreviewDestination.Should().Be(subtitleTarget);
+                subtitleRow.DisplayPreviewWarning.Should().Be($"Destination already exists: {subtitleTarget}");
+                videoRow.DisplayPreviewWarning.Should().Be("The reviewed unit has a destination conflict.");
+                vm.MatchedFiles.Should().OnlyContain(row => !row.IsMatched && row.IsConflict);
+                vm.StatusMessage.Should().Be(
+                    $"Destination needs review: Destination already exists: {subtitleTarget}");
+                (await File.ReadAllTextAsync(subtitleTarget)).Should().Be("existing subtitle");
+            }
+            else
+            {
+                videoRow.PreviewDestination.Should().Be(videoTarget);
+                subtitleRow.PreviewDestination.Should().Be(subtitleTarget);
+                vm.MatchedFiles.Should().OnlyContain(row =>
+                    row.IsMatched && !row.IsConflict && string.IsNullOrEmpty(row.PreviewWarning));
+            }
+
+            vm.CanApplyRenames.Should().BeFalse();
+            File.Exists(source).Should().BeTrue();
+            File.Exists(subtitle).Should().BeTrue();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EditDestinationFileNameCommand_FromSubtitleRow_EditsPrimaryNameAndRevalidatesSubtitle()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_subtitle_name_").FullName;
+        try
+        {
+            var source = await CreateFileAsync(root, "Barry.S01E01.mkv");
+            var subtitle = await CreateFileAsync(root, "Barry.S01E01.en.srt");
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var destination = Path.Combine(output, "Barry - S01E01.mkv");
+            await File.WriteAllTextAsync(Path.Combine(output, "Barry - S01E01.en.srt"), "existing subtitle");
+            var occupiedRename = Path.Combine(output, "Barry - S01E01 (taken).en.srt");
+            await File.WriteAllTextAsync(occupiedRename, "existing subtitle");
+            var plan = CreatePlan(output, RenameAction.Move, [source], [destination]);
+            var (vm, _) = CreateViewModel(output, plan);
+            vm.AddFiles([source, subtitle]);
+            await vm.MatchCommand.ExecuteAsync(null);
+            var videoRow = vm.MatchedFiles.Single(row => row.FilePath == source);
+            var subtitleRow = vm.MatchedFiles.Single(row => row.FilePath == subtitle);
+            vm.GetDestinationFileNameValidationError(subtitleRow, subtitleRow.PreviewDestinationFileName)
+                .Should().Be("This reviewed destination is no longer available.");
+            vm.UpdateReviewedDestination(subtitleRow, subtitleRow.PreviewDestinationFileName, output)
+                .Should().BeFalse();
+            videoRow.NewFileName.Should().Be("Barry - S01E01.mkv");
+            var editedRows = new List<FileItemViewModel>();
+            var suffix = " (taken)";
+            vm.DestinationFileNameEditor = row =>
+            {
+                editedRows.Add(row);
+                vm.GetDestinationFileNameValidationError(row, row.PreviewDestinationFileName)
+                    .Should().BeEmpty();
+                return Task.FromResult<string?>(
+                    Path.GetFileNameWithoutExtension(row.PreviewDestinationFileName) + suffix +
+                    Path.GetExtension(row.PreviewDestinationFileName));
+            };
+
+            await vm.EditDestinationFileNameCommand.ExecuteAsync(subtitleRow);
+
+            editedRows.Should().Equal(videoRow);
+            videoRow.PreviewDestination.Should().Be(Path.Combine(output, "Barry - S01E01 (taken).mkv"));
+            subtitleRow.PreviewDestination.Should().Be(occupiedRename);
+            subtitleRow.DisplayPreviewWarning.Should().Be($"Destination already exists: {occupiedRename}");
+            videoRow.DisplayPreviewWarning.Should().Be("The reviewed unit has a destination conflict.");
+
+            suffix = " (new)";
+            await vm.EditDestinationFileNameCommand.ExecuteAsync(subtitleRow);
+
+            editedRows.Should().Equal(videoRow, videoRow);
+            videoRow.NewFileName.Should().Be("Barry - S01E01 (taken) (new).mkv");
+            subtitleRow.NewFileName.Should().Be("Barry - S01E01 (taken) (new).en.srt");
+            vm.MatchedFiles.Should().OnlyContain(row => row.IsMatched && string.IsNullOrEmpty(row.PreviewWarning));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RenameCommand_MissingUnitSource_BlocksSiblingWithoutDestinationConflict(bool videoMissing)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_missing_source_").FullName;
+        try
+        {
+            var source = await CreateFileAsync(root, "Barry.S01E01.mkv");
+            var subtitle = await CreateFileAsync(root, "Barry.S01E01.en.srt");
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var destination = Path.Combine(output, "Barry - S01E01.mkv");
+            var plan = CreatePlan(output, RenameAction.Move, [source], [destination]);
+            var batch = new Mock<IBatchOperationService>(MockBehavior.Strict);
+            var (vm, _) = CreateViewModel(output, plan, batch.Object);
+            vm.AddFiles([source, subtitle]);
+            await vm.MatchCommand.ExecuteAsync(null);
+            vm.MatchedFiles.Should().HaveCount(2).And.OnlyContain(row => row.IsMatched);
+            vm.MatchedFiles.Single(row => row.FilePath == source).IsSelected = true;
+            var missing = videoMissing ? source : subtitle;
+            var sibling = videoMissing ? subtitle : source;
+            File.Delete(missing);
+
+            await vm.RenameCommand.ExecuteAsync(null);
+
+            var missingRow = vm.MatchedFiles.Single(row => row.FilePath == missing);
+            var siblingRow = vm.MatchedFiles.Single(row => row.FilePath == sibling);
+            missingRow.DisplayPreviewWarning.Should().Be($"Reviewed source is missing: {missing}");
+            siblingRow.DisplayPreviewWarning.Should().Be("The reviewed unit could not be validated.");
+            vm.MatchedFiles.Should().OnlyContain(row =>
+                !row.IsMatched && !row.IsConflict && !row.CanResolveConflict);
+            vm.DestinationConflictCount.Should().Be(0);
+            vm.HasDestinationConflicts.Should().BeFalse();
+            vm.CanApplyRenames.Should().BeFalse();
+            File.Exists(sibling).Should().BeTrue();
+            Directory.EnumerateFileSystemEntries(output).Should().BeEmpty();
+            if (videoMissing)
+                return;
+
+            vm.UpdateReviewedDestination(siblingRow, "Barry - S01E01 (new).mkv", output).Should().BeTrue();
+            siblingRow.IsMatched.Should().BeTrue();
+            siblingRow.PreviewWarning.Should().BeEmpty();
+            vm.MatchedFiles.Should().NotContain(row => row.FilePath == missing);
         }
         finally
         {
@@ -3881,6 +4195,10 @@ public sealed class HomeViewModelProductionTests
 
             batch.VerifyAll();
             vm.MatchedFiles.Should().OnlyContain(row => !row.IsMatched && !row.IsSelected);
+            vm.MatchedFiles.Single(row => row.FilePath == source)
+                .PreviewWarning.Should().Be("The reviewed unit could not be applied.");
+            vm.MatchedFiles.Single(row => row.FilePath == subtitle)
+                .PreviewWarning.Should().Be("Companion destination is occupied.");
             vm.MatchedCount.Should().Be(0);
             vm.FileCountDisplay.Should().Contain("0 matched");
             vm.StatusMessage.Should().Be("Batch operation failed.");
