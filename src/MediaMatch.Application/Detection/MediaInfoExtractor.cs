@@ -373,7 +373,7 @@ public sealed partial class MediaInfoExtractor
 
     // ── ffprobe codec mapping ────────────────────────────────────
 
-    private static string MapVideoCodec(string codecName) => codecName.ToLowerInvariant() switch
+    internal static string MapVideoCodec(string codecName) => codecName.ToLowerInvariant() switch
     {
         "hevc" or "h265" => "HEVC",
         "h264" or "avc" => "H.264",
@@ -383,7 +383,7 @@ public sealed partial class MediaInfoExtractor
         _ => codecName.ToUpperInvariant()
     };
 
-    private static string MapAudioCodec(string codecName) => codecName.ToLowerInvariant() switch
+    internal static string MapAudioCodec(string codecName) => codecName.ToLowerInvariant() switch
     {
         "truehd" => "TrueHD",
         "dts" => "DTS",

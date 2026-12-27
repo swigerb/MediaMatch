@@ -801,6 +801,9 @@ public sealed class MetadataProviderChain
         if (string.IsNullOrWhiteSpace(episode.SeriesName) || episode.EpisodeNumber < 1)
             return false;
 
+        if (identity.HasInvalidRange)
+            return false;
+
         if (identity.IsMultiEpisode &&
             (!episode.EndEpisode.HasValue || episode.EndEpisode.Value < identity.EndEpisode!.Value))
         {
@@ -818,6 +821,9 @@ public sealed class MetadataProviderChain
         SeasonEpisodeMatch identity,
         IReadOnlyList<Episode> episodes)
     {
+        if (identity.HasInvalidRange)
+            return null;
+
         Episode? start = null;
         var matches = new List<Episode>();
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using MediaMatch.Core.Enums;
 
@@ -10,12 +11,12 @@ public sealed partial class ReleaseInfoParser
 {
     // ── Season / Episode ────────────────────────────────────────────────
 
-    // S01E02, S1E2, S01E02E03, S01E02-E05
-    [GeneratedRegex(@"[Ss](\d{1,2})\s*[Ee](\d{1,3})(?:\s*-?\s*[Ee](\d{1,3}))?", RegexOptions.Compiled)]
+    // S01E02, S1E2, S01E02E03, S01E02E03E04, S01E02-E05
+    [GeneratedRegex(@"[Ss](\d{1,2})\s*[Ee](\d{1,3})(?:\s*(-)?\s*[Ee](\d{1,3}))*", RegexOptions.Compiled)]
     private static partial Regex SxxExxRegex();
 
     // S01E01-S01E02 (cross-season-style multi-episode)
-    [GeneratedRegex(@"[Ss](\d{1,2})[Ee](\d{1,3})\s*-\s*[Ss]\d{1,2}[Ee](\d{1,3})", RegexOptions.Compiled)]
+    [GeneratedRegex(@"[Ss](\d{1,2})[Ee](\d{1,3})\s*-\s*[Ss](\d{1,2})[Ee](\d{1,3})", RegexOptions.Compiled)]
     private static partial Regex SxxExxSxxExxRegex();
 
     // 1x01-1x02 or 1x01-02
@@ -157,6 +158,21 @@ public sealed partial class ReleaseInfoParser
     [GeneratedRegex(@"\b(REPACK|PROPER|INTERNAL|LIMITED|EXTENDED|UNRATED|THEATRICAL|DIRECTORS\.?CUT|DC|IMAX|REMUX|RARBG|YTS|YIFY|AMZN|NF|DSNP|HMAX|ATVP|PCOK|BluRay|Blu-?Ray|BDRip|BRRip|WEB-?DL|WEBRip|WEBDL|WEB|HDTV|DVDRip|HDRip|CAM|TELESYNC|TS|REMASTERED|COMPLETE|10bit|8bit|HDR10\+?|HDR|DV|DoVi|Dolby\.?Vision|Atmos|QHD)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex NoiseTokenRegex();
 
+    // ── Edition ─────────────────────────────────────────────────────────
+
+    // Media-server tag: {edition-Director's Cut} or [edition-Extended]
+    [GeneratedRegex(@"[\[{]edition-(?<name>[^\]}]+)[\]}]", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex EditionTagRegex();
+
+    // The year or episode that ends the title. A word before it belongs to the title.
+    [GeneratedRegex(@"(?<!\d)(?:19|20)\d{2}(?!\d|[pPiI]|[xX]\d)|[Ss]\d{1,2}[Ee]\d{1,3}(?:-?[Ee]\d{1,3})*", RegexOptions.Compiled)]
+    private static partial Regex TitleEndRegex();
+
+    // An edition only counts when release details or the end of the name follow it, so that an
+    // episode called "The Extended Family" doesn't get an edition.
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?<name>Director'?s[ ._]?Cut|Final[ ._]Cut|(?:Special|Collector'?s|Ultimate|Criterion)[ ._](?:Edition|Collection)|(?:Extended|Unrated|Theatrical|Remastered|IMAX)(?:[ ._](?:Cut|Edition))?)(?=[ ._\])]*(?:$|-[A-Za-z0-9]+$|[\[(]|[ ._\-](?:Director|Final[ ._]Cut|Extended|Unrated|Theatrical|Remastered|IMAX|REPACK|PROPER|INTERNAL|MULTI|\d{3,4}[pi]\b|4K|UHD|Blu-?Ray|BDRip|BRRip|WEB|HDTV|DVD|HDRip|REMUX|[xh]\.?26[45]|HEVC|AV1|HDR|DV\b|10bit)))", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex EditionRegex();
+
     // ── HDR / Dolby Vision / Channels / Bit Depth ────────────────────
 
     [GeneratedRegex(@"\bHDR10\+", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
@@ -211,18 +227,40 @@ public sealed partial class ReleaseInfoParser
         {
             int season = int.Parse(m.Groups[1].Value);
             int startEp = int.Parse(m.Groups[2].Value);
-            int endEp = int.Parse(m.Groups[3].Value);
-            return new SeasonEpisodeMatch(season, startEp, endEp);
+            int endSeason = int.Parse(m.Groups[3].Value);
+            int endEp = int.Parse(m.Groups[4].Value);
+            return new SeasonEpisodeMatch(
+                season,
+                startEp,
+                endEp,
+                IsUnsupportedRange: endSeason != season);
         }
 
-        // S01E01, S01E01E02, S01E01-E03
+        // S01E01, S01E01E02, S01E01E02E03, S01E01-E03
         m = SxxExxRegex().Match(name);
         if (m.Success)
         {
             int season = int.Parse(m.Groups[1].Value);
             int episode = int.Parse(m.Groups[2].Value);
-            int? endEp = m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : null;
-            return new SeasonEpisodeMatch(season, episode, endEp);
+            var following = m.Groups[4].Captures
+                .Select(capture => int.Parse(capture.Value))
+                .ToArray();
+            if (following.Length == 0)
+                return new SeasonEpisodeMatch(season, episode);
+
+            // One dash spans a range. Otherwise every episode is listed, so a gap means the
+            // file doesn't hold the episodes that a range would claim.
+            var isSpan = following.Length == 1 && m.Groups[3].Success;
+            var isConsecutive = following
+                .Select((number, index) => number == episode + index + 1)
+                .All(matches => matches);
+            return new SeasonEpisodeMatch(
+                season,
+                episode,
+                following[^1],
+                IsUnsupportedRange: !isSpan &&
+                    !isConsecutive &&
+                    following[^1] != episode);
         }
 
         // 1x01-1x02 or 1x01-02
@@ -322,6 +360,36 @@ public sealed partial class ReleaseInfoParser
             Season: 1,
             Episode: absolute,
             AbsoluteNumber: absolute);
+    }
+
+    /// <summary>
+    /// Parses the edition that a filename states, such as a director's cut.
+    /// </summary>
+    /// <param name="fileName">The filename to parse.</param>
+    /// <returns>The edition name, or <see langword="null"/> when the filename states none.</returns>
+    public static string? ParseEdition(string fileName)
+    {
+        var name = StripExtension(fileName);
+        var tag = EditionTagRegex().Match(name);
+        if (tag.Success)
+            return tag.Groups["name"].Value.Trim() is { Length: > 0 } value ? value : null;
+
+        var titleEnd = TitleEndRegex().Matches(name).LastOrDefault(match => match.Index > 0);
+        if (titleEnd is null)
+            return null;
+
+        var edition = EditionRegex().Match(name, titleEnd.Index + titleEnd.Length);
+        if (!edition.Success)
+            return null;
+
+        var words = edition.Groups["name"].Value
+            .Replace('.', ' ')
+            .Replace('_', ' ')
+            .ToLowerInvariant();
+        return words.StartsWith("director", StringComparison.Ordinal) ? "Director's Cut"
+            : words.StartsWith("collector", StringComparison.Ordinal) ? "Collector's Edition"
+            : words.StartsWith("imax", StringComparison.Ordinal) ? "IMAX"
+            : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(words);
     }
 
     /// <summary>

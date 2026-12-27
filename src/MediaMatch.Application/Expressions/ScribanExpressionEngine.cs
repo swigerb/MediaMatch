@@ -36,6 +36,10 @@ public partial class ScribanExpressionEngine : IExpressionEngine
     [GeneratedRegex(@"\{\s*\uE000\s*\}", RegexOptions.Compiled)]
     private static partial Regex OptionalBracesPattern();
 
+    // [tmdbid-{tmdbid}] and similar labelled tags mean nothing without their value.
+    [GeneratedRegex(@"[\[(][A-Za-z]+\s*[-=:]\s*\uE000\s*[\])]", RegexOptions.Compiled)]
+    private static partial Regex OptionalLabelledTagPattern();
+
     [GeneratedRegex(@"\s*-\s*\uE000", RegexOptions.Compiled)]
     private static partial Regex OptionalAfterHyphenPattern();
 
@@ -286,8 +290,9 @@ public partial class ScribanExpressionEngine : IExpressionEngine
                 8.0,
                 45,
                 ["Genre"],
-                StartDate: new SimpleDate(2026, 1, 1)),
-            "episode.mkv",
+                StartDate: new SimpleDate(2026, 1, 1),
+                ExternalIds: new ExternalIds("tt0000001", "1", "1", "1")),
+            "episode.{edition-Extended}.mkv",
             technicalInfo);
         var movieBindings = MediaBindings.ForMovie(
             new Movie("Movie", 2026, TmdbId: 1, ImdbId: "tt0000001"),
@@ -341,6 +346,7 @@ public partial class ScribanExpressionEngine : IExpressionEngine
         var cleaned = OptionalParenthesesPattern().Replace(rendered, string.Empty);
         cleaned = OptionalSquareBracketsPattern().Replace(cleaned, string.Empty);
         cleaned = OptionalBracesPattern().Replace(cleaned, string.Empty);
+        cleaned = OptionalLabelledTagPattern().Replace(cleaned, string.Empty);
         cleaned = OptionalAfterHyphenPattern().Replace(cleaned, string.Empty);
         cleaned = OptionalBeforeHyphenPattern().Replace(cleaned, string.Empty);
         cleaned = cleaned.Replace(OptionalTokenSentinel, string.Empty, StringComparison.Ordinal);

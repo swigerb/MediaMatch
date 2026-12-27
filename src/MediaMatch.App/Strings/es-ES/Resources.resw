@@ -123,6 +123,12 @@
   <data name="ConfigAdjustedFieldAudioChannelFormat" xml:space="preserve">
     <value>el formato de canales de audio</value>
   </data>
+  <data name="ConfigAdjustedFieldAudioChannels" xml:space="preserve">
+    <value>los canales de audio</value>
+  </data>
+  <data name="ConfigAdjustedFieldAudioCodec" xml:space="preserve">
+    <value>el códec de audio</value>
+  </data>
   <data name="ConfigAdjustedFieldCastMemberName" xml:space="preserve">
     <value>el nombre de un miembro del reparto</value>
   </data>
@@ -137,6 +143,9 @@
   </data>
   <data name="ConfigAdjustedFieldDolbyVisionFlag" xml:space="preserve">
     <value>el indicador de Dolby Vision</value>
+  </data>
+  <data name="ConfigAdjustedFieldEdition" xml:space="preserve">
+    <value>la edición</value>
   </data>
   <data name="ConfigAdjustedFieldEpisodeAirDate" xml:space="preserve">
     <value>la fecha de emisión del episodio</value>
@@ -192,6 +201,12 @@
   <data name="ConfigAdjustedFieldTMDbID" xml:space="preserve">
     <value>el ID de TMDb</value>
   </data>
+  <data name="ConfigAdjustedFieldTVDBID" xml:space="preserve">
+    <value>el ID de TVDB</value>
+  </data>
+  <data name="ConfigAdjustedFieldTVmazeID" xml:space="preserve">
+    <value>el ID de TVmaze</value>
+  </data>
   <data name="ConfigAdjustedFieldTrackArtist" xml:space="preserve">
     <value>el artista de la pista</value>
   </data>
@@ -203,6 +218,12 @@
   </data>
   <data name="ConfigAdjustedFieldVideoBitDepth" xml:space="preserve">
     <value>la profundidad de bits de vídeo</value>
+  </data>
+  <data name="ConfigAdjustedFieldVideoCodec" xml:space="preserve">
+    <value>el códec de vídeo</value>
+  </data>
+  <data name="ConfigAdjustedFieldVideoFormat" xml:space="preserve">
+    <value>el formato de vídeo</value>
   </data>
   <data name="ConfigAdjustedFieldVideoResolution" xml:space="preserve">
     <value>la resolución de vídeo</value>
@@ -1041,11 +1062,17 @@
   <data name="ConfigTokenAudio" xml:space="preserve">
     <value>Formato de canales de audio</value>
   </data>
+  <data name="ConfigTokenAudioCodec" xml:space="preserve">
+    <value>Códec de audio (p. ej., DTS)</value>
+  </data>
   <data name="ConfigTokenBitDepth" xml:space="preserve">
     <value>Profundidad de bits de vídeo</value>
   </data>
   <data name="ConfigTokenCertification" xml:space="preserve">
     <value>Clasificación por edades</value>
+  </data>
+  <data name="ConfigTokenChannels" xml:space="preserve">
+    <value>Canales de audio (p. ej., 5.1)</value>
   </data>
   <data name="ConfigTokenCombined" xml:space="preserve">
     <value>Formato combinado S01E01</value>
@@ -1058,6 +1085,9 @@
   </data>
   <data name="ConfigTokenDovi" xml:space="preserve">
     <value>Indicador de Dolby Vision</value>
+  </data>
+  <data name="ConfigTokenEdition" xml:space="preserve">
+    <value>Edición en el nombre de archivo (p. ej., Director's Cut)</value>
   </data>
   <data name="ConfigTokenEpisode" xml:space="preserve">
     <value>Número de episodio</value>
@@ -1103,6 +1133,12 @@
   </data>
   <data name="ConfigTokenTitle" xml:space="preserve">
     <value>Título (episodio o película)</value>
+  </data>
+  <data name="ConfigTokenVideoCodec" xml:space="preserve">
+    <value>Códec de vídeo (p. ej., HEVC)</value>
+  </data>
+  <data name="ConfigTokenVideoFormat" xml:space="preserve">
+    <value>Formato de vídeo por líneas (p. ej., 2160p)</value>
   </data>
   <data name="ConfigTokenYear" xml:space="preserve">
     <value>Año</value>

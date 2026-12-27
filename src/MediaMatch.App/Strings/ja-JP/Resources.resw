@@ -123,6 +123,12 @@
   <data name="ConfigAdjustedFieldAudioChannelFormat" xml:space="preserve">
     <value>オーディオ チャンネル形式</value>
   </data>
+  <data name="ConfigAdjustedFieldAudioChannels" xml:space="preserve">
+    <value>オーディオ チャンネル</value>
+  </data>
+  <data name="ConfigAdjustedFieldAudioCodec" xml:space="preserve">
+    <value>オーディオ コーデック</value>
+  </data>
   <data name="ConfigAdjustedFieldCastMemberName" xml:space="preserve">
     <value>出演者名</value>
   </data>
@@ -137,6 +143,9 @@
   </data>
   <data name="ConfigAdjustedFieldDolbyVisionFlag" xml:space="preserve">
     <value>Dolby Vision フラグ</value>
+  </data>
+  <data name="ConfigAdjustedFieldEdition" xml:space="preserve">
+    <value>エディション</value>
   </data>
   <data name="ConfigAdjustedFieldEpisodeAirDate" xml:space="preserve">
     <value>エピソードの放送日</value>
@@ -192,6 +201,12 @@
   <data name="ConfigAdjustedFieldTMDbID" xml:space="preserve">
     <value>TMDb ID</value>
   </data>
+  <data name="ConfigAdjustedFieldTVDBID" xml:space="preserve">
+    <value>TVDB ID</value>
+  </data>
+  <data name="ConfigAdjustedFieldTVmazeID" xml:space="preserve">
+    <value>TVmaze ID</value>
+  </data>
   <data name="ConfigAdjustedFieldTrackArtist" xml:space="preserve">
     <value>トラックのアーティスト</value>
   </data>
@@ -203,6 +218,12 @@
   </data>
   <data name="ConfigAdjustedFieldVideoBitDepth" xml:space="preserve">
     <value>ビデオのビット深度</value>
+  </data>
+  <data name="ConfigAdjustedFieldVideoCodec" xml:space="preserve">
+    <value>ビデオ コーデック</value>
+  </data>
+  <data name="ConfigAdjustedFieldVideoFormat" xml:space="preserve">
+    <value>ビデオ形式</value>
   </data>
   <data name="ConfigAdjustedFieldVideoResolution" xml:space="preserve">
     <value>ビデオ解像度</value>
@@ -1041,11 +1062,17 @@
   <data name="ConfigTokenAudio" xml:space="preserve">
     <value>オーディオ チャンネル形式</value>
   </data>
+  <data name="ConfigTokenAudioCodec" xml:space="preserve">
+    <value>オーディオ コーデック (例: DTS)</value>
+  </data>
   <data name="ConfigTokenBitDepth" xml:space="preserve">
     <value>ビデオのビット深度</value>
   </data>
   <data name="ConfigTokenCertification" xml:space="preserve">
     <value>年齢区分</value>
+  </data>
+  <data name="ConfigTokenChannels" xml:space="preserve">
+    <value>オーディオ チャンネル (例: 5.1)</value>
   </data>
   <data name="ConfigTokenCombined" xml:space="preserve">
     <value>結合形式 S01E01</value>
@@ -1058,6 +1085,9 @@
   </data>
   <data name="ConfigTokenDovi" xml:space="preserve">
     <value>Dolby Vision フラグ</value>
+  </data>
+  <data name="ConfigTokenEdition" xml:space="preserve">
+    <value>ファイル名に含まれるエディション (例: Director's Cut)</value>
   </data>
   <data name="ConfigTokenEpisode" xml:space="preserve">
     <value>エピソード番号</value>
@@ -1103,6 +1133,12 @@
   </data>
   <data name="ConfigTokenTitle" xml:space="preserve">
     <value>タイトル (エピソードまたは映画)</value>
+  </data>
+  <data name="ConfigTokenVideoCodec" xml:space="preserve">
+    <value>ビデオ コーデック (例: HEVC)</value>
+  </data>
+  <data name="ConfigTokenVideoFormat" xml:space="preserve">
+    <value>走査線数によるビデオ形式 (例: 2160p)</value>
   </data>
   <data name="ConfigTokenYear" xml:space="preserve">
     <value>年</value>

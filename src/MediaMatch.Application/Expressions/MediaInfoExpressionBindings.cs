@@ -1,4 +1,5 @@
 using System.Globalization;
+using MediaMatch.Application.Detection;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Models;
 
@@ -46,8 +47,18 @@ internal sealed class MediaInfoExpressionBindings(
         var video = mediaInfo.VideoStreams.FirstOrDefault();
         if (video is not null)
         {
+            // The probe read this stream, so no HDR marker means SDR rather than unknown.
+            values["hdr"] = null;
+            values["dovi"] = null;
             if (TryGetInt(video, "Height", out var height))
+            {
                 values["resolution"] = MapResolution(height);
+                values["vf"] = MapVideoFormat(
+                    TryGetInt(video, "Width", out var width) ? width : 0,
+                    height);
+            }
+            if (TryGetNonEmpty(video, "CodecName", out var videoCodec))
+                values["vc"] = MediaInfoExtractor.MapVideoCodec(videoCodec);
             if (TryGetNonEmpty(video, "BitsPerRawSample", out var bits) &&
                 int.TryParse(bits, NumberStyles.Integer, CultureInfo.InvariantCulture, out var depth) &&
                 depth > 0)
@@ -76,7 +87,7 @@ internal sealed class MediaInfoExpressionBindings(
                 if (streamSideData.Contains("HDR10+", StringComparison.OrdinalIgnoreCase))
                     values["hdr"] = "HDR10+";
                 else if (streamSideData.Contains("HDR10", StringComparison.OrdinalIgnoreCase))
-                    values.TryAdd("hdr", "HDR10");
+                    values["hdr"] ??= "HDR10";
             }
         }
 
@@ -87,6 +98,14 @@ internal sealed class MediaInfoExpressionBindings(
                 values["acf"] = MapChannelLayout(channelLayout);
             else if (TryGetInt(audio, "Channels", out var channels))
                 values["acf"] = MapAudioChannels(channels);
+
+            if (MapChannels(audio) is { } channelFormat)
+                values["channels"] = channelFormat;
+            if (TryGetNonEmpty(audio, "CodecName", out var audioCodec))
+            {
+                TryGetNonEmpty(audio, "Profile", out var profile);
+                values["ac"] = MapAudioCodec(audioCodec, profile);
+            }
         }
 
         return values;
@@ -133,6 +152,59 @@ internal sealed class MediaInfoExpressionBindings(
         >= 720 => "720p",
         _ => "SD"
     };
+
+    // Widescreen films are cropped in height (1920x800), so the width decides as well.
+    private static string MapVideoFormat(int width, int height) => (width, height) switch
+    {
+        ( >= 7000, _) or (_, >= 4320) => "4320p",
+        ( >= 3800, _) or (_, >= 2160) => "2160p",
+        ( >= 2500, _) or (_, >= 1440) => "1440p",
+        ( >= 1900, _) or (_, >= 1080) => "1080p",
+        ( >= 1200, _) or (_, >= 720) => "720p",
+        (_, >= 576) => "576p",
+        (_, >= 480) => "480p",
+        _ => $"{height}p"
+    };
+
+    private static string MapAudioCodec(string codecName, string? profile)
+    {
+        var codec = MediaInfoExtractor.MapAudioCodec(codecName);
+        if (string.IsNullOrWhiteSpace(profile))
+            return codec;
+        if (profile.Contains("Atmos", StringComparison.OrdinalIgnoreCase))
+            return $"{codec} Atmos";
+        if (!codec.Equals("DTS", StringComparison.Ordinal))
+            return codec;
+        return profile.Contains("DTS:X", StringComparison.OrdinalIgnoreCase) ? "DTS-X"
+            : profile.Contains("HD MA", StringComparison.OrdinalIgnoreCase) ? "DTS-HD MA"
+            : profile.Contains("HD", StringComparison.OrdinalIgnoreCase) ? "DTS-HD"
+            : codec;
+    }
+
+    private static string? MapChannels(IReadOnlyDictionary<string, string> audio)
+    {
+        if (TryGetNonEmpty(audio, "ChannelLayout", out var layout))
+        {
+            var name = layout.Split('(')[0].Trim().ToLowerInvariant();
+            if (name == "stereo")
+                return "2.0";
+            if (name == "mono")
+                return "1.0";
+            if (name.Length == 3 &&
+                char.IsAsciiDigit(name[0]) && name[1] == '.' && char.IsAsciiDigit(name[2]))
+                return name;
+        }
+
+        return TryGetInt(audio, "Channels", out var channels) && channels > 0
+            ? channels switch
+            {
+                8 => "7.1",
+                7 => "6.1",
+                6 => "5.1",
+                _ => $"{channels}.0"
+            }
+            : null;
+    }
 
     private static string MapAudioChannels(int channels) => channels switch
     {

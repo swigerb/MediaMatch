@@ -13,16 +13,18 @@ internal static class RenamePreviewBindings
             new Movie("Inception", 2010),
             new MovieInfo("Inception", 2010, 27205, "tt1375666", null, null, null, 8.8, 148,
                 "PG-13", new[] { "Science Fiction" }, [], new[] { new Person("Christopher Nolan", Job: "Director") }),
-            "Inception.2010.mkv", technical);
-        var series = EpisodeSample("Breaking Bad", "Pilot", new SimpleDate(2008, 1, 20), technical);
-        var anime = EpisodeSample("Cowboy Bebop", "Asteroid Blues", new SimpleDate(1998, 10, 24), technical);
+            "Inception.2010.Remastered.mkv", technical);
+        var series = EpisodeSample("Breaking Bad", "Pilot", new SimpleDate(2008, 1, 20), technical,
+            new ExternalIds("tt0903747", "1396", "81189", "169"));
+        var anime = EpisodeSample("Cowboy Bebop", "Asteroid Blues", new SimpleDate(1998, 10, 24), technical,
+            new ExternalIds("tt0213338", "30991", "76885"));
         return (movie, series, anime);
     }
 
     private static IMediaBindings EpisodeSample(
-        string name, string title, SimpleDate premiere, MediaTechnicalInfo technical) =>
+        string name, string title, SimpleDate premiere, MediaTechnicalInfo technical, ExternalIds ids) =>
         MediaBindings.ForEpisode(
             new Episode(name, 1, 1, title, AbsoluteNumber: 1, AirDate: premiere),
-            new SeriesInfo(name, null, null, null, null, null, null, [], StartDate: premiere),
+            new SeriesInfo(name, null, null, null, null, null, null, [], StartDate: premiere, ExternalIds: ids),
             $"{name.Replace(' ', '.')}.S01E01.mkv", technical);
 }
