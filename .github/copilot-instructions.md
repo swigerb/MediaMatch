@@ -87,6 +87,15 @@ Both composition roots (`App.xaml.cs`, `Program.cs`) use manual `ServiceCollecti
 - `ISettingsRepository` in Core, implementation in `Infrastructure/Persistence`
 - Never read `.env` files or commit secrets
 
+### Commit and Pull Request Credit
+
+swigerb is the only credited contributor. In every commit, pull request, comment and release:
+
+- Set both author and committer to the repository owner's Git identity, never to an AI tool.
+- Do not add `Co-authored-by` or any other trailer that names Copilot, Claude or another AI tool, even when a tool or skill suggests one by default.
+- Do not add "Generated with" lines or links to AI sessions.
+- Leave existing history as it is. Never rewrite `main` or release tags to remove older credits.
+
 ### Error Handling
 
 Provider and pipeline code catches exceptions, logs warnings, and continues with fallbacks rather than failing fast. This is intentional — a single provider failure should not block the entire matching pipeline.

@@ -5,7 +5,7 @@ Passing compilation or a unit suite is not a release certification.
 
 ## Pull-request dependency matrix
 
-Every pull request into `master`, `main` or `develop` runs the `build` job in
+Every pull request into `main` or `dev` runs the `build` job in
 `.github/workflows/ci.yml` on `windows-latest`. The checkout uses
 `pull_request.head.sha` (or the push SHA) so the matrix identifies and validates
 the exact PR head rather than relying on an implicit merge checkout.
@@ -22,7 +22,7 @@ skipped counts plus line coverage from each project.
 Every run self-contained-publishes the unpackaged WinUI App for `win-x64` and
 packages it with Velopack. The six-RID CLI publish matrix (`win-x64`,
 `win-arm64`, `linux-x64`, `linux-arm64`, `osx-x64` and `osx-arm64`) runs only
-on pushes to `master`; pull requests retain the App publish and package checks.
+on pushes to `main`; pull requests retain the App publish and package checks.
 This preserves the PR release gate for the Windows package without repeating
 six CLI publishes on every PR. Maintainers can request the complete matrix
 locally with `-FullPublishMatrix`. Those are the CLI RIDs already exercised by

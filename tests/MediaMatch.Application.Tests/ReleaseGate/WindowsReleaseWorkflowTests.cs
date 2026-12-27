@@ -45,7 +45,7 @@ public sealed class WindowsReleaseWorkflowTests
             .BeFalse();
         GetJobNames(workflow).Should().Equal("release");
         GetJobBlock(workflow, "release").Should().Contain(
-            "if: github.ref == 'refs/heads/master'");
+            "if: github.ref == 'refs/heads/main'");
         GetCriticalViolations(
                 workflow,
                 File.ReadAllText(ReleaseStatePath),
@@ -121,7 +121,7 @@ public sealed class WindowsReleaseWorkflowTests
 
     [Theory]
     [InlineData("pass", null)]
-    [InlineData("moved-master", "current integrated master")]
+    [InlineData("moved-main", "current integrated main")]
     [InlineData("old-build", "exact release SHA")]
     [InlineData("other-workflow", "exact release SHA")]
     [InlineData("failed-run", "exact release SHA")]
@@ -139,8 +139,8 @@ public sealed class WindowsReleaseWorkflowTests
                 $global:LASTEXITCODE = 0
                 $path = $args[-1]
                 switch ($path) {
-                    'repos/example/test/git/ref/heads/master' {
-                        $tip = if ($env:WACK_CASE -eq 'moved-master') { 'f' * 40 } else { $sha }
+                    'repos/example/test/git/ref/heads/main' {
+                        $tip = if ($env:WACK_CASE -eq 'moved-main') { 'f' * 40 } else { $sha }
                         @{object=@{sha=$tip}} | ConvertTo-Json
                     }
                     'repos/example/test/actions/workflows/store-qualification.yml' { '{"id":11}' }
@@ -148,7 +148,7 @@ public sealed class WindowsReleaseWorkflowTests
                         $repo=@{full_name='example/test'}
                         $run=@{id=99; workflow_id=11; path='.github/workflows/store-qualification.yml';
                           repository=$repo;head_repository=$repo; head_sha=$sha; run_attempt=2;
-                          event='workflow_dispatch';head_branch='master';status='completed';conclusion='success'}
+                          event='workflow_dispatch';head_branch='main';status='completed';conclusion='success'}
                         switch($env:WACK_CASE){
                             'old-build' {$run.head_sha='c' * 40}
                             'other-workflow' {$run.workflow_id=12}
@@ -252,7 +252,7 @@ public sealed class WindowsReleaseWorkflowTests
             "actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9");
         workflow.Should().Contain("^[0-9a-fA-F]{40}$");
         workflow.Should().Contain(
-            "source_sha must exactly equal the dispatched master SHA.");
+            "source_sha must exactly equal the dispatched main SHA.");
         workflow.Should().Contain("--target $env:RELEASE_SOURCE_SHA");
         workflow.Should().Contain(
             "does not equal github.sha");

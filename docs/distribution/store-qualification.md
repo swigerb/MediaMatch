@@ -40,10 +40,10 @@ Neither these diagnostics nor a test signature establish Store certification.
 
 ## Release gate
 
-1. Merge all intended application, UX and packaging changes to `master`. Record its full SHA.
+1. Merge all intended application, UX and packaging changes to `main`. Record its full SHA.
    A feature branch, local rehearsal, unsigned package inspection, previous version's WACK
    pass or manual ARM64 app check does **not** qualify the integrated build.
-2. From the trusted repo, dispatch `gh workflow run store-qualification.yml -R swigerb/MediaMatch --ref master -f version=1.0.0.0`
+2. From the trusted repo, dispatch `gh workflow run store-qualification.yml -R swigerb/MediaMatch --ref main -f version=1.0.0.0`
    (use the actual approved next version). The controller builds the unsigned upload **once**.
    It records the upload and build-ledger SHA-256 digests as Actions job outputs. The run key
    is `<source-sha>-<run-id>-<attempt>`; a retry uses **Re-run all jobs** and a fresh key.
@@ -63,12 +63,12 @@ Neither these diagnostics nor a test signature establish Store certification.
    x64 then ARM64 append separate reports.
 4. The controller runs `Test-StoreQualification.ps1` on both installed records, both signed
    test copies, the actual WACK XML and the original unsigned upload. Missing, skipped,
-   failed, partial or mismatched evidence stops promotion. A changed `master` tip invalidates
+   failed, partial or mismatched evidence stops promotion. A changed `main` tip invalidates
    the attempt. The only submission file is
    `<qualified-root>\<run-key>\MediaMatch.msixupload` from the successful
    **Qualify Store upload &lt;SHA-256&gt;** job. Ignore `.pending-*` directories. Never submit
    from staging, from a build-only run, or from the `1.0.0.0` rehearsal.
-5. Before manual Partner Center submission, recheck the run, current `master`, and
+5. Before manual Partner Center submission, recheck the run, current `main`, and
    `(Get-FileHash -LiteralPath '<qualified file>' -Algorithm SHA256).Hash` against that
    job's digest. Do not rebuild after WACK. Any source, package, identity, version or
    upload-byte change requires a new complete run. The separate [Velopack draft workflow](../../scripts/release/README.md#release-workflow)
@@ -79,7 +79,7 @@ Neither these diagnostics nor a test signature establish Store certification.
 
 ### Provision before enabling the workflow
 
-Restrict the `store-wack-build` and `store-wack-native` GitHub environments to `master`
+Restrict the `store-wack-build` and `store-wack-native` GitHub environments to `main`
 and authorized approvals. Use dedicated one-job runners and encrypted, ACL-restricted
 private storage: do not connect a persistent release runner, a personal PC or a developer
 Surface to this public repository. Do not expose private reports, signed test copies,

@@ -18,3 +18,7 @@ Documentation specialist maintaining history, decisions, and technical records.
 - Read project context and team decisions before starting work
 - Communicate clearly with team members
 - Follow established patterns and conventions
+
+## Model
+- **Preferred:** claude-haiku-5-5
+- **Applies to:** Claude Code only. Copilot takes its model from `.squad/config.json`, which outranks this line.

@@ -47,8 +47,8 @@ The protected job uses the workflow and hash-verified helper from the trusted de
 branch, not the proposed copies from the PR. Do not dispatch it until that branch contains
 the isolation changes and the PR includes the matching capture build.
 
-The trusted default branch is discovered at runtime. It is currently `master`; scripts and
-workflows do not hard-code `main` or `master`.
+The trusted default branch is discovered at runtime. It is currently `main`; scripts and
+workflows do not hard-code a branch name.
 
 ## One-time repository and host setup
 
@@ -177,13 +177,13 @@ the orchestrator reverts to it after every run.
 
 Create the `ux-designer-review` GitHub Environment with:
 
-- Deployment branches restricted to the repository default branch (`master` now).
+- Deployment branches restricted to the repository default branch (`main` now).
 - Required reviewers authorized to approve native designer runs.
 - No repository or reviewer token. This environment protects the self-hosted VM job.
 
 Create a second environment named `ux-designer-review-token` with:
 
-- Deployment branches restricted to the repository default branch (`master` now).
+- Deployment branches restricted to the repository default branch (`main` now).
 - No additional required-reviewer approval. The `ux-designer-review` approval already authorized
   the exact revision before the self-hosted job can run.
 - The `COPILOT_REVIEWER_TOKEN` environment secret, used only by the clean hosted sign-off job.

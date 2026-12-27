@@ -15,4 +15,5 @@ Implements Fluent 2 XAML styling, theming and accessibility fixes.
 
 ## Model
 
-- **Preferred:** mai-code-2.1
+- **Preferred:** claude-sonnet-5-6
+- **Applies to:** Claude Code only. Copilot takes its model from `.squad/config.json`, which outranks this line.

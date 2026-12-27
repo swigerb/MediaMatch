@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Full commit SHA to package; if supplied, it must equal the dispatched master SHA
+        description: Full commit SHA to package; if supplied, it must equal the dispatched main SHA
         required: false
         type: string
         default: ''
@@ -47,7 +47,7 @@ env:
 jobs:
   package:
     name: Build Store upload and listing folder
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: windows-2025
     timeout-minutes: 60
     permissions:
@@ -91,7 +91,7 @@ jobs:
                 throw 'source_sha must be a full 40-character commit SHA.'
               }
               if ($env:SOURCE_SHA_INPUT.ToLowerInvariant() -ne $env:DISPATCHED_SHA.ToLowerInvariant()) {
-                throw 'source_sha must exactly equal the dispatched master SHA.'
+                throw 'source_sha must exactly equal the dispatched main SHA.'
               }
             }
             if ($headSha -ne $env:DISPATCHED_SHA.ToLowerInvariant()) {

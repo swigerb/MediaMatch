@@ -15,4 +15,5 @@ Writes and maintains user and release documentation.
 
 ## Model
 
-- **Preferred:** mai-code-2.1
+- **Preferred:** claude-haiku-5-5
+- **Applies to:** Claude Code only. Copilot takes its model from `.squad/config.json`, which outranks this line.

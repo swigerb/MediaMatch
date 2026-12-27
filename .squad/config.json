@@ -3,5 +3,9 @@
   "agentModelOverrides": {
     "keaton": "claude-opus-5.6"
   },
-  "defaultModel": "mai-code-2.1"
+  "defaultModel": "mai-code-2.1",
+  "clients": [
+    "copilot",
+    "claude"
+  ]
 }

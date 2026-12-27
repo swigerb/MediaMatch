@@ -74,14 +74,14 @@ components, and do not claim missing upstream license text is available.
 ## Release workflow
 
 The Windows candidate workflow is manual-only and draft-only. First merge the intended changes
-onto `master`, then dispatch the workflow for that commit:
+onto `main`, then dispatch the workflow for that commit:
 
 ```powershell
-gh workflow run release-windows.yml --repo swigerb/MediaMatch --ref master `
-  -f source_sha=<full-integrated-master-sha> -f create_draft=true -f prerelease=false
+gh workflow run release-windows.yml --repo swigerb/MediaMatch --ref main `
+  -f source_sha=<full-integrated-main-sha> -f create_draft=true -f prerelease=false
 ```
 
-Omit `source_sha` to use the exact SHA of the dispatched `master` ref. If it is supplied, it must be
+Omit `source_sha` to use the exact SHA of the dispatched `main` ref. If it is supplied, it must be
 a full SHA that exactly matches the dispatched ref; the workflow never accepts an arbitrary ref.
 The checkout has credential persistence disabled. One trusted job runs dependency, build, serial
 test and packaging gates. Set `create_draft=false` for a local-only package and round-trip
@@ -164,7 +164,7 @@ It is separate from the direct release so a Store problem never blocks the GitHu
 | Trigger | What it builds |
 | --- | --- |
 | `pull_request` touching the Store packaging inputs | A placeholder-identity bundle (`-LocalValidation`) and a validation of the listing folder. Not uploadable. |
-| `workflow_dispatch` on `master` | The unsigned x64 and ARM64 MSIX files, the `.msixbundle`, the `.msixupload` (bundle plus both `.appxsym` symbol packages), the zipped listing folder and `SHA256SUMS.store.txt`. |
+| `workflow_dispatch` on `main` | The unsigned x64 and ARM64 MSIX files, the `.msixbundle`, the `.msixupload` (bundle plus both `.appxsym` symbol packages), the zipped listing folder and `SHA256SUMS.store.txt`. |
 
 The reserved Store identity comes from repository variables (Partner Center > Media Match >
 Product identity). These are public identifiers, not secrets; the run fails early and names any
@@ -177,7 +177,7 @@ gh variable set MEDIAMATCH_STORE_DISPLAY_NAME           --body '<Package/Propert
 gh variable set MEDIAMATCH_STORE_PUBLISHER_DISPLAY_NAME --body '<Package/Properties/PublisherDisplayName>'
 gh variable set MEDIAMATCH_STORE_PACKAGE_FAMILY_NAME    --body '<Package family name>'
 gh variable set MEDIAMATCH_STORE_ID                     --body '<12-character Store ID>'
-gh workflow run store-package.yml --repo swigerb/MediaMatch --ref master -f store_version=1.1.3.0
+gh workflow run store-package.yml --repo swigerb/MediaMatch --ref main -f store_version=1.1.3.0
 ```
 
 `pack-store-bundle.ps1` recomputes the package family name from the supplied name and publisher and

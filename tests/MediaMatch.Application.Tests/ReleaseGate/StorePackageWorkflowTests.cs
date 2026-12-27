@@ -23,7 +23,7 @@ public sealed class StorePackageWorkflowTests
         workflow.Should().NotContain("pull_request_target");
         workflow.Should().NotContain("secrets.");
         GetJobBlock(workflow, "package").Should().Contain(
-            "if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master'");
+            "if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'");
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public sealed class StorePackageWorkflowTests
         var workflow = ReadWorkflow();
 
         workflow.Should().Contain("$reserved = $env:EVENT_NAME -eq 'workflow_dispatch'");
-        workflow.Should().Contain("source_sha must exactly equal the dispatched master SHA.");
+        workflow.Should().Contain("source_sha must exactly equal the dispatched main SHA.");
         workflow.Should().Contain(".\\scripts\\release\\pack-store-bundle.ps1 @arguments");
         workflow.Should().Contain("$arguments.LocalValidation = $true");
         foreach (var name in new[]
