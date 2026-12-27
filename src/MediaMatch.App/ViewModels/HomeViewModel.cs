@@ -43,6 +43,98 @@ internal readonly record struct RowActionAvailability(
     bool Reveal,
     bool Remove);
 
+/// <summary>Which reviewed rows the Rename list shows. Filters never change selection or Apply scope.</summary>
+public enum ReviewRowFilter
+{
+    All,
+    Ready,
+    NeedsReview
+}
+
+/// <summary>
+/// One snapshot of the reviewed plan. The banner, Apply (N), status bar and review filters all read it,
+/// so their counts cannot disagree.
+/// </summary>
+public readonly record struct HomeApplyScope(
+    int Checked,
+    int ValidUnchecked,
+    int Conflicts,
+    int OtherNeedsReview,
+    int Skipped,
+    int AlreadyOrganized,
+    int Completed)
+{
+    internal const string Separator = " · ";
+
+    /// <summary>Gets the valid pending rows, checked or not.</summary>
+    public int Ready => Checked + ValidUnchecked;
+
+    /// <summary>Gets the unresolved rows, including destination conflicts.</summary>
+    public int NeedsReview => Conflicts + OtherNeedsReview;
+
+    public static HomeApplyScope From(IEnumerable<FileItemViewModel> rows)
+    {
+        int isChecked = 0, validUnchecked = 0, conflicts = 0, otherNeedsReview = 0;
+        int skipped = 0, alreadyOrganized = 0, completed = 0;
+        foreach (var row in rows)
+        {
+            if (row.IsCompleted)
+                completed++;
+            else if (row.IsReadyPreview && row.IsSelected)
+                isChecked++;
+            else if (row.IsReadyPreview)
+                validUnchecked++;
+            else if (row.NeedsReview && row.IsConflict)
+                conflicts++;
+            else if (row.NeedsReview)
+                otherNeedsReview++;
+            else if (row.IsSkipped)
+                skipped++;
+            else if (row.IsAlreadyOrganized)
+                alreadyOrganized++;
+        }
+
+        return new(isChecked, validUnchecked, conflicts, otherNeedsReview, skipped, alreadyOrganized, completed);
+    }
+
+    /// <summary>Describes the checked rows Apply will use, then every excluded group that is present.</summary>
+    public string Describe(RenameAction action)
+    {
+        var parts = new List<string>(7) { DescribeReady(action, Checked) };
+        if (ValidUnchecked > 0)
+            parts.Add(UiText.Format("HomeScopeValidUnchecked", ValidUnchecked));
+        if (Conflicts > 0)
+            parts.Add(Conflicts == 1
+                ? UiText.Get("HomeScopeConflictOne")
+                : UiText.Format("HomeScopeConflictMany", Conflicts));
+        if (OtherNeedsReview > 0)
+            parts.Add(OtherNeedsReview == 1
+                ? UiText.Get("HomeScopeReviewOne")
+                : UiText.Format("HomeScopeReviewMany", OtherNeedsReview));
+        if (Skipped > 0)
+            parts.Add(UiText.Format("HomeScopeSkipped", Skipped));
+        if (AlreadyOrganized > 0)
+            parts.Add(UiText.Format("HomeScopeOrganized", AlreadyOrganized));
+        if (Completed > 0)
+            parts.Add(UiText.Format("HomeScopeCompleted", Completed));
+        return string.Join(Separator, parts);
+    }
+
+    private static string DescribeReady(RenameAction action, int count) => (action, count) switch
+    {
+        (RenameAction.Move, 1) => UiText.Get("HomeScopeReadyMoveOne"),
+        (RenameAction.Move, _) => UiText.Format("HomeScopeReadyMoveMany", count),
+        (RenameAction.Copy, 1) => UiText.Get("HomeScopeReadyCopyOne"),
+        (RenameAction.Copy, _) => UiText.Format("HomeScopeReadyCopyMany", count),
+        (RenameAction.Hardlink, 1) => UiText.Get("HomeScopeReadyHardlinkOne"),
+        (RenameAction.Hardlink, _) => UiText.Format("HomeScopeReadyHardlinkMany", count),
+        (RenameAction.Symlink, 1) => UiText.Get("HomeScopeReadySymlinkOne"),
+        (RenameAction.Symlink, _) => UiText.Format("HomeScopeReadySymlinkMany", count),
+        (_, 1) => UiText.Get("HomeScopeReadyApplyOne"),
+        _ => UiText.Format("HomeScopeReadyApplyMany", count)
+    };
+}
+
 /// <summary>Pure presentation rules for the Home matching workflow.</summary>
 public static class HomeWorkflowState
 {
@@ -149,7 +241,8 @@ public static class HomeWorkflowState
         bool canMatchFiles = true,
         bool hasExplicitSourceSelection = false,
         int alreadyOrganizedCount = 0,
-        int matchChoiceCount = 0)
+        int matchChoiceCount = 0,
+        string? applyScopeSummary = null)
     {
         if (isProcessing)
             return (UiText.Get("HomeWorkingTitle"), UiText.Get("HomeWorkingHint"));
@@ -183,7 +276,7 @@ public static class HomeWorkflowState
                 UiText.Get("HomeChooseMatchHint"));
 
         if (matchedCount == 0 && hasApprovedPlan)
-            return (UiText.Get("HomeNoMatchesTitle"), UiText.Get("HomeNoMatchesHint"));
+            return (UiText.Get("HomeNoMatchesTitle"), WithScope(UiText.Get("HomeNoMatchesHint")));
 
         if (matchedCount == 0)
             return (UiText.Get("HomeMatchStep"),
@@ -201,14 +294,17 @@ public static class HomeWorkflowState
             return (UiText.Get("HomePreviewRequiredTitle"), UiText.Get("HomePreviewRequiredHint"));
 
         if (matchedCount > 0 && needsReviewCount > 0)
-            return (UiText.Get("HomeReviewRequiredTitle"), UiText.Get("HomeReviewRequiredHint"));
+            return (UiText.Get("HomeReviewRequiredTitle"), WithScope(UiText.Get("HomeReviewRequiredHint")));
 
         if (selectedReviewedFileCount == 0)
-            return (UiText.Get("HomeReviewStep"), UiText.Get("HomeReviewHint"));
+            return (UiText.Get("HomeReviewStep"), WithScope(UiText.Get("HomeReviewHint")));
 
-        return (UiText.Get("HomeApplyStep"), selectedReviewedFileCount == 1
-            ? UiText.Get("HomeApplyOneHint")
-            : UiText.Format("HomeApplyManyHint", selectedReviewedFileCount));
+        return (UiText.Get("HomeApplyStep"), WithScope(UiText.Get("HomeApplyExactPlanHint")));
+
+        // The same summary is shown by the status bar, so the banner and footer always agree.
+        string WithScope(string hint) => string.IsNullOrEmpty(applyScopeSummary)
+            ? hint
+            : UiText.Format("HomeScopeGuidance", applyScopeSummary, hint);
     }
 
     public static string GetMatchAllGuidance(int fileCount) =>
@@ -634,6 +730,111 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// <summary>One stable, virtualized row collection containing both Source and Matched data.</summary>
     public ObservableCollection<PairedReviewItemViewModel> PairedReviewRows { get; } = [];
 
+    /// <summary>
+    /// The paired rows shown by the active review filter. Filtering only changes what is shown:
+    /// selection, Select all and Apply always use the whole reviewed plan.
+    /// </summary>
+    public ObservableCollection<PairedReviewItemViewModel> VisiblePairedReviewRows { get; } = [];
+
+    private ReviewRowFilter _activeReviewFilter;
+
+    /// <summary>Gets the review filter that decides which paired rows are visible.</summary>
+    public ReviewRowFilter ActiveReviewFilter => _activeReviewFilter;
+
+    public bool IsAllReviewFilter => _activeReviewFilter == ReviewRowFilter.All;
+    public bool IsReadyReviewFilter => _activeReviewFilter == ReviewRowFilter.Ready;
+    public bool IsNeedsReviewFilter => _activeReviewFilter == ReviewRowFilter.NeedsReview;
+
+    public string AllReviewFilterLabel => UiText.Format("HomeFilterAll", PairedReviewRows.Count);
+    public string ReadyReviewFilterLabel => UiText.Format("HomeFilterReady", ApplyScope.Ready);
+    public string NeedsReviewFilterLabel => UiText.Format("HomeFilterNeedsReview", ApplyScope.NeedsReview);
+
+    /// <summary>Gets whether a filter hides every loaded row, so the list explains why it is empty.</summary>
+    public bool ShowEmptyReviewFilter =>
+        HasFiles && !IsAllReviewFilter && VisiblePairedReviewRows.Count == 0;
+
+    public string ReviewFilterEmptyMessage => IsNeedsReviewFilter
+        ? UiText.Get("HomeFilterEmptyNeedsReview")
+        : UiText.Get("HomeFilterEmptyReady");
+
+    /// <summary>Shows all, ready or needs-review rows without touching selection or Apply scope.</summary>
+    public void SetReviewRowFilter(ReviewRowFilter filter)
+    {
+        _activeReviewFilter = HasReviewRows ? filter : ReviewRowFilter.All;
+        SyncVisiblePairedReviewRows();
+        // Always notify: a chip that toggled itself off must be pushed back to the active state.
+        NotifyReviewFilterChanged();
+    }
+
+    private bool IsVisibleInReviewFilter(PairedReviewItemViewModel pair) => _activeReviewFilter switch
+    {
+        ReviewRowFilter.Ready => pair.IsReviewMatched,
+        ReviewRowFilter.NeedsReview => pair.NeedsReview,
+        _ => true
+    };
+
+    private void SyncVisiblePairedReviewRows()
+    {
+        // Without review rows the chips are hidden and a filter would hide every source row.
+        var filterReset = _activeReviewFilter != ReviewRowFilter.All && !HasReviewRows;
+        if (filterReset)
+            _activeReviewFilter = ReviewRowFilter.All;
+
+        var desired = PairedReviewRows.Where(IsVisibleInReviewFilter).ToList();
+        var keep = desired.ToHashSet();
+        var changed = false;
+        for (var index = VisiblePairedReviewRows.Count - 1; index >= 0; index--)
+        {
+            if (keep.Contains(VisiblePairedReviewRows[index]))
+                continue;
+            VisiblePairedReviewRows.RemoveAt(index);
+            changed = true;
+        }
+
+        for (var index = 0; index < desired.Count; index++)
+        {
+            var pair = desired[index];
+            if (index < VisiblePairedReviewRows.Count && ReferenceEquals(VisiblePairedReviewRows[index], pair))
+                continue;
+            var currentIndex = VisiblePairedReviewRows.IndexOf(pair);
+            if (currentIndex < 0)
+                VisiblePairedReviewRows.Insert(index, pair);
+            else
+                VisiblePairedReviewRows.Move(currentIndex, index);
+            changed = true;
+        }
+
+        if (filterReset)
+            NotifyReviewFilterChanged();
+        else if (changed)
+            OnPropertyChanged(nameof(ShowEmptyReviewFilter));
+    }
+
+    private void NotifyReviewFilterChanged()
+    {
+        OnPropertyChanged(nameof(ActiveReviewFilter));
+        OnPropertyChanged(nameof(IsAllReviewFilter));
+        OnPropertyChanged(nameof(IsReadyReviewFilter));
+        OnPropertyChanged(nameof(IsNeedsReviewFilter));
+        OnPropertyChanged(nameof(ShowEmptyReviewFilter));
+        OnPropertyChanged(nameof(ReviewFilterEmptyMessage));
+        // Reordering is relative to hidden rows while a filter is active.
+        MoveReviewRowUpCommand.NotifyCanExecuteChanged();
+        MoveReviewRowDownCommand.NotifyCanExecuteChanged();
+    }
+
+    private void NotifyApplyScopeChanged()
+    {
+        OnPropertyChanged(nameof(ApplyScope));
+        OnPropertyChanged(nameof(ApplyScopeSummary));
+        OnPropertyChanged(nameof(FileCountDisplay));
+        OnPropertyChanged(nameof(ShellCompactStatusMetrics));
+        OnPropertyChanged(nameof(AllReviewFilterLabel));
+        OnPropertyChanged(nameof(ReadyReviewFilterLabel));
+        OnPropertyChanged(nameof(NeedsReviewFilterLabel));
+        OnPropertyChanged(nameof(ShowEmptyReviewFilter));
+    }
+
     public PairedReviewLayout ReviewLayout { get; } = new();
 
     /// <summary>
@@ -884,9 +1085,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     public bool HasSelectableOriginalFiles => HasFiles && CanEditInput;
 
     /// <summary>Gets the number of matched rows currently approved by the user.</summary>
-    public int SelectedReviewedFileCount =>
-        MatchedFiles.Count(file =>
-            file.IsSelected && file.IsMatched && file.IsPendingPreview);
+    public int SelectedReviewedFileCount => ApplyScope.Checked;
 
     /// <summary>Gets whether any Matched Names row can be checked for Apply.</summary>
     public bool HasSelectableReviewedFiles =>
@@ -913,17 +1112,26 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private static bool? SelectionState(int selected, int total) =>
         selected == 0 ? false : selected == total ? true : null;
 
-    /// <summary>Gets a formatted display string showing original and matched file counts.</summary>
-    public string FileCountDisplay => UiText.Format("HomeFileCounts",
-        OriginalFiles.Count, MatchedCount, SelectedReviewedFileCount,
-        MatchedFiles.Count(file => file.IsReadyPreview), NeedsReviewCount);
+    /// <summary>Gets the one count snapshot shared by the banner, Apply (N), status bar and filters.</summary>
+    public HomeApplyScope ApplyScope => HomeApplyScope.From(MatchedFiles);
+
+    /// <summary>Gets the reviewed plan summary, for example "Ready to Copy 1 file · 4 conflicts need review".</summary>
+    public string ApplyScopeSummary => ApplyScope.Describe(GetSelectedRenameAction());
+
+    private string SourceFileCountText => OriginalFiles.Count == 1
+        ? UiText.Get("HomeFileCountOne")
+        : UiText.Format("HomeFileCountMany", OriginalFiles.Count);
+
+    /// <summary>Gets the source count and, once a plan is reviewed, the shared Apply summary.</summary>
+    public string FileCountDisplay => HasReviewRows
+        ? $"{SourceFileCountText}{HomeApplyScope.Separator}{ApplyScopeSummary}"
+        : SourceFileCountText;
 
     public string ShellStatusMessage => StatusMessage;
 
     public string ShellStatusMetrics => FileCountDisplay;
 
-    public string ShellCompactStatusMetrics => UiText.Format("HomeCompactCounts",
-        OriginalFiles.Count, MatchedCount, SelectedReviewedFileCount, NeedsReviewCount);
+    public string ShellCompactStatusMetrics => HasReviewRows ? ApplyScopeSummary : SourceFileCountText;
 
     public bool ShellHasLoadedItems => OriginalFiles.Count > 0;
 
@@ -1118,7 +1326,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         hasExplicitSourceSelection:
             _hasExplicitSourceSelection && OriginalFiles.Any(file => !file.IsSelected),
         alreadyOrganizedCount: MatchedFiles.Count(file => file.IsAlreadyOrganized),
-        matchChoiceCount: MatchChoiceCount).Message;
+        matchChoiceCount: MatchChoiceCount,
+        applyScopeSummary: HasReviewRows ? ApplyScopeSummary : null).Message;
 
     /// <summary>Gets severity derived from the same state used by guidance and Apply.</summary>
     public HomeWorkflowSeverity WorkflowSeverity => HomeWorkflowState.GetSeverity(
@@ -2502,8 +2711,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private bool CanMoveReviewRowDown(FileItemViewModel? row) => CanMoveReviewRow(row, 1);
 
+    // A filtered list hides neighbours, so reorder only in the complete list.
     private bool CanMoveReviewRow(FileItemViewModel? row, int offset) =>
-        CanStart && TryGetMoveTarget(row, offset, out _, out _);
+        CanStart && IsAllReviewFilter && TryGetMoveTarget(row, offset, out _, out _);
 
     private bool CanRevealReviewRow(FileItemViewModel? row) =>
         !string.IsNullOrWhiteSpace(FindReviewPair(row)?.CurrentPath);
@@ -2529,7 +2739,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private void MoveReviewRow(FileItemViewModel? row, int offset)
     {
-        if (!CanStart || !TryGetMoveTarget(row, offset, out var from, out var to)) return;
+        if (!CanStart || !IsAllReviewFilter || !TryGetMoveTarget(row, offset, out var from, out var to)) return;
         using var transition = new Transition(this);
         var moved = OriginalFiles[from];
         OriginalFiles.Move(from, to);
@@ -4488,6 +4698,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             .ToHashSet(comparer);
         foreach (var pair in PairedReviewRows)
             pair.HasDuplicateSourceName = duplicateNames.Contains(pair.CurrentFileName);
+        SyncVisiblePairedReviewRows();
     }
 
     private static void AssociateImportedReviewRows(
@@ -4553,6 +4764,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         RevokePreview();
         _discardPendingRows = true;
         InvalidateApprovedPlan(preserveCompletedApplication: HasCompletedBatch);
+        // Completed rows can survive the clear; the discarded plan's filter must not.
+        SetReviewRowFilter(ReviewRowFilter.All);
         StatusMessage = HasCompletedBatch
             ? UiText.Get("HomePendingCleared")
             : UiText.Get("HomeMatchesCleared");
@@ -5238,7 +5451,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         OnPropertyChanged(nameof(AreAllReviewedFilesSelected));
         OnPropertyChanged(nameof(AreAllRowsIncluded));
         OnPropertyChanged(nameof(ApplyButtonLabel));
-        OnPropertyChanged(nameof(FileCountDisplay));
+        NotifyApplyScopeChanged();
     }
 
     private void InvalidateApprovedPlan(
@@ -5295,6 +5508,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private void NotifyReviewStateChanged()
     {
+        SyncVisiblePairedReviewRows();
+        NotifyApplyScopeChanged();
         OnPropertyChanged(nameof(HasDestinationConflicts));
         var canSelectReview = HasSelectableReviewedFiles;
         foreach (var pair in PairedReviewRows)

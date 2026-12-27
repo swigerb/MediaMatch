@@ -12,6 +12,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
@@ -775,15 +776,33 @@ public sealed partial class HomePage : Page
             if (row is null)
                 return;
 
-            PairedReviewList.ScrollIntoView(row);
-            PairedReviewList.UpdateLayout();
-            if (PairedReviewList.ContainerFromItem(row) is ListViewItem item &&
-                ReferenceEquals(item.Content, row) && item.Focus(FocusState.Programmatic))
-                return;
+            if (ViewModel.VisiblePairedReviewRows.Contains(row))
+            {
+                PairedReviewList.ScrollIntoView(row);
+                PairedReviewList.UpdateLayout();
+                if (PairedReviewList.ContainerFromItem(row) is ListViewItem item &&
+                    ReferenceEquals(item.Content, row) && item.Focus(FocusState.Programmatic))
+                    return;
+            }
 
             if (_focusReturn.CanReceiveFocus(fallback))
                 fallback.Focus(FocusState.Programmatic);
         }
+    }
+
+    // A chip toggles itself before Click. Pin every chip to the one active filter, including
+    // a second click on the active chip, which must not leave the group without a pressed chip.
+    private void ReviewFilterChip_Click(object sender, RoutedEventArgs args)
+    {
+        if (sender is ToggleButton { Tag: string tag } &&
+            Enum.TryParse<ReviewRowFilter>(tag, out var filter))
+        {
+            ViewModel.SetReviewRowFilter(filter);
+        }
+
+        ReviewFilterAllChip.IsChecked = ViewModel.IsAllReviewFilter;
+        ReviewFilterReadyChip.IsChecked = ViewModel.IsReadyReviewFilter;
+        ReviewFilterNeedsReviewChip.IsChecked = ViewModel.IsNeedsReviewFilter;
     }
 
     private void FilterPanel_UseLoadedRenameFilesRequested(object? sender, EventArgs e)
@@ -1642,7 +1661,8 @@ public sealed partial class HomePage : Page
 
                 var row = ViewModel.PairedReviewRows.FirstOrDefault(pair =>
                     string.Equals(pair.Key, key, StringComparison.OrdinalIgnoreCase));
-                if (row is not null)
+                // A row the active filter now hides cannot take focus; the list keeps it instead.
+                if (row is not null && ViewModel.VisiblePairedReviewRows.Contains(row))
                 {
                     PairedReviewList.ScrollIntoView(row);
                     PairedReviewList.UpdateLayout();

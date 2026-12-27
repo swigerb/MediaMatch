@@ -1725,17 +1725,92 @@
   <data name="HomeApplyButton" xml:space="preserve">
     <value>Appliquer ({0})</value>
   </data>
+  <data name="HomeScopeReadyMoveOne" xml:space="preserve">
+    <value>Prêt à déplacer : 1 fichier</value>
+  </data>
+  <data name="HomeScopeReadyMoveMany" xml:space="preserve">
+    <value>Prêt à déplacer : {0} fichiers</value>
+  </data>
+  <data name="HomeScopeReadyCopyOne" xml:space="preserve">
+    <value>Prêt à copier : 1 fichier</value>
+  </data>
+  <data name="HomeScopeReadyCopyMany" xml:space="preserve">
+    <value>Prêt à copier : {0} fichiers</value>
+  </data>
+  <data name="HomeScopeReadyHardlinkOne" xml:space="preserve">
+    <value>Prêt pour lien physique : 1 fichier</value>
+  </data>
+  <data name="HomeScopeReadyHardlinkMany" xml:space="preserve">
+    <value>Prêt pour lien physique : {0} fichiers</value>
+  </data>
+  <data name="HomeScopeReadySymlinkOne" xml:space="preserve">
+    <value>Prêt pour lien symbolique : 1 fichier</value>
+  </data>
+  <data name="HomeScopeReadySymlinkMany" xml:space="preserve">
+    <value>Prêt pour lien symbolique : {0} fichiers</value>
+  </data>
+  <data name="HomeScopeReadyApplyOne" xml:space="preserve">
+    <value>Prêt à appliquer : 1 fichier</value>
+  </data>
+  <data name="HomeScopeReadyApplyMany" xml:space="preserve">
+    <value>Prêt à appliquer : {0} fichiers</value>
+  </data>
+  <data name="HomeScopeValidUnchecked" xml:space="preserve">
+    <value>Valides non cochés : {0}</value>
+  </data>
+  <data name="HomeScopeConflictOne" xml:space="preserve">
+    <value>Conflits à vérifier : 1</value>
+  </data>
+  <data name="HomeScopeConflictMany" xml:space="preserve">
+    <value>Conflits à vérifier : {0}</value>
+  </data>
+  <data name="HomeScopeReviewOne" xml:space="preserve">
+    <value>À vérifier : 1</value>
+  </data>
+  <data name="HomeScopeReviewMany" xml:space="preserve">
+    <value>À vérifier : {0}</value>
+  </data>
+  <data name="HomeScopeSkipped" xml:space="preserve">
+    <value>Ignorés : {0}</value>
+  </data>
+  <data name="HomeScopeOrganized" xml:space="preserve">
+    <value>Déjà organisés : {0}</value>
+  </data>
+  <data name="HomeScopeCompleted" xml:space="preserve">
+    <value>Terminés : {0}</value>
+  </data>
+  <data name="HomeScopeGuidance" xml:space="preserve">
+    <value>{0}. {1}</value>
+  </data>
+  <data name="HomeApplyExactPlanHint" xml:space="preserve">
+    <value>Appliquer utilisera le plan tel qu’il a été vérifié.</value>
+  </data>
+  <data name="HomeFileCountOne" xml:space="preserve">
+    <value>Fichiers sources : 1</value>
+  </data>
+  <data name="HomeFileCountMany" xml:space="preserve">
+    <value>Fichiers sources : {0}</value>
+  </data>
+  <data name="HomeFilterAll" xml:space="preserve">
+    <value>Tous ({0})</value>
+  </data>
+  <data name="HomeFilterReady" xml:space="preserve">
+    <value>Prêts ({0})</value>
+  </data>
+  <data name="HomeFilterNeedsReview" xml:space="preserve">
+    <value>À vérifier ({0})</value>
+  </data>
+  <data name="HomeFilterEmptyReady" xml:space="preserve">
+    <value>Aucune ligne n’est prête à être appliquée.</value>
+  </data>
+  <data name="HomeFilterEmptyNeedsReview" xml:space="preserve">
+    <value>Aucune ligne à vérifier.</value>
+  </data>
   <data name="HomeApplyFailedTitle" xml:space="preserve">
     <value>Échec de l’application</value>
   </data>
-  <data name="HomeApplyManyHint" xml:space="preserve">
-    <value>{0} lignes vérifiées sélectionnées. Appliquer utilisera le plan tel qu’il a été vérifié.</value>
-  </data>
   <data name="HomeApplyNotStarted" xml:space="preserve">
     <value>Application annulée avant le démarrage. Aucun fichier n’a été modifié.</value>
-  </data>
-  <data name="HomeApplyOneHint" xml:space="preserve">
-    <value>1 ligne vérifiée sélectionnée. Appliquer utilisera le plan tel qu’il a été vérifié.</value>
   </data>
   <data name="HomeApplyPolicy" xml:space="preserve">
     <value>Appliquer la règle sélectionnée</value>
@@ -1805,9 +1880,6 @@
   </data>
   <data name="HomeClipboardComingSoon" xml:space="preserve">
     <value>Le collage depuis le Presse-papiers sera bientôt disponible.</value>
-  </data>
-  <data name="HomeCompactCounts" xml:space="preserve">
-    <value>Fichiers : {0} · Correspondances : {1} · Sélection : {2} · À vérifier : {3}</value>
   </data>
   <data name="HomeCompletedCleared" xml:space="preserve">
     <value>Éléments terminés effacés.</value>
@@ -1967,9 +2039,6 @@
   </data>
   <data name="HomeFileActionName" xml:space="preserve">
     <value>Action de fichier : {0}. {1}</value>
-  </data>
-  <data name="HomeFileCounts" xml:space="preserve">
-    <value>Fichiers : {0} | Correspondances : {1} | Sélection pour Appliquer : {2}/{3} | À vérifier : {4}</value>
   </data>
   <data name="HomeFileGone" xml:space="preserve">
     <value>{0} ne se trouve plus à l’emplacement indiqué.</value>
@@ -2474,6 +2543,27 @@
   </data>
   <data name="HomePageSelectAllIncludedFilesCheckBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Sélectionner tous les fichiers inclus</value>
+  </data>
+  <data name="HomePageReviewFiltersScrollViewer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Filtres des lignes de vérification</value>
+  </data>
+  <data name="HomePageReviewFilterAllChip.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Affiche toutes les lignes. Appliquer utilise toujours toutes les lignes cochées.</value>
+  </data>
+  <data name="HomePageReviewFilterAllChip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Affiche toutes les lignes. Appliquer utilise toujours toutes les lignes cochées.</value>
+  </data>
+  <data name="HomePageReviewFilterReadyChip.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Affiche uniquement les lignes valides. Appliquer utilise toujours toutes les lignes cochées.</value>
+  </data>
+  <data name="HomePageReviewFilterReadyChip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Affiche uniquement les lignes valides. Appliquer utilise toujours toutes les lignes cochées.</value>
+  </data>
+  <data name="HomePageReviewFilterNeedsReviewChip.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Affiche uniquement les lignes à vérifier. Appliquer utilise toujours toutes les lignes cochées.</value>
+  </data>
+  <data name="HomePageReviewFilterNeedsReviewChip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Affiche uniquement les lignes à vérifier. Appliquer utilise toujours toutes les lignes cochées.</value>
   </data>
   <data name="HomePageSkipConflictButton.Content" xml:space="preserve">
     <value>Ignorer</value>

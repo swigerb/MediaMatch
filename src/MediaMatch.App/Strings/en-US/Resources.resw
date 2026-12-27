@@ -1725,17 +1725,92 @@
   <data name="HomeApplyButton" xml:space="preserve">
     <value>Apply ({0})</value>
   </data>
+  <data name="HomeScopeReadyMoveOne" xml:space="preserve">
+    <value>Ready to Move 1 file</value>
+  </data>
+  <data name="HomeScopeReadyMoveMany" xml:space="preserve">
+    <value>Ready to Move {0} files</value>
+  </data>
+  <data name="HomeScopeReadyCopyOne" xml:space="preserve">
+    <value>Ready to Copy 1 file</value>
+  </data>
+  <data name="HomeScopeReadyCopyMany" xml:space="preserve">
+    <value>Ready to Copy {0} files</value>
+  </data>
+  <data name="HomeScopeReadyHardlinkOne" xml:space="preserve">
+    <value>Ready to Hardlink 1 file</value>
+  </data>
+  <data name="HomeScopeReadyHardlinkMany" xml:space="preserve">
+    <value>Ready to Hardlink {0} files</value>
+  </data>
+  <data name="HomeScopeReadySymlinkOne" xml:space="preserve">
+    <value>Ready to Symlink 1 file</value>
+  </data>
+  <data name="HomeScopeReadySymlinkMany" xml:space="preserve">
+    <value>Ready to Symlink {0} files</value>
+  </data>
+  <data name="HomeScopeReadyApplyOne" xml:space="preserve">
+    <value>Ready to Apply 1 file</value>
+  </data>
+  <data name="HomeScopeReadyApplyMany" xml:space="preserve">
+    <value>Ready to Apply {0} files</value>
+  </data>
+  <data name="HomeScopeValidUnchecked" xml:space="preserve">
+    <value>{0} valid unchecked</value>
+  </data>
+  <data name="HomeScopeConflictOne" xml:space="preserve">
+    <value>1 conflict needs review</value>
+  </data>
+  <data name="HomeScopeConflictMany" xml:space="preserve">
+    <value>{0} conflicts need review</value>
+  </data>
+  <data name="HomeScopeReviewOne" xml:space="preserve">
+    <value>1 file needs review</value>
+  </data>
+  <data name="HomeScopeReviewMany" xml:space="preserve">
+    <value>{0} files need review</value>
+  </data>
+  <data name="HomeScopeSkipped" xml:space="preserve">
+    <value>{0} skipped</value>
+  </data>
+  <data name="HomeScopeOrganized" xml:space="preserve">
+    <value>{0} already organized</value>
+  </data>
+  <data name="HomeScopeCompleted" xml:space="preserve">
+    <value>{0} completed</value>
+  </data>
+  <data name="HomeScopeGuidance" xml:space="preserve">
+    <value>{0}. {1}</value>
+  </data>
+  <data name="HomeApplyExactPlanHint" xml:space="preserve">
+    <value>Apply will use the exact reviewed plan.</value>
+  </data>
+  <data name="HomeFileCountOne" xml:space="preserve">
+    <value>1 source file</value>
+  </data>
+  <data name="HomeFileCountMany" xml:space="preserve">
+    <value>{0} source files</value>
+  </data>
+  <data name="HomeFilterAll" xml:space="preserve">
+    <value>All ({0})</value>
+  </data>
+  <data name="HomeFilterReady" xml:space="preserve">
+    <value>Ready ({0})</value>
+  </data>
+  <data name="HomeFilterNeedsReview" xml:space="preserve">
+    <value>Needs review ({0})</value>
+  </data>
+  <data name="HomeFilterEmptyReady" xml:space="preserve">
+    <value>No rows are ready to apply.</value>
+  </data>
+  <data name="HomeFilterEmptyNeedsReview" xml:space="preserve">
+    <value>No rows need review.</value>
+  </data>
   <data name="HomeApplyFailedTitle" xml:space="preserve">
     <value>Apply failed</value>
   </data>
-  <data name="HomeApplyManyHint" xml:space="preserve">
-    <value>{0} reviewed rows selected. Apply will use the exact reviewed plan.</value>
-  </data>
   <data name="HomeApplyNotStarted" xml:space="preserve">
     <value>Apply cancelled before starting; no files were changed.</value>
-  </data>
-  <data name="HomeApplyOneHint" xml:space="preserve">
-    <value>1 reviewed row selected. Apply will use the exact reviewed plan.</value>
   </data>
   <data name="HomeApplyPolicy" xml:space="preserve">
     <value>Apply selected policy</value>
@@ -1805,9 +1880,6 @@
   </data>
   <data name="HomeClipboardComingSoon" xml:space="preserve">
     <value>Clipboard paste coming soon.</value>
-  </data>
-  <data name="HomeCompactCounts" xml:space="preserve">
-    <value>{0} files · {1} matched · {2} selected · {3} to review</value>
   </data>
   <data name="HomeCompletedCleared" xml:space="preserve">
     <value>Completed items cleared.</value>
@@ -1967,9 +2039,6 @@
   </data>
   <data name="HomeFileActionName" xml:space="preserve">
     <value>File action: {0}. {1}</value>
-  </data>
-  <data name="HomeFileCounts" xml:space="preserve">
-    <value>{0} file(s) | {1} matched | {2}/{3} selected for Apply | {4} needs review</value>
   </data>
   <data name="HomeFileGone" xml:space="preserve">
     <value>{0} is no longer at its listed location.</value>
@@ -2474,6 +2543,27 @@
   </data>
   <data name="HomePageSelectAllIncludedFilesCheckBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Select all included files</value>
+  </data>
+  <data name="HomePageReviewFiltersScrollViewer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Review row filters</value>
+  </data>
+  <data name="HomePageReviewFilterAllChip.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Show every row. Apply still uses every checked row.</value>
+  </data>
+  <data name="HomePageReviewFilterAllChip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Show every row. Apply still uses every checked row.</value>
+  </data>
+  <data name="HomePageReviewFilterReadyChip.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Show only valid rows. Apply still uses every checked row.</value>
+  </data>
+  <data name="HomePageReviewFilterReadyChip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Show only valid rows. Apply still uses every checked row.</value>
+  </data>
+  <data name="HomePageReviewFilterNeedsReviewChip.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Show only rows that need review. Apply still uses every checked row.</value>
+  </data>
+  <data name="HomePageReviewFilterNeedsReviewChip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Show only rows that need review. Apply still uses every checked row.</value>
   </data>
   <data name="HomePageSkipConflictButton.Content" xml:space="preserve">
     <value>Skip</value>

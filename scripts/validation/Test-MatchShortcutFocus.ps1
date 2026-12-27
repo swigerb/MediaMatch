@@ -48,7 +48,8 @@ function Assert-Focus([string]$Id, [string]$ExpectedName) {
     }
 }
 function Wait-PreviewSelection([int]$Count) {
-    $metrics = "1 file(s) | 2 matched | $Count/2 selected for Apply | 0 needs review"
+    $metrics = "1 source file · Ready to $action $Count files"
+    if (!$Count) { $metrics += ' · 2 valid unchecked' }
     $null = Uia @('wait-for','HomeStatusMetrics','--property','Name','--value',$metrics,'--contains','-t','30000')
 }
 
@@ -61,11 +62,12 @@ try {
         # A fast cached Match can finish between polls. Change the unit's selection
         # so unchanged focus after a missed shortcut cannot pass as a new preview.
         $metrics = (Uia @('get-value','HomeStatusMetrics')).text
-        if ($metrics -notmatch '(?:^|: )1 file\(s\) \| 2 matched \| ([02])/2 selected for Apply' -and
-            $metrics -notmatch '^1 files · 2 matched · ([02]) selected · 0 to review$') {
+        # Narrow windows show only the Apply summary; wider ones prefix the source count.
+        if ($metrics -notmatch '(?:^|: )(?:1 source file · )?Ready to (?<action>\w+) (?<count>[02]) files(?: · 2 valid unchecked)?$') {
             throw "Expected one input and a valid paired preview; found '$metrics'."
         }
-        $selected = [int]$Matches[1]
+        $action = $Matches.action
+        $selected = [int]$Matches.count
         # The compact footer still exposes the complete counts in its UIA Name.
         Wait-PreviewSelection $selected
         $null = Uia @('send-keys','space','--via','send-input')
@@ -90,7 +92,7 @@ try {
         }
         $null = Uia ($popup + '--gone')
         $null = Uia @('wait-for','HomeStatusMetrics','--property','Name','--value',
-            '2 file(s) | 0 matched | 0/0 selected for Apply | 2 needs review','--contains','-t','5000')
+            '0 files · 2 files need review','--contains','-t','5000')
         $null = Uia @('wait-for',"Choose match for $SecondFileName",'--type','Button','--property','IsEnabled','--value','True','-t','3000')
         $targetId = 'ChooseMatchButton'
         $targetName = "Choose match for $FirstFileName"

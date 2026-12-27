@@ -1725,17 +1725,92 @@
   <data name="HomeApplyButton" xml:space="preserve">
     <value>適用 ({0})</value>
   </data>
+  <data name="HomeScopeReadyMoveOne" xml:space="preserve">
+    <value>移動準備完了 1 件</value>
+  </data>
+  <data name="HomeScopeReadyMoveMany" xml:space="preserve">
+    <value>移動準備完了 {0} 件</value>
+  </data>
+  <data name="HomeScopeReadyCopyOne" xml:space="preserve">
+    <value>コピー準備完了 1 件</value>
+  </data>
+  <data name="HomeScopeReadyCopyMany" xml:space="preserve">
+    <value>コピー準備完了 {0} 件</value>
+  </data>
+  <data name="HomeScopeReadyHardlinkOne" xml:space="preserve">
+    <value>ハードリンク準備完了 1 件</value>
+  </data>
+  <data name="HomeScopeReadyHardlinkMany" xml:space="preserve">
+    <value>ハードリンク準備完了 {0} 件</value>
+  </data>
+  <data name="HomeScopeReadySymlinkOne" xml:space="preserve">
+    <value>シンボリックリンク準備完了 1 件</value>
+  </data>
+  <data name="HomeScopeReadySymlinkMany" xml:space="preserve">
+    <value>シンボリックリンク準備完了 {0} 件</value>
+  </data>
+  <data name="HomeScopeReadyApplyOne" xml:space="preserve">
+    <value>適用準備完了 1 件</value>
+  </data>
+  <data name="HomeScopeReadyApplyMany" xml:space="preserve">
+    <value>適用準備完了 {0} 件</value>
+  </data>
+  <data name="HomeScopeValidUnchecked" xml:space="preserve">
+    <value>有効・未チェック {0} 件</value>
+  </data>
+  <data name="HomeScopeConflictOne" xml:space="preserve">
+    <value>要確認の競合 1 件</value>
+  </data>
+  <data name="HomeScopeConflictMany" xml:space="preserve">
+    <value>要確認の競合 {0} 件</value>
+  </data>
+  <data name="HomeScopeReviewOne" xml:space="preserve">
+    <value>要確認 1 件</value>
+  </data>
+  <data name="HomeScopeReviewMany" xml:space="preserve">
+    <value>要確認 {0} 件</value>
+  </data>
+  <data name="HomeScopeSkipped" xml:space="preserve">
+    <value>スキップ済み {0} 件</value>
+  </data>
+  <data name="HomeScopeOrganized" xml:space="preserve">
+    <value>整理済み {0} 件</value>
+  </data>
+  <data name="HomeScopeCompleted" xml:space="preserve">
+    <value>完了 {0} 件</value>
+  </data>
+  <data name="HomeScopeGuidance" xml:space="preserve">
+    <value>{0}。{1}</value>
+  </data>
+  <data name="HomeApplyExactPlanHint" xml:space="preserve">
+    <value>「適用」では確認したプランをそのまま使用します。</value>
+  </data>
+  <data name="HomeFileCountOne" xml:space="preserve">
+    <value>ソースファイル 1 件</value>
+  </data>
+  <data name="HomeFileCountMany" xml:space="preserve">
+    <value>ソースファイル {0} 件</value>
+  </data>
+  <data name="HomeFilterAll" xml:space="preserve">
+    <value>すべて ({0})</value>
+  </data>
+  <data name="HomeFilterReady" xml:space="preserve">
+    <value>準備完了 ({0})</value>
+  </data>
+  <data name="HomeFilterNeedsReview" xml:space="preserve">
+    <value>要確認 ({0})</value>
+  </data>
+  <data name="HomeFilterEmptyReady" xml:space="preserve">
+    <value>適用できる行はありません。</value>
+  </data>
+  <data name="HomeFilterEmptyNeedsReview" xml:space="preserve">
+    <value>確認が必要な行はありません。</value>
+  </data>
   <data name="HomeApplyFailedTitle" xml:space="preserve">
     <value>適用に失敗</value>
   </data>
-  <data name="HomeApplyManyHint" xml:space="preserve">
-    <value>確認済みの行を {0} 件選択しました。「適用」では確認したプランをそのまま使用します。</value>
-  </data>
   <data name="HomeApplyNotStarted" xml:space="preserve">
     <value>開始前に適用をキャンセルしました。ファイルは変更されていません。</value>
-  </data>
-  <data name="HomeApplyOneHint" xml:space="preserve">
-    <value>確認済みの行を 1 件選択しました。「適用」では確認したプランをそのまま使用します。</value>
   </data>
   <data name="HomeApplyPolicy" xml:space="preserve">
     <value>選択したポリシーを適用</value>
@@ -1805,9 +1880,6 @@
   </data>
   <data name="HomeClipboardComingSoon" xml:space="preserve">
     <value>クリップボードからの貼り付けは近日中に対応予定です。</value>
-  </data>
-  <data name="HomeCompactCounts" xml:space="preserve">
-    <value>ファイル {0} 件 · 照合済み {1} 件 · 選択済み {2} 件 · 要確認 {3} 件</value>
   </data>
   <data name="HomeCompletedCleared" xml:space="preserve">
     <value>完了した項目をクリアしました。</value>
@@ -1967,9 +2039,6 @@
   </data>
   <data name="HomeFileActionName" xml:space="preserve">
     <value>ファイル操作: {0}。{1}</value>
-  </data>
-  <data name="HomeFileCounts" xml:space="preserve">
-    <value>ファイル {0} 件 | 照合済み {1} 件 | 適用対象 {2}/{3} 件 | 要確認 {4} 件</value>
   </data>
   <data name="HomeFileGone" xml:space="preserve">
     <value>{0} は指定された場所にありません。</value>
@@ -2474,6 +2543,27 @@
   </data>
   <data name="HomePageSelectAllIncludedFilesCheckBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>対象ファイルをすべて選択</value>
+  </data>
+  <data name="HomePageReviewFiltersScrollViewer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>確認する行のフィルター</value>
+  </data>
+  <data name="HomePageReviewFilterAllChip.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>すべての行を表示します。「適用」ではチェックしたすべての行を引き続き使用します。</value>
+  </data>
+  <data name="HomePageReviewFilterAllChip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>すべての行を表示します。「適用」ではチェックしたすべての行を引き続き使用します。</value>
+  </data>
+  <data name="HomePageReviewFilterReadyChip.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>有効な行だけを表示します。「適用」ではチェックしたすべての行を引き続き使用します。</value>
+  </data>
+  <data name="HomePageReviewFilterReadyChip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>有効な行だけを表示します。「適用」ではチェックしたすべての行を引き続き使用します。</value>
+  </data>
+  <data name="HomePageReviewFilterNeedsReviewChip.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>確認が必要な行だけを表示します。「適用」ではチェックしたすべての行を引き続き使用します。</value>
+  </data>
+  <data name="HomePageReviewFilterNeedsReviewChip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>確認が必要な行だけを表示します。「適用」ではチェックしたすべての行を引き続き使用します。</value>
   </data>
   <data name="HomePageSkipConflictButton.Content" xml:space="preserve">
     <value>スキップ</value>
