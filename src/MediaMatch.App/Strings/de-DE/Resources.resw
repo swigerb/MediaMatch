@@ -108,6 +108,108 @@
   <data name="ConfigAcceptDownload" xml:space="preserve">
     <value>Akzeptieren und herunterladen</value>
   </data>
+  <data name="ConfigAdjustedFieldAMetadataValue" xml:space="preserve">
+    <value>Ein Metadatenwert</value>
+  </data>
+  <data name="ConfigAdjustedFieldAbsoluteEpisodeNumber" xml:space="preserve">
+    <value>Die absolute Folgennummer</value>
+  </data>
+  <data name="ConfigAdjustedFieldAlbumArtist" xml:space="preserve">
+    <value>Der Albuminterpret</value>
+  </data>
+  <data name="ConfigAdjustedFieldAlbumName" xml:space="preserve">
+    <value>Der Albumname</value>
+  </data>
+  <data name="ConfigAdjustedFieldAudioChannelFormat" xml:space="preserve">
+    <value>Das Audiokanalformat</value>
+  </data>
+  <data name="ConfigAdjustedFieldCastMemberName" xml:space="preserve">
+    <value>Der Name eines Besetzungsmitglieds</value>
+  </data>
+  <data name="ConfigAdjustedFieldContentCertification" xml:space="preserve">
+    <value>Die Altersfreigabe</value>
+  </data>
+  <data name="ConfigAdjustedFieldDirectorName" xml:space="preserve">
+    <value>Der Name der Regie</value>
+  </data>
+  <data name="ConfigAdjustedFieldDiscNumber" xml:space="preserve">
+    <value>Die Disc-Nummer</value>
+  </data>
+  <data name="ConfigAdjustedFieldDolbyVisionFlag" xml:space="preserve">
+    <value>Das Dolby Vision-Kennzeichen</value>
+  </data>
+  <data name="ConfigAdjustedFieldEpisodeAirDate" xml:space="preserve">
+    <value>Das Ausstrahlungsdatum der Folge</value>
+  </data>
+  <data name="ConfigAdjustedFieldEpisodeNumber" xml:space="preserve">
+    <value>Die Folgennummer</value>
+  </data>
+  <data name="ConfigAdjustedFieldEpisodeTitle" xml:space="preserve">
+    <value>Der Folgentitel</value>
+  </data>
+  <data name="ConfigAdjustedFieldFeaturedArtists" xml:space="preserve">
+    <value>Die Liste der Gastinterpreten</value>
+  </data>
+  <data name="ConfigAdjustedFieldFileExtension" xml:space="preserve">
+    <value>Die Dateierweiterung</value>
+  </data>
+  <data name="ConfigAdjustedFieldGenre" xml:space="preserve">
+    <value>Das Genre</value>
+  </data>
+  <data name="ConfigAdjustedFieldHDRFormat" xml:space="preserve">
+    <value>Das HDR-Format</value>
+  </data>
+  <data name="ConfigAdjustedFieldIMDbID" xml:space="preserve">
+    <value>Die IMDb-ID</value>
+  </data>
+  <data name="ConfigAdjustedFieldJellyfinCompatibleName" xml:space="preserve">
+    <value>Der mit Jellyfin kompatible Name</value>
+  </data>
+  <data name="ConfigAdjustedFieldMovieTitle" xml:space="preserve">
+    <value>Der Filmtitel</value>
+  </data>
+  <data name="ConfigAdjustedFieldOriginalFileName" xml:space="preserve">
+    <value>Der ursprüngliche Dateiname</value>
+  </data>
+  <data name="ConfigAdjustedFieldOriginalFilePath" xml:space="preserve">
+    <value>Der ursprüngliche Dateipfad</value>
+  </data>
+  <data name="ConfigAdjustedFieldPlexCompatibleName" xml:space="preserve">
+    <value>Der mit Plex kompatible Name</value>
+  </data>
+  <data name="ConfigAdjustedFieldRating" xml:space="preserve">
+    <value>Die Bewertung</value>
+  </data>
+  <data name="ConfigAdjustedFieldSeasonAndEpisodeNumber" xml:space="preserve">
+    <value>Die Staffel- und Folgennummer</value>
+  </data>
+  <data name="ConfigAdjustedFieldSeasonNumber" xml:space="preserve">
+    <value>Die Staffelnummer</value>
+  </data>
+  <data name="ConfigAdjustedFieldSeriesName" xml:space="preserve">
+    <value>Der Serienname</value>
+  </data>
+  <data name="ConfigAdjustedFieldTMDbID" xml:space="preserve">
+    <value>Die TMDb-ID</value>
+  </data>
+  <data name="ConfigAdjustedFieldTrackArtist" xml:space="preserve">
+    <value>Der Interpret des Titels</value>
+  </data>
+  <data name="ConfigAdjustedFieldTrackNumber" xml:space="preserve">
+    <value>Die Titelnummer</value>
+  </data>
+  <data name="ConfigAdjustedFieldTrackTitle" xml:space="preserve">
+    <value>Der Titelname</value>
+  </data>
+  <data name="ConfigAdjustedFieldVideoBitDepth" xml:space="preserve">
+    <value>Die Video-Bittiefe</value>
+  </data>
+  <data name="ConfigAdjustedFieldVideoResolution" xml:space="preserve">
+    <value>Die Videoauflösung</value>
+  </data>
+  <data name="ConfigAdjustedFieldYear" xml:space="preserve">
+    <value>Das Jahr</value>
+  </data>
   <data name="ConfigAdjustedName" xml:space="preserve">
     <value>{0} wurde für einen sicheren Dateinamen angepasst: „{1}“ wurde zu „{2}“</value>
   </data>
@@ -1740,9 +1842,6 @@
   <data name="HomeAutoNumber" xml:space="preserve">
     <value>Automatisch nummerieren</value>
   </data>
-  <data name="HomeBatchCancelled" xml:space="preserve">
-    <value>Stapelverarbeitung abgebrochen — vor dem Abbruch umbenannt: {0}.</value>
-  </data>
   <data name="HomeBatchComplete" xml:space="preserve">
     <value>Stapelverarbeitung abgeschlossen — Änderungen auf {0} Datei(en) angewendet.</value>
   </data>
@@ -1944,12 +2043,6 @@
   <data name="HomeFileGone" xml:space="preserve">
     <value>{0} befindet sich nicht mehr am angegebenen Ort.</value>
   </data>
-  <data name="HomeFileNotUndone" xml:space="preserve">
-    <value>{0}: Nicht rückgängig gemacht — {1}</value>
-  </data>
-  <data name="HomeFileReverted" xml:space="preserve">
-    <value>{0}: Rückgängig gemacht — {1}</value>
-  </data>
   <data name="HomeFilenameExists" xml:space="preserve">
     <value>Dieser Dateiname ist bereits vorhanden: {0}</value>
   </data>
@@ -1988,9 +2081,6 @@
   </data>
   <data name="HomeInvalidExplorerPaths" xml:space="preserve">
     <value>Der Datei-Explorer hat keine gültigen Datei- oder Ordnerpfade übergeben. Es wurden keine Dateien hinzugefügt.</value>
-  </data>
-  <data name="HomeItemsRenamed" xml:space="preserve">
-    <value>{0} Elemente umbenannt</value>
   </data>
   <data name="HomeMatchAllPlural" xml:space="preserve">
     <value>Wählen Sie „Abgleichen“, um alle {0} Dateien in der Vorschau zu sehen.</value>
@@ -2096,9 +2186,6 @@
   </data>
   <data name="HomeOneNeedsMatch" xml:space="preserve">
     <value>1 Datei muss zugeordnet werden</value>
-  </data>
-  <data name="HomeOneRenamed" xml:space="preserve">
-    <value>1 Element umbenannt</value>
   </data>
   <data name="HomeOneValidRow" xml:space="preserve">
     <value>1 gültige Zeile</value>
@@ -2528,9 +2615,6 @@
   </data>
   <data name="HomePageTextBlockMatchedNames.Text" xml:space="preserve">
     <value>Zugeordnete Namen</value>
-  </data>
-  <data name="HomePageTextBlockRenamed.Text" xml:space="preserve">
-    <value>Umbenannt</value>
   </data>
   <data name="HomePageTextBlockScanning.Text" xml:space="preserve">
     <value>Wird durchsucht…</value>
@@ -4586,6 +4670,9 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="ReviewFileNotUndone" xml:space="preserve">
     <value>{0}: Nicht zurückgesetzt — {1}</value>
   </data>
+  <data name="ReviewFileNote" xml:space="preserve">
+    <value>{0}, Hinweis: {1}</value>
+  </data>
   <data name="ReviewFileReverted" xml:space="preserve">
     <value>{0}: Zurückgesetzt — {1}</value>
   </data>
@@ -4814,17 +4901,68 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="ReviewRenamed" xml:space="preserve">
     <value>Umbenannt</value>
   </data>
-  <data name="ReviewRenamedFile" xml:space="preserve">
-    <value>{0}, {1}, umbenannt, aktueller Pfad: {2}</value>
+  <data name="ReviewAppliedFile" xml:space="preserve">
+    <value>{0}, {1}, {2}, aktueller Pfad: {3}</value>
   </data>
-  <data name="ReviewRenamedMany" xml:space="preserve">
-    <value>{0} Dateien umbenannt</value>
+  <data name="ReviewActionMany" xml:space="preserve">
+    <value>{0}: {1} Dateien</value>
   </data>
-  <data name="ReviewRenamedOne" xml:space="preserve">
-    <value>{0} Datei umbenannt</value>
+  <data name="ReviewActionOne" xml:space="preserve">
+    <value>{0}: {1} Datei</value>
   </data>
-  <data name="ReviewRenamedTo" xml:space="preserve">
-    <value>{0} in {1} umbenannt</value>
+  <data name="ReviewEntryName" xml:space="preserve">
+    <value>{0}. Original: {1}. Ziel: {2}.</value>
+  </data>
+  <data name="ReviewMoved" xml:space="preserve">
+    <value>Verschoben</value>
+  </data>
+  <data name="ReviewCopied" xml:space="preserve">
+    <value>Kopiert</value>
+  </data>
+  <data name="ReviewHardlinked" xml:space="preserve">
+    <value>Hardlink erstellt</value>
+  </data>
+  <data name="ReviewSymlinked" xml:space="preserve">
+    <value>Symbolischer Link erstellt</value>
+  </data>
+  <data name="ReviewCloned" xml:space="preserve">
+    <value>Geklont</value>
+  </data>
+  <data name="ReviewReverted" xml:space="preserve">
+    <value>Rückgängig gemacht</value>
+  </data>
+  <data name="ReviewPartiallyReverted" xml:space="preserve">
+    <value>Teilweise rückgängig gemacht</value>
+  </data>
+  <data name="ReviewUndoRename" xml:space="preserve">
+    <value>Stellt die ursprünglichen Dateinamen im selben Ordner wieder her.</value>
+  </data>
+  <data name="ReviewUndoMove" xml:space="preserve">
+    <value>Verschiebt die Dateien zurück in ihre ursprünglichen Ordner und stellt ihre ursprünglichen Namen wieder her.</value>
+  </data>
+  <data name="ReviewUndoCopy" xml:space="preserve">
+    <value>Löscht die Kopien. Die Originaldateien bleiben unverändert.</value>
+  </data>
+  <data name="ReviewUndoHardlink" xml:space="preserve">
+    <value>Entfernt nur die neuen Hardlinks. Die Originaldateien bleiben erhalten.</value>
+  </data>
+  <data name="ReviewUndoSymlink" xml:space="preserve">
+    <value>Entfernt nur die neuen symbolischen Links. Die verknüpften Dateien bleiben erhalten.</value>
+  </data>
+  <data name="ReviewUndoClone" xml:space="preserve">
+    <value>Löscht die Klone. Die Originaldateien bleiben unverändert.</value>
+  </data>
+  <data name="ReviewUndoReplacement" xml:space="preserve">
+    <value>Stellt auch die am Ziel ersetzten Dateien wieder her.</value>
+  </data>
+  <data name="ReviewNotApplied" xml:space="preserve">
+    <value>Nicht angewendet</value>
+  </data>
+  <data name="ReviewOutcomeUncertain" xml:space="preserve">
+    <value>Ergebnis unklar</value>
+  </data>
+  <data name="ReviewRestoresReplaced" xml:space="preserve">
+    <value>Stellt außerdem die frühere Datei {0} wieder her, die durch diese Datei ersetzt wurde.</value>
   </data>
   <data name="ReviewReplaceAfterConfirmation" xml:space="preserve">
     <value>{0}, vorhandene Inhalte werden erst nach Bestätigung ersetzt</value>

@@ -1424,7 +1424,7 @@ public sealed class WinUiSafetyRegressionTests
             "the default 120 DIP checkbox crowds out the names and Reveal button");
         var entry = check.Parent!;
         ((string?)entry.Attribute("ToolTipService.ToolTip")).Should().Be("{x:Bind FullPathTooltip, Mode=OneTime}");
-        ((string?)entry.Attribute("AutomationProperties.Name")).Should().Contain("EntryAutomationName(OriginalPath, NewPath)");
+        ((string?)entry.Attribute("AutomationProperties.Name")).Should().Contain("AccessibleName");
         foreach (var field in new[] { "OriginalFileName", "NewFileName", "DirectoryLabel" })
         {
             var text = entry.Descendants().Single(element =>
@@ -1447,6 +1447,22 @@ public sealed class WinUiSafetyRegressionTests
         UiText.Get("ReviewOtherSessionsUnchanged").Should().Contain(
             "Files from other history sessions will not be changed.");
         UiText.Get("ReviewCheckedScope").Should().Contain("Unchecked entries in this session will not be changed.");
+        UiText.Get("ReviewSessionScope").Should().Contain("Every revertible file listed above is included")
+            .And.Contain("even if its checkbox is unchecked");
+        var list = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/RevertConfirmation.xaml"))
+            .Descendants().Single(element => element.Name.LocalName == "ListView");
+        ((int?)list.Attribute("MaxHeight")).Should().BePositive();
+        ((string?)list.Attribute("IsTabStop")).Should().Be("True");
+        var pair = list.Descendants().Single(element => (string?)element.Attribute("Text") == "{x:Bind FileNamePair, Mode=OneTime}");
+        ((string?)pair.Attribute("TextWrapping")).Should().Be("Wrap");
+        ((string?)pair.Parent!.Attribute("ToolTipService.ToolTip")).Should().Contain("FullPathTooltip");
+        ((string?)pair.Parent.Attribute("AutomationProperties.Name")).Should().Be("{x:Bind ConfirmationAccessibleName, Mode=OneTime}");
+        var replacement = pair.Parent.Elements().Single(element =>
+            (string?)element.Attribute("Text") == "{x:Bind ReplacementNote, Mode=OneTime}");
+        ((string?)replacement.Attribute("Visibility")).Should().Be("{x:Bind RestoresReplacement, Mode=OneTime}");
+        ((string?)replacement.Attribute("TextWrapping")).Should().Be("Wrap");
+        Read("src/MediaMatch.App/Dialogs/RevertConfirmation.xaml.cs").Should()
+            .Contain("AutomationProperties.SetName(args.ItemContainer, entry.ConfirmationAccessibleName)");
         viewModel.Should().Contain("SecondaryButtonText = UiText.Get(\"ReviewClear\")")
             .And.Contain("DefaultButton = ContentDialogButton.Close")
             .And.NotContain("PrimaryButtonText = UiText.Get(\"ReviewClear\")")
@@ -1522,6 +1538,28 @@ public sealed class WinUiSafetyRegressionTests
         xaml.Should().NotContain("{SeriesName}");
         xaml.Should().NotContain("{Season:D2}");
         xaml.Should().NotContain("Use {Name}, {Year}");
+    }
+
+    [Fact]
+    public void SettingsPage_FontPreviewWrapsBelowItsHeaderWithoutFixedTextMetrics()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/SettingsPage.xaml"));
+        var card = document.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "SettingsFontPreviewCard");
+
+        ((string?)card.Attribute("ContentAlignment")).Should().Be("Vertical",
+            "the localized header and description must not compete with the preview for width");
+        ((string?)card.Attribute("HorizontalContentAlignment")).Should().Be("Stretch");
+        card.DescendantsAndSelf().Attributes("MinWidth").Should().BeEmpty();
+
+        foreach (var id in new[] { "SettingsFontPreviewText", "SettingsFontPreviewCaption" })
+        {
+            var text = card.Descendants().Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") == id);
+            ((string?)text.Attribute("TextWrapping")).Should().Be("Wrap",
+                $"{id} must break even a long word at the edge of the viewport");
+            text.Attribute("LineHeight").Should().BeNull("Windows text scaling determines the line height");
+        }
     }
 
     [Fact]
@@ -2814,7 +2852,9 @@ public sealed class WinUiSafetyRegressionTests
             .Elements()
             .ToList();
         historyColumns.Select(column => (string?)column.Attribute("Width"))
-            .Should().Equal(["*", "Auto", "Auto"]);
+            .Should().Equal(["*", "Auto", "*"], "long operation labels must not squeeze out the folder");
+        directory.Parent.Elements().Single(element => (string?)element.Attribute("Grid.Column") == "2")
+            .Attribute("TextWrapping")!.Value.Should().Be("Wrap");
 
         var filter = XDocument.Parse(Read(
             "src/MediaMatch.App/Controls/FilterPanel.xaml"));
@@ -2897,7 +2937,7 @@ public sealed class WinUiSafetyRegressionTests
         var row = document.Descendants()
             .Single(element =>
                 (string?)element.Attribute(xamlNamespace + "Name") == "PairedReviewRow");
-        foreach (var binding in new[] { "CurrentFileName", "DisplayDestinationFileName", "PreviewWarning" })
+        foreach (var binding in new[] { "CurrentFileName", "DisplayDestinationFileName", "PreviewWarning", "PreviewNote" })
         {
             var text = row.Descendants().Single(element =>
                 element.Name.LocalName == "TextBlock" &&
@@ -2921,8 +2961,27 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)destinationName.Attribute("AutomationProperties.Name")).Should().Be("{x:Bind DestinationAutomationName, Mode=OneWay}");
         row.Descendants().Single(element => (string?)element.Attribute("Text") == "{x:Bind PreviewWarning, Mode=OneWay}")
             .Attribute("Visibility")!.Value.Should().Be("{x:Bind HasPreviewWarning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
-        row.Descendants().Single(element => (string?)element.Attribute("Text") == "{x:Bind ReviewStatusLabel, Mode=OneWay}")
+        ((string?)row.Descendants().Single(element => (string?)element.Attribute("Text") == "{x:Bind PreviewWarning, Mode=OneWay}")
+            .Attribute("Foreground")).Should().Be("{ThemeResource SystemFillColorCriticalBrush}", "blocking errors keep the error style");
+        var notePanel = row.Descendants().Single(element =>
+            (string?)element.Attribute(xamlNamespace + "Name") == "PreviewNotePanel");
+        ((string?)notePanel.Attribute("Visibility")).Should().Be(
+            "{x:Bind HasPreviewNote, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+        var noteIcon = notePanel.Elements().Single(element => element.Name.LocalName == "FontIcon");
+        ((string?)noteIcon.Attribute("Glyph")).Should().Be("\uE946", "an Info glyph marks the note without relying on color");
+        ((string?)noteIcon.Attribute("Foreground")).Should().Be("{ThemeResource TextFillColorSecondaryBrush}");
+        ((string?)noteIcon.Attribute("AutomationProperties.AccessibilityView")).Should().Be("Raw");
+        var noteText = notePanel.Elements().Single(element => element.Name.LocalName == "TextBlock");
+        ((string?)noteText.Attribute("Text")).Should().Be("{x:Bind PreviewNote, Mode=OneWay}");
+        ((string?)noteText.Attribute("Foreground")).Should().Be("{ThemeResource TextFillColorSecondaryBrush}");
+        notePanel.Descendants().Should().NotContain(element =>
+            ((string?)element.Attribute("Foreground") ?? string.Empty).Contains("Critical"));
+        row.Descendants().Single(element => (string?)element.Attribute("Text") == "{x:Bind ReviewStatusLabel, Mode=OneWay}" &&
+                element.Attribute("Visibility") is not null)
             .Attribute("Visibility")!.Value.Should().Be("{x:Bind ShowReviewStatusLabel, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+        var appliedBadge = row.Descendants().Single(element =>
+            (string?)element.Attribute("Style") == "{StaticResource CompletedStatusBadgeStyle}");
+        appliedBadge.Elements().Single().Attribute("Text")!.Value.Should().Be("{x:Bind ReviewStatusLabel, Mode=OneWay}");
         row.Parent!.Name.LocalName.Should().Be("DataTemplate", "keyboard invocation looks at ContentTemplateRoot.ContextFlyout");
         var flyout = row.Element(row.Name.Namespace + "Grid.ContextFlyout");
         flyout.Should().NotBeNull();
@@ -4417,7 +4476,7 @@ public sealed class WinUiSafetyRegressionTests
         var files = SourceXamlFiles(sourceDirectory).ToList();
         var expectedHeadCounts = new Dictionary<string, (int Xaml, int Items)>
         {
-            ["MediaMatch.App"] = (21, 10),
+            ["MediaMatch.App"] = (22, 10),
             ["MediaMatch.App.Linux"] = (19, 5),
             ["MediaMatch.App.macOS"] = (19, 5),
             ["MediaMatch.App.Web"] = (18, 5)

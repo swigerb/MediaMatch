@@ -245,22 +245,29 @@
                                             Grid.Row="0"
                                             Grid.Column="1"
                                             Text="{x:Bind FormattedTimestamp, Mode=OneTime}"
+                                            TextWrapping="Wrap"
                                             Style="{StaticResource BodyStrongTextBlockStyle}" />
 
                                         <StackPanel
                                             Grid.Row="1"
                                             Grid.Column="1"
-                                            Orientation="Horizontal"
-                                            Spacing="8">
+                                            Spacing="4">
                                             <TextBlock
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                Text="{x:Bind Summary, Mode=OneTime}" />
-                                            <TextBlock
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                Text="·" />
-                                            <TextBlock
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                Text="{x:Bind MediaType, Mode=OneTime}" />
+                                                TextWrapping="Wrap"
+                                                Text="{x:Bind SummaryWithMediaType, Mode=OneTime}" />
+                                            <Border
+                                                HorizontalAlignment="Left"
+                                                Padding="6,2"
+                                                CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                BorderThickness="1"
+                                                BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                                Visibility="{x:Bind HasRevertedFiles, Mode=OneTime, Converter={StaticResource BoolToVisibility}}">
+                                                <TextBlock Text="{x:Bind RevertStatus, Mode=OneTime}"
+                                                           TextWrapping="Wrap"
+                                                           Style="{StaticResource CaptionTextBlockStyle}" />
+                                            </Border>
                                         </StackPanel>
                                     </Grid>
                                 </DataTemplate>
@@ -321,7 +328,7 @@
                                     RowSpacing="4"
                                     ColumnSpacing="12"
                                     ToolTipService.ToolTip="{x:Bind FullPathTooltip, Mode=OneTime}"
-                                    AutomationProperties.Name="{x:Bind local:HistoryPage.EntryAutomationName(OriginalPath, NewPath), Mode=OneTime}">
+                                    AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneTime}">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
@@ -357,7 +364,7 @@
                                                 x:Uid="HistoryPageTextBlockOriginalFile"
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                 Style="{StaticResource CaptionTextBlockStyle}"
-                                                Text="Original File" />
+                                                Text="Original File" TextWrapping="Wrap" />
                                             <TextBlock
                                                 MinWidth="0"
                                                 VerticalAlignment="Center"
@@ -376,7 +383,7 @@
                                                 x:Uid="HistoryPageTextBlockNewName"
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                 Style="{StaticResource CaptionTextBlockStyle}"
-                                                Text="New Name" />
+                                                Text="New Name" TextWrapping="Wrap" />
                                             <TextBlock
                                                 MinWidth="0"
                                                 VerticalAlignment="Center"
@@ -394,7 +401,7 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock
                                             Grid.Column="0"
@@ -414,7 +421,8 @@
                                             Grid.Column="2"
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                             Style="{StaticResource CaptionTextBlockStyle}"
-                                            Text="{x:Bind MediaType, Mode=OneTime}" />
+                                            TextWrapping="Wrap"
+                                            Text="{x:Bind StatusWithMediaType, Mode=OneTime}" />
                                     </Grid>
 
                                     <Button
@@ -425,7 +433,7 @@
                                         Click="RevealInExplorer_Click"
                                         Tag="{x:Bind}"
                                         ToolTipService.ToolTip="Reveal in File Explorer"
-                                        AutomationProperties.Name="{x:Bind local:HistoryPage.RevealAutomationName(NewFileName), Mode=OneTime}"
+                                        AutomationProperties.Name="{x:Bind local:HistoryPage.RevealAutomationName(RevealFileName), Mode=OneTime}"
                                         AutomationProperties.AutomationId="RevealHistoryEntryButton">
                                         <FontIcon Glyph="&#xE838;" />
                                     </Button>

@@ -427,7 +427,9 @@ In the development version, `RenameCommand`, `ApplicationCommandExecutor`,
 `HomeViewModel` and `PortableHomePageCoordinator` resolve targets through
 `IRenameRequestPlanner`. The command hosts share exact candidate selection.
 The desktop history page and terminal use `IRenameHistoryService` for grouping,
-JSON/CSV export and clearing. `IProviderCatalog` exposes capabilities from the
+JSON/CSV export and clearing. History retains reverted entries with their
+recorded action and `undone` state; undo selection excludes them.
+`IProviderCatalog` exposes capabilities from the
 existing registry; music and subtitles are not video `--db` choices. Application
 also owns reviewed-unit replacement and sequential subtitle downloads.
 

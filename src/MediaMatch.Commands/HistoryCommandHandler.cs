@@ -66,7 +66,9 @@ public sealed class HistoryCommandHandler
             items,
             items.Length == 0
                 ? "No rename history."
-                : $"{items.Length} rename batch(es). Undo one with 'mediamatch undo <batch-id> --yes'.");
+                : items.Any(item => item.undoableCount > 0 && item.batchId is not null)
+                    ? $"{items.Length} rename batch(es). Undo one with 'mediamatch undo <batch-id> --yes'."
+                    : $"{items.Length} rename batch(es). No listed batches are available to undo.");
     }
 
     private async Task<CommandExecutionResult> ShowAsync(

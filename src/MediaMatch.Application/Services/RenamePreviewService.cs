@@ -620,8 +620,7 @@ public sealed class RenamePreviewService :
             if (changedPathSemantics && IsReferenced(token))
             {
                 var field = ExpressionTokenDisplayNames.Resolve(token, MediaKind);
-                var warning =
-                    $"{field} was adjusted for safe file naming: '{text}' became '{sanitized}'";
+                var warning = SafeNamingAdjustment.Format(field, text, sanitized);
                 if (!warnings.Contains(warning, StringComparer.Ordinal))
                     warnings.Add(warning);
             }

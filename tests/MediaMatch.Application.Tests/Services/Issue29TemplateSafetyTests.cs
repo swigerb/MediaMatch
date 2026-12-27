@@ -567,6 +567,13 @@ public sealed class Issue29TemplateSafetyTests
                     $"{expectedField} was adjusted for safe file naming: '{hostileMetadata}' became '",
                     StringComparison.Ordinal),
                 $"sanitizing {mediaType} metadata {hostileMetadata} must name the changed field");
+            plan.Items[0].Warnings
+                .Select(warning => SafeNamingAdjustment.TryParse(warning, out var field, out var original, out _)
+                    ? (field, original)
+                    : default)
+                .Should().Contain(
+                    (expectedField, hostileMetadata),
+                    "the desktop must recognize every sanitization as an informational note");
             plan.Items[0].Warnings.Should().OnlyContain(
                 warning => !warning.Contains('{'),
                 "user-facing warnings must not expose raw expression token syntax");

@@ -195,7 +195,10 @@ mediamatch history export [--export-format json|csv] [--to <new-file>]
 mediamatch history clear --yes
 ```
 
-A batch ID is the undo session ID. `history export` writes standard output
+A batch ID is the undo session ID. History and exports retain reverted files
+until you clear history. Check `undoableCount` in `history list` and the
+per-file `state` (`undone` after a successful revert) in `history show`.
+`history export` writes standard output
 unless `--to` names a new file; it never overwrites. Repeating an undo of a
 batch that is already undone succeeds and changes nothing. Undo refuses (exit
 1) to move a file that changed after the rename.

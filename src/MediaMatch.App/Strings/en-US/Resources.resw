@@ -108,6 +108,108 @@
   <data name="ConfigAcceptDownload" xml:space="preserve">
     <value>Accept and download</value>
   </data>
+  <data name="ConfigAdjustedFieldAMetadataValue" xml:space="preserve">
+    <value>A metadata value</value>
+  </data>
+  <data name="ConfigAdjustedFieldAbsoluteEpisodeNumber" xml:space="preserve">
+    <value>Absolute episode number</value>
+  </data>
+  <data name="ConfigAdjustedFieldAlbumArtist" xml:space="preserve">
+    <value>Album artist</value>
+  </data>
+  <data name="ConfigAdjustedFieldAlbumName" xml:space="preserve">
+    <value>Album name</value>
+  </data>
+  <data name="ConfigAdjustedFieldAudioChannelFormat" xml:space="preserve">
+    <value>Audio channel format</value>
+  </data>
+  <data name="ConfigAdjustedFieldCastMemberName" xml:space="preserve">
+    <value>Cast member name</value>
+  </data>
+  <data name="ConfigAdjustedFieldContentCertification" xml:space="preserve">
+    <value>Content certification</value>
+  </data>
+  <data name="ConfigAdjustedFieldDirectorName" xml:space="preserve">
+    <value>Director name</value>
+  </data>
+  <data name="ConfigAdjustedFieldDiscNumber" xml:space="preserve">
+    <value>Disc number</value>
+  </data>
+  <data name="ConfigAdjustedFieldDolbyVisionFlag" xml:space="preserve">
+    <value>Dolby Vision flag</value>
+  </data>
+  <data name="ConfigAdjustedFieldEpisodeAirDate" xml:space="preserve">
+    <value>Episode air date</value>
+  </data>
+  <data name="ConfigAdjustedFieldEpisodeNumber" xml:space="preserve">
+    <value>Episode number</value>
+  </data>
+  <data name="ConfigAdjustedFieldEpisodeTitle" xml:space="preserve">
+    <value>Episode title</value>
+  </data>
+  <data name="ConfigAdjustedFieldFeaturedArtists" xml:space="preserve">
+    <value>Featured artists</value>
+  </data>
+  <data name="ConfigAdjustedFieldFileExtension" xml:space="preserve">
+    <value>File extension</value>
+  </data>
+  <data name="ConfigAdjustedFieldGenre" xml:space="preserve">
+    <value>Genre</value>
+  </data>
+  <data name="ConfigAdjustedFieldHDRFormat" xml:space="preserve">
+    <value>HDR format</value>
+  </data>
+  <data name="ConfigAdjustedFieldIMDbID" xml:space="preserve">
+    <value>IMDb ID</value>
+  </data>
+  <data name="ConfigAdjustedFieldJellyfinCompatibleName" xml:space="preserve">
+    <value>Jellyfin-compatible name</value>
+  </data>
+  <data name="ConfigAdjustedFieldMovieTitle" xml:space="preserve">
+    <value>Movie title</value>
+  </data>
+  <data name="ConfigAdjustedFieldOriginalFileName" xml:space="preserve">
+    <value>Original file name</value>
+  </data>
+  <data name="ConfigAdjustedFieldOriginalFilePath" xml:space="preserve">
+    <value>Original file path</value>
+  </data>
+  <data name="ConfigAdjustedFieldPlexCompatibleName" xml:space="preserve">
+    <value>Plex-compatible name</value>
+  </data>
+  <data name="ConfigAdjustedFieldRating" xml:space="preserve">
+    <value>Rating</value>
+  </data>
+  <data name="ConfigAdjustedFieldSeasonAndEpisodeNumber" xml:space="preserve">
+    <value>Season and episode number</value>
+  </data>
+  <data name="ConfigAdjustedFieldSeasonNumber" xml:space="preserve">
+    <value>Season number</value>
+  </data>
+  <data name="ConfigAdjustedFieldSeriesName" xml:space="preserve">
+    <value>Series name</value>
+  </data>
+  <data name="ConfigAdjustedFieldTMDbID" xml:space="preserve">
+    <value>TMDb ID</value>
+  </data>
+  <data name="ConfigAdjustedFieldTrackArtist" xml:space="preserve">
+    <value>Track artist</value>
+  </data>
+  <data name="ConfigAdjustedFieldTrackNumber" xml:space="preserve">
+    <value>Track number</value>
+  </data>
+  <data name="ConfigAdjustedFieldTrackTitle" xml:space="preserve">
+    <value>Track title</value>
+  </data>
+  <data name="ConfigAdjustedFieldVideoBitDepth" xml:space="preserve">
+    <value>Video bit depth</value>
+  </data>
+  <data name="ConfigAdjustedFieldVideoResolution" xml:space="preserve">
+    <value>Video resolution</value>
+  </data>
+  <data name="ConfigAdjustedFieldYear" xml:space="preserve">
+    <value>Year</value>
+  </data>
   <data name="ConfigAdjustedName" xml:space="preserve">
     <value>{0} was adjusted for safe file naming: '{1}' became '{2}'</value>
   </data>
@@ -1740,9 +1842,6 @@
   <data name="HomeAutoNumber" xml:space="preserve">
     <value>Auto-number</value>
   </data>
-  <data name="HomeBatchCancelled" xml:space="preserve">
-    <value>Batch cancelled — {0} renamed before stop.</value>
-  </data>
   <data name="HomeBatchComplete" xml:space="preserve">
     <value>Batch complete — {0} file(s) applied.</value>
   </data>
@@ -1944,12 +2043,6 @@
   <data name="HomeFileGone" xml:space="preserve">
     <value>{0} is no longer at its listed location.</value>
   </data>
-  <data name="HomeFileNotUndone" xml:space="preserve">
-    <value>{0}: Not undone — {1}</value>
-  </data>
-  <data name="HomeFileReverted" xml:space="preserve">
-    <value>{0}: Reverted — {1}</value>
-  </data>
   <data name="HomeFilenameExists" xml:space="preserve">
     <value>This filename already exists: {0}</value>
   </data>
@@ -1988,9 +2081,6 @@
   </data>
   <data name="HomeInvalidExplorerPaths" xml:space="preserve">
     <value>File Explorer did not provide valid file or folder paths. No files were added.</value>
-  </data>
-  <data name="HomeItemsRenamed" xml:space="preserve">
-    <value>{0} items renamed</value>
   </data>
   <data name="HomeMatchAllPlural" xml:space="preserve">
     <value>Choose Match to preview all {0} files.</value>
@@ -2096,9 +2186,6 @@
   </data>
   <data name="HomeOneNeedsMatch" xml:space="preserve">
     <value>1 file needs a match</value>
-  </data>
-  <data name="HomeOneRenamed" xml:space="preserve">
-    <value>1 item renamed</value>
   </data>
   <data name="HomeOneValidRow" xml:space="preserve">
     <value>1 valid row</value>
@@ -2528,9 +2615,6 @@
   </data>
   <data name="HomePageTextBlockMatchedNames.Text" xml:space="preserve">
     <value>Matched Names</value>
-  </data>
-  <data name="HomePageTextBlockRenamed.Text" xml:space="preserve">
-    <value>Renamed</value>
   </data>
   <data name="HomePageTextBlockScanning.Text" xml:space="preserve">
     <value>Scanning…</value>
@@ -4586,6 +4670,9 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="ReviewFileNotUndone" xml:space="preserve">
     <value>{0}: Not undone — {1}</value>
   </data>
+  <data name="ReviewFileNote" xml:space="preserve">
+    <value>{0}, note: {1}</value>
+  </data>
   <data name="ReviewFileReverted" xml:space="preserve">
     <value>{0}: Reverted — {1}</value>
   </data>
@@ -4814,17 +4901,68 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="ReviewRenamed" xml:space="preserve">
     <value>Renamed</value>
   </data>
-  <data name="ReviewRenamedFile" xml:space="preserve">
-    <value>{0}, {1}, renamed, current path: {2}</value>
+  <data name="ReviewAppliedFile" xml:space="preserve">
+    <value>{0}, {1}, {2}, current path: {3}</value>
   </data>
-  <data name="ReviewRenamedMany" xml:space="preserve">
-    <value>{0} files renamed</value>
+  <data name="ReviewActionMany" xml:space="preserve">
+    <value>{0}: {1} files</value>
   </data>
-  <data name="ReviewRenamedOne" xml:space="preserve">
-    <value>{0} file renamed</value>
+  <data name="ReviewActionOne" xml:space="preserve">
+    <value>{0}: {1} file</value>
   </data>
-  <data name="ReviewRenamedTo" xml:space="preserve">
-    <value>{0} renamed to {1}</value>
+  <data name="ReviewEntryName" xml:space="preserve">
+    <value>{0}. Original: {1}. Target: {2}.</value>
+  </data>
+  <data name="ReviewMoved" xml:space="preserve">
+    <value>Moved</value>
+  </data>
+  <data name="ReviewCopied" xml:space="preserve">
+    <value>Copied</value>
+  </data>
+  <data name="ReviewHardlinked" xml:space="preserve">
+    <value>Hardlinked</value>
+  </data>
+  <data name="ReviewSymlinked" xml:space="preserve">
+    <value>Symlinked</value>
+  </data>
+  <data name="ReviewCloned" xml:space="preserve">
+    <value>Cloned</value>
+  </data>
+  <data name="ReviewReverted" xml:space="preserve">
+    <value>Reverted</value>
+  </data>
+  <data name="ReviewPartiallyReverted" xml:space="preserve">
+    <value>Partially reverted</value>
+  </data>
+  <data name="ReviewUndoRename" xml:space="preserve">
+    <value>Restores the original filenames in place.</value>
+  </data>
+  <data name="ReviewUndoMove" xml:space="preserve">
+    <value>Moves files back to their original folders and restores their original names.</value>
+  </data>
+  <data name="ReviewUndoCopy" xml:space="preserve">
+    <value>Deletes the copied files and leaves their originals unchanged.</value>
+  </data>
+  <data name="ReviewUndoHardlink" xml:space="preserve">
+    <value>Removes only the new hard links. The original files stay in place.</value>
+  </data>
+  <data name="ReviewUndoSymlink" xml:space="preserve">
+    <value>Removes only the new symbolic links. The files they point to stay in place.</value>
+  </data>
+  <data name="ReviewUndoClone" xml:space="preserve">
+    <value>Deletes the clones and leaves their originals unchanged.</value>
+  </data>
+  <data name="ReviewUndoReplacement" xml:space="preserve">
+    <value>Also restores any files replaced at the target paths.</value>
+  </data>
+  <data name="ReviewNotApplied" xml:space="preserve">
+    <value>Not applied</value>
+  </data>
+  <data name="ReviewOutcomeUncertain" xml:space="preserve">
+    <value>Outcome uncertain</value>
+  </data>
+  <data name="ReviewRestoresReplaced" xml:space="preserve">
+    <value>Also restores the earlier {0} that this file replaced.</value>
   </data>
   <data name="ReviewReplaceAfterConfirmation" xml:space="preserve">
     <value>{0}, existing content will be replaced only after confirmation</value>
@@ -4854,7 +4992,7 @@ Download: https://ffmpeg.org/download.html</value>
     <value>Revert only these {0} checked files?</value>
   </data>
   <data name="ReviewRevertCheckedOne" xml:space="preserve">
-    <value>Revert only these {0} checked file?</value>
+    <value>Revert only this {0} checked file?</value>
   </data>
   <data name="ReviewRevertComplete" xml:space="preserve">
     <value>Revert complete</value>
@@ -4890,7 +5028,7 @@ Download: https://ffmpeg.org/download.html</value>
     <value>Revert all {0} files currently available in this session?</value>
   </data>
   <data name="ReviewRevertSessionOne" xml:space="preserve">
-    <value>Revert all {0} file currently available in this session?</value>
+    <value>Revert the {0} file available in this session?</value>
   </data>
   <data name="ReviewRevertedMany" xml:space="preserve">
     <value>Reverted {0} files</value>

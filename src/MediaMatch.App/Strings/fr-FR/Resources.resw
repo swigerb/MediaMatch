@@ -108,8 +108,110 @@
   <data name="ConfigAcceptDownload" xml:space="preserve">
     <value>Accepter et télécharger</value>
   </data>
+  <data name="ConfigAdjustedFieldAMetadataValue" xml:space="preserve">
+    <value>Métadonnées</value>
+  </data>
+  <data name="ConfigAdjustedFieldAbsoluteEpisodeNumber" xml:space="preserve">
+    <value>Numéro absolu de l’épisode</value>
+  </data>
+  <data name="ConfigAdjustedFieldAlbumArtist" xml:space="preserve">
+    <value>Artiste de l’album</value>
+  </data>
+  <data name="ConfigAdjustedFieldAlbumName" xml:space="preserve">
+    <value>Nom de l’album</value>
+  </data>
+  <data name="ConfigAdjustedFieldAudioChannelFormat" xml:space="preserve">
+    <value>Format des canaux audio</value>
+  </data>
+  <data name="ConfigAdjustedFieldCastMemberName" xml:space="preserve">
+    <value>Nom d’un membre de la distribution</value>
+  </data>
+  <data name="ConfigAdjustedFieldContentCertification" xml:space="preserve">
+    <value>Classification du contenu</value>
+  </data>
+  <data name="ConfigAdjustedFieldDirectorName" xml:space="preserve">
+    <value>Nom du réalisateur</value>
+  </data>
+  <data name="ConfigAdjustedFieldDiscNumber" xml:space="preserve">
+    <value>Numéro de disque</value>
+  </data>
+  <data name="ConfigAdjustedFieldDolbyVisionFlag" xml:space="preserve">
+    <value>Indicateur Dolby Vision</value>
+  </data>
+  <data name="ConfigAdjustedFieldEpisodeAirDate" xml:space="preserve">
+    <value>Date de diffusion de l’épisode</value>
+  </data>
+  <data name="ConfigAdjustedFieldEpisodeNumber" xml:space="preserve">
+    <value>Numéro d’épisode</value>
+  </data>
+  <data name="ConfigAdjustedFieldEpisodeTitle" xml:space="preserve">
+    <value>Titre de l’épisode</value>
+  </data>
+  <data name="ConfigAdjustedFieldFeaturedArtists" xml:space="preserve">
+    <value>Artistes invités</value>
+  </data>
+  <data name="ConfigAdjustedFieldFileExtension" xml:space="preserve">
+    <value>Extension du fichier</value>
+  </data>
+  <data name="ConfigAdjustedFieldGenre" xml:space="preserve">
+    <value>Genre</value>
+  </data>
+  <data name="ConfigAdjustedFieldHDRFormat" xml:space="preserve">
+    <value>Format HDR</value>
+  </data>
+  <data name="ConfigAdjustedFieldIMDbID" xml:space="preserve">
+    <value>Identifiant IMDb</value>
+  </data>
+  <data name="ConfigAdjustedFieldJellyfinCompatibleName" xml:space="preserve">
+    <value>Nom compatible avec Jellyfin</value>
+  </data>
+  <data name="ConfigAdjustedFieldMovieTitle" xml:space="preserve">
+    <value>Titre du film</value>
+  </data>
+  <data name="ConfigAdjustedFieldOriginalFileName" xml:space="preserve">
+    <value>Nom du fichier d’origine</value>
+  </data>
+  <data name="ConfigAdjustedFieldOriginalFilePath" xml:space="preserve">
+    <value>Chemin du fichier d’origine</value>
+  </data>
+  <data name="ConfigAdjustedFieldPlexCompatibleName" xml:space="preserve">
+    <value>Nom compatible avec Plex</value>
+  </data>
+  <data name="ConfigAdjustedFieldRating" xml:space="preserve">
+    <value>Note</value>
+  </data>
+  <data name="ConfigAdjustedFieldSeasonAndEpisodeNumber" xml:space="preserve">
+    <value>Numéro de saison et d’épisode</value>
+  </data>
+  <data name="ConfigAdjustedFieldSeasonNumber" xml:space="preserve">
+    <value>Numéro de saison</value>
+  </data>
+  <data name="ConfigAdjustedFieldSeriesName" xml:space="preserve">
+    <value>Nom de la série</value>
+  </data>
+  <data name="ConfigAdjustedFieldTMDbID" xml:space="preserve">
+    <value>Identifiant TMDb</value>
+  </data>
+  <data name="ConfigAdjustedFieldTrackArtist" xml:space="preserve">
+    <value>Artiste de la piste</value>
+  </data>
+  <data name="ConfigAdjustedFieldTrackNumber" xml:space="preserve">
+    <value>Numéro de piste</value>
+  </data>
+  <data name="ConfigAdjustedFieldTrackTitle" xml:space="preserve">
+    <value>Titre de la piste</value>
+  </data>
+  <data name="ConfigAdjustedFieldVideoBitDepth" xml:space="preserve">
+    <value>Profondeur de bits vidéo</value>
+  </data>
+  <data name="ConfigAdjustedFieldVideoResolution" xml:space="preserve">
+    <value>Résolution vidéo</value>
+  </data>
+  <data name="ConfigAdjustedFieldYear" xml:space="preserve">
+    <value>Année</value>
+  </data>
   <data name="ConfigAdjustedName" xml:space="preserve">
-    <value>{0} a été ajusté pour obtenir un nom de fichier sûr : « {1} » est devenu « {2} »</value>
+    <value>{0} : valeur ajustée pour obtenir un nom de fichier sûr ; « {1} » est devenu « {2} »</value>
   </data>
   <data name="ConfigAirdate" xml:space="preserve">
     <value>Date de diffusion</value>
@@ -1540,7 +1642,7 @@
     <value>Liste des sessions de renommage</value>
   </data>
   <data name="HistoryPageInfoBarThisHistoryCannotBeSafely.Title" xml:space="preserve">
-    <value>Impossible d’annuler cet historique en toute sécurité</value>
+    <value>Impossible de rétablir ces fichiers en toute sécurité</value>
   </data>
   <data name="HistoryPageNoMatchingSessionsText.Text" xml:space="preserve">
     <value>Aucune session correspondante</value>
@@ -1555,10 +1657,10 @@
     <value>Rétablir uniquement les fichiers cochés de la session sélectionnée</value>
   </data>
   <data name="HistoryPageRevertSessionButton.Label" xml:space="preserve">
-    <value>Annuler la session</value>
+    <value>Rétablir la session</value>
   </data>
   <data name="HistoryPageRevertSessionButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Annuler la session sélectionnée</value>
+    <value>Rétablir la session sélectionnée</value>
   </data>
   <data name="HistoryPageRevertSessionButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Rétablir tous les fichiers de la session sélectionnée</value>
@@ -1740,9 +1842,6 @@
   <data name="HomeAutoNumber" xml:space="preserve">
     <value>Numéroter automatiquement</value>
   </data>
-  <data name="HomeBatchCancelled" xml:space="preserve">
-    <value>Traitement annulé — fichiers renommés avant l’arrêt : {0}.</value>
-  </data>
   <data name="HomeBatchComplete" xml:space="preserve">
     <value>Traitement terminé — fichiers modifiés : {0}.</value>
   </data>
@@ -1762,7 +1861,7 @@
     <value>Annuler</value>
   </data>
   <data name="HomeCancelledAfterApply" xml:space="preserve">
-    <value>Opération annulée — applications avant l’annulation : {0}.</value>
+    <value>Opération annulée — fichiers traités avant l’arrêt : {0}.</value>
   </data>
   <data name="HomeCancelling" xml:space="preserve">
     <value>Annulation...</value>
@@ -1944,12 +2043,6 @@
   <data name="HomeFileGone" xml:space="preserve">
     <value>{0} ne se trouve plus à l’emplacement indiqué.</value>
   </data>
-  <data name="HomeFileNotUndone" xml:space="preserve">
-    <value>{0} : modification non annulée — {1}</value>
-  </data>
-  <data name="HomeFileReverted" xml:space="preserve">
-    <value>{0} : modification annulée — {1}</value>
-  </data>
   <data name="HomeFilenameExists" xml:space="preserve">
     <value>Ce nom de fichier existe déjà : {0}</value>
   </data>
@@ -1988,9 +2081,6 @@
   </data>
   <data name="HomeInvalidExplorerPaths" xml:space="preserve">
     <value>L’Explorateur de fichiers n’a pas fourni de chemins de fichiers ou de dossiers valides. Aucun fichier n’a été ajouté.</value>
-  </data>
-  <data name="HomeItemsRenamed" xml:space="preserve">
-    <value>{0} éléments renommés</value>
   </data>
   <data name="HomeMatchAllPlural" xml:space="preserve">
     <value>Sélectionnez Rechercher pour prévisualiser les {0} fichiers.</value>
@@ -2086,19 +2176,16 @@
     <value>Déjà organisé. Rien à appliquer.</value>
   </data>
   <data name="HomeNothingToRevert" xml:space="preserve">
-    <value>Aucune modification à annuler.</value>
+    <value>Aucun fichier à rétablir.</value>
   </data>
   <data name="HomeNothingToRevertInBatch" xml:space="preserve">
-    <value>Aucune modification du lot terminé actuel ne peut être annulée.</value>
+    <value>Aucun fichier du lot terminé actuel ne peut être rétabli.</value>
   </data>
   <data name="HomeOneFailedRow" xml:space="preserve">
     <value>1 ligne en échec</value>
   </data>
   <data name="HomeOneNeedsMatch" xml:space="preserve">
     <value>1 fichier nécessite une correspondance</value>
-  </data>
-  <data name="HomeOneRenamed" xml:space="preserve">
-    <value>1 élément renommé</value>
   </data>
   <data name="HomeOneValidRow" xml:space="preserve">
     <value>1 ligne valide</value>
@@ -2440,13 +2527,13 @@
     <value>Afficher ce fichier dans l’Explorateur de fichiers</value>
   </data>
   <data name="HomePageRevertBatchButton.Content" xml:space="preserve">
-    <value>Annuler le lot</value>
+    <value>Rétablir le lot</value>
   </data>
   <data name="HomePageRevertBatchButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Annuler ce lot terminé</value>
+    <value>Rétablir ce lot terminé</value>
   </data>
   <data name="HomePageRevertBatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Annuler uniquement ce lot terminé (Ctrl+Z)</value>
+    <value>Rétablir uniquement ce lot terminé (Ctrl+Z)</value>
   </data>
   <data name="HomePageSelectAllIncludedFilesCheckBox.Content" xml:space="preserve">
     <value>Tout sélectionner</value>
@@ -2528,9 +2615,6 @@
   </data>
   <data name="HomePageTextBlockMatchedNames.Text" xml:space="preserve">
     <value>Noms proposés</value>
-  </data>
-  <data name="HomePageTextBlockRenamed.Text" xml:space="preserve">
-    <value>Renommé</value>
   </data>
   <data name="HomePageTextBlockScanning.Text" xml:space="preserve">
     <value>Analyse en cours…</value>
@@ -2701,19 +2785,19 @@
     <value>{0} affiché dans l’Explorateur de fichiers.</value>
   </data>
   <data name="HomeRevertBatch" xml:space="preserve">
-    <value>Annuler le lot</value>
+    <value>Rétablir le lot</value>
   </data>
   <data name="HomeRevertError" xml:space="preserve">
     <value>Erreur de rétablissement : {0}</value>
   </data>
   <data name="HomeRevertManyPrompt" xml:space="preserve">
-    <value>Annuler les modifications de {0} fichiers de la session du {1} ? Les fichiers des autres sessions de l’historique ne seront pas modifiés.</value>
+    <value>Rétablir {0} fichiers de la session du {1} ? Les fichiers des autres sessions de l’historique ne seront pas modifiés.</value>
   </data>
   <data name="HomeRevertOnePrompt" xml:space="preserve">
-    <value>Annuler les modifications d’un fichier de la session du {0} ? Les fichiers des autres sessions de l’historique ne seront pas modifiés.</value>
+    <value>Rétablir un fichier de la session du {0} ? Les fichiers des autres sessions de l’historique ne seront pas modifiés.</value>
   </data>
   <data name="HomeRevertedNone" xml:space="preserve">
-    <value>Modifications annulées pour 0 fichier.</value>
+    <value>Aucun fichier n’a été rétabli.</value>
   </data>
   <data name="HomeReviewChanged" xml:space="preserve">
     <value>Vérification modifiée. Sélectionnez Rechercher pour créer un nouvel aperçu.</value>
@@ -2848,7 +2932,7 @@
     <value>Action de fichier indisponible</value>
   </data>
   <data name="HomeUndoError" xml:space="preserve">
-    <value>Erreur lors de l’annulation : {0}</value>
+    <value>Erreur lors du rétablissement : {0}</value>
   </data>
   <data name="HomeUnitConflict" xml:space="preserve">
     <value>Le groupe vérifié présente un conflit de destination.</value>
@@ -2863,7 +2947,7 @@
     <value>L’aperçu contient une source non demandée.</value>
   </data>
   <data name="HomeUnsafeRevert" xml:space="preserve">
-    <value>Le lot terminé ne peut plus être annulé en toute sécurité.</value>
+    <value>Le lot terminé ne peut plus être rétabli en toute sécurité.</value>
   </data>
   <data name="HomeUnsupportedDatasource" xml:space="preserve">
     <value>La source de données « {0} » n’est pas prise en charge par le service d’aperçu configuré.</value>
@@ -2965,7 +3049,7 @@
     <value>Retirer le fichier actif</value>
   </data>
   <data name="KeyboardShortcutsDialogTextBlockRevertTheCompletedBatch.Text" xml:space="preserve">
-    <value>Annuler le lot terminé</value>
+    <value>Rétablir le lot terminé</value>
   </data>
   <data name="KeyboardShortcutsDialogTextBlockSelectAllFilesInThe.Text" xml:space="preserve">
     <value>Sélectionner tous les fichiers de la zone de vérification active</value>
@@ -4586,6 +4670,9 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="ReviewFileNotUndone" xml:space="preserve">
     <value>{0} : Non rétabli — {1}</value>
   </data>
+  <data name="ReviewFileNote" xml:space="preserve">
+    <value>{0}, remarque : {1}</value>
+  </data>
   <data name="ReviewFileReverted" xml:space="preserve">
     <value>{0} : Rétabli — {1}</value>
   </data>
@@ -4814,17 +4901,68 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="ReviewRenamed" xml:space="preserve">
     <value>Renommé</value>
   </data>
-  <data name="ReviewRenamedFile" xml:space="preserve">
-    <value>{0}, {1}, renommé, chemin actuel : {2}</value>
+  <data name="ReviewAppliedFile" xml:space="preserve">
+    <value>{0}, {1}, {2}, chemin actuel : {3}</value>
   </data>
-  <data name="ReviewRenamedMany" xml:space="preserve">
-    <value>{0} fichiers renommés</value>
+  <data name="ReviewActionMany" xml:space="preserve">
+    <value>{0} : {1} fichiers</value>
   </data>
-  <data name="ReviewRenamedOne" xml:space="preserve">
-    <value>{0} fichier renommé</value>
+  <data name="ReviewActionOne" xml:space="preserve">
+    <value>{0} : {1} fichier</value>
   </data>
-  <data name="ReviewRenamedTo" xml:space="preserve">
-    <value>{0} renommé en {1}</value>
+  <data name="ReviewEntryName" xml:space="preserve">
+    <value>{0}. Original : {1}. Cible : {2}.</value>
+  </data>
+  <data name="ReviewMoved" xml:space="preserve">
+    <value>Déplacé</value>
+  </data>
+  <data name="ReviewCopied" xml:space="preserve">
+    <value>Copié</value>
+  </data>
+  <data name="ReviewHardlinked" xml:space="preserve">
+    <value>Lien physique créé</value>
+  </data>
+  <data name="ReviewSymlinked" xml:space="preserve">
+    <value>Lien symbolique créé</value>
+  </data>
+  <data name="ReviewCloned" xml:space="preserve">
+    <value>Cloné</value>
+  </data>
+  <data name="ReviewReverted" xml:space="preserve">
+    <value>Rétabli</value>
+  </data>
+  <data name="ReviewPartiallyReverted" xml:space="preserve">
+    <value>Partiellement rétabli</value>
+  </data>
+  <data name="ReviewUndoRename" xml:space="preserve">
+    <value>Rétablit les noms d’origine sans déplacer les fichiers.</value>
+  </data>
+  <data name="ReviewUndoMove" xml:space="preserve">
+    <value>Replace les fichiers dans leurs dossiers d’origine et rétablit leurs noms d’origine.</value>
+  </data>
+  <data name="ReviewUndoCopy" xml:space="preserve">
+    <value>Supprime les copies sans modifier les fichiers d’origine.</value>
+  </data>
+  <data name="ReviewUndoHardlink" xml:space="preserve">
+    <value>Supprime uniquement les nouveaux liens physiques. Les fichiers d’origine restent en place.</value>
+  </data>
+  <data name="ReviewUndoSymlink" xml:space="preserve">
+    <value>Supprime uniquement les nouveaux liens symboliques. Les fichiers ciblés restent en place.</value>
+  </data>
+  <data name="ReviewUndoClone" xml:space="preserve">
+    <value>Supprime les clones sans modifier les fichiers d’origine.</value>
+  </data>
+  <data name="ReviewUndoReplacement" xml:space="preserve">
+    <value>Rétablit également les fichiers remplacés à destination.</value>
+  </data>
+  <data name="ReviewNotApplied" xml:space="preserve">
+    <value>Non appliqué</value>
+  </data>
+  <data name="ReviewOutcomeUncertain" xml:space="preserve">
+    <value>Résultat incertain</value>
+  </data>
+  <data name="ReviewRestoresReplaced" xml:space="preserve">
+    <value>Rétablit également le fichier {0} précédent que ce fichier a remplacé.</value>
   </data>
   <data name="ReviewReplaceAfterConfirmation" xml:space="preserve">
     <value>{0}, le contenu existant ne sera remplacé qu’après confirmation</value>
@@ -4884,7 +5022,7 @@ Téléchargement : https://ffmpeg.org/download.html</value>
     <value>Rouvrez l’historique et vérifiez quels fichiers restent à rétablir avant de réessayer.</value>
   </data>
   <data name="ReviewRevertSession" xml:space="preserve">
-    <value>Annuler la session</value>
+    <value>Rétablir la session</value>
   </data>
   <data name="ReviewRevertSessionMany" xml:space="preserve">
     <value>Rétablir les {0} fichiers actuellement disponibles dans cette session ?</value>

@@ -2090,13 +2090,17 @@ public sealed class HomeViewModelProductionTests
         }
     }
 
-    [Fact]
-    public async Task MatchByProviderId_ProviderFailure_KeepsExistingPreviewAndReportsError()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MatchByProviderId_ProviderFailure_KeepsExistingPreviewAndReportsError(bool afterSafeNamingNote)
     {
         var root = Directory.CreateTempSubdirectory(
             "mediamatch_home_provider_failure_").FullName;
         try
         {
+            const string note =
+                "Movie title was adjusted for safe file naming: 'Dune/Part One' became 'Dune-Part One'";
             var source = Path.Combine(root, "Dune.2021.mkv");
             var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
             await File.WriteAllTextAsync(source, "unchanged");
@@ -2113,6 +2117,11 @@ public sealed class HomeViewModelProductionTests
                 output,
                 RenameAction.Move,
                 [existing]);
+            var failed = FileOrganizationResult.Failed(
+                source,
+                "TMDb returned no data for provider ID 999999.");
+            if (afterSafeNamingNote)
+                failed = failed with { Warnings = [note, .. failed.Warnings] };
             var preview = new Mock<IRenamePreviewService>();
             preview
                 .Setup(service => service.PreviewPlanAsync(
@@ -2129,9 +2138,7 @@ public sealed class HomeViewModelProductionTests
                     It.IsAny<string>(),
                     output,
                     It.IsAny<CancellationToken>()))
-                .ReturnsAsync(FileOrganizationResult.Failed(
-                    source,
-                    "TMDb returned no data for provider ID 999999."));
+                .ReturnsAsync(failed);
             var pipeline = new MatchingPipeline([], [CreateExactMovieProvider().Object]);
             var vm = CreateProductionSelectionViewModel(
                 preview.Object,
@@ -2154,7 +2161,8 @@ public sealed class HomeViewModelProductionTests
             row.PreviewWarning.Should().Be(originalWarning);
             row.NewFileName.Should().Be(Path.GetFileName(source));
             vm.StatusMessage.Should().Contain("Provider ID preview failed")
-                .And.Contain("999999");
+                .And.Contain("999999")
+                .And.NotContain("adjusted for safe file naming");
             vm.CanApplyRenames.Should().BeFalse();
             (await File.ReadAllTextAsync(source)).Should().Be("unchanged");
         }
@@ -3595,6 +3603,62 @@ public sealed class HomeViewModelProductionTests
         }
     }
 
+    [Fact]
+    public async Task WaitForConflictComparisonsAsync_ReadCompletesInline_AppliesResultOnlyWhenPumped()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_comparison_dispatch_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Severance.S01E01.mkv");
+            var destination = Path.Combine(root, "Pilot.mkv");
+            await File.WriteAllTextAsync(source, "incoming");
+            await File.WriteAllTextAsync(destination, "disk");
+            var plan = CreatePlan(root, RenameAction.Move, [source], [destination]);
+            var preview = new Mock<IRenamePreviewService>();
+            preview.As<IOptionsRenamePreviewService>()
+                .Setup(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), root,
+                    RenameAction.Move, It.IsAny<MatchingOptions>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(plan);
+            // Synchronous continuations: completing this read resumes the comparison inline.
+            var existingRead = new TaskCompletionSource<MediaInfoResult?>();
+            var existingReadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var info = new Mock<IMediaInfoService>();
+            info.Setup(service => service.GetMediaInfoAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MediaInfoResult { FilePath = source });
+            info.Setup(service => service.GetMediaInfoAsync(destination, It.IsAny<CancellationToken>()))
+                .Returns(() =>
+                {
+                    existingReadStarted.TrySetResult();
+                    return existingRead.Task;
+                });
+
+            // Without a synchronization context, the read resumes on whichever thread completes it.
+            await Task.Run(async () =>
+            {
+                var vm = new HomeViewModel(null, null, null, null,
+                    previewService: preview.Object, mediaInfoService: info.Object);
+                vm.AddFiles([source]);
+                await vm.MatchCommand.ExecuteAsync(null);
+                var row = vm.MatchedFiles.Single();
+                await existingReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                var loading = row.ExistingFileSummary;
+
+                existingRead.SetResult(new MediaInfoResult { FilePath = destination });
+
+                row.ExistingFileSummary.Should().Be(loading,
+                    "the comparison result belongs to the UI thread, not the thread that finished the read");
+                await vm.WaitForConflictComparisonsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                row.IncomingFileSummary.Should().Be("8 B · Resolution unavailable");
+                row.ExistingFileSummary.Should().Be("4 B · Resolution unavailable");
+            });
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
@@ -3983,6 +4047,97 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
+    public async Task UpdateReviewedDestination_SafeNamingNoteThenMissingSource_ReportsTheActualError()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_edit_note_").FullName;
+        try
+        {
+            const string note =
+                "Episode title was adjusted for safe file naming: 'Cat's in the Bag...' became 'Cat's in the Bag'";
+            var source = Path.Combine(root, "Breaking.Bad.S01E02.mkv");
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            await File.WriteAllTextAsync(source, "source");
+            var plan = CreatePlan(output, RenameAction.Move, [source],
+                [Path.Combine(output, "Breaking Bad - S01E02 - Cat's in the Bag.mkv")]);
+            plan = plan with { Items = [plan.Items[0] with { Warnings = [note] }] };
+            var (vm, _) = CreateViewModel(output, plan);
+            vm.AddFiles([source]);
+            await vm.MatchCommand.ExecuteAsync(null);
+            var pair = vm.PairedReviewRows.Single();
+            pair.HasPreviewNote.Should().BeTrue();
+            pair.HasPreviewWarning.Should().BeFalse();
+            File.Delete(source);
+
+            vm.UpdateReviewedDestination(pair.Review!, "Renamed.mkv", output).Should().BeFalse();
+
+            vm.StatusMessage.Should().Be($"Destination needs review: Reviewed source is missing: {source}");
+            pair.PreviewWarning.Should().Be($"Reviewed source is missing: {source}");
+            pair.PreviewNote.Should().Be(note);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RenameCommand_SafeNamingNoteThenDestinationTakenBeforeApply_ShowsTheActualErrorAndKeepsTheNote()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_apply_note_").FullName;
+        try
+        {
+            const string note =
+                "Episode title was adjusted for safe file naming: 'Cat's in the Bag...' became 'Cat's in the Bag'";
+            var source = Path.Combine(root, "Breaking.Bad.S01E02.mkv");
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var destination = Path.Combine(output, "Breaking Bad - S01E02 - Cat's in the Bag.mkv");
+            await File.WriteAllTextAsync(source, "source");
+            var plan = CreatePlan(output, RenameAction.Move, [source], [destination]);
+            plan = plan with { Items = [plan.Items[0] with { Warnings = [note] }] };
+            var organization = new FileOrganizationService(
+                Mock.Of<IRenamePreviewService>(),
+                new PhysicalFileSystem());
+            var racingOrganization = new Mock<IFileOrganizationService>(MockBehavior.Strict);
+            racingOrganization
+                .Setup(service => service.ApplyAsync(
+                    It.IsAny<FileOrganizationPlan>(),
+                    It.IsAny<CancellationToken>()))
+                .Returns(async (FileOrganizationPlan approved, CancellationToken ct) =>
+                {
+                    // Another process takes the destination after review but before the apply preflight.
+                    await File.WriteAllTextAsync(destination, "competitor", ct);
+                    return await organization.ApplyAsync(approved, ct);
+                });
+            var (vm, _) = CreateViewModel(
+                output,
+                plan,
+                new BatchOperationService(racingOrganization.Object));
+            vm.AddFiles([source]);
+            await vm.MatchCommand.ExecuteAsync(null);
+            vm.MatchedFiles.Single().IsSelected = true;
+
+            await vm.RenameCommand.ExecuteAsync(null);
+
+            racingOrganization.VerifyAll();
+            var error = $"Destination already exists: {destination}";
+            var pair = vm.PairedReviewRows.Single();
+            pair.HasPreviewWarning.Should().BeTrue();
+            pair.PreviewWarning.Should().Be(error);
+            pair.HasPreviewNote.Should().BeTrue();
+            pair.PreviewNote.Should().Be(note);
+            pair.Review!.AutomationName.Should()
+                .Contain(", warning: " + error)
+                .And.EndWith(", note: " + note);
+            (await File.ReadAllTextAsync(source)).Should().Be("source");
+            (await File.ReadAllTextAsync(destination)).Should().Be("competitor");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task RenameCommand_CompanionOnlyFailure_DemotesEntireUnitAndClearsGreenState()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_companion_failure_").FullName;
@@ -4152,6 +4307,8 @@ public sealed class HomeViewModelProductionTests
 
         confirmed.Should().NotBeNull();
         confirmed!.SessionId.Should().Be(completedBatchId);
+        HistoryViewModel.FormatRevertEffects(confirmed.DisplayEntries).Should()
+            .Contain("Deletes the copied files").And.Contain("originals unchanged");
         undo.Verify(
             service => service.UndoSessionAsync(completedBatchId, It.IsAny<CancellationToken>()),
             Times.Once);
@@ -4319,7 +4476,7 @@ public sealed class HomeViewModelProductionTests
             vm.CompletedBatchId.Should().NotBeNull();
             vm.HasCompletedBatch.Should().BeTrue();
             vm.CanUndoLast.Should().BeTrue();
-            vm.CompletedBatchSummary.Should().Be("2 items renamed");
+            vm.CompletedBatchSummary.Should().Be("Copied: 2 files");
             vm.MatchedFiles[0].IsCompleted.Should().BeTrue();
             vm.MatchedFiles[1].IsCompleted.Should().BeFalse();
             vm.MatchedFiles[2].IsCompleted.Should().BeTrue();
@@ -4592,7 +4749,7 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
-    public async Task RenameCommand_Symlink_MarksDestinationRenamedAndPreservesOriginal()
+    public async Task RenameCommand_Symlink_MarksDestinationSymlinkedAndPreservesOriginal()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_link_completed_").FullName;
         try
@@ -4630,6 +4787,8 @@ public sealed class HomeViewModelProductionTests
 
             vm.MatchedFiles[0].IsCompleted.Should().BeTrue();
             vm.MatchedFiles[0].CurrentPath.Should().Be(destination);
+            vm.PairedReviewRows.Single().ReviewStatusLabel.Should().Be("Symlinked");
+            vm.CompletedBatchSummary.Should().Be("Symlinked: 1 file");
             vm.OriginalFiles[0].FilePath.Should().Be(source);
             vm.OriginalFiles[0].IsCompleted.Should().BeFalse();
             vm.HasCompletedBatch.Should().BeTrue();
@@ -4931,7 +5090,7 @@ public sealed class HomeViewModelProductionTests
             (await File.ReadAllTextAsync(destinations[0])).Should().Be("video");
             (await File.ReadAllTextAsync(destinations[1])).Should().Be("subtitle");
             vm.MatchedFiles.Should().OnlyContain(row => row.IsCompleted);
-            vm.CompletedBatchSummary.Should().Be("2 items renamed");
+            vm.CompletedBatchSummary.Should().Be("Copied: 2 files");
             vm.OriginalFiles.Select(row => row.FilePath)
                 .Should().Equal(video, subtitle);
             preview.Verify(

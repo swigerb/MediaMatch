@@ -270,7 +270,7 @@ public sealed class ParityCommandHandlerTests : IDisposable
         string expectedStatus)
     {
         var undo = new Mock<IUndoService>();
-        undo.Setup(service => service.GetJournalAsync()).ReturnsAsync([Entry()]);
+        undo.Setup(service => service.GetJournalAsync(includeUndone: true)).ReturnsAsync([Entry()]);
         var handler = new HistoryCommandHandler(new RenameHistoryService(undo.Object));
 
         var options = new CommandOutputOptions(format);
@@ -455,7 +455,7 @@ public sealed class ParityCommandHandlerTests : IDisposable
     private static IRenameHistoryService History(params UndoEntry[] entries)
     {
         var undo = new Mock<IUndoService>();
-        undo.Setup(service => service.GetJournalAsync()).ReturnsAsync(entries);
+        undo.Setup(service => service.GetJournalAsync(includeUndone: true)).ReturnsAsync(entries);
         return new RenameHistoryService(undo.Object);
     }
 

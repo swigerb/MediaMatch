@@ -79,7 +79,7 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
         _source?.SourceSelectionAutomationName ?? UiText.Format("ReviewSelectSource", SourceFileName));
     public string SourceStatusDisplay => WithSourceFolder(_source?.SourceStatus switch
     {
-        _ when _source?.IsCompleted == true => UiText.Get("ReviewRenamed"),
+        _ when _source?.IsCompleted == true => _source.ReviewStatusLabel,
         SourceMatchStatus.Matched => UiText.Format("ReviewMatched", _source.SourceMatchConfidence),
         SourceMatchStatus.AlreadyOrganized => UiText.Get("ReviewAlreadyOrganized"),
         SourceMatchStatus.NoMatch => UiText.Get("ReviewNeedsReview"),
@@ -154,6 +154,10 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
         : _review?.DisplayDestinationFileName ?? UiText.Get("ReviewNotGenerated");
     public string PreviewWarning => _review?.DisplayPreviewWarning ?? string.Empty;
     public bool HasPreviewWarning => !string.IsNullOrWhiteSpace(PreviewWarning) && _review?.NeedsOnlyMatchChoice != true;
+
+    /// <summary>Gets informational notes, such as safe file naming adjustments, shown without error styling.</summary>
+    public string PreviewNote => _review?.DisplayPreviewNote ?? string.Empty;
+    public bool HasPreviewNote => !string.IsNullOrWhiteSpace(PreviewNote);
     public bool IsReviewMatched => _review?.IsReadyPreview == true;
     public bool IsCompleted => _review?.IsCompleted == true;
     public bool IsPendingPreview => !IsCompleted;

@@ -111,7 +111,7 @@ public sealed class HomeViewModelD26RegressionTests
             var state = await CreateAppliedViewModelAsync(root, RenameAction.Copy);
             var sessionId = state.ViewModel.CompletedBatchId!.Value;
             var entries = state.UndoEntries();
-            state.Undo.Setup(service => service.GetJournalAsync())
+            state.Undo.Setup(service => service.GetJournalAsync(includeUndone: true))
                 .ReturnsAsync(entries);
             state.Undo.Setup(service => service.UndoSessionAsync(
                     sessionId,

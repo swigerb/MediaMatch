@@ -2,6 +2,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using FluentAssertions;
+using MediaMatch.App.ViewModels;
+using MediaMatch.Application.Services;
 
 namespace MediaMatch.App.Tests.Packaging;
 
@@ -37,6 +39,16 @@ public sealed class LocalizationTests
                          "AppDescription", "HomeMatchAllPlural", "ReviewClearHistoryPrompt", "ConfigLoadFailed" })
                 resources[key].Should().NotBe(english[key], $"{language}: {key}");
         }
+    }
+
+    [Fact]
+    public void FrenchRevert_UsesTheSameDistinctVerbOnTheToolbarAndConfirmation()
+    {
+        var french = Load("fr-FR");
+        french["HomePageRevertBatchButton.Content"].Should().Be("Rétablir le lot").And.Be(french["HomeRevertBatch"]);
+        french["HistoryPageRevertSessionButton.Label"].Should().Be("Rétablir la session").And.Be(french["ReviewRevertSession"]);
+        french["HomeCancel"].Should().Be("Annuler");
+        french["ReviewCancel"].Should().Be("Annuler");
     }
 
     [Fact]
@@ -79,6 +91,20 @@ public sealed class LocalizationTests
             {
                 resources.Should().ContainKey(match.Groups[1].Value, Path.GetFileName(path));
             }
+        }
+    }
+
+    [Fact]
+    public void Resources_SafeNamingFields_LocalizeEveryFieldTheServiceCanName()
+    {
+        var english = Load("en-US");
+        foreach (var field in SafeNamingAdjustment.FieldNames)
+        {
+            // Key parity above carries each English key into every shipped language.
+            english.Should().ContainKey(ExpressionEditorViewModel.AdjustedFieldKey(field))
+                .WhoseValue.Should().Be(field);
+            var note = SafeNamingAdjustment.Format(field, "AC/DC", "AC-DC");
+            ExpressionEditorViewModel.LocalizeDiagnostic(note).Should().Be(note, "English matches the CLI");
         }
     }
 

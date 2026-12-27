@@ -42,9 +42,10 @@ public sealed class HistorySessionViewModel
         DisplayEntries.Select(entry => entry.EntryId).Distinct().Count() == DisplayEntries.Count;
 
     /// <summary>Gets a human-readable summary of the session.</summary>
-    public string Summary => FileCount == 1
-        ? UiText.Format("ReviewRenamedOne", FileCount)
-        : UiText.Format("ReviewRenamedMany", FileCount);
+    public string Summary { get; }
+    public string SummaryWithMediaType => $"{Summary} · {MediaType}";
+    public string RevertStatus { get; }
+    public bool HasRevertedFiles => RevertStatus.Length > 0;
 
     /// <summary>Gets the most common media type in this session.</summary>
     public string MediaType { get; }
@@ -66,6 +67,12 @@ public sealed class HistorySessionViewModel
             .OrderBy(entry => entry.NewFileName, NaturalStringComparer.Instance)
             .ThenBy(entry => entry.OriginalFileName, NaturalStringComparer.Instance)
             .ToList();
+        Summary = AppliedOperation.Summarize(DisplayEntries.Select(entry => entry.OperationLabel));
+        // Entries that never ran cannot be reverted, so they don't make a revert partial.
+        var reverted = DisplayEntries.Count(entry => entry.IsReverted);
+        var applied = DisplayEntries.Count(entry => !entry.IsNotApplied);
+        RevertStatus = reverted == 0 ? string.Empty
+            : reverted == applied ? UiText.Get("ReviewReverted") : UiText.Get("ReviewPartiallyReverted");
 
         // Most common media type in the session
         MediaType = HistoryEntryViewModel.FormatMediaType(entries
@@ -78,7 +85,8 @@ public sealed class HistorySessionViewModel
     /// <summary>Gets the session timestamp formatted for display.</summary>
     public string FormattedTimestamp => Timestamp.LocalDateTime.ToString("g");
 
-    public string AccessibleName => UiText.Format("ReviewAccessibleTriple", FormattedTimestamp, Summary, MediaType);
+    public string AccessibleName => UiText.Format("ReviewAccessibleTriple", FormattedTimestamp,
+        HasRevertedFiles ? $"{Summary} · {RevertStatus}" : Summary, MediaType);
 
     private sealed class NaturalStringComparer : IComparer<string>
     {

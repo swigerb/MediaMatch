@@ -1029,6 +1029,23 @@ public sealed class UxAuditHookTests
         reviewer.GetProperty("blockedChecks").GetArrayLength().Should().Be(missingEvidence ? 1 : 0);
     }
 
+    [Fact]
+    public void WaitForResult_WorkerStillWriting_DoesNotReadPartialResult()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        using var repo = GitFixture.Create();
+        Directory.CreateDirectory(repo.SessionDirectory("session"));
+        using var writer = File.Create(repo.SessionFile("session", "result.json"));
+        writer.Write("{"u8);
+        writer.Flush();
+
+        var read = () => repo.WaitForResult("session", timeoutMilliseconds: 150);
+        read.Should().Throw<TimeoutException>().WithMessage("*result.json*")
+            .WithInnerException<IOException>();
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -1409,17 +1426,27 @@ public sealed class UxAuditHookTests
 
         public JsonDocument WaitForResult(string sessionId, int timeoutMilliseconds = 15000)
         {
+            const int sharingViolation = unchecked((int)0x80070020);
             var path = SessionFile(sessionId, "result.json");
             var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMilliseconds);
+            IOException? lastSharingViolation = null;
             while (DateTime.UtcNow < deadline)
             {
                 if (File.Exists(path) && new FileInfo(path).Length > 0)
                 {
-                    return JsonDocument.Parse(File.ReadAllText(path));
+                    try
+                    {
+                        return JsonDocument.Parse(File.ReadAllText(path));
+                    }
+                    catch (IOException ex) when (ex.HResult == sharingViolation)
+                    {
+                        // Set-Content can flush bytes before releasing its Windows write handle.
+                        lastSharingViolation = ex;
+                    }
                 }
                 Thread.Sleep(50);
             }
-            throw new TimeoutException($"UX worker did not write {path}.");
+            throw new TimeoutException($"UX worker did not finish writing {path}.", lastSharingViolation);
         }
 
         public string WriteReviewerStub(string marker, int exitCode)

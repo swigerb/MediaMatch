@@ -168,6 +168,9 @@ public sealed partial class HomePage : Page
         {
             ShowFirstRunWelcome();
         }
+
+        // History can revert this cached page's batch while it is hidden.
+        _ = ViewModel.ReconcileCompletedBatchAsync();
     }
 
     protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)

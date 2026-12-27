@@ -45,7 +45,7 @@ public sealed class HistoryViewModelTests
         };
 
         _undoServiceMock
-            .Setup(s => s.GetJournalAsync())
+            .Setup(s => s.GetJournalAsync(includeUndone: true))
             .ReturnsAsync(entries);
 
         var vm = new App.ViewModels.HistoryViewModel(
@@ -57,7 +57,7 @@ public sealed class HistoryViewModelTests
         vm.Sessions[0].SessionId.Should().Be(recentSession);
         vm.Sessions[0].FileCount.Should().Be(3);
         vm.Sessions[0].AccessibleName.Should().Contain(vm.Sessions[0].FormattedTimestamp)
-            .And.Contain("3 files renamed");
+            .And.Contain("Moved: 3 files");
         vm.Sessions[1].SessionId.Should().Be(olderSession);
         vm.Sessions[1].FileCount.Should().Be(2);
         vm.IsEmpty.Should().BeFalse();
@@ -76,7 +76,7 @@ public sealed class HistoryViewModelTests
             CreateEntry(baseTime, "Episode E10", newerSession),
             CreateEntry(baseTime.AddSeconds(-1), "Episode E2", newerSession)
         };
-        _undoServiceMock.Setup(service => service.GetJournalAsync()).ReturnsAsync(entries);
+        _undoServiceMock.Setup(service => service.GetJournalAsync(includeUndone: true)).ReturnsAsync(entries);
 
         var vm = new App.ViewModels.HistoryViewModel(_undoServiceMock.Object);
         await vm.LoadHistoryCommand.ExecuteAsync(null);
@@ -93,7 +93,7 @@ public sealed class HistoryViewModelTests
     public async Task LoadHistory_EmptyJournal_SetsIsEmpty()
     {
         _undoServiceMock
-            .Setup(s => s.GetJournalAsync())
+            .Setup(s => s.GetJournalAsync(includeUndone: true))
             .ReturnsAsync(new List<UndoEntry>());
 
         var vm = new App.ViewModels.HistoryViewModel(_undoServiceMock.Object);
@@ -117,7 +117,7 @@ public sealed class HistoryViewModelTests
         {
             State = UndoEntryState.RollbackFailed
         };
-        _undoServiceMock.Setup(service => service.GetJournalAsync()).ReturnsAsync([failed, recoverable]);
+        _undoServiceMock.Setup(service => service.GetJournalAsync(includeUndone: true)).ReturnsAsync([failed, recoverable]);
         var vm = new HistoryViewModel(_undoServiceMock.Object,
             confirmRevertSession: (_, _) => Task.FromResult(true),
             confirmRevertCheckedFiles: (_, _) => Task.FromResult(true));
@@ -144,7 +144,7 @@ public sealed class HistoryViewModelTests
     {
         var sessionId = Guid.NewGuid();
         var entry = CreateEntry(DateTimeOffset.UtcNow, "checked", sessionId);
-        _undoServiceMock.SetupSequence(service => service.GetJournalAsync())
+        _undoServiceMock.SetupSequence(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync([entry])
             .ReturnsAsync([]);
         _undoServiceMock.Setup(service => service.UndoSessionAsync(sessionId,
@@ -187,7 +187,7 @@ public sealed class HistoryViewModelTests
         ]);
 
         _undoServiceMock
-            .SetupSequence(s => s.GetJournalAsync())
+            .SetupSequence(s => s.GetJournalAsync(includeUndone: true))
             .ReturnsAsync(entries)
             .ReturnsAsync([entries[0], entries[2]]);
         _undoServiceMock
@@ -254,7 +254,7 @@ public sealed class HistoryViewModelTests
         var next = CreateEntry(first.Timestamp.AddMinutes(-1), "match-next", Guid.NewGuid());
         var last = CreateEntry(first.Timestamp.AddMinutes(-2), "match-last", Guid.NewGuid());
         var added = CreateEntry(first.Timestamp.AddMinutes(1), "match-new", Guid.NewGuid());
-        _undoServiceMock.SetupSequence(service => service.GetJournalAsync())
+        _undoServiceMock.SetupSequence(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync([first, next, last])
             .ReturnsAsync([next, last])
             .ReturnsAsync(transition == "reload" ? [added, next, last] : []);
@@ -322,7 +322,7 @@ public sealed class HistoryViewModelTests
         var second = CreateEntry(first.Timestamp, "second", first.SessionId);
         var other = CreateEntry(first.Timestamp.AddMinutes(-1), "other", Guid.NewGuid());
         var previous = CreateEntry(first.Timestamp.AddMinutes(1), "previous", Guid.NewGuid());
-        _undoServiceMock.SetupSequence(service => service.GetJournalAsync())
+        _undoServiceMock.SetupSequence(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync([previous, first, second, other])
             .ReturnsAsync([first, second, other]);
         _undoServiceMock.Setup(service => service.UndoSessionAsync(previous.SessionId,
@@ -368,7 +368,7 @@ public sealed class HistoryViewModelTests
         var results = new List<UndoEntryResult> { new(first.EntryId, first.OriginalPath, first.NewPath, true, "Restored.") };
         if (mismatchedId)
             results.Add(new(Guid.NewGuid(), second.OriginalPath, second.NewPath, true, "Restored."));
-        _undoServiceMock.SetupSequence(service => service.GetJournalAsync())
+        _undoServiceMock.SetupSequence(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync([first, second])
             .ReturnsAsync([second]);
         _undoServiceMock.Setup(service => service.UndoSessionAsync(first.SessionId,
@@ -398,7 +398,7 @@ public sealed class HistoryViewModelTests
         var reload = new TaskCompletionSource<IReadOnlyList<UndoEntry>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var enteredUndo = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var enteredReload = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _undoServiceMock.SetupSequence(service => service.GetJournalAsync())
+        _undoServiceMock.SetupSequence(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync([first, second])
             .Returns(() =>
             {
@@ -481,7 +481,7 @@ public sealed class HistoryViewModelTests
     {
         var entry = CreateEntry(DateTimeOffset.UnixEpoch, "match", Guid.NewGuid());
         var timeout = new TimeoutException(@"Timed out waiting for 'C:\private\undo.json.lock'.");
-        _undoServiceMock.SetupSequence(service => service.GetJournalAsync()).ReturnsAsync([entry]).ThrowsAsync(timeout);
+        _undoServiceMock.SetupSequence(service => service.GetJournalAsync(includeUndone: true)).ReturnsAsync([entry]).ThrowsAsync(timeout);
         _undoServiceMock.Setup(service => service.UndoSessionAsync(entry.SessionId,
                 It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new UndoSessionResult([new(entry.EntryId, entry.OriginalPath, entry.NewPath, reverted, diagnostic)]));
@@ -502,6 +502,8 @@ public sealed class HistoryViewModelTests
         vm.RevertResultMessage.Should().Contain(vm.LastUndoSummary).And.Contain("History may be out of date.")
             .And.Contain("Reopen History").And.NotContain("private");
         vm.StatusMessage.Should().Be("History is busy. Wait a moment, then reopen History.");
+        vm.CanRevertSelected.Should().BeFalse("a stale selection may include files already reverted");
+        vm.CanRevertCheckedFiles.Should().BeFalse();
         vm.SearchText.Should().Be("match");
         vm.SelectedSession!.SessionId.Should().Be(entry.SessionId);
         logger.Invocations.Should().ContainSingle(call => call.Arguments.Contains(timeout));
@@ -517,7 +519,7 @@ public sealed class HistoryViewModelTests
     {
         var entry = CreateEntry(DateTimeOffset.UtcNow);
         _undoServiceMock
-            .Setup(s => s.GetJournalAsync())
+            .Setup(s => s.GetJournalAsync(includeUndone: true))
             .ReturnsAsync([entry]);
 
         var vm = new App.ViewModels.HistoryViewModel(_undoServiceMock.Object);
@@ -544,7 +546,7 @@ public sealed class HistoryViewModelTests
             CreateEntry(DateTimeOffset.UtcNow.AddSeconds(-1), "unchecked", sessionId)
         };
         _undoServiceMock
-            .Setup(s => s.GetJournalAsync())
+            .Setup(s => s.GetJournalAsync(includeUndone: true))
             .ReturnsAsync(entries);
         var vm = new App.ViewModels.HistoryViewModel(
             _undoServiceMock.Object,
@@ -578,7 +580,7 @@ public sealed class HistoryViewModelTests
     {
         var entry = CreateEntry(DateTimeOffset.UtcNow, sessionId: Guid.NewGuid());
         _undoServiceMock
-            .Setup(s => s.GetJournalAsync())
+            .Setup(s => s.GetJournalAsync(includeUndone: true))
             .ReturnsAsync([entry]);
         _undoServiceMock
             .Setup(s => s.ClearAsync(It.IsAny<CancellationToken>()))
@@ -608,7 +610,7 @@ public sealed class HistoryViewModelTests
     public async Task ClearHistory_Cancelled_DoesNotClearRecords()
     {
         var entry = CreateEntry(DateTimeOffset.UnixEpoch, sessionId: Guid.NewGuid());
-        _undoServiceMock.Setup(service => service.GetJournalAsync()).ReturnsAsync([entry]);
+        _undoServiceMock.Setup(service => service.GetJournalAsync(includeUndone: true)).ReturnsAsync([entry]);
         var vm = new App.ViewModels.HistoryViewModel(
             _undoServiceMock.Object,
             () => Task.FromResult(false));
@@ -629,7 +631,7 @@ public sealed class HistoryViewModelTests
         var confirmation = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var clear = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var enteredClear = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _undoServiceMock.Setup(service => service.GetJournalAsync()).ReturnsAsync([entry]);
+        _undoServiceMock.Setup(service => service.GetJournalAsync(includeUndone: true)).ReturnsAsync([entry]);
         _undoServiceMock.Setup(service => service.ClearAsync(It.IsAny<CancellationToken>())).Returns(() =>
         {
             enteredClear.TrySetResult();
@@ -677,7 +679,7 @@ public sealed class HistoryViewModelTests
     {
         var entry = CreateEntry(DateTimeOffset.UtcNow, sessionId: Guid.NewGuid());
         _undoServiceMock
-            .Setup(s => s.GetJournalAsync())
+            .Setup(s => s.GetJournalAsync(includeUndone: true))
             .ReturnsAsync([entry]);
         _undoServiceMock
             .Setup(s => s.ClearAsync(It.IsAny<CancellationToken>()))
@@ -737,7 +739,7 @@ public sealed class HistoryViewModelTests
     {
         var matchingId = Guid.NewGuid();
         var otherId = Guid.NewGuid();
-        _undoServiceMock.Setup(service => service.GetJournalAsync()).ReturnsAsync(
+        _undoServiceMock.Setup(service => service.GetJournalAsync(includeUndone: true)).ReturnsAsync(
         [
             CreateEntry(DateTimeOffset.UtcNow, "needle", matchingId),
             CreateEntry(DateTimeOffset.UtcNow.AddMinutes(-1), "other", otherId)
@@ -767,7 +769,7 @@ public sealed class HistoryViewModelTests
     [Fact]
     public async Task EmptyHistory_DisablesClearAndRevertCommands()
     {
-        _undoServiceMock.Setup(service => service.GetJournalAsync())
+        _undoServiceMock.Setup(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync([]);
         var vm = new App.ViewModels.HistoryViewModel(_undoServiceMock.Object);
 
@@ -810,7 +812,7 @@ public sealed class HistoryViewModelTests
         var journal = new List<UndoEntry> { first, second };
         var confirmed = new List<HistoryEntryViewModel>();
         var requestedIds = Array.Empty<Guid>();
-        _undoServiceMock.Setup(service => service.GetJournalAsync())
+        _undoServiceMock.Setup(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync(() => journal.ToList());
         _undoServiceMock.Setup(service => service.UndoSessionAsync(
                 sessionId,
@@ -872,7 +874,7 @@ public sealed class HistoryViewModelTests
             sessionId);
         var journal = new List<UndoEntry> { failedEntry, validEntry };
         var requestedSelections = new List<IReadOnlyCollection<Guid>>();
-        _undoServiceMock.Setup(service => service.GetJournalAsync())
+        _undoServiceMock.Setup(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync(() => journal.ToList());
         _undoServiceMock.Setup(service => service.UndoSessionAsync(
                 sessionId,
@@ -930,7 +932,7 @@ public sealed class HistoryViewModelTests
         var entry = CreateEntry(
             DateTimeOffset.UtcNow,
             sessionId: Guid.NewGuid());
-        _undoServiceMock.Setup(service => service.GetJournalAsync())
+        _undoServiceMock.Setup(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync([entry]);
         var vm = new App.ViewModels.HistoryViewModel(_undoServiceMock.Object);
         await vm.LoadHistoryCommand.ExecuteAsync(null);
@@ -954,7 +956,7 @@ public sealed class HistoryViewModelTests
         var sessionId = Guid.NewGuid();
         var first = CreateEntry(DateTimeOffset.UtcNow, "needle", sessionId);
         var second = CreateEntry(DateTimeOffset.UtcNow.AddSeconds(-1), "other", sessionId);
-        _undoServiceMock.Setup(service => service.GetJournalAsync())
+        _undoServiceMock.Setup(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync([first, second]);
         var vm = new App.ViewModels.HistoryViewModel(_undoServiceMock.Object);
         await vm.LoadHistoryCommand.ExecuteAsync(null);
@@ -978,7 +980,7 @@ public sealed class HistoryViewModelTests
     public async Task FilterChange_ClearsStaleRevertResult()
     {
         var sessionId = Guid.NewGuid();
-        _undoServiceMock.Setup(service => service.GetJournalAsync())
+        _undoServiceMock.Setup(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync([CreateEntry(
                 DateTimeOffset.UtcNow,
                 "needle",
@@ -1007,7 +1009,7 @@ public sealed class HistoryViewModelTests
             DateTimeOffset.UtcNow.AddSeconds(-1),
             "unchecked",
             sessionId);
-        _undoServiceMock.Setup(service => service.GetJournalAsync())
+        _undoServiceMock.Setup(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync([checkedEntry, uncheckedEntry]);
         var vm = new App.ViewModels.HistoryViewModel(
             _undoServiceMock.Object,
@@ -1046,7 +1048,7 @@ public sealed class HistoryViewModelTests
     {
         var sessionId = Guid.NewGuid();
         var entry = CreateEntry(DateTimeOffset.UtcNow, sessionId: sessionId);
-        _undoServiceMock.SetupSequence(service => service.GetJournalAsync())
+        _undoServiceMock.SetupSequence(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync([entry])
             .ThrowsAsync(new TimeoutException("Timed out waiting for undo journal lock '/private/undo.json.lock'."));
         _undoServiceMock.Setup(service => service.UndoSessionAsync(
@@ -1077,7 +1079,7 @@ public sealed class HistoryViewModelTests
     {
         var sessionId = Guid.NewGuid();
         var entry = CreateEntry(DateTimeOffset.UtcNow, sessionId: sessionId);
-        _undoServiceMock.Setup(service => service.GetJournalAsync())
+        _undoServiceMock.Setup(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync([entry]);
         _undoServiceMock.Setup(service => service.UndoSessionAsync(
                 sessionId,
@@ -1110,7 +1112,7 @@ public sealed class HistoryViewModelTests
             with { EntryId = duplicateId };
         var second = CreateEntry(DateTimeOffset.UtcNow.AddSeconds(-1), "second", sessionId)
             with { EntryId = duplicateId };
-        _undoServiceMock.Setup(service => service.GetJournalAsync())
+        _undoServiceMock.Setup(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync([first, second]);
         var vm = new App.ViewModels.HistoryViewModel(_undoServiceMock.Object);
 
@@ -1143,52 +1145,246 @@ public sealed class HistoryViewModelTests
         viewModel.SelectionAutomationName.Should().Be("Revert New E2.mkv");
     }
 
-    [Fact]
-    public void FormatRevertConfirmation_ListsExactCountAndPaths()
+    [Theory]
+    [InlineData(RenameAction.Move, "incoming", "Renamed", "original filenames in place")]
+    [InlineData(RenameAction.Move, "library", "Moved", "original folders")]
+    [InlineData(RenameAction.Copy, "incoming", "Copied", "Deletes the copied files and leaves their originals unchanged")]
+    [InlineData(RenameAction.Hardlink, "library", "Hardlinked", "only the new hard links")]
+    [InlineData(RenameAction.Symlink, "library", "Symlinked", "only the new symbolic links")]
+    [InlineData(RenameAction.Clone, "library", "Cloned", "Deletes the clones")]
+    [InlineData(RenameAction.Reflink, "library", "Cloned", "Deletes the clones")]
+    public void CompletedRowAndHistory_UseRecordedActionAndExplainItsInverse(
+        RenameAction action, string folder, string label, string effect)
     {
-        var entries = new[]
-        {
-            new App.ViewModels.HistoryEntryViewModel(
-                CreateEntry(DateTimeOffset.UtcNow, "first")),
-            new App.ViewModels.HistoryEntryViewModel(
-                CreateEntry(DateTimeOffset.UtcNow, "second"))
-        };
+        var original = Path.Combine("incoming", "old.mkv");
+        var target = Path.Combine(folder, "new.mkv");
+        var row = FileItemViewModel.FromPreview(
+            new FileOrganizationResult(original, target, 1, MediaType.Movie, [], true, null),
+            action: RenameAction.Test);
+        row.MarkCompleted(target, action, moveSource: action == RenameAction.Move);
+        var session = new HistorySessionViewModel(
+            [new UndoEntry(original, target, DateTimeOffset.UnixEpoch, MediaType.Movie, Action: action)]);
+        var file = session.DisplayEntries.Single();
 
-        var confirmation = App.ViewModels.HistoryViewModel
-            .FormatRevertConfirmation(
-                "Revert 2 files?",
-                entries,
-                HistoryRevertScope.CheckedFiles);
-
-        confirmation.Should().Contain("Revert 2 files?")
-            .And.Contain(entries[0].OriginalPath)
-            .And.Contain(entries[0].NewPath)
-            .And.Contain(entries[1].OriginalPath)
-            .And.Contain(entries[1].NewPath)
-            .And.Contain("Unchecked entries in this session will not be changed");
+        row.ReviewStatusLabel.Should().Be(label);
+        row.AutomationName.Should().Contain(label);
+        session.Summary.Should().Be($"{label}: 1 file");
+        file.FileNamePair.Should().Be("old.mkv → new.mkv");
+        file.FullPathTooltip.Should().Contain(original).And.Contain(target);
+        file.AccessibleName.Should().Contain(label).And.Contain("Original: old.mkv").And.Contain("Target: new.mkv");
+        HistoryViewModel.FormatRevertEffects(session.DisplayEntries).Should().Contain(effect).And.NotContain(original);
     }
 
     [Fact]
-    public void FormatRevertConfirmation_ForSessionExplainsCheckboxesDoNotLimitScope()
+    public void MixedLegacySession_SummarizesEachActionAndLimitsEffectsToConfirmedFiles()
     {
-        var entries = new[]
+        var copied = CreateEntry(DateTimeOffset.UnixEpoch, "a", action: RenameAction.Copy);
+        var session = HistoryViewModel.GroupIntoSessions(
+        [
+            copied, copied with { EntryId = Guid.NewGuid(), DisplacedPath = "displaced" },
+            CreateEntry(copied.Timestamp, "b")
+        ]).Single();
+
+        session.HasStableIdentities.Should().BeFalse();
+        session.Summary.Should().Be("Copied: 2 files · Moved: 1 file");
+        HistoryViewModel.FormatRevertEffects(session.DisplayEntries).Should()
+            .Contain("Deletes the copied files", Exactly.Once()).And.Contain("original folders")
+            .And.Contain("restores any files replaced");
+        session.DisplayEntries.Last().IsChecked = true;
+        HistoryViewModel.FormatRevertEffects(session.CheckedEntries).Should()
+            .Contain("original folders").And.NotContain("copied").And.NotContain("replaced");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Revert_JournalWriteFailsAfterMutation_NeverLeavesTheStaleSelectionRevertible(bool reloadFails)
+    {
+        var sessionId = Guid.NewGuid();
+        var entry = CreateEntry(DateTimeOffset.UtcNow, "copied", sessionId, action: RenameAction.Copy);
+        var loads = _undoServiceMock.SetupSequence(service => service.GetJournalAsync(includeUndone: true))
+            .ReturnsAsync([entry]);
+        if (reloadFails)
+            loads.ThrowsAsync(new TimeoutException("Timed out waiting for undo journal lock."));
+        else
+            loads.ReturnsAsync([entry with { State = UndoEntryState.Undone }]);
+        _undoServiceMock.Setup(service => service.UndoSessionAsync(
+                sessionId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("The journal could not be saved."));
+        var vm = new HistoryViewModel(_undoServiceMock.Object,
+            confirmRevertSession: (_, _) => Task.FromResult(true),
+            confirmRevertCheckedFiles: (_, _) => Task.FromResult(true));
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+        vm.SelectedSessionEntries.Single().IsChecked = true;
+
+        await vm.RevertSelectedCommand.ExecuteAsync(null);
+
+        vm.RevertSelectedCommand.CanExecute(null).Should().BeFalse();
+        vm.RevertCheckedFilesCommand.CanExecute(null).Should().BeFalse();
+        vm.RevertResultSeverity.Should().Be(InfoBarSeverity.Error);
+        vm.RevertResultMessage.Should().Contain("permissions");
+        if (reloadFails)
         {
-            new App.ViewModels.HistoryEntryViewModel(
-                CreateEntry(DateTimeOffset.UtcNow, "first")),
-            new App.ViewModels.HistoryEntryViewModel(
-                CreateEntry(DateTimeOffset.UtcNow, "second"))
+            vm.RevertResultMessage.Should().Contain("History may be out of date");
+            vm.StatusMessage.Should().Contain("History is busy");
+        }
+        else
+        {
+            vm.RevertResultMessage.Should().NotContain("out of date");
+            vm.SelectedSession!.RevertStatus.Should().Be("Reverted");
+            vm.SelectedSessionEntries.Single().IsReverted.Should().BeTrue();
+            vm.CheckedEntryCount.Should().Be(0);
+        }
+
+        await vm.RevertSelectedCommand.ExecuteAsync(null);
+        await vm.RevertCheckedFilesCommand.ExecuteAsync(null);
+        _undoServiceMock.Verify(service => service.UndoSessionAsync(sessionId,
+            It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public void MixedReplacementConfirmation_IdentifiesEachRestoredTargetVisiblyAndAccessibly()
+    {
+        var sessionId = Guid.NewGuid();
+        var replacing = CreateEntry(DateTimeOffset.UnixEpoch, "Movie (2020)", sessionId, action: RenameAction.Copy) with
+        {
+            DisplacedPath = @"C:\renamed\.Movie (2020).mkv.displaced"
+        };
+        var plain = CreateEntry(DateTimeOffset.UnixEpoch, "Other (2021)", sessionId, action: RenameAction.Copy);
+        var session = new HistorySessionViewModel([replacing, plain]);
+        var replaced = session.DisplayEntries.Single(entry => entry.EntryId == replacing.EntryId);
+        var unchanged = session.DisplayEntries.Single(entry => entry.EntryId == plain.EntryId);
+
+        replaced.RestoresReplacement.Should().BeTrue();
+        replaced.ReplacementNote.Should().Be("Also restores the earlier Movie (2020).mkv that this file replaced.");
+        replaced.ConfirmationAccessibleName.Should().StartWith(replaced.AccessibleName)
+            .And.EndWith(replaced.ReplacementNote);
+        unchanged.RestoresReplacement.Should().BeFalse();
+        unchanged.ReplacementNote.Should().BeEmpty();
+        unchanged.ConfirmationAccessibleName.Should().Be(unchanged.AccessibleName);
+        HistoryViewModel.FormatRevertEffects(session.DisplayEntries).Should()
+            .Contain("Deletes the copied files", Exactly.Once()).And.Contain("restores any files replaced");
+    }
+
+    [Theory]
+    [InlineData(true, false, "Not applied")]
+    [InlineData(false, false, "Outcome uncertain")]
+    [InlineData(true, true, "Outcome uncertain")]
+    public async Task InterruptedApply_ShowsNotAppliedOnlyWhenRecoveryVerifiedTheOriginal(
+        bool sourceExists, bool destinationExists, string label)
+    {
+        var root = Directory.CreateTempSubdirectory("MediaMatch-history-");
+        try
+        {
+            var journal = Path.Combine(root.FullName, "undo.json");
+            var entry = new UndoEntry(Path.Combine(root.FullName, "a.mkv"), Path.Combine(root.FullName, "b.mkv"),
+                DateTimeOffset.UnixEpoch, MediaType.Movie);
+            if (sourceExists)
+                await File.WriteAllTextAsync(entry.OriginalPath, "original");
+            if (destinationExists)
+                await File.WriteAllTextAsync(entry.NewPath, "original");
+            using (var interrupted = new UndoService(new PhysicalFileSystem(), journalPath: journal))
+                await interrupted.RecordPendingAsync(entry, Guid.NewGuid());
+
+            using var reopened = new UndoService(new PhysicalFileSystem(), journalPath: journal);
+            var vm = new HistoryViewModel(reopened);
+            await vm.LoadHistoryCommand.ExecuteAsync(null);
+
+            var file = vm.SelectedSessionEntries.Single();
+            file.OperationLabel.Should().Be(label);
+            file.AccessibleName.Should().StartWith($"{label}.");
+            file.IsRevertible.Should().BeFalse();
+            file.RevealPath.Should().Be(label == "Not applied" ? entry.OriginalPath : entry.NewPath);
+            vm.SelectedSession!.Summary.Should().Be($"{label}: 1 file");
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("Mutation failed before completion: Access denied.", "Not applied", "Reverted")]
+    [InlineData("Mutation was cancelled before completion.", "Not applied", "Reverted")]
+    [InlineData(@"Mutation failed before completion. Temporary path retained: 'C:\t.tmp'. Busy.",
+        "Outcome uncertain", "Partially reverted")]
+    [InlineData("Interrupted undo left both source and destination.", "Outcome uncertain", "Partially reverted")]
+    public void FailedEntry_OnlyVerifiedNotAppliedReasonsCompleteASessionRevert(
+        string reason, string label, string revertStatus)
+    {
+        var sessionId = Guid.NewGuid();
+        var reverted = CreateEntry(DateTimeOffset.UnixEpoch, "a", sessionId) with { State = UndoEntryState.Undone };
+        var failed = CreateEntry(DateTimeOffset.UnixEpoch, "b", sessionId) with
+        {
+            State = UndoEntryState.Failed,
+            StateReason = reason
         };
 
-        var confirmation = App.ViewModels.HistoryViewModel
-            .FormatRevertConfirmation(
-                "Revert Session?",
-                entries,
-                HistoryRevertScope.Session);
+        var session = new HistorySessionViewModel([reverted, failed]);
 
-        confirmation.Should()
-            .Contain("Every revertible file listed above is included")
-            .And.Contain("even if its checkbox is unchecked")
-            .And.NotContain("Unchecked entries in this session will not be changed");
+        session.DisplayEntries.Single(entry => entry.EntryId == failed.EntryId).OperationLabel.Should().Be(label);
+        session.RevertStatus.Should().Be(revertStatus);
+        session.Summary.Should().Contain($"{label}: 1 file").And.NotContain("Not applied.");
+    }
+
+    [Fact]
+    public async Task RevertCopy_PartialFailureThenRetry_RetainsHistoryAcrossReloadWithoutDoubleUndo()
+    {
+        var root = Directory.CreateTempSubdirectory("MediaMatch-history-");
+        try
+        {
+            var journal = Path.Combine(root.FullName, "undo.json");
+            var sessionId = Guid.NewGuid();
+            var files = new[] { "a", "b" }.Select(name => new UndoEntry(
+                Path.Combine(root.FullName, $"{name}.mkv"), Path.Combine(root.FullName, $"{name}-copy.mkv"),
+                DateTimeOffset.UnixEpoch, MediaType.Movie, Action: RenameAction.Copy)).ToArray();
+            foreach (var file in files)
+            {
+                await File.WriteAllTextAsync(file.OriginalPath, "original");
+                File.Copy(file.OriginalPath, file.NewPath);
+            }
+            using (var undo = new UndoService(new PhysicalFileSystem(), journalPath: journal))
+            {
+                await undo.RecordAsync(files, sessionId);
+                File.Delete(files[1].OriginalPath);
+                var vm = new HistoryViewModel(undo,
+                    confirmRevertSession: (_, _) => Task.FromResult(true),
+                    confirmRevertCheckedFiles: (_, _) => Task.FromResult(true));
+                await vm.LoadHistoryCommand.ExecuteAsync(null);
+                foreach (var entry in vm.SelectedSessionEntries)
+                    entry.IsChecked = true;
+                await vm.RevertSelectedCommand.ExecuteAsync(null);
+
+                vm.SelectedSession!.RevertStatus.Should().Be("Partially reverted");
+                vm.SelectedSession.CheckedEntries.Should().ContainSingle().Which.NewPath.Should().Be(files[1].NewPath);
+                vm.SelectedSessionEntries[0].RevealPath.Should().Be(files[0].OriginalPath);
+                File.Exists(files[0].NewPath).Should().BeFalse();
+                File.Exists(files[1].NewPath).Should().BeTrue();
+                (await File.ReadAllTextAsync(files[0].OriginalPath)).Should().Be("original");
+                await File.WriteAllTextAsync(files[1].OriginalPath, "original");
+                await vm.RevertCheckedFilesCommand.ExecuteAsync(null);
+                vm.LastRevertSucceeded.Should().BeTrue();
+                vm.SelectedSession.RevertStatus.Should().Be("Reverted");
+                File.Exists(files[1].NewPath).Should().BeFalse();
+            }
+
+            using var reopened = new UndoService(new PhysicalFileSystem(), journalPath: journal);
+            var reloaded = new HistoryViewModel(reopened);
+            await reloaded.LoadHistoryCommand.ExecuteAsync(null);
+            reloaded.HasHistory.Should().BeTrue();
+            reloaded.SelectedSession!.AccessibleName.Should().Contain("Copied: 2 files").And.Contain("Reverted");
+            reloaded.SelectedSessionEntries.Should().HaveCount(2).And.OnlyContain(e => e.IsReverted && !e.IsRevertible);
+            reloaded.SelectedSessionEntries[0].IsChecked = true;
+            reloaded.RevertSelectedCommand.CanExecute(null).Should().BeFalse();
+            reloaded.RevertCheckedFilesCommand.CanExecute(null).Should().BeFalse();
+            (await reopened.GetJournalAsync()).Should().BeEmpty();
+            (await new RenameHistoryService(reopened).ExportAsync(RenameHistoryExportFormat.Csv))
+                .Should().Contain(",copy,undone,", Exactly.Twice());
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
     }
 
     [Fact]
@@ -1218,7 +1414,7 @@ public sealed class HistoryViewModelTests
     {
         var calls = 0;
         var entry = CreateEntry(DateTimeOffset.UtcNow, sessionId: Guid.NewGuid());
-        _undoServiceMock.Setup(service => service.GetJournalAsync())
+        _undoServiceMock.Setup(service => service.GetJournalAsync(includeUndone: true))
             .ReturnsAsync(() => calls++ == 0 ? [entry] : []);
         var vm = new App.ViewModels.HistoryViewModel(_undoServiceMock.Object);
         await vm.LoadHistoryCommand.ExecuteAsync(null);
