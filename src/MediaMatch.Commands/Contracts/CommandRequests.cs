@@ -69,7 +69,14 @@ public sealed record RenameRequest(
     int Hits,
     bool HitsSpecified,
     CommandOutputOptions Output)
-    : CommandRequest("rename", Output);
+    : CommandRequest("rename", Output)
+{
+    /// <summary>Whether adjacent companion files are added, or <c>null</c> to use the shared setting.</summary>
+    public bool? IncludeCompanions { get; init; }
+
+    /// <summary>Whether a Move removes folders it empties, or <c>null</c> to use the shared setting.</summary>
+    public bool? RemoveEmptyFolders { get; init; }
+}
 
 public sealed record SubtitleRequest(
     string Path,

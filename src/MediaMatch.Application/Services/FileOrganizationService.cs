@@ -239,7 +239,8 @@ public sealed class FileOrganizationService : IFileOrganizationService
                                 State: UndoEntryState.Pending,
                                 DisplacedPath: replacement?.BackupPath,
                                 DisplacedSha256: replacement?.ExistingSha256,
-                                CreatedContentSha256: replacement?.IncomingSha256),
+                                CreatedContentSha256: replacement?.IncomingSha256,
+                                UnitId: item.UnitId),
                             plan.Id,
                             ct).ConfigureAwait(false);
                         if (recordedEntryId != Guid.Empty &&
@@ -412,7 +413,47 @@ public sealed class FileOrganizationService : IFileOrganizationService
             throw;
         }
 
+        if (plan is { Action: RenameAction.Move, CleanupRoots.Count: > 0 })
+            await RemoveEmptySourceFoldersAsync(plan.CleanupRoots, completed, finalResults).ConfigureAwait(false);
+
         return finalResults;
+    }
+
+    // Runs only after every move succeeded, so a rollback never has to rebuild folders.
+    private async Task RemoveEmptySourceFoldersAsync(
+        IReadOnlyList<string> cleanupRoots,
+        IReadOnlyList<CompletedOperation> completed,
+        List<FileOrganizationResult> results)
+    {
+        var cleaner = new EmptySourceFolderCleaner(_fileSystem, _logger);
+        foreach (var cleanup in cleaner.Clean(completed.Select(operation => operation.From).ToArray(), cleanupRoots))
+        {
+            var operation = completed.First(candidate =>
+                string.Equals(candidate.From, cleanup.Source, StringComparison.Ordinal));
+            if (cleanup.Warning is not null)
+            {
+                results[operation.Index] = results[operation.Index] with
+                {
+                    Warnings = [.. results[operation.Index].Warnings, cleanup.Warning]
+                };
+            }
+
+            if (_undoJournal is null || operation.EntryId == Guid.Empty || cleanup.RemovedFolders.Count == 0)
+                continue;
+
+            try
+            {
+                await _undoJournal.RecordRemovedDirectoriesAsync(
+                    operation.EntryId,
+                    cleanup.RemovedFolders,
+                    CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                // Undo still recreates the folder of every file it moves back.
+                _logger.LogWarning(ex, "Removed source folders could not be added to history");
+            }
+        }
     }
 
     /// <inheritdoc/>

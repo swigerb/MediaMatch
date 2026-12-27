@@ -468,6 +468,12 @@
   <data name="ConfigFileGone" xml:space="preserve">
     <value>El archivo cargado ya no está disponible. Vuelve a elegirlo o usa datos de ejemplo simulados.</value>
   </data>
+  <data name="ConfigFileHandlingFailed" xml:space="preserve">
+    <value>No se pudo guardar este cambio. La configuración anterior sigue activa.</value>
+  </data>
+  <data name="ConfigFileHandlingSaved" xml:space="preserve">
+    <value>Gestión de archivos guardada.</value>
+  </data>
   <data name="ConfigFileNotPreviewed" xml:space="preserve">
     <value>No se ha podido obtener una vista previa del archivo cargado.</value>
   </data>
@@ -1760,6 +1766,9 @@
   </data>
   <data name="HomeApplyButton" xml:space="preserve">
     <value>Aplicar ({0})</value>
+  </data>
+  <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
+    <value>Los archivos se movieron, pero no se pudieron quitar algunas carpetas de origen vacías: {0}</value>
   </data>
   <data name="HomeScopeReadyMoveOne" xml:space="preserve">
     <value>Listo para mover: 1 archivo</value>
@@ -4934,6 +4943,9 @@ Descarga: https://ffmpeg.org/download.html</value>
   <data name="ReviewRemoveFile" xml:space="preserve">
     <value>Quitar {0} de la lista</value>
   </data>
+  <data name="ReviewRemovedFolder" xml:space="preserve">
+    <value>Se quitó la carpeta vacía {0}. Al revertir se vuelve a crear.</value>
+  </data>
   <data name="ReviewRenamed" xml:space="preserve">
     <value>Renombrado</value>
   </data>
@@ -5248,6 +5260,24 @@ Descarga: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageProvidersGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Configuración de proveedores</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersCard.Description" xml:space="preserve">
+    <value>Después de mover, quita las carpetas que hayan quedado vacías. Las carpetas que agregaste siempre se conservan.</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersCard.Header" xml:space="preserve">
+    <value>Quitar carpetas de origen vacías</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Quitar las carpetas de origen vacías después de mover</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsCard.Description" xml:space="preserve">
+    <value>Cambia el nombre de los subtítulos, metadatos e imágenes contiguos junto con su vídeo.</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsCard.Header" xml:space="preserve">
+    <value>Subtítulos, metadatos e imágenes</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Cambiar el nombre de los archivos complementarios junto con su vídeo</value>
   </data>
   <data name="SettingsPageSettingsAnimeRenamePattern.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Expresión de destino para episodios de anime. Admite {n}, {s00}, {e00}, {s00e00}, {t} y {extension}, entre otras variables.</value>

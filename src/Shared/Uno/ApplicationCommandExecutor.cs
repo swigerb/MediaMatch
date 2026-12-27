@@ -1195,17 +1195,27 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             }
         }
 
+        var includeCompanions = request.IncludeCompanions ?? settings.RenameCompanionFiles;
         var plan = CompanionPlanBuilder.Expand(
             destinations.Resolve(new FileOrganizationPlan(
                 Guid.NewGuid(), destinations.OutputRoot, request.Action, results)),
-            includeSubtitles: true,
-            includeSidecars: true);
-        return destinations.Resolve(RenamePathTransformer.Apply(
+            includeCompanions,
+            includeCompanions);
+        var routed = destinations.Resolve(RenamePathTransformer.Apply(
             plan,
             new RenamePathTransformOptions(
                 request.Lowercase,
                 request.Scene,
                 request.ReplacementsAfter)));
+        return request.RemoveEmptyFolders ?? settings.RemoveEmptySourceFolders
+            ? routed with
+            {
+                CleanupRoots = request.Paths
+                    .Select(path => Resolve(context.WorkingDirectory, path))
+                    .Where(Directory.Exists)
+                    .ToArray()
+            }
+            : routed;
     }
 
     private static MatchingOptions CreateMatchingOptions(

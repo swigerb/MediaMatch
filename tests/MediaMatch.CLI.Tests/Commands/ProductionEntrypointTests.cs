@@ -2157,6 +2157,37 @@ public sealed class ProductionEntrypointTests
     }
 
     [Fact]
+    public async Task Rename_FileHandlingOptions_OverrideTheSharedSettings()
+    {
+        using var fixture = new CliProcessFixture();
+        await fixture.WriteSettingsAsync(new AppSettings());
+        var incoming = Path.Combine(fixture.Root, "incoming");
+        var output = Path.Combine(fixture.Root, "library");
+        foreach (var name in new[] { "First.Movie.2020", "Second.Movie.2021" })
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(incoming, name)).FullName;
+            await File.WriteAllTextAsync(Path.Combine(folder, name + ".mkv"), name);
+            await File.WriteAllTextAsync(
+                Path.Combine(folder, name + ".nfo"),
+                $"<movie><title>{name[..^5].Replace('.', ' ')}</title><year>{name[^4..]}</year></movie>");
+        }
+
+        var first = await fixture.RunAsync(
+            "rename", "--path", Path.Combine(incoming, "First.Movie.2020"), "--output-root", output,
+            "--pattern", "{n} ({y})", "--companions", "false", "--format", "json");
+        first.ExitCode.Should().Be(CliExitCodes.Success, first.StandardOutput + first.StandardError);
+        File.Exists(Path.Combine(output, "First Movie (2020).mkv")).Should().BeTrue();
+        File.Exists(Path.Combine(output, "First Movie (2020).nfo")).Should().BeFalse();
+
+        var second = await fixture.RunAsync(
+            "rename", "--path", incoming, "--recursive", "--mask", "Second*", "--output-root", output,
+            "--pattern", "{n} ({y})", "--remove-empty-folders", "--format", "json");
+        second.ExitCode.Should().Be(CliExitCodes.Success, second.StandardOutput + second.StandardError);
+        File.Exists(Path.Combine(output, "Second Movie (2021).nfo")).Should().BeTrue();
+        Directory.EnumerateDirectories(incoming).Select(Path.GetFileName).Should().Equal("First.Movie.2020");
+    }
+
+    [Fact]
     public async Task RenameInPlaceSavePlan_UsesNonNestedSourceFoldersLikeGui()
     {
         using var fixture = new CliProcessFixture();

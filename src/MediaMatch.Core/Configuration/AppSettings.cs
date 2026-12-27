@@ -23,6 +23,12 @@ public sealed class AppSettings
     /// <summary>Root output folders for organized media.</summary>
     public OutputFolderSettings OutputFolders { get; set; } = new();
 
+    /// <summary>Rename adjacent subtitles, metadata and artwork together with their video.</summary>
+    public bool RenameCompanionFiles { get; set; } = true;
+
+    /// <summary>Remove source folders that a Move leaves empty, below the folders that were added.</summary>
+    public bool RemoveEmptySourceFolders { get; set; }
+
     /// <summary>Theme mode preference: System (default), Light, or Dark.</summary>
     public ThemeMode ThemeMode { get; set; } = ThemeMode.System;
 

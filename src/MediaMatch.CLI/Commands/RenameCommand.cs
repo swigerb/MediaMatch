@@ -59,6 +59,10 @@ internal sealed class RenameSettings
 
     internal bool Scene { get; set; }
 
+    internal bool? IncludeCompanions { get; set; }
+
+    internal bool? RemoveEmptyFolders { get; set; }
+
     internal IReadOnlyList<ReplacementRule> ReplacementsBefore { get; set; } = [];
 
     internal IReadOnlyList<ReplacementRule> ReplacementsAfter { get; set; } = [];
@@ -418,7 +422,8 @@ internal sealed class RenameCommand
         {
             return WriteUsageError(isJson, ex.Message);
         }
-        plan = CompanionPlanBuilder.Expand(destinations.Resolve(plan), includeSubtitles: true, includeSidecars: true);
+        var includeCompanions = settings.IncludeCompanions ?? _appSettings.RenameCompanionFiles;
+        plan = CompanionPlanBuilder.Expand(destinations.Resolve(plan), includeCompanions, includeCompanions);
         plan = RenamePathTransformer.Apply(
             plan,
             new RenamePathTransformOptions(
@@ -426,6 +431,8 @@ internal sealed class RenameCommand
                 settings.Scene,
                 settings.ReplacementsAfter));
         plan = destinations.Resolve(plan);
+        if (settings.RemoveEmptyFolders ?? _appSettings.RemoveEmptySourceFolders)
+            plan = plan with { CleanupRoots = settings.Paths.Select(Path.GetFullPath).Where(Directory.Exists).ToArray() };
         var providerErrors = failureScope?.Failures
             .Select(failure => failure.Message)
             .ToArray() ?? [];

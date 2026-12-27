@@ -140,6 +140,8 @@ public static class CommandRequestValidator
                 request.NoGuess ||
                 request.Lowercase ||
                 request.Scene ||
+                request.IncludeCompanions is not null ||
+                request.RemoveEmptyFolders is not null ||
                 request.Language is not null ||
                 request.ReplacementsBefore.Count > 0 ||
                 request.ReplacementsAfter.Count > 0 ||

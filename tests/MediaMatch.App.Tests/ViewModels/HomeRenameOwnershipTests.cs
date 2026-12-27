@@ -30,6 +30,7 @@ public sealed class HomeRenameOwnershipTests : IDisposable
     private TaskCompletionSource? _episodeGate;
     private TaskCompletionSource? _batchGate;
     private string? _moviesRoot;
+    private bool _fileHandlingChanged;
     private bool _ambiguous;
     private int _navigations;
 
@@ -49,7 +50,9 @@ public sealed class HomeRenameOwnershipTests : IDisposable
                     await gate.Task;
                 return new AppSettings
                 {
-                    OutputFolders = new OutputFolderSettings { MoviesRoot = _moviesRoot ?? _root, SeriesRoot = _root }
+                    OutputFolders = new OutputFolderSettings { MoviesRoot = _moviesRoot ?? _root, SeriesRoot = _root },
+                    RenameCompanionFiles = !_fileHandlingChanged,
+                    RemoveEmptySourceFolders = _fileHandlingChanged
                 };
             });
         var preview = new Mock<IRenamePreviewService>();
@@ -127,6 +130,28 @@ public sealed class HomeRenameOwnershipTests : IDisposable
             plan.RootFor(item).Should().Be(root);
             Path.GetDirectoryName(item.NewPath).Should().Be(root);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Apply_FileHandlingSettings_DecideCompanionsAndCleanupRoots(bool changed)
+    {
+        _fileHandlingChanged = changed;
+        File.WriteAllText(Path.ChangeExtension(_a, ".nfo"), "metadata");
+        await _home.AddDroppedPathsAsync([Path.GetDirectoryName(_a)!]);
+        _home.SetOriginalFilesSelected(true);
+        await _home.MatchCommand.ExecuteAsync(null);
+        foreach (var row in _home.PairedReviewRows)
+            row.IsReviewSelected = true;
+        await _home.RenameCommand.ExecuteAsync(null);
+
+        var plan = _executions.Should().ContainSingle().Subject;
+        plan.Items.Should().HaveCount(changed ? 1 : 2);
+        if (changed)
+            plan.CleanupRoots.Should().Equal(Path.GetDirectoryName(_a));
+        else
+            plan.CleanupRoots.Should().BeNull();
     }
 
     [Theory]

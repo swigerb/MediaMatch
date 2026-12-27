@@ -839,6 +839,28 @@
                             </Grid>
                         </toolkit:SettingsCard>
                         <toolkit:SettingsCard
+                            x:Uid="SettingsPageRenameCompanionsCard"
+                            Description="Rename adjacent subtitles, metadata and artwork with their video."
+                            Header="Subtitles, metadata and artwork"
+                            IsClickEnabled="False">
+                            <ToggleSwitch
+                                x:Uid="SettingsPageRenameCompanionsToggle"
+                                IsOn="{x:Bind ViewModel.RenameCompanionFiles, Mode=TwoWay}"
+                                AutomationProperties.AutomationId="SettingsRenameCompanionFiles"
+                                AutomationProperties.Name="Rename companion files with their video" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard
+                            x:Uid="SettingsPageRemoveEmptyFoldersCard"
+                            Description="After a move, remove folders it left empty. The folders you added always stay."
+                            Header="Remove empty source folders"
+                            IsClickEnabled="False">
+                            <ToggleSwitch
+                                x:Uid="SettingsPageRemoveEmptyFoldersToggle"
+                                IsOn="{x:Bind ViewModel.RemoveEmptySourceFolders, Mode=TwoWay}"
+                                AutomationProperties.AutomationId="SettingsRemoveEmptySourceFolders"
+                                AutomationProperties.Name="Remove empty source folders after a move" />
+                        </toolkit:SettingsCard>
+                        <toolkit:SettingsCard
                             x:Uid="SettingsPageSettingsDestinationPreviewCard"
                             Header="Destination preview"
                             Description="Rendered from synthetic examples."

@@ -166,8 +166,8 @@ reports each value's `source`: `environment`, `context`, or `default`.
   source changed after it was written, a destination leaves the output root,
   or `--yes` is missing when no prompt is possible. New schema 2 plans also
   check the ordered file operations, including in-root destination edits.
-  Plans with several output roots use schema 3, which also records and checks
-  the root of each item. Schema 1 plans from 1.0 have no operations checksum. Neither format
+  Plans with several output roots or empty-folder cleanup use schema 3, which
+  also records and checks the root of each item and the cleanup boundaries. Schema 1 plans from 1.0 have no operations checksum. Neither format
   authenticates the creator. Regenerate plans instead of editing them.
 
 ### Subtitles

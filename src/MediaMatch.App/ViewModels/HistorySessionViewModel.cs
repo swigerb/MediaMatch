@@ -67,6 +67,8 @@ public sealed class HistorySessionViewModel
             .OrderBy(entry => entry.NewFileName, NaturalStringComparer.Instance)
             .ThenBy(entry => entry.OriginalFileName, NaturalStringComparer.Instance)
             .ToList();
+        foreach (var entry in DisplayEntries.Where(entry => entry.UnitId != Guid.Empty))
+            entry.PropertyChanged += OnEntryChanged;
         Summary = AppliedOperation.Summarize(DisplayEntries.Select(entry => entry.OperationLabel));
         // Entries that never ran cannot be reverted, so they don't make a revert partial.
         var reverted = DisplayEntries.Count(entry => entry.IsReverted);
@@ -80,6 +82,19 @@ public sealed class HistorySessionViewModel
             .OrderByDescending(g => g.Count())
             .First()
             .Key);
+    }
+
+    // A video and its companions were applied as one unit, so they are also reverted together.
+    private void OnEntryChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(HistoryEntryViewModel.IsChecked) ||
+            sender is not HistoryEntryViewModel changed)
+        {
+            return;
+        }
+
+        foreach (var entry in DisplayEntries.Where(entry => entry.UnitId == changed.UnitId && entry.IsRevertible))
+            entry.IsChecked = changed.IsChecked;
     }
 
     /// <summary>Gets the session timestamp formatted for display.</summary>

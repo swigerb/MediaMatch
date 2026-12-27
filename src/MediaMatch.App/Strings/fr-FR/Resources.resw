@@ -468,6 +468,12 @@
   <data name="ConfigFileGone" xml:space="preserve">
     <value>Le fichier chargé n’est plus disponible. Sélectionnez-le à nouveau ou utilisez des exemples simulés.</value>
   </data>
+  <data name="ConfigFileHandlingFailed" xml:space="preserve">
+    <value>Impossible d’enregistrer cette modification. Le paramètre précédent reste actif.</value>
+  </data>
+  <data name="ConfigFileHandlingSaved" xml:space="preserve">
+    <value>Gestion des fichiers enregistrée.</value>
+  </data>
   <data name="ConfigFileNotPreviewed" xml:space="preserve">
     <value>Impossible de créer un aperçu du fichier chargé.</value>
   </data>
@@ -1760,6 +1766,9 @@
   </data>
   <data name="HomeApplyButton" xml:space="preserve">
     <value>Appliquer ({0})</value>
+  </data>
+  <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
+    <value>Vos fichiers ont été déplacés, mais certains dossiers sources vides n’ont pas pu être supprimés : {0}</value>
   </data>
   <data name="HomeScopeReadyMoveOne" xml:space="preserve">
     <value>Prêt à déplacer : 1 fichier</value>
@@ -4934,6 +4943,9 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="ReviewRemoveFile" xml:space="preserve">
     <value>Retirer {0} de la liste</value>
   </data>
+  <data name="ReviewRemovedFolder" xml:space="preserve">
+    <value>Dossier vide {0} supprimé. Le rétablissement le recrée.</value>
+  </data>
   <data name="ReviewRenamed" xml:space="preserve">
     <value>Renommé</value>
   </data>
@@ -5248,6 +5260,24 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageProvidersGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Paramètres des fournisseurs</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersCard.Description" xml:space="preserve">
+    <value>Après un déplacement, supprimer les dossiers devenus vides. Les dossiers que vous avez ajoutés sont toujours conservés.</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersCard.Header" xml:space="preserve">
+    <value>Supprimer les dossiers sources vides</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Supprimer les dossiers sources vides après un déplacement</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsCard.Description" xml:space="preserve">
+    <value>Renommer les sous-titres, métadonnées et illustrations voisins avec leur vidéo.</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsCard.Header" xml:space="preserve">
+    <value>Sous-titres, métadonnées et illustrations</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Renommer les fichiers associés avec leur vidéo</value>
   </data>
   <data name="SettingsPageSettingsAnimeRenamePattern.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Expression de destination des épisodes d’anime. Variables disponibles : {n}, {s00}, {e00}, {s00e00}, {t} et {extension}, entre autres.</value>

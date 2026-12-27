@@ -57,11 +57,7 @@ public static class RenamePathTransformer
         var items = plan.Items
             .Select(item => Transform(plan.RootFor(item), item, options))
             .ToArray();
-        return new FileOrganizationPlan(
-            plan.Id,
-            plan.OutputRoot,
-            plan.Action,
-            items);
+        return plan with { Items = items };
     }
 
     public static IReadOnlyList<string> ValidateReplacementRules(

@@ -468,6 +468,12 @@
   <data name="ConfigFileGone" xml:space="preserve">
     <value>読み込んだファイルが利用できなくなりました。もう一度選択するか、サンプル データを使用してください。</value>
   </data>
+  <data name="ConfigFileHandlingFailed" xml:space="preserve">
+    <value>この変更を保存できませんでした。以前の設定が引き続き有効です。</value>
+  </data>
+  <data name="ConfigFileHandlingSaved" xml:space="preserve">
+    <value>ファイルの処理設定を保存しました。</value>
+  </data>
   <data name="ConfigFileNotPreviewed" xml:space="preserve">
     <value>読み込んだファイルをプレビューできませんでした。</value>
   </data>
@@ -1760,6 +1766,9 @@
   </data>
   <data name="HomeApplyButton" xml:space="preserve">
     <value>適用 ({0})</value>
+  </data>
+  <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
+    <value>ファイルは移動されましたが、一部の空の元フォルダーを削除できませんでした: {0}</value>
   </data>
   <data name="HomeScopeReadyMoveOne" xml:space="preserve">
     <value>移動準備完了 1 件</value>
@@ -4934,6 +4943,9 @@
   <data name="ReviewRemoveFile" xml:space="preserve">
     <value>{0} を一覧から削除</value>
   </data>
+  <data name="ReviewRemovedFolder" xml:space="preserve">
+    <value>空のフォルダー {0} を削除しました。元に戻すと再作成されます。</value>
+  </data>
   <data name="ReviewRenamed" xml:space="preserve">
     <value>名前の変更済み</value>
   </data>
@@ -5248,6 +5260,24 @@
   </data>
   <data name="SettingsPageProvidersGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>プロバイダーの設定</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersCard.Description" xml:space="preserve">
+    <value>移動後に空になったフォルダーを削除します。追加したフォルダー自体は常に残ります。</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersCard.Header" xml:space="preserve">
+    <value>空の元フォルダーを削除</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>移動後に空の元フォルダーを削除</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsCard.Description" xml:space="preserve">
+    <value>隣接する字幕、メタデータ、アートワークの名前を動画と一緒に変更します。</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsCard.Header" xml:space="preserve">
+    <value>字幕、メタデータ、アートワーク</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>関連ファイルの名前を動画と一緒に変更</value>
   </data>
   <data name="SettingsPageSettingsAnimeRenamePattern.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>アニメのエピソードの保存先の式です。{n}、{s00}、{e00}、{s00e00}、{t}、{extension} などを使用できます。</value>

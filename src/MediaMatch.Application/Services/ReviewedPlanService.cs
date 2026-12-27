@@ -12,8 +12,8 @@ namespace MediaMatch.Application.Services;
 /// </summary>
 public sealed class ReviewedPlanService
 {
-    private const int _singleRootSchemaVersion = 2;
-    private const int _perItemRootSchemaVersion = 3;
+    private const int _baseSchemaVersion = 2;
+    private const int _extendedSchemaVersion = 3;
     private static readonly JsonSerializerOptions _jsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -96,13 +96,15 @@ public sealed class ReviewedPlanService
             throw new IOException($"Reviewed plan already exists: {fullPlanPath}");
 
         var document = new ReviewedPlanDocument(
+            reviewedPlan.CleanupRoots is not null ||
             reviewedPlan.Items.Any(item => item.OutputRoot is not null)
-                ? _perItemRootSchemaVersion
-                : _singleRootSchemaVersion,
+                ? _extendedSchemaVersion
+                : _baseSchemaVersion,
             reviewedPlan.Id,
             reviewedPlan.OutputRoot,
             reviewedPlan.Action,
-            items);
+            items,
+            CleanupRoots: reviewedPlan.CleanupRoots);
         document = document with { OperationsSha256 = ComputeOperationsHash(document) };
         var tempPath = Path.Combine(planDirectory, $"{Guid.NewGuid():N}.reviewed-plan.tmp");
         try
@@ -198,7 +200,7 @@ public sealed class ReviewedPlanService
                 ex);
         }
 
-        if (document.SchemaVersion is not (1 or _singleRootSchemaVersion or _perItemRootSchemaVersion))
+        if (document.SchemaVersion is not (1 or _baseSchemaVersion or _extendedSchemaVersion))
         {
             throw new ReviewedPlanValidationException(
                 $"Unsupported reviewed plan schema version {document.SchemaVersion}.");
@@ -222,7 +224,8 @@ public sealed class ReviewedPlanService
                     {
                         Warnings = item.Result.Warnings ?? []
                     })
-                    .ToList()));
+                    .ToList(),
+                document.CleanupRoots));
             ValidatePlanShape(plan);
 
             foreach (var item in document.Items)
@@ -293,10 +296,11 @@ public sealed class ReviewedPlanService
     // Bind ordered operations, not display-only metadata or the JSON file's whitespace.
     private static string ComputeOperationsHash(ReviewedPlanDocument document)
     {
-        if (document.SchemaVersion == _perItemRootSchemaVersion)
+        if (document.SchemaVersion == _extendedSchemaVersion)
         {
             return HashOperations(document, item => new
             {
+                document.CleanupRoots,
                 item.Result.OriginalPath,
                 item.Result.NewPath,
                 item.Result.OutputRoot,
@@ -414,6 +418,12 @@ public sealed class ReviewedPlanService
                 throw new ReviewedPlanValidationException(
                     $"Reviewed output root traverses a symbolic link or reparse point: {root}");
             }
+        }
+
+        if (plan.CleanupRoots?.Any(root =>
+                string.IsNullOrWhiteSpace(root) || !Path.IsPathFullyQualified(root)) == true)
+        {
+            throw new ReviewedPlanValidationException("Reviewed plan cleanup folders must be absolute.");
         }
 
         for (var index = 0; index < plan.Items.Count; index++)
@@ -537,7 +547,7 @@ public sealed class ReviewedPlanService
             root,
             "$",
             ["schemaVersion", "planId", "outputRoot", "action", "items"],
-            ["operationsSha256"]);
+            ["operationsSha256", "cleanupRoots"]);
 
         RequireNonNull(document, "$", "schemaVersion");
         RequireNonNull(document, "$", "planId");
@@ -546,7 +556,9 @@ public sealed class ReviewedPlanService
         RequireNonNull(document, "$", "items");
         var version = document["schemaVersion"].ValueKind == JsonValueKind.Number &&
             document["schemaVersion"].TryGetInt32(out var parsedVersion) ? parsedVersion : 0;
-        var perItemRoots = version == _perItemRootSchemaVersion;
+        var extended = version == _extendedSchemaVersion;
+        if (!extended && document.ContainsKey("cleanupRoots"))
+            throw InvalidSchema("$", "contains unknown or case-variant property 'cleanupRoots'");
         if (version == 1 && document.ContainsKey("operationsSha256"))
             throw InvalidSchema("$", "legacy plans cannot contain operationsSha256");
 
@@ -577,7 +589,7 @@ public sealed class ReviewedPlanService
                     "success"
                 ],
                 [
-                    .. perItemRoots ? new[] { "outputRoot" } : [],
+                    .. extended ? new[] { "outputRoot" } : [],
                     "identity",
                     "unitId",
                     "conflictResolution",
@@ -708,7 +720,8 @@ public sealed class ReviewedPlanService
         string OutputRoot,
         RenameAction Action,
         IReadOnlyList<ReviewedPlanItem> Items,
-        string? OperationsSha256 = null);
+        string? OperationsSha256 = null,
+        IReadOnlyList<string>? CleanupRoots = null);
 
     private sealed record ReviewedPlanItem(
         FileOrganizationResult Result,

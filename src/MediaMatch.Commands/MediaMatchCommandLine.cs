@@ -606,6 +606,14 @@ public sealed partial class MediaMatchCommandLine
         {
             Description = "Use scene-style generated names where supported."
         };
+        var companions = new Option<bool?>("--companions")
+        {
+            Description = "Rename adjacent subtitles, metadata and artwork with their video (default: the shared setting)."
+        };
+        var removeEmptyFolders = new Option<bool?>("--remove-empty-folders")
+        {
+            Description = "After a move, remove folders it left empty below each --path folder (default: the shared setting)."
+        };
         var language = StringOption("--language", "Metadata language code.", "--lang");
         var replaceBefore = RepeatableStringOption(
             "--replace-before",
@@ -625,8 +633,8 @@ public sealed partial class MediaMatchCommandLine
                  {
                      path, pattern, movieFormat, episodeFormat, outputRoot, movieRoot, episodeRoot,
                      dryRun, recursive, noCache, preset, mask, ignore, media, action, apply,
-                     savePlan, plan, yes, noGuess, noOverwrite, lower, scene, language,
-                     replaceBefore, replaceAfter, hits
+                     savePlan, plan, yes, noGuess, noOverwrite, lower, scene, companions, removeEmptyFolders,
+                     language, replaceBefore, replaceAfter, hits
                  })
         {
             command.Add(option);
@@ -702,6 +710,8 @@ public sealed partial class MediaMatchCommandLine
                         parseResult.GetValue(hits).HasValue,
                         CreateOutputOptions(parseResult, common))
                     {
+                        IncludeCompanions = parseResult.GetValue(companions),
+                        RemoveEmptyFolders = parseResult.GetValue(removeEmptyFolders),
                         ExplicitOptions = ExplicitOptions(
                             parseResult,
                             common,

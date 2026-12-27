@@ -106,6 +106,11 @@ public sealed class BatchOperationService : IBatchOperationService
                     Path.GetFileName(batchItem.FilePath)));
             }
 
+            job.FoldersNotRemoved = results
+                .SelectMany(result => result.Warnings)
+                .Where(warning => warning.StartsWith(EmptySourceFolderCleaner.WarningPrefix, StringComparison.Ordinal))
+                .Select(warning => warning[EmptySourceFolderCleaner.WarningPrefix.Length..])
+                .ToList();
             job.Status = job.FailedCount == plan.Items.Count
                 ? BatchStatus.Failed
                 : BatchStatus.Completed;

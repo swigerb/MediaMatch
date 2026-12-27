@@ -413,6 +413,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private PresetDefinitionSettings? _selectedPreset;
     private Guid? _completedBatchId;
     private string _completedOutputRoot = string.Empty;
+
+    /// <summary>Folders the person added. Cleanup stays below them and never removes them.</summary>
+    private readonly HashSet<string> _sourceFolders =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     private int _completedItemCount;
 
     private enum Work { Preview, Episodes, Conflict, Handoff, Scan, Drop, Batch, Undo }
@@ -2059,14 +2063,15 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 Guid.NewGuid(),
                 configuration.OutputRoot,
                 input.Action,
-                planItems);
+                planItems,
+                configuration.RemoveEmptyFolders ? _sourceFolders.ToArray() : null);
             if (handoff is null)
                 plan = await ReviewAmbiguousMatchesAsync(plan, configuration, ct);
             ct.ThrowIfCancellationRequested();
             plan = CompanionPlanBuilder.Expand(
                 plan,
-                includeSubtitles: true,
-                includeSidecars: true);
+                configuration.IncludeCompanions,
+                configuration.IncludeCompanions);
             plan = ValidatePlanSafety(plan).Plan;
 
             // Await resumes on the caller's UI context. Posting individual rows would
@@ -2587,7 +2592,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 PathsReferToSameLocation(item.OriginalPath, primary.OriginalPath)) ??
                 throw new InvalidOperationException(UiText.Get("HomeRematchSourceMissing"));
             replacement = review.Configuration.ResolveDestination(replacement);
-            var (updatedPlan, resetPaths) = CompanionPlanBuilder.ReplaceReviewedUnit(review.Plan, primary, replacement);
+            var (updatedPlan, resetPaths) = CompanionPlanBuilder.ReplaceReviewedUnit(
+                review.Plan, primary, replacement, review.Configuration.IncludeCompanions);
             var validated = ValidatePlanSafety(updatedPlan);
             _review = review with { Plan = validated.Plan };
             RefreshPreviewRows(validated.Plan, resetPaths);
@@ -3262,13 +3268,15 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             var (updatedPlan, resetPaths) = CompanionPlanBuilder.ReplaceReviewedUnit(
                 review.Plan,
                 primary,
-                exactPreview);
+                exactPreview,
+                review.Configuration.IncludeCompanions);
             var allResetPaths = new HashSet<string>(
                 resetPaths,
                 OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             foreach (var (target, propagated) in propagatedPreviews)
             {
-                var targetReplacement = CompanionPlanBuilder.ReplaceReviewedUnit(updatedPlan, target, propagated);
+                var targetReplacement = CompanionPlanBuilder.ReplaceReviewedUnit(
+                    updatedPlan, target, propagated, review.Configuration.IncludeCompanions);
                 updatedPlan = targetReplacement.Plan;
                 allResetPaths.UnionWith(targetReplacement.ResetPaths);
             }
@@ -3633,7 +3641,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         var (updatedPlan, resetPaths) = CompanionPlanBuilder.ReplaceReviewedUnit(
             review.Plan,
             primary,
-            replacement);
+            replacement,
+            review.Configuration.IncludeCompanions);
         var validated = ValidatePlanSafety(updatedPlan);
         _review = review with { Plan = validated.Plan };
         RefreshPreviewRows(validated.Plan, resetPaths);
@@ -4324,6 +4333,11 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 job.FailedCount == 0 &&
                 job.Files.All(file => file.Status == BatchFileStatus.Skipped))
                 _notificationService?.ShowInfo(UiText.Get("HomeNothingToApply"));
+            else if (job.Status == BatchStatus.Completed && job.FoldersNotRemoved.Count > 0)
+            {
+                StatusMessage = UiText.Format("HomeEmptyFoldersNotRemoved", string.Join(", ", job.FoldersNotRemoved));
+                _notificationService?.ShowWarning(StatusMessage);
+            }
             else if (job.Status == BatchStatus.Completed && job.FailedCount == 0)
                 _notificationService?.ShowSuccess(UiText.Format("HomeBatchComplete", job.CompletedCount));
             else if (job.Status == BatchStatus.Completed && job.FailedCount > 0)
@@ -4921,6 +4935,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 return false;
             }
 
+            _sourceFolders.UnionWith(scanRoots.Where(Directory.Exists));
             var selectedFolder = scanRoots.FirstOrDefault(Directory.Exists);
             if (selectedFolder is not null)
             {
@@ -5020,6 +5035,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private async Task ScanFolderAsync(string folderPath)
     {
+        _sourceFolders.Add(Path.GetFullPath(folderPath));
         var options = ProductionWorkflowSettings.CreateFilterOptions(
             folderPath,
             SelectedPreset,
@@ -5050,7 +5066,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         bool ApplySeriesChoice);
 
     private sealed record PreviewConfiguration(
-        IReadOnlyDictionary<string, string> Patterns, RenameDestinations Destinations)
+        IReadOnlyDictionary<string, string> Patterns, RenameDestinations Destinations,
+        bool IncludeCompanions, bool RemoveEmptyFolders)
     {
         public string OutputRoot => Destinations.OutputRoot;
 
@@ -5077,7 +5094,11 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         var patterns = plan.Targets.ToDictionary(
             pair => pair.Key, pair => pair.Value.Pattern,
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        return new PreviewConfiguration(patterns, plan.CreateDestinations());
+        return new PreviewConfiguration(
+            patterns,
+            plan.CreateDestinations(),
+            settings.RenameCompanionFiles,
+            settings.RemoveEmptySourceFolders);
     }
     private void UpdateStatusMessage()
     {

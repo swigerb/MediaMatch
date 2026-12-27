@@ -468,6 +468,12 @@
   <data name="ConfigFileGone" xml:space="preserve">
     <value>Die geladene Datei ist nicht mehr verfügbar. Wählen Sie sie erneut aus oder verwenden Sie Beispieldaten.</value>
   </data>
+  <data name="ConfigFileHandlingFailed" xml:space="preserve">
+    <value>Diese Änderung konnte nicht gespeichert werden. Die vorherige Einstellung bleibt aktiv.</value>
+  </data>
+  <data name="ConfigFileHandlingSaved" xml:space="preserve">
+    <value>Dateiverarbeitung gespeichert.</value>
+  </data>
   <data name="ConfigFileNotPreviewed" xml:space="preserve">
     <value>Die Vorschau der geladenen Datei konnte nicht erstellt werden.</value>
   </data>
@@ -1760,6 +1766,9 @@
   </data>
   <data name="HomeApplyButton" xml:space="preserve">
     <value>Anwenden ({0})</value>
+  </data>
+  <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
+    <value>Ihre Dateien wurden verschoben, aber einige leere Quellordner konnten nicht entfernt werden: {0}</value>
   </data>
   <data name="HomeScopeReadyMoveOne" xml:space="preserve">
     <value>Bereit zum Verschieben: 1 Datei</value>
@@ -4934,6 +4943,9 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="ReviewRemoveFile" xml:space="preserve">
     <value>{0} aus der Liste entfernen</value>
   </data>
+  <data name="ReviewRemovedFolder" xml:space="preserve">
+    <value>Leerer Ordner {0} entfernt. Beim Zurücksetzen wird er neu erstellt.</value>
+  </data>
   <data name="ReviewRenamed" xml:space="preserve">
     <value>Umbenannt</value>
   </data>
@@ -5248,6 +5260,24 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageProvidersGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Anbietereinstellungen</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersCard.Description" xml:space="preserve">
+    <value>Nach dem Verschieben Ordner entfernen, die dadurch leer sind. Von Ihnen hinzugefügte Ordner bleiben immer erhalten.</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersCard.Header" xml:space="preserve">
+    <value>Leere Quellordner entfernen</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Leere Quellordner nach dem Verschieben entfernen</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsCard.Description" xml:space="preserve">
+    <value>Benachbarte Untertitel, Metadaten und Bilder zusammen mit ihrem Video umbenennen.</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsCard.Header" xml:space="preserve">
+    <value>Untertitel, Metadaten und Bilder</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Begleitdateien zusammen mit ihrem Video umbenennen</value>
   </data>
   <data name="SettingsPageSettingsAnimeRenamePattern.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Ausdruck für Anime-Folgenziele. Mögliche Token: {n}, {s00}, {e00}, {s00e00}, {t} und {extension}.</value>

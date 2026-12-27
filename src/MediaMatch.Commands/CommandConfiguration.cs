@@ -25,6 +25,8 @@ public static class CommandConfigurationKeys
         "music_pattern",
         "movies_root",
         "series_root",
+        "rename_companions",
+        "remove_empty_folders",
         "cache_duration_minutes",
         "plex_url",
         "plex_token",
@@ -125,6 +127,8 @@ public static class CommandConfigurationKeys
             "music_pattern" => settings.MusicRenamePattern,
             "movies_root" => settings.OutputFolders.MoviesRoot,
             "series_root" => settings.OutputFolders.SeriesRoot,
+            "rename_companions" => Boolean(settings.RenameCompanionFiles),
+            "remove_empty_folders" => Boolean(settings.RemoveEmptySourceFolders),
             "cache_duration_minutes" => settings.CacheDurationMinutes.ToString(
                 CultureInfo.InvariantCulture),
             "plex_url" => settings.Plex.Url,
@@ -228,6 +232,12 @@ public static class CommandConfigurationKeys
                 break;
             case "series_root":
                 settings.OutputFolders.SeriesRoot = value;
+                break;
+            case "rename_companions":
+                settings.RenameCompanionFiles = ParseBoolean(key, value);
+                break;
+            case "remove_empty_folders":
+                settings.RemoveEmptySourceFolders = ParseBoolean(key, value);
                 break;
             case "cache_duration_minutes":
                 if (!int.TryParse(

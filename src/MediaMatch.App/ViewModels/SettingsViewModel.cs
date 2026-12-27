@@ -71,6 +71,7 @@ public partial class SettingsViewModel : ViewModelBase
     private int _patternSaveVersion;
     private int _patternInputVersion;
     private int _outputFolderSaveVersion;
+    private int _fileHandlingSaveVersion;
     private int _tmdbTestVersion;
     private int _omdbTestVersion;
     private int _tvdbTestVersion;
@@ -179,6 +180,14 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>Gets or sets the output folder for renamed TV series.</summary>
     [ObservableProperty]
     public partial string SeriesOutputFolder { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets whether subtitles, metadata and artwork are renamed with their video.</summary>
+    [ObservableProperty]
+    public partial bool RenameCompanionFiles { get; set; } = true;
+
+    /// <summary>Gets or sets whether a Move removes source folders that it left empty.</summary>
+    [ObservableProperty]
+    public partial bool RemoveEmptySourceFolders { get; set; }
 
     /// <summary>Gets or sets the live rename preview text.</summary>
     [ObservableProperty]
@@ -505,6 +514,12 @@ public partial class SettingsViewModel : ViewModelBase
         QueueOutputFolderPersistence();
     }
 
+    partial void OnRenameCompanionFilesChanged(bool value) =>
+        QueueFileHandlingPersistence();
+
+    partial void OnRemoveEmptySourceFoldersChanged(bool value) =>
+        QueueFileHandlingPersistence();
+
     partial void OnSelectedThemeIndexChanged(int value)
     {
         ApplyTheme((ThemeMode)value);
@@ -597,6 +612,8 @@ public partial class SettingsViewModel : ViewModelBase
 
             MovieOutputFolder = settings.OutputFolders.MoviesRoot;
             SeriesOutputFolder = settings.OutputFolders.SeriesRoot;
+            RenameCompanionFiles = settings.RenameCompanionFiles;
+            RemoveEmptySourceFolders = settings.RemoveEmptySourceFolders;
 
             SelectedThemeIndex = (int)settings.ThemeMode;
             SelectedFontScaleIndex = (int)settings.FontScale;
@@ -1302,6 +1319,42 @@ public partial class SettingsViewModel : ViewModelBase
         if (version == Volatile.Read(ref _patternSaveVersion) &&
             inputVersion == Volatile.Read(ref _patternInputVersion))
             SetStatus(UiText.Get("ConfigPatternsSaved"), SettingsStatusSeverity.Success);
+    }
+
+    private void QueueFileHandlingPersistence()
+    {
+        if (IsLoading || !HasLoadedSettings)
+            return;
+
+        var version = ++_fileHandlingSaveVersion;
+        var companions = RenameCompanionFiles;
+        var removeEmptyFolders = RemoveEmptySourceFolders;
+        _ = _settingsPersistenceCoordinator.ScheduleAsync(
+            SettingsPersistenceScope.FileHandling,
+            InstantApplyDelay,
+            async () =>
+            {
+                if (version != Volatile.Read(ref _fileHandlingSaveVersion))
+                    return;
+
+                try
+                {
+                    await _settingsRepository.UpdateAsync(settings =>
+                    {
+                        settings.RenameCompanionFiles = companions;
+                        settings.RemoveEmptySourceFolders = removeEmptyFolders;
+                    });
+                }
+                catch (Exception)
+                {
+                    if (version == Volatile.Read(ref _fileHandlingSaveVersion))
+                        SetStatus(UiText.Get("ConfigFileHandlingFailed"), SettingsStatusSeverity.Error);
+                    return;
+                }
+
+                if (version == Volatile.Read(ref _fileHandlingSaveVersion))
+                    SetStatus(UiText.Get("ConfigFileHandlingSaved"), SettingsStatusSeverity.Success);
+            });
     }
 
     private void QueueOutputFolderPersistence()

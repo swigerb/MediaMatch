@@ -468,6 +468,12 @@
   <data name="ConfigFileGone" xml:space="preserve">
     <value>The loaded file is no longer available. Choose it again or use synthetic samples.</value>
   </data>
+  <data name="ConfigFileHandlingFailed" xml:space="preserve">
+    <value>This change couldn't be saved. The previous setting stays active.</value>
+  </data>
+  <data name="ConfigFileHandlingSaved" xml:space="preserve">
+    <value>File handling saved.</value>
+  </data>
   <data name="ConfigFileNotPreviewed" xml:space="preserve">
     <value>The loaded file could not be previewed.</value>
   </data>
@@ -1760,6 +1766,9 @@
   </data>
   <data name="HomeApplyButton" xml:space="preserve">
     <value>Apply ({0})</value>
+  </data>
+  <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
+    <value>Your files were moved, but some empty source folders couldn't be removed: {0}</value>
   </data>
   <data name="HomeScopeReadyMoveOne" xml:space="preserve">
     <value>Ready to Move 1 file</value>
@@ -4934,6 +4943,9 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="ReviewRemoveFile" xml:space="preserve">
     <value>Remove {0} from the list</value>
   </data>
+  <data name="ReviewRemovedFolder" xml:space="preserve">
+    <value>Removed empty folder {0}. Reverting recreates it.</value>
+  </data>
   <data name="ReviewRenamed" xml:space="preserve">
     <value>Renamed</value>
   </data>
@@ -5248,6 +5260,24 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageProvidersGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Provider settings</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersCard.Description" xml:space="preserve">
+    <value>After a move, remove folders it left empty. The folders you added always stay.</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersCard.Header" xml:space="preserve">
+    <value>Remove empty source folders</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Remove empty source folders after a move</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsCard.Description" xml:space="preserve">
+    <value>Rename adjacent subtitles, metadata and artwork with their video.</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsCard.Header" xml:space="preserve">
+    <value>Subtitles, metadata and artwork</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Rename companion files with their video</value>
   </data>
   <data name="SettingsPageSettingsAnimeRenamePattern.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Expression for anime episode destinations. Supported tokens include {n}, {s00}, {e00}, {s00e00}, {t}, and {extension}.</value>
