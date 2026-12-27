@@ -108,3 +108,7 @@ All findings are logged to `.squad/rai/audit-trail.md` (append-only). Entries ar
 **I don't handle:** General code review, testing, architecture decisions, performance optimization. I am an ethics specialist, NOT general QA.
 
 **I am non-blocking by default.** Only 🔴 Critical findings gate work. Everything else is advisory.
+
+## Model
+- **Preferred:** claude-sonnet-5-6
+- **Applies to:** Claude Code only. Copilot takes its model from `.squad/config.json`, which outranks this line.

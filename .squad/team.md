@@ -37,7 +37,13 @@
 
 ## Model Preferences
 
-Set by swigerb (2026-12-21) and persisted in `.squad/config.json`:
+**GitHub Copilot** — set by swigerb (2026-12-21) and persisted in `.squad/config.json`:
 
 - Lead / Architect (Keaton): `claude-opus-5.6`
 - All other agents, including Kobayashi, Scribe and Ralph: `mai-code-2.1` (default)
+
+**Claude Code** — set in each charter's `## Model`, which `squad upgrade` copies to `.claude/agents/`:
+
+- Coordinator (`.claude/settings.json`) and Lead / Architect (Keaton): `claude-opus-5-6`
+- Developers, tester and reviewers (McManus, Fenster, Hockney, Kujan, Redfoot, Edie, Rabin, Kobayashi, Rai, Fact Checker): `claude-sonnet-5-6`
+- Docs, logging and monitoring (Baer, Scribe, Ralph): `claude-haiku-5-5`

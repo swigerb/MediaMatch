@@ -54,3 +54,5 @@ imdb.db.tmp-*
 
 # Pester
 testResults.xml
+# squad:claude
+.claude/worktrees/

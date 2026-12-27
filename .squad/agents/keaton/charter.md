@@ -31,4 +31,5 @@ Lead architect and technical decision-maker for MediaMatch.
 
 ## Model
 
-- **Preferred:** claude-opus-5.6
+- **Preferred:** claude-opus-5-6
+- **Applies to:** Claude Code only. Copilot takes its model from `.squad/config.json`, which outranks this line.
