@@ -14,14 +14,14 @@ function Read-Api([string]$Path) {
     return ($json -join "`n" | ConvertFrom-Json -ErrorAction Stop)
 }
 
-$tip = Read-Api 'git/ref/heads/master'
-if ($tip.object.sha -cne $SourceSha) { throw 'Qualification is not for the current integrated master.' }
+$tip = Read-Api 'git/ref/heads/main'
+if ($tip.object.sha -cne $SourceSha) { throw 'Qualification is not for the current integrated main.' }
 $workflow = Read-Api 'actions/workflows/store-qualification.yml'
 $run = Read-Api "actions/runs/$RunId"
 if ([string]$run.id -cne $RunId -or $run.workflow_id -ne $workflow.id -or
     $run.path -cne '.github/workflows/store-qualification.yml' -or
     $run.repository.full_name -ine $Repository -or $run.head_repository.full_name -ine $Repository -or
-    $run.event -cne 'workflow_dispatch' -or $run.head_branch -cne 'master' -or
+    $run.event -cne 'workflow_dispatch' -or $run.head_branch -cne 'main' -or
     $run.head_sha -cne $SourceSha -or $run.status -cne 'completed' -or $run.conclusion -cne 'success' -or
     [string]$run.run_attempt -notmatch '\A[1-9][0-9]*\z') {
     throw 'Require a successful integrated Store qualification workflow run on the exact release SHA.'

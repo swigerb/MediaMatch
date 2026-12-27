@@ -5,18 +5,18 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $sha = $env:GITHUB_SHA
 if ($env:GITHUB_REPOSITORY -cne 'swigerb/MediaMatch' -or
-    $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GITHUB_REF -cne 'refs/heads/master' -or
+    $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GITHUB_REF -cne 'refs/heads/main' -or
     $sha -cnotmatch '\A[0-9a-f]{40}\z' -or $env:GITHUB_RUN_ID -notmatch '\A[1-9][0-9]*\z' -or
     $env:GITHUB_RUN_ATTEMPT -notmatch '\A[1-9][0-9]*\z') {
-    throw 'Qualification requires an identified Actions attempt dispatched from integrated master.'
+    throw 'Qualification requires an identified Actions attempt dispatched from integrated main.'
 }
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $head = & git -C $repoRoot rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $head -cne $sha) { throw 'Checkout does not match the dispatched SHA.' }
 function Assert-CurrentMaster {
-    $tip = & git ls-remote --exit-code https://github.com/swigerb/MediaMatch.git refs/heads/master
-    if ($LASTEXITCODE -ne 0 -or $tip -cne "$sha`trefs/heads/master") {
-        throw 'Integrated master changed or could not be verified. Start a new qualification run.'
+    $tip = & git ls-remote --exit-code https://github.com/swigerb/MediaMatch.git refs/heads/main
+    if ($LASTEXITCODE -ne 0 -or $tip -cne "$sha`trefs/heads/main") {
+        throw 'Integrated main changed or could not be verified. Start a new qualification run.'
     }
 }
 function Get-ProvisionedPath([string]$Variable, [bool]$Directory = $false) {

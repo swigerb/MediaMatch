@@ -6,7 +6,7 @@ for you, and no GitHub release submits anything on its own.
 
 ## What the automation produces
 
-A manual run of **Store upload package** on `master` builds the unsigned x64 and ARM64 MSIX files,
+A manual run of **Store upload package** on `main` builds the unsigned x64 and ARM64 MSIX files,
 bundles them, and publishes these assets as a workflow artifact (and, when `release_tag` is given,
 on that GitHub release):
 
@@ -41,7 +41,7 @@ straight from a checkout.
    stops on a mismatch, so a mistyped value cannot produce an uploadable package.
 
    ```powershell
-   gh workflow run store-package.yml --repo swigerb/MediaMatch --ref master -f store_version=1.1.3.0
+   gh workflow run store-package.yml --repo swigerb/MediaMatch --ref main -f store_version=1.1.3.0
    ```
 
 ## Submit

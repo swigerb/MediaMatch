@@ -365,7 +365,7 @@ function Invoke-UxSignoffVerification {
         } catch {
             Add-UxVerificationFailure $failures 'UNTRUSTED_PROVENANCE' `
                 "Default branch could not be resolved: $($_.Exception.Message)"
-            $DefaultBranch = 'master'
+            $DefaultBranch = 'main'
         }
     }
 
