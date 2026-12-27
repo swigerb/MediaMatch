@@ -25,10 +25,10 @@ public sealed class MixedRootBatchE2ETests : IDisposable
     {
         _movies = Path.Combine(_files.RootPath, "Movies");
         _series = Path.Combine(_files.RootPath, "Series");
-        _movie = _files.CreateFile("incoming/Inception.2010.1080p.mkv");
-        _subtitle = _files.CreateFile("incoming/Inception.2010.1080p.en.forced.srt");
-        _episode = _files.CreateFile("incoming/Frieren.S01E01.mkv");
-        _anime = _files.CreateFile("incoming/[Group] Frieren - 02.mkv");
+        _movie = _files.CreateFile(Path.Combine("incoming", "Inception.2010.1080p.mkv"));
+        _subtitle = _files.CreateFile(Path.Combine("incoming", "Inception.2010.1080p.en.forced.srt"));
+        _episode = _files.CreateFile(Path.Combine("incoming", "Frieren.S01E01.mkv"));
+        _anime = _files.CreateFile(Path.Combine("incoming", "[Group] Frieren - 02.mkv"));
         foreach (var path in Sources)
             File.WriteAllText(path, Path.GetFileName(path));
         _fixture.SetupMovieProvider("Inception", 2010, 27205);
