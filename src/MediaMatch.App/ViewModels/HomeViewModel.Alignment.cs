@@ -205,11 +205,11 @@ public partial class HomeViewModel
                 {
                     configuration = configuration.With(
                         path,
-                        await GetPreviewConfigurationAsync([path], review.Input.Preset, ct, MediaType.TvSeries));
+                        await GetPreviewConfigurationAsync(new[] { path }, review.Input.Preset, ct, MediaType.TvSeries));
                 }
 
                 var plan = await previewService.PreviewPlanAsync(
-                    [path],
+                    new[] { path },
                     configuration.Patterns[path],
                     configuration.RootFor(path),
                     review.Input.Action,
@@ -328,11 +328,11 @@ public partial class HomeViewModel
                 var added = OriginalFiles
                     .Select(row => row.FilePath)
                     .Where(file => FindItem(plan, file) is null &&
-                        CompanionFileMatcher.FindOwningPrimary(file, [path]) is { } owner &&
+                        CompanionFileMatcher.FindOwningPrimary(file, new[] { path }) is { } owner &&
                         comparer.Equals(owner, Path.GetFullPath(path)) &&
                         !comparer.Equals(file, path))
                     .Select(file => primary with { OriginalPath = file });
-                plan = plan with { Items = [.. plan.Items, primary, .. added] };
+                plan = plan with { Items = plan.Items.Append(primary).Concat(added).ToArray() };
             }
 
             var replaced = CompanionPlanBuilder.ReplaceReviewedUnit(plan, primary, preview, includeCompanions);

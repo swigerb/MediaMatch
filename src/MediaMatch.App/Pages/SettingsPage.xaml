@@ -278,10 +278,10 @@
                                             <StackPanel>
                                                 <TextBlock
                                                     Style="{StaticResource BodyStrongTextBlockStyle}"
-                                                    Text="{x:Bind DisplayName}" />
+                                                    Text="{x:Bind DisplayName, Mode=OneTime}" />
                                                 <TextBlock
                                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                    Text="{x:Bind Description}" />
+                                                    Text="{x:Bind Description, Mode=OneTime}" />
                                             </StackPanel>
                                             <controls:StatusPill
                                                 Grid.Column="1"
@@ -290,7 +290,7 @@
                                                 <TextBlock
                                                     Text="{x:Bind Status, Mode=OneWay}"
                                                     Style="{StaticResource StatusPillTextStyle}"
-                                                    AutomationProperties.AutomationId="{x:Bind AutomationId}"
+                                                    AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
                                                     AutomationProperties.Name="{x:Bind AutomationName, Mode=OneWay}" />
                                             </controls:StatusPill>
                                         </Grid>

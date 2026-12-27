@@ -17,7 +17,7 @@ internal static partial class FailureText
     private const int DiskFull = unchecked((int)0x80070070);
 
     private static readonly HashSet<string> TranslatedLanguages =
-        new(["de", "es", "fr", "ja"], StringComparer.OrdinalIgnoreCase);
+        new(StringComparer.OrdinalIgnoreCase) { "de", "es", "fr", "ja" };
 
     /// <summary>Marks an exception whose message already comes from the app's resources.</summary>
     public static TException Localized<TException>(this TException exception)

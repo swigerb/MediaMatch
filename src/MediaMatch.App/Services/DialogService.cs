@@ -65,7 +65,8 @@ public sealed class DialogService : IDialogService
             return;
         }
 
-        var pending = new Queue<DependencyObject>([dialog]);
+        var pending = new Queue<DependencyObject>();
+        pending.Enqueue(dialog);
         while (pending.TryDequeue(out var element))
         {
             if (element is Button { Name: "PrimaryButton" or "SecondaryButton" or "CloseButton" } action)
