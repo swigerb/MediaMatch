@@ -662,7 +662,11 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 captured == (row.FilePath, row.IsSelected));
     }
 
-    private sealed record Review(PreviewInput Input, PreviewConfiguration Configuration, FileOrganizationPlan Plan);
+    private sealed record Review(
+        PreviewInput Input,
+        PreviewConfiguration Configuration,
+        FileOrganizationPlan Plan,
+        EpisodeAlignment? Alignment = null);
 
     private bool HasCurrentReview =>
         _review is { } review &&
@@ -1797,6 +1801,12 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         var pair = PairedReviewRows.FirstOrDefault(row => row.Key == rowKey);
         if (pair is null) return;
         using var transition = new Transition(this);
+        if (pair.IsEpisodeWithoutFile)
+        {
+            RemoveUnpairedEpisode(pair);
+            return;
+        }
+
         RevokePreview();
         InvalidateApprovedPlan(preserveCompletedApplication: HasCompletedBatch);
         if (pair.Source is { } source)
@@ -2112,7 +2122,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
             RefreshPreviewRows(plan, resetPaths: null, ct);
             if (!operation.IsCurrent || !input.Matches(this)) return null;
-            _review = new Review(input, configuration, plan);
+            _review = new Review(input, configuration, plan, CreateAlignment(handoff, plan));
+            SyncAlignment();
             var previewCount = MatchedCount;
             var alreadyOrganizedCount = plan.Items.Count(item =>
                 FileOrganizationNoOp.IsSameFileDestination(item, plan.Action) ||
@@ -2191,7 +2202,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         return null;
     }
 
-    private static MatchingOptions CreatePreviewOptions(string datasource, EpisodesRenameHandoffEventArgs? handoff)
+    private static MatchingOptions CreatePreviewOptions(
+        string datasource,
+        EpisodesRenameHandoffEventArgs? handoff,
+        Episode? assignedEpisode = null)
     {
         if (handoff is null)
         {
@@ -2218,7 +2232,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 handoff.ProviderName,
                 handoff.Series,
                 handoff.SeriesInfo,
-                handoff.Episodes)) { DeferCompanionExpansion = true };
+                handoff.Episodes,
+                assignedEpisode)) { DeferCompanionExpansion = true };
     }
 
     private static bool IsEpisodeHandoffCompatible(
@@ -2590,7 +2605,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         try
         {
             StatusMessage = UiText.Format("HomeRematching", fileName);
-            var options = CreatePreviewOptions(review.Input.Datasource, handoff: null);
+            var options = CreateRematchOptions(review, primary.OriginalPath);
             var outputRoot = review.Configuration.RootFor(primary.OriginalPath);
             var paths = new List<string> { primary.OriginalPath };
             FileOrganizationPlan rematch;
@@ -3311,7 +3326,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             }
 
             var validated = ValidatePlanSafety(updatedPlan);
-            _review = review with { Plan = validated.Plan };
+            // A match chosen by hand is no longer one of the episodes sent from the Episodes panel.
+            _review = review with { Plan = validated.Plan, Alignment = null };
             RefreshPreviewRows(validated.Plan, allResetPaths);
             if (!operation.IsCurrent) return;
             StatusMessage =
@@ -4699,10 +4715,22 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         AssociateImportedReviewRows(reviews, comparer, OriginalFiles);
         var pairedRowIds = new HashSet<Guid>();
         var desired = new List<(string Key, FileItemViewModel? Source, FileItemViewModel? Review)>();
+        var slots = GetAlignmentSlots();
+        var nextSlot = 0;
+        var targets = new Dictionary<string, EpisodeTarget>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var source in OriginalFiles)
         {
             var key = source.RowKey;
+            var slot = slots.FindIndex(nextSlot, item => ReferenceEquals(item.Source, source));
+            if (slot >= 0)
+            {
+                AddEpisodesWithoutFile(slot);
+                nextSlot = slot + 1;
+                if (slots[slot].Target is { } target)
+                    targets[key] = target;
+            }
+
             pairedRowIds.Add(source.RowId);
             desired.Add((
                 key,
@@ -4710,6 +4738,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 reviews.GetValueOrDefault(source.RowId)));
         }
 
+        AddEpisodesWithoutFile(slots.Count);
         foreach (var review in MatchedFiles)
         {
             if (pairedRowIds.Add(review.RowId))
@@ -4732,6 +4761,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 paired.Update(item.Source, item.Review);
             }
 
+            paired.SetAlignment(
+                targets.GetValueOrDefault(item.Key),
+                item.Source is not null && slots.Exists(slot => ReferenceEquals(slot.Source, item.Source)));
+
             if (index < PairedReviewRows.Count && ReferenceEquals(PairedReviewRows[index], paired))
                 continue;
             var currentIndex = PairedReviewRows.IndexOf(paired);
@@ -4746,6 +4779,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             var removed = PairedReviewRows[^1];
             PairedReviewRows.RemoveAt(PairedReviewRows.Count - 1);
             removed.Update(null, null);
+            removed.SetAlignment(null, canMoveSource: false);
         }
 
         // Re-evaluate surviving pairs too: adding/removing a namesake changes their labels.
@@ -4757,6 +4791,18 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         foreach (var pair in PairedReviewRows)
             pair.HasDuplicateSourceName = duplicateNames.Contains(pair.CurrentFileName);
         SyncVisiblePairedReviewRows();
+
+        void AddEpisodesWithoutFile(int end)
+        {
+            for (; nextSlot < end; nextSlot++)
+            {
+                if (slots[nextSlot] is { Source: null, Target: { } target })
+                {
+                    desired.Add((target.Key, null, null));
+                    targets[target.Key] = target;
+                }
+            }
+        }
     }
 
     private static void AssociateImportedReviewRows(
@@ -5113,10 +5159,32 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     {
         public string OutputRoot => Destinations.OutputRoot;
 
-        public string RootFor(string path) => Destinations.RootFor(path);
+        // Files that joined the review after its plan was made keep their own destination.
+        private IReadOnlyDictionary<string, PreviewConfiguration> Added { get; init; } =
+            new Dictionary<string, PreviewConfiguration>();
 
-        public FileOrganizationResult ResolveDestination(FileOrganizationResult preview) =>
-            Destinations.Resolve(preview);
+        public string RootFor(string path) => Added.TryGetValue(path, out var own)
+            ? own.OutputRoot
+            : Destinations.RootFor(path);
+
+        public FileOrganizationResult ResolveDestination(FileOrganizationResult preview)
+        {
+            if (!Added.TryGetValue(preview.OriginalPath, out var own))
+                return Destinations.Resolve(preview);
+            var resolved = own.ResolveDestination(preview);
+            var root = resolved.OutputRoot ?? own.OutputRoot;
+            return resolved with { OutputRoot = root == OutputRoot ? null : root };
+        }
+
+        public PreviewConfiguration With(string path, PreviewConfiguration own)
+        {
+            var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+            return this with
+            {
+                Patterns = new Dictionary<string, string>(Patterns, comparer) { [path] = own.Patterns[path] },
+                Added = new Dictionary<string, PreviewConfiguration>(Added, comparer) { [path] = own }
+            };
+        }
     }
 
     private static string SourceFolder(string path) =>
@@ -5126,13 +5194,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private async Task<PreviewConfiguration> GetPreviewConfigurationAsync(
         IReadOnlyList<string> filePaths,
         PresetDefinitionSettings? preset,
-        CancellationToken ct)
+        CancellationToken ct,
+        MediaType? mediaType = null)
     {
         var settings = _settingsRepository is null
             ? new AppSettings()
             : await _settingsRepository.LoadAsync();
         ct.ThrowIfCancellationRequested();
-        var plan = _workflowSettings.Plan(settings, filePaths, new(preset));
+        var plan = _workflowSettings.Plan(settings, filePaths, new(preset, mediaType));
         var patterns = plan.Targets.ToDictionary(
             pair => pair.Key, pair => pair.Value.Pattern,
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -5599,6 +5668,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private void NotifyReviewStateChanged()
     {
+        SyncAlignment();
         SyncVisiblePairedReviewRows();
         NotifyApplyScopeChanged();
         OnPropertyChanged(nameof(HasDestinationConflicts));

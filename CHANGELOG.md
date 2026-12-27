@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Optionally remove source folders that a move leaves empty. It's off by default: turn on **Remove empty source folders** in **Settings**, or use `--remove-empty-folders` or `config set remove_empty_folders true`. The folders you added, folders that still hold anything and linked folders always stay. **History** lists the removed folders, and undo recreates them.
 - When a name you edit is already taken, **Suggest available name** fills in the next free numbered name. Nothing is applied until you choose **Update**.
 - See each rename as one card: the poster or media type, the source file, the new name, the active action and a status with its own icon and color. A conflict shows a short reason with **Edit filename** and **Skip** first and the other choices under **Resolve**. Unknown file sizes and resolutions are left out.
+- After you send episodes to **Rename**, move files and episodes independently: drag either side of a card, use its move button, or press Alt+Up or Alt+Down. Episodes without a file and files without an episode stay visible, and every changed pair is previewed again and must be checked again.
 - While **Review match** is open, the Rename page says it is waiting for your selection instead of **Working**. The dialog's cards and options wrap at large text sizes, and everything scrolls as one list.
 
 ## [1.1.3](docs/releases/windows-1.1.3.md)

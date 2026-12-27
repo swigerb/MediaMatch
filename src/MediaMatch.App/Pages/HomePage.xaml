@@ -1088,6 +1088,9 @@
                                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                     BorderThickness="1"
                                     CornerRadius="{ThemeResource OverlayCornerRadius}"
+                                    AllowDrop="True"
+                                    DragOver="PairedReviewRow_DragOver"
+                                    Drop="PairedReviewRow_Drop"
                                     PointerEntered="PairedReviewRow_PointerEntered"
                                     PointerExited="PairedReviewRow_PointerExited"
                                     GotFocus="PairedReviewRow_GotFocus"
@@ -1243,11 +1246,16 @@
                                         Grid.ColumnSpan="{x:Bind ReviewLayout.CardSpan, Mode=OneWay}"
                                         Tag="source"
                                         Padding="8,3,8,0"
+                                        Background="Transparent"
+                                        CanDrag="{x:Bind CanMoveSource, Mode=OneWay}"
+                                        DragStarting="AlignmentCard_DragStarting"
+                                        DropCompleted="AlignmentCard_DropCompleted"
                                         ColumnSpacing="8"
                                         AutomationProperties.Name="{x:Bind SourceAutomationName, Mode=OneWay}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto" />
@@ -1277,6 +1285,51 @@
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                             Style="{StaticResource CaptionTextBlockStyle}"
                                             TextWrapping="Wrap" />
+                                        <Button
+                                            x:Uid="HomePageMoveSourceButton"
+                                            Grid.Column="2"
+                                            Grid.RowSpan="2"
+                                            Width="32"
+                                            Height="32"
+                                            Padding="0"
+                                            VerticalAlignment="Top"
+                                            Visibility="{x:Bind CanMoveSource, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                            ToolTipService.ToolTip="Drag this side to another row, or press Alt+Up or Alt+Down"
+                                            AutomationProperties.Name="{x:Bind MoveSourceAutomationName, Mode=OneWay}"
+                                            AutomationProperties.HelpText="Drag this side to another row, or press Alt+Up or Alt+Down"
+                                            AutomationProperties.AutomationId="MoveSourceButton">
+                                            <FontIcon Glyph="&#xE784;" FontSize="14" />
+                                            <Button.Flyout>
+                                                <MenuFlyout Opening="AlignmentMenu_Opening">
+                                                    <MenuFlyoutItem
+                                                        x:Uid="HomePageMoveSourceUpItem"
+                                                        Text="Move file up"
+                                                        Tag="{x:Bind Key, Mode=OneWay}"
+                                                        Click="MoveSourceUp_Click"
+                                                        KeyboardAcceleratorTextOverride="Alt+Up"
+                                                        AutomationProperties.Name="Move file up"
+                                                        AutomationProperties.AcceleratorKey="Alt+Up"
+                                                        AutomationProperties.AutomationId="MoveSourceUpMenuItem">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE74A;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem
+                                                        x:Uid="HomePageMoveSourceDownItem"
+                                                        Text="Move file down"
+                                                        Tag="{x:Bind Key, Mode=OneWay}"
+                                                        Click="MoveSourceDown_Click"
+                                                        KeyboardAcceleratorTextOverride="Alt+Down"
+                                                        AutomationProperties.Name="Move file down"
+                                                        AutomationProperties.AcceleratorKey="Alt+Down"
+                                                        AutomationProperties.AutomationId="MoveSourceDownMenuItem">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE74B;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                </MenuFlyout>
+                                            </Button.Flyout>
+                                        </Button>
                                     </Grid>
 
                                     <!-- The media-type glyph stays behind the artwork, so a missing or failed image needs no extra state. -->
@@ -1314,10 +1367,15 @@
                                         Margin="40,0,0,0"
                                         Tag="review"
                                         Padding="8,4,8,0"
+                                        Background="Transparent"
+                                        CanDrag="{x:Bind CanMoveEpisode, Mode=OneWay}"
+                                        DragStarting="AlignmentCard_DragStarting"
+                                        DropCompleted="AlignmentCard_DropCompleted"
                                         ColumnSpacing="8"
                                         AutomationProperties.Name="{x:Bind ReviewAutomationName, Mode=OneWay}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
@@ -1506,6 +1564,51 @@
                                             AutomationProperties.Name="{x:Bind RemoveAutomationName, Mode=OneWay}"
                                             AutomationProperties.AutomationId="RemovePairedFileButton">
                                             <FontIcon Glyph="&#xE711;" FontSize="12" />
+                                        </Button>
+                                        <Button
+                                            x:Uid="HomePageMoveEpisodeButton"
+                                            Grid.Column="3"
+                                            Grid.RowSpan="2"
+                                            Width="32"
+                                            Height="32"
+                                            Padding="0"
+                                            VerticalAlignment="Top"
+                                            Visibility="{x:Bind CanMoveEpisode, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                            ToolTipService.ToolTip="Drag this side to another row, or press Alt+Up or Alt+Down"
+                                            AutomationProperties.Name="{x:Bind MoveEpisodeAutomationName, Mode=OneWay}"
+                                            AutomationProperties.HelpText="Drag this side to another row, or press Alt+Up or Alt+Down"
+                                            AutomationProperties.AutomationId="MoveEpisodeButton">
+                                            <FontIcon Glyph="&#xE784;" FontSize="14" />
+                                            <Button.Flyout>
+                                                <MenuFlyout Opening="AlignmentMenu_Opening">
+                                                    <MenuFlyoutItem
+                                                        x:Uid="HomePageMoveEpisodeUpItem"
+                                                        Text="Move episode up"
+                                                        Tag="{x:Bind Key, Mode=OneWay}"
+                                                        Click="MoveEpisodeUp_Click"
+                                                        KeyboardAcceleratorTextOverride="Alt+Up"
+                                                        AutomationProperties.Name="Move episode up"
+                                                        AutomationProperties.AcceleratorKey="Alt+Up"
+                                                        AutomationProperties.AutomationId="MoveEpisodeUpMenuItem">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE74A;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem
+                                                        x:Uid="HomePageMoveEpisodeDownItem"
+                                                        Text="Move episode down"
+                                                        Tag="{x:Bind Key, Mode=OneWay}"
+                                                        Click="MoveEpisodeDown_Click"
+                                                        KeyboardAcceleratorTextOverride="Alt+Down"
+                                                        AutomationProperties.Name="Move episode down"
+                                                        AutomationProperties.AcceleratorKey="Alt+Down"
+                                                        AutomationProperties.AutomationId="MoveEpisodeDownMenuItem">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE74B;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                </MenuFlyout>
+                                            </Button.Flyout>
                                         </Button>
                                     </Grid>
 

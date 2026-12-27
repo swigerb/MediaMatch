@@ -1758,6 +1758,9 @@
   <data name="HomeAddingFiles" xml:space="preserve">
     <value>Adding dropped files...</value>
   </data>
+  <data name="HomeAlignmentDropHere" xml:space="preserve">
+    <value>Move here</value>
+  </data>
   <data name="HomeApplied" xml:space="preserve">
     <value>Done — {0} applied, {1} failed.</value>
   </data>
@@ -1769,6 +1772,54 @@
   </data>
   <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
     <value>Your files were moved, but some empty source folders couldn't be removed: {0}</value>
+  </data>
+  <data name="HomeEpisodePaired" xml:space="preserve">
+    <value>{0} is now paired with {1}. Check the changed rows again before you apply.</value>
+  </data>
+  <data name="HomeEpisodeRemoved" xml:space="preserve">
+    <value>Removed {0} from the list.</value>
+  </data>
+  <data name="HomeEpisodeWithoutFile" xml:space="preserve">
+    <value>{0} moved. No file is paired with it.</value>
+  </data>
+  <data name="HomeFileWithoutEpisode" xml:space="preserve">
+    <value>{0} moved. No episode is paired with it.</value>
+  </data>
+  <data name="HomePageMoveEpisodeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Drag this side to another row, or press Alt+Up or Alt+Down</value>
+  </data>
+  <data name="HomePageMoveEpisodeButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Drag this side to another row, or press Alt+Up or Alt+Down</value>
+  </data>
+  <data name="HomePageMoveEpisodeDownItem.Text" xml:space="preserve">
+    <value>Move episode down</value>
+  </data>
+  <data name="HomePageMoveEpisodeDownItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Move episode down</value>
+  </data>
+  <data name="HomePageMoveEpisodeUpItem.Text" xml:space="preserve">
+    <value>Move episode up</value>
+  </data>
+  <data name="HomePageMoveEpisodeUpItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Move episode up</value>
+  </data>
+  <data name="HomePageMoveSourceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Drag this side to another row, or press Alt+Up or Alt+Down</value>
+  </data>
+  <data name="HomePageMoveSourceButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Drag this side to another row, or press Alt+Up or Alt+Down</value>
+  </data>
+  <data name="HomePageMoveSourceDownItem.Text" xml:space="preserve">
+    <value>Move file down</value>
+  </data>
+  <data name="HomePageMoveSourceDownItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Move file down</value>
+  </data>
+  <data name="HomePageMoveSourceUpItem.Text" xml:space="preserve">
+    <value>Move file up</value>
+  </data>
+  <data name="HomePageMoveSourceUpItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Move file up</value>
   </data>
   <data name="HomePageResolveConflictButton.Content" xml:space="preserve">
     <value>Resolve</value>
@@ -4826,8 +4877,17 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="ReviewMediaFile" xml:space="preserve">
     <value>Media file</value>
   </data>
+  <data name="ReviewMoveEpisodeName" xml:space="preserve">
+    <value>Move episode {0}, paired with {1}</value>
+  </data>
+  <data name="ReviewMoveFileHere" xml:space="preserve">
+    <value>Move a file here to use this episode</value>
+  </data>
   <data name="ReviewMoveInPlace" xml:space="preserve">
     <value>In-place move</value>
+  </data>
+  <data name="ReviewMoveSourceName" xml:space="preserve">
+    <value>Move file {0}, paired with {1}</value>
   </data>
   <data name="ReviewMoveToOutput" xml:space="preserve">
     <value>Move to output folder</value>
@@ -4846,6 +4906,12 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="ReviewNoDestination" xml:space="preserve">
     <value>No proposed destination</value>
+  </data>
+  <data name="ReviewNoEpisode" xml:space="preserve">
+    <value>no episode</value>
+  </data>
+  <data name="ReviewNoFile" xml:space="preserve">
+    <value>No file</value>
   </data>
   <data name="ReviewNoFilesReverted" xml:space="preserve">
     <value>No files were reverted.</value>

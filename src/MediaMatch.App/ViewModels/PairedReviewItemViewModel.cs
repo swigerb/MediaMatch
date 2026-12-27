@@ -27,6 +27,8 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     private bool _canEditSource = true;
     private bool _canEditReview = true;
     private bool _hasDuplicateSourceName;
+    private EpisodeTarget? _episode;
+    private bool _canMoveSource;
 
     /// <summary>Creates a paired row whose source and review may be attached independently.</summary>
     public PairedReviewItemViewModel(
@@ -51,10 +53,40 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     /// </summary>
     public string Key => _source?.RowKey ??
         _review?.RowKey ??
+        _episode?.Key ??
         string.Empty;
     public bool HasReview => _review is not null;
     public bool HasNoReview => !HasReview;
-    public string SourceFileName => _source?.OriginalFileName ?? _review?.OriginalFileName ?? string.Empty;
+
+    /// <summary>Gets whether this row is an episode from the Episodes panel that no file uses yet.</summary>
+    public bool IsEpisodeWithoutFile => _source is null && _review is null && _episode is not null;
+
+    /// <summary>Gets whether the file can move independently of the episodes.</summary>
+    public bool CanMoveSource => _canMoveSource;
+
+    /// <summary>Gets whether the episode can move independently of the files.</summary>
+    public bool CanMoveEpisode => _episode is not null;
+
+    /// <summary>Gets the accessible name of the control that moves only the file.</summary>
+    public string MoveSourceAutomationName => WithSourceFolder(UiText.Format(
+        "ReviewMoveSourceName", SourceFileName, _episode?.Label ?? UiText.Get("ReviewNoEpisode")));
+
+    /// <summary>Gets the accessible name of the control that moves only the episode.</summary>
+    public string MoveEpisodeAutomationName => WithSourceFolder(UiText.Format(
+        "ReviewMoveEpisodeName", _episode?.Label ?? string.Empty, SourceFileName));
+
+    internal EpisodeTarget? Episode => _episode;
+
+    internal void SetAlignment(EpisodeTarget? episode, bool canMoveSource)
+    {
+        if (ReferenceEquals(_episode, episode) && _canMoveSource == canMoveSource) return;
+        _episode = episode;
+        _canMoveSource = canMoveSource;
+        OnPropertyChanged(string.Empty);
+    }
+
+    public string SourceFileName => _source?.OriginalFileName ?? _review?.OriginalFileName ??
+        (IsEpisodeWithoutFile ? UiText.Get("ReviewNoFile") : string.Empty);
     public string CurrentFileName => _source?.IsCompleted == true ? _source.CurrentFileName : SourceFileName;
 
     /// <summary>
@@ -87,7 +119,7 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     });
 
     /// <summary>Gets the media type and match state shown below the source file name.</summary>
-    public string SourceMetadataDisplay => $"{(TypedRow ?? _source ?? _review)?.MediaTypeDisplay} · {SourceStatusDisplay}";
+    public string SourceMetadataDisplay => IsEpisodeWithoutFile ? UiText.Get("ReviewMoveFileHere") : $"{(TypedRow ?? _source ?? _review)?.MediaTypeDisplay} · {SourceStatusDisplay}";
 
     // A match knows the media type better than the file extension does.
     private FileItemViewModel? TypedRow =>
@@ -180,11 +212,14 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     public string InclusionAutomationName => HasReview
         ? MatchSelectionAutomationName
         : SourceSelectionAutomationName;
-    public string RemoveAutomationName => WithSourceFolder(UiText.Format("ReviewRemoveFile", CurrentFileName));
+    public string RemoveAutomationName => WithSourceFolder(
+        UiText.Format("ReviewRemoveFile", IsEpisodeWithoutFile ? _episode!.Label : CurrentFileName));
 
     public string ReviewAutomationName => WithSourceFolder(_review?.NeedsOnlyMatchChoice == true
         ? UiText.Format("ReviewAccessibleTriple", SourceFileName, DisplayDestinationFileName, DestinationSecondaryDisplay)
-        : _review?.AutomationName ?? UiText.Format("ReviewNotMatched", SourceFileName));
+        : IsEpisodeWithoutFile
+            ? UiText.Format("ReviewAccessibleTriple", _episode!.Label, SourceFileName, SourceMetadataDisplay)
+            : _review?.AutomationName ?? UiText.Format("ReviewNotMatched", SourceFileName));
     public string MatchSelectionAutomationName => WithSourceFolder(
         _review?.MatchSelectionAutomationName ?? UiText.Format("ReviewSelectMatch", SourceFileName));
     private bool IsAwaitingChoice => _review?.IsAwaitingMatchChoice == true;
@@ -194,7 +229,8 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     public string PreviewDestination => IsAwaitingChoice ? string.Empty : _review?.DisplayDestination ?? string.Empty;
     public string DisplayDestinationFileName => IsAwaitingChoice
         ? UiText.Get("ReviewNoProposal")
-        : _review?.DisplayDestinationFileName ?? UiText.Get("ReviewNotGenerated");
+        : _review?.DisplayDestinationFileName ??
+            (IsEpisodeWithoutFile ? _episode!.Label : UiText.Get("ReviewNotGenerated"));
     public string PreviewWarning => _review?.DisplayPreviewWarning ?? string.Empty;
 
     /// <summary>Gets the warning with file names in place of full paths; the full text stays accessible.</summary>
@@ -270,7 +306,7 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
         get
         {
             if (_review is null)
-                return UiText.Get("ReviewMatchToPropose");
+                return IsEpisodeWithoutFile ? _episode!.SeriesName : UiText.Get("ReviewMatchToPropose");
             if (_review.IsCompleted)
                 return _review.DisplayDestination;
             if (IsAwaitingChoice)

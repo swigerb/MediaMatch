@@ -1281,6 +1281,30 @@ public sealed class MatchingPipelineTests
             Times.Never);
     }
 
+    [Theory]
+    [InlineData("Severance.S01E01.mkv")]
+    [InlineData("bonus.mkv")]
+    public async Task ProcessAsync_AssignedEpisode_WinsOverTheFileName(string fileName)
+    {
+        var assigned = new Episode("Severance", 1, 2, "Half Loop & In Perpetuity", EndEpisode: 3);
+        var options = new MatchingOptions(
+            mediaType: MediaType.TvSeries,
+            selection: new MatchSelection("TVMaze", "101", title: "Severance", mediaType: MediaType.TvSeries),
+            episodeSeriesContext: new EpisodeSeriesContext(
+                "TVMaze",
+                new SearchResult("Severance", 101),
+                new SeriesInfo("Severance", "101", null, null, null, null, null, []),
+                [new Episode("Severance", 1, 1, "Good News About Hell"), assigned],
+                assigned));
+
+        var result = await new MatchingPipeline([], []).ProcessAsync(fileName, options);
+
+        result.IsApplyReady.Should().BeTrue();
+        result.Episode!.Title.Should().Be(assigned.Title);
+        result.Episode.EpisodeNumber.Should().Be(2);
+        result.EndEpisode.Should().Be(3);
+    }
+
     [Fact]
     public async Task ProcessAsync_LocalSeasonZeroAbsoluteAnimeIdentity_PreservesSpecialIdentityMatch()
     {

@@ -1758,6 +1758,9 @@
   <data name="HomeAddingFiles" xml:space="preserve">
     <value>ドロップしたファイルを追加中...</value>
   </data>
+  <data name="HomeAlignmentDropHere" xml:space="preserve">
+    <value>ここに移動</value>
+  </data>
   <data name="HomeApplied" xml:space="preserve">
     <value>完了しました。適用 {0} 件、失敗 {1} 件。</value>
   </data>
@@ -1769,6 +1772,54 @@
   </data>
   <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
     <value>ファイルは移動されましたが、一部の空の元フォルダーを削除できませんでした: {0}</value>
+  </data>
+  <data name="HomeEpisodePaired" xml:space="preserve">
+    <value>{0} を {1} に割り当てました。適用する前に、変更された行をもう一度確認してください。</value>
+  </data>
+  <data name="HomeEpisodeRemoved" xml:space="preserve">
+    <value>{0} をリストから削除しました。</value>
+  </data>
+  <data name="HomeEpisodeWithoutFile" xml:space="preserve">
+    <value>{0} を移動しました。割り当てられたファイルはありません。</value>
+  </data>
+  <data name="HomeFileWithoutEpisode" xml:space="preserve">
+    <value>{0} を移動しました。割り当てられたエピソードはありません。</value>
+  </data>
+  <data name="HomePageMoveEpisodeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>この側を別の行にドラッグするか、Alt+↑ または Alt+↓ を押します</value>
+  </data>
+  <data name="HomePageMoveEpisodeButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>この側を別の行にドラッグするか、Alt+↑ または Alt+↓ を押します</value>
+  </data>
+  <data name="HomePageMoveEpisodeDownItem.Text" xml:space="preserve">
+    <value>エピソードを下に移動</value>
+  </data>
+  <data name="HomePageMoveEpisodeDownItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>エピソードを下に移動</value>
+  </data>
+  <data name="HomePageMoveEpisodeUpItem.Text" xml:space="preserve">
+    <value>エピソードを上に移動</value>
+  </data>
+  <data name="HomePageMoveEpisodeUpItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>エピソードを上に移動</value>
+  </data>
+  <data name="HomePageMoveSourceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>この側を別の行にドラッグするか、Alt+↑ または Alt+↓ を押します</value>
+  </data>
+  <data name="HomePageMoveSourceButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>この側を別の行にドラッグするか、Alt+↑ または Alt+↓ を押します</value>
+  </data>
+  <data name="HomePageMoveSourceDownItem.Text" xml:space="preserve">
+    <value>ファイルを下に移動</value>
+  </data>
+  <data name="HomePageMoveSourceDownItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ファイルを下に移動</value>
+  </data>
+  <data name="HomePageMoveSourceUpItem.Text" xml:space="preserve">
+    <value>ファイルを上に移動</value>
+  </data>
+  <data name="HomePageMoveSourceUpItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ファイルを上に移動</value>
   </data>
   <data name="HomePageResolveConflictButton.Content" xml:space="preserve">
     <value>解決</value>
@@ -4826,8 +4877,17 @@
   <data name="ReviewMediaFile" xml:space="preserve">
     <value>メディア ファイル</value>
   </data>
+  <data name="ReviewMoveEpisodeName" xml:space="preserve">
+    <value>エピソード {0} を移動 (割り当て: {1})</value>
+  </data>
+  <data name="ReviewMoveFileHere" xml:space="preserve">
+    <value>このエピソードを使うには、ここにファイルを移動します</value>
+  </data>
   <data name="ReviewMoveInPlace" xml:space="preserve">
     <value>同じフォルダー内で移動</value>
+  </data>
+  <data name="ReviewMoveSourceName" xml:space="preserve">
+    <value>ファイル {0} を移動 (割り当て: {1})</value>
   </data>
   <data name="ReviewMoveToOutput" xml:space="preserve">
     <value>出力フォルダーに移動</value>
@@ -4846,6 +4906,12 @@
   </data>
   <data name="ReviewNoDestination" xml:space="preserve">
     <value>保存先の候補がありません</value>
+  </data>
+  <data name="ReviewNoEpisode" xml:space="preserve">
+    <value>エピソードなし</value>
+  </data>
+  <data name="ReviewNoFile" xml:space="preserve">
+    <value>ファイルなし</value>
   </data>
   <data name="ReviewNoFilesReverted" xml:space="preserve">
     <value>元に戻したファイルはありません。</value>

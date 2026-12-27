@@ -106,7 +106,7 @@ public sealed class WinUiSafetyRegressionTests
         ((int?)inclusion.Attribute("Grid.RowSpan")).Should().Be(2);
         proposal.Descendants().Where(element => element.Name.LocalName == "Button")
             .Select(element => ((int?)element.Attribute("Width"), (int?)element.Attribute("Height")))
-            .Should().HaveCount(3).And.OnlyContain(size => size.Item1 == 32 && size.Item2 == 32);
+            .Should().HaveCount(4).And.OnlyContain(size => size.Item1 == 32 && size.Item2 == 32);
 
         // MinHeight alone missed the measured 88 px pitch: both cards added vertical padding.
         const double sourceContent = 20 + 16; // Body + caption, taller than one 32 DIP input.

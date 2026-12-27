@@ -1758,6 +1758,9 @@
   <data name="HomeAddingFiles" xml:space="preserve">
     <value>Añadiendo los archivos soltados...</value>
   </data>
+  <data name="HomeAlignmentDropHere" xml:space="preserve">
+    <value>Mover aquí</value>
+  </data>
   <data name="HomeApplied" xml:space="preserve">
     <value>Listo. Aplicados: {0}; errores: {1}.</value>
   </data>
@@ -1769,6 +1772,54 @@
   </data>
   <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
     <value>Los archivos se movieron, pero no se pudieron quitar algunas carpetas de origen vacías: {0}</value>
+  </data>
+  <data name="HomeEpisodePaired" xml:space="preserve">
+    <value>{0} ahora está emparejado con {1}. Vuelva a revisar las filas modificadas antes de aplicar.</value>
+  </data>
+  <data name="HomeEpisodeRemoved" xml:space="preserve">
+    <value>Se quitó {0} de la lista.</value>
+  </data>
+  <data name="HomeEpisodeWithoutFile" xml:space="preserve">
+    <value>{0} se movió. Ningún archivo está emparejado con él.</value>
+  </data>
+  <data name="HomeFileWithoutEpisode" xml:space="preserve">
+    <value>{0} se movió. Ningún episodio está emparejado con él.</value>
+  </data>
+  <data name="HomePageMoveEpisodeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Arrastre este lado a otra fila o presione Alt+Arriba o Alt+Abajo</value>
+  </data>
+  <data name="HomePageMoveEpisodeButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Arrastre este lado a otra fila o presione Alt+Arriba o Alt+Abajo</value>
+  </data>
+  <data name="HomePageMoveEpisodeDownItem.Text" xml:space="preserve">
+    <value>Mover episodio hacia abajo</value>
+  </data>
+  <data name="HomePageMoveEpisodeDownItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Mover episodio hacia abajo</value>
+  </data>
+  <data name="HomePageMoveEpisodeUpItem.Text" xml:space="preserve">
+    <value>Mover episodio hacia arriba</value>
+  </data>
+  <data name="HomePageMoveEpisodeUpItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Mover episodio hacia arriba</value>
+  </data>
+  <data name="HomePageMoveSourceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Arrastre este lado a otra fila o presione Alt+Arriba o Alt+Abajo</value>
+  </data>
+  <data name="HomePageMoveSourceButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Arrastre este lado a otra fila o presione Alt+Arriba o Alt+Abajo</value>
+  </data>
+  <data name="HomePageMoveSourceDownItem.Text" xml:space="preserve">
+    <value>Mover archivo hacia abajo</value>
+  </data>
+  <data name="HomePageMoveSourceDownItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Mover archivo hacia abajo</value>
+  </data>
+  <data name="HomePageMoveSourceUpItem.Text" xml:space="preserve">
+    <value>Mover archivo hacia arriba</value>
+  </data>
+  <data name="HomePageMoveSourceUpItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Mover archivo hacia arriba</value>
   </data>
   <data name="HomePageResolveConflictButton.Content" xml:space="preserve">
     <value>Resolver</value>
@@ -4826,8 +4877,17 @@ Descarga: https://ffmpeg.org/download.html</value>
   <data name="ReviewMediaFile" xml:space="preserve">
     <value>Archivo multimedia</value>
   </data>
+  <data name="ReviewMoveEpisodeName" xml:space="preserve">
+    <value>Mover el episodio {0}, emparejado con {1}</value>
+  </data>
+  <data name="ReviewMoveFileHere" xml:space="preserve">
+    <value>Mueva un archivo aquí para usar este episodio</value>
+  </data>
   <data name="ReviewMoveInPlace" xml:space="preserve">
     <value>Mover en la misma carpeta</value>
+  </data>
+  <data name="ReviewMoveSourceName" xml:space="preserve">
+    <value>Mover el archivo {0}, emparejado con {1}</value>
   </data>
   <data name="ReviewMoveToOutput" xml:space="preserve">
     <value>Mover a la carpeta de salida</value>
@@ -4846,6 +4906,12 @@ Descarga: https://ffmpeg.org/download.html</value>
   </data>
   <data name="ReviewNoDestination" xml:space="preserve">
     <value>No hay destino propuesto</value>
+  </data>
+  <data name="ReviewNoEpisode" xml:space="preserve">
+    <value>ningún episodio</value>
+  </data>
+  <data name="ReviewNoFile" xml:space="preserve">
+    <value>Sin archivo</value>
   </data>
   <data name="ReviewNoFilesReverted" xml:space="preserve">
     <value>No se ha revertido ningún archivo.</value>
