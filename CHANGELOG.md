@@ -5,7 +5,7 @@ All notable changes to MediaMatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## [1.2.0](docs/releases/windows-1.2.0.md)
 
 - Name files that hold several episodes with the full range and every title, such as `S01E01-E03 - Pilot & Cat's in the Bag & ...`. A file whose episodes aren't one consecutive range in a season stays unmatched instead of being named as a single episode.
 - Add the pattern tokens `{tmdbid}`, `{imdbid}`, `{tvdbid}`, `{tvmazeid}`, `{vf}`, `{vc}`, `{ac}`, `{channels}` and `{edition}` to the app and the CLI. An ID that the provider didn't supply is left out together with its label, so `[tvdbid-{tvdbid}]` never leaves an empty tag.
