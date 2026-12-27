@@ -249,6 +249,9 @@
   <data name="ConfigAnime" xml:space="preserve">
     <value>アニメ</value>
   </data>
+  <data name="ConfigAnimeMatching" xml:space="preserve">
+    <value>アニメの照合</value>
+  </data>
   <data name="ConfigAnimePattern" xml:space="preserve">
     <value>アニメのパターン</value>
   </data>
@@ -588,6 +591,9 @@
   <data name="ConfigInvalidKey" xml:space="preserve">
     <value>無効なキー</value>
   </data>
+  <data name="ConfigInvalidKeyNotSaved" xml:space="preserve">
+    <value>無効なキー · 未保存</value>
+  </data>
   <data name="ConfigInvalidPath" xml:space="preserve">
     <value>保存先のパスが無効です: {0}</value>
   </data>
@@ -780,6 +786,15 @@
   <data name="ConfigLocalIndex" xml:space="preserve">
     <value>ローカル IMDb インデックス</value>
   </data>
+  <data name="ConfigLookupFailed" xml:space="preserve">
+    <value>前回の検索に失敗しました</value>
+  </data>
+  <data name="ConfigLookupFailedHttp" xml:space="preserve">
+    <value>前回の検索に失敗しました (HTTP {0})</value>
+  </data>
+  <data name="ConfigLookupTimedOut" xml:space="preserve">
+    <value>前回の検索がタイムアウトしました</value>
+  </data>
   <data name="ConfigLowConfidence" xml:space="preserve">
     <value>信頼度の低い一致</value>
   </data>
@@ -839,6 +854,9 @@
   </data>
   <data name="ConfigNoFilePreview" xml:space="preserve">
     <value>読み込んだファイルのプレビューは利用できません。</value>
+  </data>
+  <data name="ConfigNoKeyRequired" xml:space="preserve">
+    <value>キー不要</value>
   </data>
   <data name="ConfigNoMatch" xml:space="preserve">
     <value>どのプロバイダーにも一致する項目が見つかりません</value>
@@ -933,11 +951,11 @@
   <data name="ConfigProviderLicense" xml:space="preserve">
     <value>{0} のライセンス、{1}</value>
   </data>
-  <data name="ConfigProviderReady" xml:space="preserve">
-    <value>{0} は構成なしで利用できます</value>
-  </data>
   <data name="ConfigProviderSaved" xml:space="preserve">
     <value>{0} を保存しました。</value>
+  </data>
+  <data name="ConfigProviderStatusName" xml:space="preserve">
+    <value>{0}: {1}</value>
   </data>
   <data name="ConfigProviderUnreachable" xml:space="preserve">
     <value>プロバイダーに接続できませんでした</value>
@@ -5722,9 +5740,6 @@
   </data>
   <data name="SettingsPageSettingsUpdateAvailable.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>更新の通知</value>
-  </data>
-  <data name="SettingsPageTextBlockReady.Text" xml:space="preserve">
-    <value>準備完了</value>
   </data>
   <data name="SettingsPageTmdbApiKeyBox.PlaceholderText" xml:space="preserve">
     <value>TMDB API キーを入力</value>

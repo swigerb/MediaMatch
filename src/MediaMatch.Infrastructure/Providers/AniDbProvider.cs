@@ -268,7 +268,9 @@ public sealed class AniDbProvider :
                 "AniDB remained rate limited after the configured retry budget; stopping request");
             return null;
         }
-        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        catch (Exception ex) when (
+            ex is OperationCanceledException or HttpRequestException { InnerException: TimeoutException } &&
+            !ct.IsCancellationRequested)
         {
             _logger.LogWarning(ex, "AniDB request timed out within its configured operation budget");
             return null;

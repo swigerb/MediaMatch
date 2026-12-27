@@ -9,6 +9,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
+    xmlns:vm="using:MediaMatch.App.ViewModels"
     mc:Ignorable="d"
     AutomationProperties.AutomationId="SettingsPage"
     AutomationProperties.Name="Settings">
@@ -20,9 +21,8 @@
             <Setter Property="FontSize" Value="{ThemeResource ControlContentThemeFontSize}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
-        <!-- Laid out exactly like the built-in provider Ready chip (8,3 padding, no layout border) so both round to
-             the same height at every scale. The outline is an overlay that takes no layout space; the attention
-             fill is too faint in Light without it. -->
+        <!-- Laid out with 8,3 padding and no layout border, so every pill rounds to the same height at every scale.
+             The outline is an overlay that takes no layout space; the attention fill is too faint in Light without it. -->
         <Style TargetType="controls:StatusPill">
             <Setter Property="IsTabStop" Value="False" />
             <Setter Property="Template">
@@ -269,7 +269,7 @@
                                 IsTabStop="False"
                                 ItemsSource="{x:Bind ViewModel.BuiltInProviders, Mode=OneWay}">
                                 <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
+                                    <DataTemplate x:DataType="vm:ProviderReadySettings">
                                         <Grid Padding="0,6" ColumnSpacing="12">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
@@ -278,30 +278,21 @@
                                             <StackPanel>
                                                 <TextBlock
                                                     Style="{StaticResource BodyStrongTextBlockStyle}"
-                                                    Text="{Binding DisplayName}" />
+                                                    Text="{x:Bind DisplayName}" />
                                                 <TextBlock
                                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                    Text="{Binding Description}" />
+                                                    Text="{x:Bind Description}" />
                                             </StackPanel>
-                                            <Border
+                                            <controls:StatusPill
                                                 Grid.Column="1"
-                                                Padding="8,3"
                                                 VerticalAlignment="Center"
-                                                Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}"
-                                                CornerRadius="8"
-                                                AutomationProperties.AutomationId="{Binding AutomationId}"
-                                                AutomationProperties.Name="{Binding AutomationName}">
-                                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                                    <FontIcon
-                                                        Foreground="{ThemeResource SystemFillColorSuccessBrush}"
-                                                        FontSize="12"
-                                                        Glyph="&#xE73E;" />
-                                                    <TextBlock
-                                                        x:Uid="SettingsPageTextBlockReady"
-                                                        Foreground="{ThemeResource SystemFillColorSuccessBrush}"
-                                                        Text="Ready" />
-                                                </StackPanel>
-                                            </Border>
+                                                Tone="{x:Bind StatusTone, Mode=OneWay}">
+                                                <TextBlock
+                                                    Text="{x:Bind Status, Mode=OneWay}"
+                                                    Style="{StaticResource StatusPillTextStyle}"
+                                                    AutomationProperties.AutomationId="{x:Bind AutomationId}"
+                                                    AutomationProperties.Name="{x:Bind AutomationName, Mode=OneWay}" />
+                                            </controls:StatusPill>
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -353,7 +344,9 @@
                                             Text="Expanded movie and TV metadata."
                                             TextWrapping="Wrap" />
                                         <controls:WrappingPanel Spacing="8">
-                                            <controls:StatusPill Tone="{x:Bind ViewModel.TmdbStatusTone, Mode=OneWay}">
+                                            <controls:StatusPill
+                                                Tone="{x:Bind ViewModel.TmdbStatusTone, Mode=OneWay}"
+                                                Visibility="{x:Bind ViewModel.ShowsTmdbStatus, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                                 <TextBlock
                                                     Text="{x:Bind ViewModel.TmdbStatus, Mode=OneWay}"
                                                     Style="{StaticResource StatusPillTextStyle}"
@@ -362,7 +355,7 @@
                                             <controls:StatusPill Tone="{x:Bind ViewModel.TmdbTestTone, Mode=OneWay}">
                                                 <TextBlock
                                                     x:Name="TmdbKeyTestResult"
-                                                    Text="{x:Bind ViewModel.TmdbTestStatus, Mode=OneWay}"
+                                                    Text="{x:Bind ViewModel.TmdbTestPill, Mode=OneWay}"
                                                     Style="{StaticResource StatusPillTextStyle}"
                                                     AutomationProperties.AutomationId="SettingsTmdbKeyTestResult"
                                                     AutomationProperties.LiveSetting="Polite" />
@@ -421,7 +414,9 @@
                                             Text="Additional movie and episode metadata."
                                             TextWrapping="Wrap" />
                                         <controls:WrappingPanel Spacing="8">
-                                            <controls:StatusPill Tone="{x:Bind ViewModel.OmdbStatusTone, Mode=OneWay}">
+                                            <controls:StatusPill
+                                                Tone="{x:Bind ViewModel.OmdbStatusTone, Mode=OneWay}"
+                                                Visibility="{x:Bind ViewModel.ShowsOmdbStatus, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                                 <TextBlock
                                                     Text="{x:Bind ViewModel.OmdbStatus, Mode=OneWay}"
                                                     Style="{StaticResource StatusPillTextStyle}"
@@ -430,7 +425,7 @@
                                             <controls:StatusPill Tone="{x:Bind ViewModel.OmdbTestTone, Mode=OneWay}">
                                                 <TextBlock
                                                     x:Name="OmdbKeyTestResult"
-                                                    Text="{x:Bind ViewModel.OmdbTestStatus, Mode=OneWay}"
+                                                    Text="{x:Bind ViewModel.OmdbTestPill, Mode=OneWay}"
                                                     Style="{StaticResource StatusPillTextStyle}"
                                                     AutomationProperties.AutomationId="SettingsOmdbKeyTestResult"
                                                     AutomationProperties.LiveSetting="Polite" />
@@ -489,7 +484,9 @@
                                             Text="Project key for TheTVDB v4; subscriber PIN is optional."
                                             TextWrapping="Wrap" />
                                         <controls:WrappingPanel Spacing="8">
-                                            <controls:StatusPill Tone="{x:Bind ViewModel.TvdbStatusTone, Mode=OneWay}">
+                                            <controls:StatusPill
+                                                Tone="{x:Bind ViewModel.TvdbStatusTone, Mode=OneWay}"
+                                                Visibility="{x:Bind ViewModel.ShowsTvdbStatus, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                                 <TextBlock
                                                     Text="{x:Bind ViewModel.TvdbStatus, Mode=OneWay}"
                                                     Style="{StaticResource StatusPillTextStyle}"
@@ -498,7 +495,7 @@
                                             <controls:StatusPill Tone="{x:Bind ViewModel.TvdbTestTone, Mode=OneWay}">
                                                 <TextBlock
                                                     x:Name="TvdbKeyTestResult"
-                                                    Text="{x:Bind ViewModel.TvdbTestStatus, Mode=OneWay}"
+                                                    Text="{x:Bind ViewModel.TvdbTestPill, Mode=OneWay}"
                                                     Style="{StaticResource StatusPillTextStyle}"
                                                     AutomationProperties.AutomationId="SettingsTvdbKeyTestResult"
                                                     AutomationProperties.LiveSetting="Polite" />
@@ -565,7 +562,9 @@
                                             Text="Subtitle searches and downloads."
                                             TextWrapping="Wrap" />
                                         <controls:WrappingPanel Spacing="8">
-                                            <controls:StatusPill Tone="{x:Bind ViewModel.OpenSubtitlesStatusTone, Mode=OneWay}">
+                                            <controls:StatusPill
+                                                Tone="{x:Bind ViewModel.OpenSubtitlesStatusTone, Mode=OneWay}"
+                                                Visibility="{x:Bind ViewModel.ShowsOpenSubtitlesStatus, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                                 <TextBlock
                                                     Text="{x:Bind ViewModel.OpenSubtitlesStatus, Mode=OneWay}"
                                                     Style="{StaticResource StatusPillTextStyle}"
@@ -574,7 +573,7 @@
                                             <controls:StatusPill Tone="{x:Bind ViewModel.OpenSubtitlesTestTone, Mode=OneWay}">
                                                 <TextBlock
                                                     x:Name="OpenSubtitlesKeyTestResult"
-                                                    Text="{x:Bind ViewModel.OpenSubtitlesTestStatus, Mode=OneWay}"
+                                                    Text="{x:Bind ViewModel.OpenSubtitlesTestPill, Mode=OneWay}"
                                                     Style="{StaticResource StatusPillTextStyle}"
                                                     AutomationProperties.AutomationId="SettingsOpenSubtitlesKeyTestResult"
                                                     AutomationProperties.LiveSetting="Polite" />

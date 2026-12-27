@@ -100,8 +100,7 @@ public sealed partial class JikanMetadataProvider :
                 .ConfigureAwait(false);
         }
         catch (Exception ex) when (
-            ex is not OperationCanceledException &&
-            ex is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+            ex is HttpRequestException or System.Text.Json.JsonException)
         {
             _logger.LogWarning(ex, "Jikan search failed for {Query}", query.Title);
             return [];
@@ -155,8 +154,7 @@ public sealed partial class JikanMetadataProvider :
             return cached.Episodes;
         }
         catch (Exception ex) when (
-            ex is not OperationCanceledException &&
-            ex is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+            ex is HttpRequestException or System.Text.Json.JsonException)
         {
             _logger.LogWarning(ex, "Jikan episode lookup failed for MAL ID {MalId}", malId);
             return [];
@@ -313,8 +311,7 @@ public sealed partial class JikanMetadataProvider :
                 isCacheable: static anime => anime is not null).ConfigureAwait(false);
         }
         catch (Exception ex) when (
-            ex is not OperationCanceledException &&
-            ex is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+            ex is HttpRequestException or System.Text.Json.JsonException)
         {
             _logger.LogWarning(ex, "Jikan details lookup failed for MAL ID {MalId}", malId);
             return null;
@@ -350,8 +347,7 @@ public sealed partial class JikanMetadataProvider :
                     .ConfigureAwait(false);
             }
             catch (Exception ex) when (
-                ex is not OperationCanceledException &&
-                ex is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+                ex is HttpRequestException or System.Text.Json.JsonException)
             {
                 _logger.LogWarning(
                     ex,

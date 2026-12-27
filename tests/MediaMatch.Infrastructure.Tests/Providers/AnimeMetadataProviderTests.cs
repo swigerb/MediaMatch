@@ -8,6 +8,7 @@ using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Providers;
 using MediaMatch.Infrastructure.Tests.Caching;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Moq;
 using Moq.Protected;
 
@@ -575,15 +576,113 @@ public sealed class AnimeMetadataProviderTests
         candidates.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task AniList_Requests_UseTheNamesThatGraphQLExpects()
+    {
+        // The API answers HTTP 400 when "query" or a variable has another case.
+        var bodies = new List<string>();
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .Returns(async (HttpRequestMessage request, CancellationToken token) =>
+            {
+                bodies.Add(await request.Content!.ReadAsStringAsync(token));
+                return Json(HttpStatusCode.OK, """{"data":{"Page":{"media":[]},"Media":{"id":1,"idMal":5}}}""");
+            });
+        var provider = CreateAniList(handler.Object, new AppSettings());
+
+        await provider.SearchAsync(new MediaSearchQuery("Naruto", MediaKinds.Anime));
+        await provider.LookupByExternalIdAsync(ExternalIdType.Mal, "5");
+
+        using var search = System.Text.Json.JsonDocument.Parse(bodies[0]);
+        search.RootElement.GetProperty("query").GetString().Should().StartWith("query MediaSearch");
+        search.RootElement.GetProperty("variables").GetProperty("search").GetString().Should().Be("Naruto");
+        using var detail = System.Text.Json.JsonDocument.Parse(bodies[1]);
+        detail.RootElement.GetProperty("variables").GetRawText().Should().Be("""{"idMal":5}""");
+    }
+
+    [Theory]
+    [InlineData("anilist")]
+    [InlineData("jikan")]
+    public async Task Search_FailureThenRecovery_UpdatesProviderHealth(string id)
+    {
+        var health = new ProviderHealthMonitor();
+        var changes = new List<ProviderHealth>();
+        health.Changed += provider => changes.Add(health.Get(provider));
+        var status = HttpStatusCode.BadRequest;
+        var handler = HandlerSequence(() => Json(status, """{"data":null}""")).Object;
+        IMediaMetadataProvider provider = id == "anilist"
+            ? CreateAniList(handler, new AppSettings(), health: health)
+            : CreateJikan(handler, new AppSettings(), health);
+        var query = new MediaSearchQuery("Naruto", MediaKinds.Anime);
+
+        (await provider.SearchAsync(query)).Should().BeEmpty();
+        health.Get(id).Should().Be(new ProviderHealth(true, StatusCode: HttpStatusCode.BadRequest));
+
+        status = HttpStatusCode.OK;
+        await provider.SearchAsync(query);
+        await provider.SearchAsync(query);
+        health.Get(id).Should().Be(ProviderHealth.Healthy);
+        changes.Should().HaveCount(2, "only a changed state is announced");
+    }
+
+    [Theory]
+    [InlineData("anilist", false)]
+    [InlineData("anilist", true)]
+    [InlineData("jikan", false)]
+    [InlineData("jikan", true)]
+    public async Task Search_TimeoutIsAFailureButCallerCancellationIsNot(string id, bool callerCancels)
+    {
+        var health = new ProviderHealthMonitor();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .Returns(async (HttpRequestMessage _, CancellationToken token) =>
+            {
+                started.TrySetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                return Json(HttpStatusCode.OK, "{}");
+            });
+        var time = new FakeTimeProvider();
+        IMediaMetadataProvider provider = id == "anilist"
+            ? CreateAniList(handler.Object, new AppSettings(), health: health, time: time)
+            : CreateJikan(handler.Object, new AppSettings(), health, time);
+        using var cancellation = new CancellationTokenSource();
+
+        var search = provider.SearchAsync(new MediaSearchQuery("Naruto", MediaKinds.Anime), cancellation.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        if (callerCancels)
+        {
+            cancellation.Cancel();
+            await ((Func<Task>)(() => search.WaitAsync(TimeSpan.FromSeconds(5))))
+                .Should().ThrowAsync<OperationCanceledException>();
+            health.Get(id).IsFailed.Should().BeFalse();
+        }
+        else
+        {
+            time.Advance(TimeSpan.FromSeconds(30));
+            (await search.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeEmpty();
+            health.Get(id).Should().Be(new ProviderHealth(true, TimedOut: true));
+        }
+    }
+
     private static AniListMetadataProvider CreateAniList(
         HttpMessageHandler handler,
         AppSettings settings,
-        JikanMetadataProvider? jikan = null)
+        JikanMetadataProvider? jikan = null,
+        IProviderHealthMonitor? health = null,
+        TimeProvider? time = null)
     {
         var http = new MediaMatchHttpClient(
             new HttpClient(handler),
             NullLogger<MediaMatchHttpClient>.Instance,
-            0);
+            0,
+            time,
+            providerName: "anilist",
+            healthMonitor: health);
         return new AniListMetadataProvider(
             http,
             MetadataCacheTestFactory.Create(),
@@ -597,12 +696,17 @@ public sealed class AnimeMetadataProviderTests
 
     private static JikanMetadataProvider CreateJikan(
         HttpMessageHandler handler,
-        AppSettings settings)
+        AppSettings settings,
+        IProviderHealthMonitor? health = null,
+        TimeProvider? time = null)
     {
         var http = new MediaMatchHttpClient(
             new HttpClient(handler),
             NullLogger<MediaMatchHttpClient>.Instance,
-            0);
+            0,
+            time,
+            providerName: "jikan",
+            healthMonitor: health);
         return new JikanMetadataProvider(
             http,
             MetadataCacheTestFactory.Create(),

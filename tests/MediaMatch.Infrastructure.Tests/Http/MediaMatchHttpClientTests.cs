@@ -369,7 +369,10 @@ public sealed partial class MediaMatchHttpClientTests
             time.Advance(TimeSpan.FromSeconds(2));
 
         var act = () => operation.WaitAsync(TimeSpan.FromSeconds(5));
-        await act.Should().ThrowAsync<OperationCanceledException>();
+        if (callerCancels)
+            await act.Should().ThrowAsync<OperationCanceledException>();
+        else
+            (await act.Should().ThrowAsync<HttpRequestException>()).WithInnerException<TimeoutException>();
         attempts.Should().Be(1);
     }
 
@@ -460,7 +463,7 @@ public sealed partial class MediaMatchHttpClientTests
         time.Advance(TimeSpan.FromSeconds(1));
 
         var act = () => operation.WaitAsync(TimeSpan.FromSeconds(5));
-        await act.Should().ThrowAsync<OperationCanceledException>();
+        (await act.Should().ThrowAsync<HttpRequestException>()).WithInnerException<TimeoutException>();
     }
 
     [Fact]

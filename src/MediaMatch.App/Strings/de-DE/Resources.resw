@@ -249,6 +249,9 @@
   <data name="ConfigAnime" xml:space="preserve">
     <value>Anime</value>
   </data>
+  <data name="ConfigAnimeMatching" xml:space="preserve">
+    <value>Abgleich von Anime</value>
+  </data>
   <data name="ConfigAnimePattern" xml:space="preserve">
     <value>Anime-Muster</value>
   </data>
@@ -588,6 +591,9 @@
   <data name="ConfigInvalidKey" xml:space="preserve">
     <value>Ungültiger Schlüssel</value>
   </data>
+  <data name="ConfigInvalidKeyNotSaved" xml:space="preserve">
+    <value>Ungültiger Schlüssel · nicht gespeichert</value>
+  </data>
   <data name="ConfigInvalidPath" xml:space="preserve">
     <value>Der Zielpfad ist ungültig: {0}</value>
   </data>
@@ -780,6 +786,15 @@
   <data name="ConfigLocalIndex" xml:space="preserve">
     <value>Lokaler IMDb-Index</value>
   </data>
+  <data name="ConfigLookupFailed" xml:space="preserve">
+    <value>Letzte Abfrage fehlgeschlagen</value>
+  </data>
+  <data name="ConfigLookupFailedHttp" xml:space="preserve">
+    <value>Letzte Abfrage fehlgeschlagen (HTTP {0})</value>
+  </data>
+  <data name="ConfigLookupTimedOut" xml:space="preserve">
+    <value>Zeitüberschreitung bei der letzten Abfrage</value>
+  </data>
   <data name="ConfigLowConfidence" xml:space="preserve">
     <value>Übereinstimmung mit geringer Zuverlässigkeit</value>
   </data>
@@ -839,6 +854,9 @@
   </data>
   <data name="ConfigNoFilePreview" xml:space="preserve">
     <value>Die Vorschau der geladenen Datei ist nicht verfügbar.</value>
+  </data>
+  <data name="ConfigNoKeyRequired" xml:space="preserve">
+    <value>Kein Schlüssel erforderlich</value>
   </data>
   <data name="ConfigNoMatch" xml:space="preserve">
     <value>Bei keinem Anbieter wurde eine Übereinstimmung gefunden</value>
@@ -933,11 +951,11 @@
   <data name="ConfigProviderLicense" xml:space="preserve">
     <value>Lizenz von {0}, {1}</value>
   </data>
-  <data name="ConfigProviderReady" xml:space="preserve">
-    <value>{0} ist ohne Konfiguration einsatzbereit</value>
-  </data>
   <data name="ConfigProviderSaved" xml:space="preserve">
     <value>{0} gespeichert.</value>
+  </data>
+  <data name="ConfigProviderStatusName" xml:space="preserve">
+    <value>{0}: {1}</value>
   </data>
   <data name="ConfigProviderUnreachable" xml:space="preserve">
     <value>Anbieter nicht erreichbar</value>
@@ -5722,9 +5740,6 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageSettingsUpdateAvailable.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Benachrichtigung über verfügbares Update</value>
-  </data>
-  <data name="SettingsPageTextBlockReady.Text" xml:space="preserve">
-    <value>Bereit</value>
   </data>
   <data name="SettingsPageTmdbApiKeyBox.PlaceholderText" xml:space="preserve">
     <value>TMDB-API-Schlüssel eingeben</value>

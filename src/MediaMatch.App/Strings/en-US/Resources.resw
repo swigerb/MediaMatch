@@ -249,6 +249,9 @@
   <data name="ConfigAnime" xml:space="preserve">
     <value>Anime</value>
   </data>
+  <data name="ConfigAnimeMatching" xml:space="preserve">
+    <value>Anime matching</value>
+  </data>
   <data name="ConfigAnimePattern" xml:space="preserve">
     <value>Anime pattern</value>
   </data>
@@ -588,6 +591,9 @@
   <data name="ConfigInvalidKey" xml:space="preserve">
     <value>Invalid key</value>
   </data>
+  <data name="ConfigInvalidKeyNotSaved" xml:space="preserve">
+    <value>Invalid key · not saved</value>
+  </data>
   <data name="ConfigInvalidPath" xml:space="preserve">
     <value>Destination path is invalid: {0}</value>
   </data>
@@ -780,6 +786,15 @@
   <data name="ConfigLocalIndex" xml:space="preserve">
     <value>Local IMDb Index</value>
   </data>
+  <data name="ConfigLookupFailed" xml:space="preserve">
+    <value>Last lookup failed</value>
+  </data>
+  <data name="ConfigLookupFailedHttp" xml:space="preserve">
+    <value>Last lookup failed (HTTP {0})</value>
+  </data>
+  <data name="ConfigLookupTimedOut" xml:space="preserve">
+    <value>Last lookup timed out</value>
+  </data>
   <data name="ConfigLowConfidence" xml:space="preserve">
     <value>Low confidence match</value>
   </data>
@@ -839,6 +854,9 @@
   </data>
   <data name="ConfigNoFilePreview" xml:space="preserve">
     <value>Loaded-file preview is unavailable.</value>
+  </data>
+  <data name="ConfigNoKeyRequired" xml:space="preserve">
+    <value>No key required</value>
   </data>
   <data name="ConfigNoMatch" xml:space="preserve">
     <value>No match found from any provider</value>
@@ -933,11 +951,11 @@
   <data name="ConfigProviderLicense" xml:space="preserve">
     <value>{0} license, {1}</value>
   </data>
-  <data name="ConfigProviderReady" xml:space="preserve">
-    <value>{0} ready without configuration</value>
-  </data>
   <data name="ConfigProviderSaved" xml:space="preserve">
     <value>{0} saved.</value>
+  </data>
+  <data name="ConfigProviderStatusName" xml:space="preserve">
+    <value>{0}: {1}</value>
   </data>
   <data name="ConfigProviderUnreachable" xml:space="preserve">
     <value>Couldn't reach provider</value>
@@ -5722,9 +5740,6 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageSettingsUpdateAvailable.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Update available notification</value>
-  </data>
-  <data name="SettingsPageTextBlockReady.Text" xml:space="preserve">
-    <value>Ready</value>
   </data>
   <data name="SettingsPageTmdbApiKeyBox.PlaceholderText" xml:space="preserve">
     <value>Enter TMDB API key</value>

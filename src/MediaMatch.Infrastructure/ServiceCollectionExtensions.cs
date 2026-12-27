@@ -74,6 +74,7 @@ public static class ServiceCollectionExtensions
 
         // HTTP infrastructure
         services.AddSingleton<IProviderFailureDiagnostics, ProviderFailureDiagnostics>();
+        services.AddSingleton<IProviderHealthMonitor, ProviderHealthMonitor>();
         services.AddSingleton<IProviderKeyValidator, ProviderKeyValidator>();
         services.AddSingleton(ProviderHttpClients.CreateDefaultFactoryClient);
 
