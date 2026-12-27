@@ -6,7 +6,7 @@ name: CLI E2E
 
 on:
   push:
-    branches: [master, main, develop]
+    branches: [master, main, develop, dev]
     paths:
       - 'global.json'
       - 'Directory.Build.props'
@@ -14,7 +14,7 @@ on:
       - 'src/**'
       - 'tests/**'
   pull_request:
-    branches: [master, main, develop]
+    branches: [master, main, develop, dev]
     paths:
       - 'global.json'
       - 'Directory.Build.props'
