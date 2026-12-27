@@ -1770,6 +1770,15 @@
   <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
     <value>Vos fichiers ont été déplacés, mais certains dossiers sources vides n’ont pas pu être supprimés : {0}</value>
   </data>
+  <data name="HomePageResolveConflictButton.Content" xml:space="preserve">
+    <value>Résoudre</value>
+  </data>
+  <data name="HomePageResolveConflictButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Résoudre : autres façons de résoudre ce conflit</value>
+  </data>
+  <data name="HomePageResolveConflictButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Autres façons de résoudre ce conflit</value>
+  </data>
   <data name="HomeScopeReadyMoveOne" xml:space="preserve">
     <value>Prêt à déplacer : 1 fichier</value>
   </data>
@@ -2277,14 +2286,14 @@
   <data name="HomePageAutoMatchOnDropMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Rechercher automatiquement après un dépôt réussi</value>
   </data>
-  <data name="HomePageAutoNumberConflictButton.Content" xml:space="preserve">
+  <data name="HomePageAutoNumberConflictMenuItem.Text" xml:space="preserve">
     <value>Numéroter</value>
   </data>
-  <data name="HomePageAutoNumberConflictButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="HomePageAutoNumberConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Numéroter automatiquement cet ensemble en conflit</value>
   </data>
-  <data name="HomePageAutoNumberConflictButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Numéroter automatiquement cet ensemble en conflit</value>
+  <data name="HomePageAutoNumberConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Numéroter</value>
   </data>
   <data name="HomePageBatchConflictAskMenuItem.Text" xml:space="preserve">
     <value>Demander</value>
@@ -2316,14 +2325,14 @@
   <data name="HomePageCancelBatchButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Annuler l’opération en cours sur les fichiers</value>
   </data>
-  <data name="HomePageChooseConflictFolderButton.Content" xml:space="preserve">
+  <data name="HomePageChooseConflictFolderMenuItem.Text" xml:space="preserve">
     <value>Choisir un dossier</value>
   </data>
-  <data name="HomePageChooseConflictFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="HomePageChooseConflictFolderMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Choisir le dossier de destination</value>
   </data>
-  <data name="HomePageChooseConflictFolderButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Choisir le dossier de destination</value>
+  <data name="HomePageChooseConflictFolderMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Choisir un dossier</value>
   </data>
   <data name="HomePageChooseMatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Choisir une correspondance</value>
@@ -2472,12 +2481,6 @@
   <data name="HomePagePageFileMatching.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Identification des fichiers</value>
   </data>
-  <data name="HomePagePairedArrow.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Puis</value>
-  </data>
-  <data name="HomePagePairedHeaderArrow.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Puis</value>
-  </data>
   <data name="HomePagePairedReviewBorder.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Fichiers sources et correspondances côte à côte. Déposez des fichiers ou dossiers ici ou utilisez Ajouter des fichiers.</value>
   </data>
@@ -2553,14 +2556,14 @@
   <data name="HomePageRenameActionSymlinkMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Lien symbolique : créer des liens symboliques</value>
   </data>
-  <data name="HomePageReplaceConflictButton.Content" xml:space="preserve">
+  <data name="HomePageReplaceConflictMenuItem.Text" xml:space="preserve">
     <value>Remplacer</value>
   </data>
-  <data name="HomePageReplaceConflictButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="HomePageReplaceConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Remplacer le fichier existant vérifié après confirmation</value>
   </data>
-  <data name="HomePageReplaceConflictButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Remplacer le fichier existant vérifié après confirmation</value>
+  <data name="HomePageReplaceConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Remplacer</value>
   </data>
   <data name="HomePageRevealReviewRowMenuItem.Text" xml:space="preserve">
     <value>Afficher dans l’Explorateur de fichiers</value>
@@ -2814,9 +2817,6 @@
   <data name="HomeResendEpisodes" xml:space="preserve">
     <value>Action de fichier modifiée. Renvoyez les épisodes pour actualiser l’aperçu.</value>
   </data>
-  <data name="HomeResolutionUnavailable" xml:space="preserve">
-    <value>Résolution indisponible</value>
-  </data>
   <data name="HomeResolveAffectedHint" xml:space="preserve">
     <value>Corrigez les lignes concernées, puis sélectionnez Rechercher pour créer un nouveau plan.</value>
   </data>
@@ -2918,9 +2918,6 @@
   </data>
   <data name="HomeSeriesChoiceApplied" xml:space="preserve">
     <value>Cette série a été associée à {0} fichiers correspondants. Vérifiez chaque groupe mis à jour avant d’appliquer les modifications.</value>
-  </data>
-  <data name="HomeSizeUnavailable" xml:space="preserve">
-    <value>Taille indisponible</value>
   </data>
   <data name="HomeSkip" xml:space="preserve">
     <value>Ignorer</value>
@@ -4733,9 +4730,6 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="ReviewFileReverted" xml:space="preserve">
     <value>{0} : Rétabli — {1}</value>
   </data>
-  <data name="ReviewFileSummaryUnavailable" xml:space="preserve">
-    <value>Taille indisponible · Résolution indisponible</value>
-  </data>
   <data name="ReviewFileWarning" xml:space="preserve">
     <value>{0}, avertissement : {1}</value>
   </data>
@@ -4898,11 +4892,23 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="ReviewOnePossibleMatch" xml:space="preserve">
     <value>1 correspondance possible</value>
   </data>
+  <data name="ReviewOperationCopy" xml:space="preserve">
+    <value>Copier</value>
+  </data>
+  <data name="ReviewOperationHardlink" xml:space="preserve">
+    <value>Lien physique</value>
+  </data>
   <data name="ReviewOperationMany" xml:space="preserve">
     <value>{0} opérations au total</value>
   </data>
+  <data name="ReviewOperationMove" xml:space="preserve">
+    <value>Déplacer</value>
+  </data>
   <data name="ReviewOperationOne" xml:space="preserve">
     <value>{0} opération au total</value>
+  </data>
+  <data name="ReviewOperationSymlink" xml:space="preserve">
+    <value>Lien symbolique</value>
   </data>
   <data name="ReviewOrganizedFile" xml:space="preserve">
     <value>{0}, {1}, déjà organisé</value>

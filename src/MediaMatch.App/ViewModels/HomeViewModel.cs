@@ -3572,7 +3572,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private async Task<string> BuildFileSummaryAsync(string? path)
     {
         if (string.IsNullOrWhiteSpace(path))
-            return $"{UiText.Get("HomeSizeUnavailable")} · {UiText.Get("HomeResolutionUnavailable")}";
+            return string.Empty;
 
         string? size;
         try
@@ -3594,7 +3594,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             size = null;
         }
 
-        var resolution = UiText.Get("HomeResolutionUnavailable");
+        string? resolution = null;
         if (_mediaInfoService is not null && size is not null)
         {
             try
@@ -3621,7 +3621,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             }
         }
 
-        return $"{size ?? UiText.Get("HomeSizeUnavailable")} · {resolution}";
+        // Unknown details are left out instead of filling the card with placeholders.
+        return string.Join(" · ", new[] { size, resolution }.Where(value => value is not null));
     }
 
     /// <summary>

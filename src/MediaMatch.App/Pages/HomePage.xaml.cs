@@ -15,6 +15,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
@@ -149,7 +150,29 @@ public sealed partial class HomePage : Page
     }
 
     // Align the stacked proposal with the filename after the 32 DIP checkbox and 8 DIP gap.
-    public static Thickness ProposalIndent(bool isWide) => new(isWide ? 0 : 40, 0, 0, 0);
+    /// <summary>Places artwork beside the proposal, or below the checkbox's glyph when the pair is stacked.</summary>
+    public static Thickness ArtworkMargin(bool isWide) => new(8, isWide ? 4 : 31, 0, 2);
+
+    private const int MaximumCachedArtwork = 200;
+    private static readonly Dictionary<string, ImageSource> _artwork = new(StringComparer.Ordinal);
+
+    /// <summary>Reuses one decoded poster per address, so a row update never reloads or flickers it.</summary>
+    public static ImageSource? ArtworkSource(string? artworkUrl)
+    {
+        if (!ThumbnailUriPolicy.TryCreateHttpUri(artworkUrl, out var uri))
+            return null;
+        if (_artwork.TryGetValue(artworkUrl!, out var cached))
+            return cached;
+
+        if (_artwork.Count >= MaximumCachedArtwork)
+            _artwork.Clear();
+        return _artwork[artworkUrl!] = new BitmapImage
+        {
+            DecodePixelType = DecodePixelType.Logical,
+            DecodePixelHeight = 46,
+            UriSource = uri
+        };
+    }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -1035,7 +1058,7 @@ public sealed partial class HomePage : Page
 
     private async void ChooseDestinationFolder_Click(object sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: PairedReviewItemViewModel pair } &&
+        if (TryGetReviewPair(sender, out var pair) &&
             pair.Review is { } row &&
             ViewModel.ChooseDestinationFolderCommand.CanExecute(row))
         {
@@ -1057,7 +1080,7 @@ public sealed partial class HomePage : Page
 
     private async void AutoNumberReviewedUnit_Click(object sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: PairedReviewItemViewModel pair } &&
+        if (TryGetReviewPair(sender, out var pair) &&
             pair.Review is { } row &&
             ViewModel.AutoNumberReviewedUnitCommand.CanExecute(row))
         {
@@ -1068,7 +1091,7 @@ public sealed partial class HomePage : Page
 
     private async void ReplaceReviewedUnit_Click(object sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: PairedReviewItemViewModel pair } &&
+        if (TryGetReviewPair(sender, out var pair) &&
             pair.Review is { } row &&
             ViewModel.ReplaceReviewedUnitCommand.CanExecute(row))
         {

@@ -28,12 +28,115 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="HorizontalAlignment" Value="Right" />
         </Style>
-        <Style x:Key="CompletedStatusBadgeStyle" TargetType="Border">
-            <Setter Property="Padding" Value="6,2" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="BorderBrush" Value="{ThemeResource SystemFillColorSuccessBrush}" />
-            <Setter Property="Background" Value="{ThemeResource SystemFillColorSuccessBackgroundBrush}" />
+        <!-- One tone drives the rail and the badge. The badge's icon and text carry the state without color. -->
+        <Style x:Key="ReviewRailStyle" TargetType="controls:StatusPill">
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="controls:StatusPill">
+                        <Grid>
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="ToneStates">
+                                    <VisualState x:Name="None" />
+                                    <VisualState x:Name="Neutral" />
+                                    <VisualState x:Name="Busy" />
+                                    <VisualState x:Name="Attention">
+                                        <VisualState.Setters>
+                                            <Setter Target="Rail.Background" Value="{ThemeResource SystemFillColorAttentionBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Success">
+                                        <VisualState.Setters>
+                                            <Setter Target="Rail.Background" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Caution">
+                                        <VisualState.Setters>
+                                            <Setter Target="Rail.Background" Value="{ThemeResource SystemFillColorCautionBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Critical">
+                                        <VisualState.Setters>
+                                            <Setter Target="Rail.Background" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <Border
+                                x:Name="Rail"
+                                Width="3"
+                                Background="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
+                                CornerRadius="1.5" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ReviewStatusBadgeStyle" TargetType="controls:StatusPill">
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="controls:StatusPill">
+                        <Grid>
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="ToneStates">
+                                    <VisualState x:Name="None" />
+                                    <VisualState x:Name="Neutral" />
+                                    <VisualState x:Name="Busy" />
+                                    <VisualState x:Name="Attention">
+                                        <VisualState.Setters>
+                                            <Setter Target="BadgeChrome.Background" Value="{ThemeResource SystemFillColorAttentionBackgroundBrush}" />
+                                            <Setter Target="BadgeIcon.Foreground" Value="{ThemeResource SystemFillColorAttentionBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Success">
+                                        <VisualState.Setters>
+                                            <Setter Target="BadgeChrome.Background" Value="{ThemeResource SystemFillColorSuccessBackgroundBrush}" />
+                                            <Setter Target="BadgeIcon.Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Caution">
+                                        <VisualState.Setters>
+                                            <Setter Target="BadgeChrome.Background" Value="{ThemeResource SystemFillColorCautionBackgroundBrush}" />
+                                            <Setter Target="BadgeIcon.Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Critical">
+                                        <VisualState.Setters>
+                                            <Setter Target="BadgeChrome.Background" Value="{ThemeResource SystemFillColorCriticalBackgroundBrush}" />
+                                            <Setter Target="BadgeIcon.Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <Border
+                                x:Name="BadgeChrome"
+                                Padding="6,0"
+                                Background="{ThemeResource SystemFillColorNeutralBackgroundBrush}"
+                                CornerRadius="{ThemeResource ControlCornerRadius}">
+                                <Grid ColumnSpacing="4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon
+                                        x:Name="BadgeIcon"
+                                        VerticalAlignment="Center"
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Glyph="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                        AutomationProperties.AccessibilityView="Raw" />
+                                    <ContentPresenter
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        Content="{TemplateBinding Content}"
+                                        Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style x:Key="CompletedActionButtonStyle" TargetType="Button">
             <Setter Property="MinWidth" Value="92" />
@@ -823,12 +926,10 @@
 
             <Grid
                 x:Name="PairedReviewHeader"
-                Margin="1,0"
-                Padding="8,0"
+                Margin="5,0"
                 ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
@@ -845,20 +946,12 @@
                     VerticalAlignment="Center"
                     Style="{StaticResource BodyStrongTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <FontIcon
-                    x:Uid="HomePagePairedHeaderArrow"
-                    x:Name="PairedHeaderArrow"
-                    Grid.Column="1"
-                    Glyph="&#xE72A;"
-                    Visibility="{x:Bind ReviewLayout.IsWide, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    AutomationProperties.Name="Then" />
                 <Grid
                     x:Name="PairedProposalHeading"
                     Grid.Row="{x:Bind ReviewLayout.ProposalRow, Mode=OneWay}"
                     Grid.Column="{x:Bind ReviewLayout.ProposalColumn, Mode=OneWay}"
                     Grid.ColumnSpan="{x:Bind ReviewLayout.CardSpan, Mode=OneWay}"
-                    Margin="{x:Bind local:HomePage.ProposalIndent(ReviewLayout.IsWide), Mode=OneWay}"
+                    Margin="40,0,0,0"
                     Padding="8,0"
                     ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
@@ -989,11 +1082,12 @@
                                 <Grid
                                     x:Name="PairedReviewRow"
                                     MinHeight="56"
-                                    Padding="8,0,8,4"
+                                    Margin="4,0,4,2"
                                     ColumnSpacing="8"
                                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                    BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
-                                    BorderThickness="0,0,0,1"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="{ThemeResource OverlayCornerRadius}"
                                     PointerEntered="PairedReviewRow_PointerEntered"
                                     PointerExited="PairedReviewRow_PointerExited"
                                     GotFocus="PairedReviewRow_GotFocus"
@@ -1125,7 +1219,6 @@
                                     </Grid.ContextFlyout>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
@@ -1134,14 +1227,23 @@
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
 
+                                    <controls:StatusPill
+                                        x:Name="PairedReviewRail"
+                                        Grid.RowSpan="3"
+                                        Margin="0,8"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Stretch"
+                                        VerticalContentAlignment="Stretch"
+                                        Style="{StaticResource ReviewRailStyle}"
+                                        Tone="{x:Bind ReviewTone, Mode=OneWay}"
+                                        AutomationProperties.AccessibilityView="Raw" />
+
                                     <Grid
                                         x:Name="PairedSourceCard"
                                         Grid.ColumnSpan="{x:Bind ReviewLayout.CardSpan, Mode=OneWay}"
                                         Tag="source"
-                                        Padding="8,4,8,0"
-                                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                                        Padding="8,3,8,0"
                                         ColumnSpacing="8"
-                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         AutomationProperties.Name="{x:Bind SourceAutomationName, Mode=OneWay}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
@@ -1155,7 +1257,7 @@
                                             Grid.RowSpan="2"
                                             MinWidth="32"
                                             MinHeight="32"
-                                            VerticalAlignment="Center"
+                                            VerticalAlignment="Top"
                                             IsChecked="{x:Bind IsIncluded, Mode=TwoWay}"
                                             IsEnabled="{x:Bind CanChangeInclusion, Mode=OneWay}"
                                             AutomationProperties.Name="{x:Bind InclusionAutomationName, Mode=OneWay}"
@@ -1163,7 +1265,6 @@
                                         <TextBlock
                                             x:Name="SourceFileNameText"
                                             Grid.Column="1"
-                                            FontWeight="SemiBold"
                                             Text="{x:Bind CurrentFileName, Mode=OneWay}"
                                             ToolTipService.ToolTip="{x:Bind SourceAutomationName, Mode=OneWay}"
                                             TextWrapping="Wrap"
@@ -1172,34 +1273,48 @@
                                             x:Name="SourceStatusText"
                                             Grid.Column="1"
                                             Grid.Row="1"
-                                            Text="{x:Bind SourceStatusDisplay, Mode=OneWay}"
+                                            Text="{x:Bind SourceMetadataDisplay, Mode=OneWay}"
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                             Style="{StaticResource CaptionTextBlockStyle}"
                                             TextWrapping="Wrap" />
                                     </Grid>
 
-                                    <FontIcon
-                                        x:Uid="HomePagePairedArrow"
-                                        x:Name="PairedArrow"
-                                        Grid.Column="1"
+                                    <!-- The media-type glyph stays behind the artwork, so a missing or failed image needs no extra state. -->
+                                    <Border
+                                        x:Name="PairedArtwork"
+                                        Grid.RowSpan="2"
+                                        Grid.Column="{x:Bind ReviewLayout.ProposalColumn, Mode=OneWay}"
+                                        Width="32"
+                                        Height="46"
+                                        Margin="{x:Bind local:HomePage.ArtworkMargin(ReviewLayout.IsWide), Mode=OneWay}"
+                                        HorizontalAlignment="Left"
                                         VerticalAlignment="Top"
-                                        Margin="0,4,0,0"
-                                        Glyph="&#xE72A;"
-                                        Visibility="{x:Bind ReviewLayout.IsWide, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        AutomationProperties.Name="Then" />
+                                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                                        IsHitTestVisible="False"
+                                        AutomationProperties.AccessibilityView="Raw">
+                                        <Grid>
+                                            <FontIcon
+                                                FontSize="16"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Glyph="{x:Bind MediaTypeGlyph, Mode=OneWay}"
+                                                AutomationProperties.AccessibilityView="Raw" />
+                                            <Image
+                                                Source="{x:Bind local:HomePage.ArtworkSource(ArtworkUrl), Mode=OneWay}"
+                                                Stretch="UniformToFill"
+                                                AutomationProperties.AccessibilityView="Raw" />
+                                        </Grid>
+                                    </Border>
 
                                     <Grid
                                         x:Name="PairedReviewCard"
                                         Grid.Row="{x:Bind ReviewLayout.ProposalRow, Mode=OneWay}"
                                         Grid.Column="{x:Bind ReviewLayout.ProposalColumn, Mode=OneWay}"
                                         Grid.ColumnSpan="{x:Bind ReviewLayout.CardSpan, Mode=OneWay}"
-                                        Margin="{x:Bind local:HomePage.ProposalIndent(ReviewLayout.IsWide), Mode=OneWay}"
+                                        Margin="40,0,0,0"
                                         Tag="review"
                                         Padding="8,4,8,0"
-                                        CornerRadius="{ThemeResource ControlCornerRadius}"
                                         ColumnSpacing="8"
-                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                         AutomationProperties.Name="{x:Bind ReviewAutomationName, Mode=OneWay}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -1222,16 +1337,39 @@
                                             ToolTipService.ToolTip="{x:Bind PreviewDestination, Mode=OneWay}"
                                             AutomationProperties.Name="{x:Bind DestinationAutomationName, Mode=OneWay}" />
                                         <Grid Grid.Row="1" ColumnSpacing="8">
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="Auto" />
-                                                <RowDefinition Height="Auto" />
-                                            </Grid.RowDefinitions>
                                             <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
+                                            <Border
+                                                x:Name="OperationPill"
+                                                Padding="6,0"
+                                                VerticalAlignment="Center"
+                                                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                                BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                Visibility="{x:Bind HasOperation, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                                ToolTipService.ToolTip="{x:Bind OperationDescription, Mode=OneWay}">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <TextBlock
+                                                        Text="{x:Bind OperationLabel, Mode=OneWay}"
+                                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                                        TextWrapping="NoWrap"
+                                                        AutomationProperties.Name="{x:Bind OperationDescription, Mode=OneWay}"
+                                                        AutomationProperties.AutomationId="OperationPillText" />
+                                                    <FontIcon
+                                                        FontSize="10"
+                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                        Glyph="&#xE72A;"
+                                                        AutomationProperties.AccessibilityView="Raw" />
+                                                </StackPanel>
+                                            </Border>
                                             <TextBlock
                                                 x:Name="DestinationSecondaryText"
+                                                Grid.Column="1"
+                                                VerticalAlignment="Center"
                                                 Text="{x:Bind DestinationSecondaryDisplay, Mode=OneWay}"
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                 Style="{StaticResource CaptionTextBlockStyle}"
@@ -1240,21 +1378,19 @@
                                                 TextTrimming="CharacterEllipsis"
                                                 ToolTipService.ToolTip="{x:Bind DestinationSecondaryDisplay, Mode=OneWay}"
                                                 AutomationProperties.Name="{x:Bind DestinationSecondaryDisplay, Mode=OneWay}" />
-                                            <TextBlock
-                                                Grid.Column="1"
-                                                Text="{x:Bind ReviewStatusLabel, Mode=OneWay}"
-                                                Visibility="{x:Bind ShowReviewStatusLabel, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                Style="{StaticResource CaptionTextBlockStyle}" />
-                                            <Border
-                                                Grid.Row="1"
-                                                Grid.ColumnSpan="2"
-                                                HorizontalAlignment="Left"
-                                                Margin="0,4,0,4"
-                                                Style="{StaticResource CompletedStatusBadgeStyle}"
-                                                Visibility="{x:Bind IsCompleted, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                                                <TextBlock Text="{x:Bind ReviewStatusLabel, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
-                                            </Border>
+                                            <controls:StatusPill
+                                                x:Name="ReviewStatusBadge"
+                                                Grid.Column="2"
+                                                VerticalAlignment="Center"
+                                                Style="{StaticResource ReviewStatusBadgeStyle}"
+                                                Tag="{x:Bind ReviewStateGlyph, Mode=OneWay}"
+                                                Tone="{x:Bind ReviewTone, Mode=OneWay}">
+                                                <TextBlock
+                                                    Text="{x:Bind ReviewStatusLabel, Mode=OneWay}"
+                                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                                    TextWrapping="NoWrap"
+                                                    AutomationProperties.AutomationId="ReviewStatusText" />
+                                            </controls:StatusPill>
                                         </Grid>
                                         <StackPanel
                                             Grid.Column="1"
@@ -1289,7 +1425,9 @@
                                         <TextBlock
                                             Grid.ColumnSpan="3"
                                             Grid.Row="2"
-                                            Text="{x:Bind PreviewWarning, Mode=OneWay}"
+                                            Text="{x:Bind CompactPreviewWarning, Mode=OneWay}"
+                                            ToolTipService.ToolTip="{x:Bind PreviewWarning, Mode=OneWay}"
+                                            AutomationProperties.Name="{x:Bind PreviewWarning, Mode=OneWay}"
                                             Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                             Style="{StaticResource CaptionTextBlockStyle}"
                                             TextWrapping="Wrap"
@@ -1334,14 +1472,19 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <StackPanel Spacing="2">
+                                            <StackPanel
+                                                Spacing="2"
+                                                Visibility="{x:Bind HasExistingFileSummary, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                                 <TextBlock x:Uid="HomePageTextBlockExisting" Text="Existing" FontWeight="SemiBold" Style="{ThemeResource CaptionTextBlockStyle}" />
                                                 <TextBlock
                                                     Text="{x:Bind ExistingFileSummary, Mode=OneWay}"
                                                     Style="{ThemeResource CaptionTextBlockStyle}"
                                                     TextWrapping="WrapWholeWords" />
                                             </StackPanel>
-                                            <StackPanel Grid.Column="1" Spacing="2">
+                                            <StackPanel
+                                                Grid.Column="1"
+                                                Spacing="2"
+                                                Visibility="{x:Bind HasIncomingFileSummary, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                                 <TextBlock x:Uid="HomePageTextBlockIncoming" Text="Incoming" FontWeight="SemiBold" Style="{ThemeResource CaptionTextBlockStyle}" />
                                                 <TextBlock
                                                     Text="{x:Bind IncomingFileSummary, Mode=OneWay}"
@@ -1369,22 +1512,17 @@
                                     <!-- Use both card widths, even when the cards are side by side. -->
                                     <Grid
                                         Grid.Row="2"
-                                        Grid.ColumnSpan="3"
+                                        Grid.ColumnSpan="2"
                                         Tag="review"
-                                        Margin="0,4,0,0"
+                                        Margin="8,4,8,4"
                                         MaxWidth="480"
                                         ColumnSpacing="4"
-                                        RowSpacing="4"
                                         Visibility="{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
                                         <Button
                                             x:Uid="HomePageEditConflictFileNameButton"
                                             MinHeight="32"
@@ -1396,43 +1534,7 @@
                                             AutomationProperties.Name="Edit filename for this destination"
                                             AutomationProperties.AutomationId="EditConflictFileNameButton" />
                                         <Button
-                                            x:Uid="HomePageChooseConflictFolderButton"
-                                            Grid.Column="1"
-                                            MinHeight="32"
-                                            Padding="6,2"
-                                            Style="{StaticResource ConflictActionButtonStyle}"
-                                            Content="Choose folder"
-                                            Click="ChooseDestinationFolder_Click"
-                                            ToolTipService.ToolTip="Choose folder for this destination"
-                                            AutomationProperties.Name="Choose folder for this destination"
-                                            AutomationProperties.AutomationId="ChooseConflictFolderButton" />
-                                        <Button
-                                            x:Uid="HomePageAutoNumberConflictButton"
-                                            Grid.Column="2"
-                                            MinHeight="32"
-                                            Padding="6,2"
-                                            Style="{StaticResource ConflictActionButtonStyle}"
-                                            Content="Auto-number"
-                                            Click="AutoNumberReviewedUnit_Click"
-                                            IsEnabled="{x:Bind CanAutoNumberConflict, Mode=OneWay}"
-                                            ToolTipService.ToolTip="Auto-number this conflicted unit"
-                                            AutomationProperties.Name="Auto-number this conflicted unit"
-                                            AutomationProperties.AutomationId="AutoNumberConflictButton" />
-                                        <Button
-                                            x:Uid="HomePageReplaceConflictButton"
-                                            Grid.Row="1"
-                                            MinHeight="32"
-                                            Padding="6,2"
-                                            Style="{StaticResource ConflictActionButtonStyle}"
-                                            Content="Replace"
-                                            Click="ReplaceReviewedUnit_Click"
-                                            IsEnabled="{x:Bind CanReplaceConflict, Mode=OneWay}"
-                                            ToolTipService.ToolTip="Replace reviewed existing file after confirmation"
-                                            AutomationProperties.Name="Replace reviewed existing file after confirmation"
-                                            AutomationProperties.AutomationId="ReplaceConflictButton" />
-                                        <Button
                                             x:Uid="HomePageSkipConflictButton"
-                                            Grid.Row="1"
                                             Grid.Column="1"
                                             MinHeight="32"
                                             Padding="6,2"
@@ -1442,6 +1544,60 @@
                                             ToolTipService.ToolTip="Skip this reviewed file and companions"
                                             AutomationProperties.Name="Skip this reviewed file and companions"
                                             AutomationProperties.AutomationId="SkipConflictButton" />
+                                        <DropDownButton
+                                            x:Uid="HomePageResolveConflictButton"
+                                            Grid.Column="2"
+                                            MinHeight="32"
+                                            Padding="6,2"
+                                            Style="{StaticResource ConflictActionButtonStyle}"
+                                            Content="Resolve"
+                                            ToolTipService.ToolTip="More ways to resolve this conflict"
+                                            AutomationProperties.Name="Resolve: more ways to resolve this conflict"
+                                            AutomationProperties.HelpText="{x:Bind PreviewWarning, Mode=OneWay}"
+                                            AutomationProperties.AutomationId="ResolveConflictButton">
+                                            <DropDownButton.Flyout>
+                                                <MenuFlyout>
+                                                    <MenuFlyoutItem
+                                                        x:Uid="HomePageChooseConflictFolderMenuItem"
+                                                        Text="Choose folder"
+                                                        Tag="{x:Bind Key, Mode=OneWay}"
+                                                        Click="ChooseDestinationFolder_Click"
+                                                        AutomationProperties.Name="Choose folder"
+                                                        AutomationProperties.HelpText="Choose folder for this destination"
+                                                        AutomationProperties.AutomationId="ChooseConflictFolderButton">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE8B7;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem
+                                                        x:Uid="HomePageAutoNumberConflictMenuItem"
+                                                        Text="Auto-number"
+                                                        Tag="{x:Bind Key, Mode=OneWay}"
+                                                        Click="AutoNumberReviewedUnit_Click"
+                                                        IsEnabled="{x:Bind CanAutoNumberConflict, Mode=OneWay}"
+                                                        AutomationProperties.Name="Auto-number"
+                                                        AutomationProperties.HelpText="Auto-number this conflicted unit"
+                                                        AutomationProperties.AutomationId="AutoNumberConflictButton">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE8EF;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem
+                                                        x:Uid="HomePageReplaceConflictMenuItem"
+                                                        Text="Replace"
+                                                        Tag="{x:Bind Key, Mode=OneWay}"
+                                                        Click="ReplaceReviewedUnit_Click"
+                                                        IsEnabled="{x:Bind CanReplaceConflict, Mode=OneWay}"
+                                                        AutomationProperties.Name="Replace"
+                                                        AutomationProperties.HelpText="Replace reviewed existing file after confirmation"
+                                                        AutomationProperties.AutomationId="ReplaceConflictButton">
+                                                        <MenuFlyoutItem.Icon>
+                                                            <FontIcon Glyph="&#xE8AB;" />
+                                                        </MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                </MenuFlyout>
+                                            </DropDownButton.Flyout>
+                                        </DropDownButton>
                                     </Grid>
                                 </Grid>
                             </DataTemplate>

@@ -3251,7 +3251,8 @@ public sealed class HomeViewModelProductionTests
             pair.ReviewAutomationName.Should().Contain("Dune.2021.mkv").And.Contain("2 possible matches")
                 .And.NotContain(RenamePreviewService.AmbiguousSelectionWarning);
             pair.HasPreviewWarning.Should().BeFalse();
-            pair.ShowReviewStatusLabel.Should().BeFalse();
+            pair.HasOperation.Should().BeFalse();
+            pair.ReviewTone.Should().Be(ProviderStatusTone.Caution);
             vm.ChooseMatchCommand.CanExecute(pair.Review).Should().BeTrue();
             var changes = new List<string?>();
             vm.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
@@ -3334,7 +3335,6 @@ public sealed class HomeViewModelProductionTests
             choice.CanChangeInclusion.Should().BeFalse();
             vm.ChooseMatchCommand.CanExecute(choice.Review).Should().BeTrue();
             var second = vm.PairedReviewRows[1];
-            second.ShowReviewStatusLabel.Should().BeTrue();
             second.HasPreviewWarning.Should().Be(!hasValidMatch);
             if (!hasValidMatch)
                 second.PreviewWarning.Should().Contain("Invalid pattern: missing title");
@@ -3392,7 +3392,6 @@ public sealed class HomeViewModelProductionTests
             row.ProviderId.Should().Be("2");
             row.IsSelected.Should().BeFalse();
             var pair = vm.PairedReviewRows.Single();
-            pair.ShowReviewStatusLabel.Should().BeTrue();
             pair.DisplayDestinationFileName.Should().Be("Dune (2021).mkv");
             pair.PreviewDestination.Should().Be(Path.Combine(output, "Dune (2021).mkv"));
             pair.DestinationSecondaryDisplay.Should().NotContain("possible matches");
@@ -3604,7 +3603,7 @@ public sealed class HomeViewModelProductionTests
             pending.Should().BeTrue("the initial preview must track its background comparison, not an empty task list");
             pair.CanResolveConflict.Should().BeTrue();
             pair.IncomingFileSummary.Should().Be("8 B · 1920 × 1080");
-            pair.ExistingFileSummary.Should().Be(metadataDenied ? "4 B · Resolution unavailable" : "4 B · 1280 × 720");
+            pair.ExistingFileSummary.Should().Be(metadataDenied ? "4 B" : "4 B · 1280 × 720");
             info.Verify(service => service.GetMediaInfoAsync(source, It.IsAny<CancellationToken>()), Times.Once);
             info.Verify(service => service.GetMediaInfoAsync(destination, It.IsAny<CancellationToken>()), Times.Once);
             vm.CanApplyRenames.Should().BeFalse();
@@ -3662,8 +3661,8 @@ public sealed class HomeViewModelProductionTests
                 row.ExistingFileSummary.Should().Be(loading,
                     "the comparison result belongs to the UI thread, not the thread that finished the read");
                 await vm.WaitForConflictComparisonsAsync().WaitAsync(TimeSpan.FromSeconds(5));
-                row.IncomingFileSummary.Should().Be("8 B · Resolution unavailable");
-                row.ExistingFileSummary.Should().Be("4 B · Resolution unavailable");
+                row.IncomingFileSummary.Should().Be("8 B");
+                row.ExistingFileSummary.Should().Be("4 B");
             });
         }
         finally
@@ -5194,7 +5193,7 @@ public sealed class HomeViewModelProductionTests
     public void PairedReview_DestinationLabel_ReflectsActionAndLocation(
         RenameAction action,
         bool isInPlace,
-        string expectedPrefix)
+        string expectedDescription)
     {
         var root = Path.Combine(Path.GetTempPath(), $"mediamatch_label_{Guid.NewGuid():N}");
         var sourcePath = Path.Combine(root, "source.mkv");
@@ -5226,8 +5225,11 @@ public sealed class HomeViewModelProductionTests
         var pair = new PairedReviewItemViewModel(source, review);
 
         pair.DestinationSecondaryDisplay.Should().Be(
-            $"{expectedPrefix} · fixture #movie-1 · {Path.GetDirectoryName(destinationPath)}",
-            "the action and provider must precede the potentially long folder in the single-line caption");
+            $"fixture #movie-1 · {Path.GetDirectoryName(destinationPath)}",
+            "the provider must precede the potentially long folder in the single-line caption");
+        pair.HasOperation.Should().BeTrue();
+        pair.OperationDescription.Should().Be(expectedDescription);
+        pair.OperationLabel.Should().Be(action.ToString());
         pair.PreviewDestination.Should().Be(destinationPath);
         pair.DestinationAutomationName.Should().Be($"Proposed destination: {destinationPath}");
     }

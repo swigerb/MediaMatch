@@ -11,8 +11,8 @@ public sealed partial class PairedReviewLayout : ViewModelBase
     [NotifyPropertyChangedFor(nameof(CardSpan), nameof(ProposalColumn), nameof(ProposalRow))]
     public partial bool IsWide { get; private set; }
 
-    public int CardSpan => IsWide ? 1 : 3;
-    public int ProposalColumn => IsWide ? 2 : 0;
+    public int CardSpan => IsWide ? 1 : 2;
+    public int ProposalColumn => IsWide ? 1 : 0;
     public int ProposalRow => IsWide ? 0 : 1;
 
     public void UpdateWidth(double windowWidth) =>
@@ -86,6 +86,49 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
         _ => UiText.Get("ReviewAwaitingMatch")
     });
 
+    /// <summary>Gets the media type and match state shown below the source file name.</summary>
+    public string SourceMetadataDisplay => $"{(TypedRow ?? _source ?? _review)?.MediaTypeDisplay} · {SourceStatusDisplay}";
+
+    // A match knows the media type better than the file extension does.
+    private FileItemViewModel? TypedRow =>
+        _review is { } review && review.MediaType is not ("" or nameof(Core.Enums.MediaType.Unknown)) ? review : null;
+
+    /// <summary>Gets the glyph shown until, or instead of, the match artwork.</summary>
+    public string MediaTypeGlyph => (TypedRow ?? _source ?? _review)?.MediaType switch
+    {
+        nameof(Core.Enums.MediaType.Movie) => "\uE8B2",
+        nameof(Core.Enums.MediaType.TvSeries) or nameof(Core.Enums.MediaType.Anime) => "\uE786",
+        nameof(Core.Enums.MediaType.Music) => "\uE8D6",
+        nameof(Core.Enums.MediaType.Subtitle) => "\uE7F0",
+        _ => "\uE714"
+    };
+
+    /// <summary>Gets the matched poster address, or an empty string.</summary>
+    public string ArtworkUrl => _review?.ArtworkUrl ?? string.Empty;
+
+    /// <summary>Gets the semantic color of the row's rail and badge.</summary>
+    public ProviderStatusTone ReviewTone => _review switch
+    {
+        null => ProviderStatusTone.Neutral,
+        { IsCompleted: true } => ProviderStatusTone.Success,
+        { IsConflict: true } => ProviderStatusTone.Critical,
+        { IsMatched: true } => ProviderStatusTone.Attention,
+        { NeedsReview: true, ReviewState: not MatchReviewState.Pending } => ProviderStatusTone.Caution,
+        _ => ProviderStatusTone.Neutral
+    };
+
+    /// <summary>Gets the badge icon, which tells the states apart without color.</summary>
+    public string ReviewStateGlyph => ReviewTone switch
+    {
+        ProviderStatusTone.Success => "\uE930",
+        ProviderStatusTone.Critical => "\uE783",
+        ProviderStatusTone.Attention => "\uE73E",
+        ProviderStatusTone.Caution => "\uE7BA",
+        _ when IsReviewSkipped => "\uE711",
+        _ when _review?.IsAlreadyOrganized == true => "\uE8FB",
+        _ => "\uE823"
+    };
+
     public bool CanSelectSource => _canEditSource && _source is not null;
     public bool CanSelectReview => _canEditReview && IsReviewMatched;
 
@@ -153,6 +196,9 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
         ? UiText.Get("ReviewNoProposal")
         : _review?.DisplayDestinationFileName ?? UiText.Get("ReviewNotGenerated");
     public string PreviewWarning => _review?.DisplayPreviewWarning ?? string.Empty;
+
+    /// <summary>Gets the warning with file names in place of full paths; the full text stays accessible.</summary>
+    public string CompactPreviewWarning => _review?.CompactPreviewWarning ?? string.Empty;
     public bool HasPreviewWarning => !string.IsNullOrWhiteSpace(PreviewWarning) && _review?.NeedsOnlyMatchChoice != true;
 
     /// <summary>Gets informational notes, such as safe file naming adjustments, shown without error styling.</summary>
@@ -161,7 +207,6 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     public bool IsReviewMatched => _review?.IsReadyPreview == true;
     public bool IsCompleted => _review?.IsCompleted == true;
     public bool IsPendingPreview => !IsCompleted;
-    public bool ShowReviewStatusLabel => IsPendingPreview && !IsAwaitingChoice;
     public bool NeedsReview => _review?.NeedsReview == true;
     public bool IsReviewSkipped => _review?.IsSkipped == true;
     public string ReviewStatusLabel => _review?.ReviewStatusLabel ?? UiText.Get("ReviewPending");
@@ -176,14 +221,49 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     public bool CanResolveConflict => _review?.CanResolveConflict == true;
     public bool CanAutoNumberConflict => _review?.CanAutoNumberConflict == true;
     public bool CanReplaceConflict => _review?.CanReplaceConflict == true;
-    public string IncomingFileSummary =>
-        _review?.IncomingFileSummary ?? UiText.Get("ReviewFileSummaryUnavailable");
-    public string ExistingFileSummary =>
-        _review?.ExistingFileSummary ?? UiText.Get("ReviewFileSummaryUnavailable");
+    public string IncomingFileSummary => _review?.IncomingFileSummary ?? string.Empty;
+    public string ExistingFileSummary => _review?.ExistingFileSummary ?? string.Empty;
+    public bool HasIncomingFileSummary => IncomingFileSummary.Length > 0;
+    public bool HasExistingFileSummary => ExistingFileSummary.Length > 0;
     public bool IsReplaceReviewed => _review?.IsReplaceReviewed == true;
     public bool ShowMatchActions =>
         _review?.ShowMatchActions == true &&
         (CanChooseMatch || CanMatchByProviderId);
+
+    /// <summary>Gets whether this row proposes an operation that the pill should name.</summary>
+    public bool HasOperation => _review is
+        { IsCompleted: false, IsSkipped: false, IsAlreadyOrganized: false, MatchIdentity.Length: > 0 } &&
+        !IsAwaitingChoice;
+
+    /// <summary>Gets the active operation's short name.</summary>
+    public string OperationLabel => UiText.Get(Operation switch
+    {
+        RenameAction.Copy => "ReviewOperationCopy",
+        RenameAction.Hardlink => "ReviewOperationHardlink",
+        RenameAction.Symlink => "ReviewOperationSymlink",
+        _ => "ReviewOperationMove"
+    });
+
+    /// <summary>Gets the active operation and whether it stays in the source folder.</summary>
+    public string OperationDescription
+    {
+        get
+        {
+            var isInPlace = string.Equals(
+                _review?.NewFolder,
+                _source?.OriginalFolder,
+                StringComparison.OrdinalIgnoreCase);
+            return UiText.Get(Operation switch
+            {
+                RenameAction.Copy => isInPlace ? "ReviewCopyInPlace" : "ReviewCopyToOutput",
+                RenameAction.Hardlink => isInPlace ? "ReviewHardlinkInPlace" : "ReviewHardlinkToOutput",
+                RenameAction.Symlink => isInPlace ? "ReviewSymlinkInPlace" : "ReviewSymlinkToOutput",
+                _ => isInPlace ? "ReviewMoveInPlace" : "ReviewMoveToOutput"
+            });
+        }
+    }
+
+    private RenameAction Operation => _review?.PlannedAction ?? RenameAction.Move;
 
     public string DestinationSecondaryDisplay
     {
@@ -198,29 +278,14 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
                     ? UiText.Get("ReviewOnePossibleMatch")
                     : UiText.Format("ReviewPossibleMatches", _review.RetainedCandidates.Count);
 
-            var isInPlace = string.Equals(
-                    _review.NewFolder,
-                    _source?.OriginalFolder,
-                    StringComparison.OrdinalIgnoreCase);
-            var location = (_review.PlannedAction ?? RenameAction.Move) switch
-            {
-                RenameAction.Copy => isInPlace ? UiText.Get("ReviewCopyInPlace") : UiText.Get("ReviewCopyToOutput"),
-                RenameAction.Hardlink => isInPlace
-                    ? UiText.Get("ReviewHardlinkInPlace")
-                    : UiText.Get("ReviewHardlinkToOutput"),
-                RenameAction.Symlink => isInPlace
-                    ? UiText.Get("ReviewSymlinkInPlace")
-                    : UiText.Get("ReviewSymlinkToOutput"),
-                _ => isInPlace ? UiText.Get("ReviewMoveInPlace") : UiText.Get("ReviewMoveToOutput")
-            };
             var destination = _review.PreviewDestinationFolder;
             var provider = string.IsNullOrWhiteSpace(_review.ProviderId)
                 ? _review.DisplayProviderSource
                 : $"{_review.DisplayProviderSource} #{_review.ProviderId}";
-            // Keep the action and provider ahead of the folder when the caption is ellipsized.
+            // Keep the provider ahead of the folder when the caption is ellipsized.
             return string.Join(
                 " · ",
-                new[] { location, provider, destination }
+                new[] { provider, destination }
                     .Where(value => !string.IsNullOrWhiteSpace(value)));
         }
     }

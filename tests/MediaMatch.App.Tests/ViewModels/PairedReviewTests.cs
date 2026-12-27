@@ -13,6 +13,81 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class PairedReviewTests
 {
+    [Theory]
+    [InlineData("Pending", ProviderStatusTone.Neutral)]
+    [InlineData("Ready", ProviderStatusTone.Attention)]
+    [InlineData("Needs review", ProviderStatusTone.Caution)]
+    [InlineData("Conflict", ProviderStatusTone.Critical)]
+    [InlineData("Copied", ProviderStatusTone.Success)]
+    public void ReviewCard_EachState_HasItsOwnToneIconAndLabel(string label, ProviderStatusTone tone)
+    {
+        var (_, review) = CreateCard(label);
+        var pair = new PairedReviewItemViewModel(null, review);
+
+        pair.ReviewStatusLabel.Should().Be(label);
+        pair.ReviewTone.Should().Be(tone);
+        new[] { "Pending", "Ready", "Needs review", "Conflict", "Copied" }
+            .Select(state => new PairedReviewItemViewModel(null, CreateCard(state).Review).ReviewStateGlyph)
+            .Should().OnlyHaveUniqueItems("color alone must not tell the states apart");
+        pair.HasOperation.Should().Be(label is "Ready" or "Conflict");
+    }
+
+    [Fact]
+    public void ReviewCard_Conflict_ShortensPathsAndKeepsTheFullReason()
+    {
+        var (destination, review) = CreateCard("Conflict");
+        var pair = new PairedReviewItemViewModel(null, review);
+
+        pair.CompactPreviewWarning.Should().Be("Destination already exists: Movie.mkv");
+        pair.PreviewWarning.Should().Be($"Destination already exists: {destination}");
+        pair.ReviewAutomationName.Should().Contain(destination);
+        pair.HasIncomingFileSummary.Should().BeTrue("the summary is still loading");
+        review.TryCompleteConflictComparison(review.ConflictComparisonKey!, true, string.Empty, "4 B").Should().BeTrue();
+        pair.HasIncomingFileSummary.Should().BeFalse("an unknown size needs no placeholder");
+        pair.HasExistingFileSummary.Should().BeTrue();
+    }
+
+    [Fact]
+    public void ReviewCard_ArtworkAndType_ComeFromTheMatch()
+    {
+        var (_, review) = CreateCard("Ready", "https://example.test/poster.jpg");
+        var source = new FileItemViewModel { FilePath = review.FilePath, OriginalFileName = "in.mkv", MediaType = "Video" };
+
+        var pending = new PairedReviewItemViewModel(source, null);
+        pending.ArtworkUrl.Should().BeEmpty();
+        pending.SourceMetadataDisplay.Should().StartWith("Video · ");
+        var matched = new PairedReviewItemViewModel(source, review);
+        matched.ArtworkUrl.Should().Be("https://example.test/poster.jpg");
+        matched.SourceMetadataDisplay.Should().StartWith("Movie · ");
+        matched.MediaTypeGlyph.Should().NotBe(pending.MediaTypeGlyph);
+        new PairedReviewItemViewModel(source, CreateCard("Ready").Review).ArtworkUrl.Should().BeEmpty();
+    }
+
+    private static (string Destination, FileItemViewModel Review) CreateCard(string state, string? poster = null)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "mediamatch_card");
+        var destination = Path.Combine(folder, "output", "Movie.mkv");
+        var matched = state is not ("Pending" or "Needs review");
+        var review = FileItemViewModel.FromPreview(
+            new FileOrganizationResult(
+                Path.Combine(folder, "in.mkv"),
+                matched ? destination : null,
+                matched ? 1 : 0,
+                MediaType.Movie,
+                state == "Conflict" ? [$"Destination already exists: {destination}"] : [],
+                state is "Ready" or "Copied",
+                matched
+                    ? new MatchIdentity(MediaType.Movie, "Movie", 2026, null, null, null, "fixture", "1",
+                        ProviderKey: "fixture", PosterUrl: poster)
+                    : null),
+            action: RenameAction.Copy);
+        if (state == "Pending")
+            review.ReviewState = MatchReviewState.Pending;
+        if (state == "Copied")
+            review.MarkCompleted(destination, RenameAction.Copy, moveSource: false);
+        return (destination, review);
+    }
+
     [Fact]
     public void ReviewLayout_ResizingAndReconcilingPairs_UsesOneLiveLayoutWithoutReplacingRows()
     {
@@ -42,7 +117,7 @@ public sealed class PairedReviewTests
         original.IsIncluded = true;
         vm.ReviewLayout.UpdateWidth(760);
         vm.PairedReviewRows.Should().OnlyContain(pair =>
-            pair.ReviewLayout.CardSpan == 1 && pair.ReviewLayout.ProposalColumn == 2 && pair.ReviewLayout.ProposalRow == 0);
+            pair.ReviewLayout.CardSpan == 1 && pair.ReviewLayout.ProposalColumn == 1 && pair.ReviewLayout.ProposalRow == 0);
         original.IsIncluded.Should().BeTrue();
     }
 

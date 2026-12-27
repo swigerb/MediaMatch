@@ -1770,6 +1770,15 @@
   <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
     <value>ファイルは移動されましたが、一部の空の元フォルダーを削除できませんでした: {0}</value>
   </data>
+  <data name="HomePageResolveConflictButton.Content" xml:space="preserve">
+    <value>解決</value>
+  </data>
+  <data name="HomePageResolveConflictButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>解決: この競合を解決するその他の方法</value>
+  </data>
+  <data name="HomePageResolveConflictButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>この競合を解決するその他の方法</value>
+  </data>
   <data name="HomeScopeReadyMoveOne" xml:space="preserve">
     <value>移動準備完了 1 件</value>
   </data>
@@ -2277,14 +2286,14 @@
   <data name="HomePageAutoMatchOnDropMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ファイルがドロップされたら自動的に照合</value>
   </data>
-  <data name="HomePageAutoNumberConflictButton.Content" xml:space="preserve">
+  <data name="HomePageAutoNumberConflictMenuItem.Text" xml:space="preserve">
     <value>自動採番</value>
   </data>
-  <data name="HomePageAutoNumberConflictButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="HomePageAutoNumberConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>この競合グループに自動採番</value>
   </data>
-  <data name="HomePageAutoNumberConflictButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>この競合グループに自動採番</value>
+  <data name="HomePageAutoNumberConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>自動採番</value>
   </data>
   <data name="HomePageBatchConflictAskMenuItem.Text" xml:space="preserve">
     <value>確認する</value>
@@ -2316,14 +2325,14 @@
   <data name="HomePageCancelBatchButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>現在のファイル操作をキャンセル</value>
   </data>
-  <data name="HomePageChooseConflictFolderButton.Content" xml:space="preserve">
+  <data name="HomePageChooseConflictFolderMenuItem.Text" xml:space="preserve">
     <value>フォルダーを選択</value>
   </data>
-  <data name="HomePageChooseConflictFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="HomePageChooseConflictFolderMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>この保存先のフォルダーを選択</value>
   </data>
-  <data name="HomePageChooseConflictFolderButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>この保存先のフォルダーを選択</value>
+  <data name="HomePageChooseConflictFolderMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>フォルダーを選択</value>
   </data>
   <data name="HomePageChooseMatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>候補を選択</value>
@@ -2472,12 +2481,6 @@
   <data name="HomePagePageFileMatching.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ファイルの照合</value>
   </data>
-  <data name="HomePagePairedArrow.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>次に</value>
-  </data>
-  <data name="HomePagePairedHeaderArrow.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>次に</value>
-  </data>
   <data name="HomePagePairedReviewBorder.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>元のファイルと照合結果の比較。ここにファイルやフォルダーをドロップするか、「ファイルを追加」を使います。</value>
   </data>
@@ -2553,14 +2556,14 @@
   <data name="HomePageRenameActionSymlinkMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>シンボリック リンク: シンボリック リンクを作成</value>
   </data>
-  <data name="HomePageReplaceConflictButton.Content" xml:space="preserve">
+  <data name="HomePageReplaceConflictMenuItem.Text" xml:space="preserve">
     <value>置換</value>
   </data>
-  <data name="HomePageReplaceConflictButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="HomePageReplaceConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>確認後にチェック済みの既存ファイルを置換</value>
   </data>
-  <data name="HomePageReplaceConflictButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>確認後にチェック済みの既存ファイルを置換</value>
+  <data name="HomePageReplaceConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>置換</value>
   </data>
   <data name="HomePageRevealReviewRowMenuItem.Text" xml:space="preserve">
     <value>エクスプローラーで表示</value>
@@ -2814,9 +2817,6 @@
   <data name="HomeResendEpisodes" xml:space="preserve">
     <value>ファイル操作が変更されました。エピソードを再送して最新のプレビューを作成してください。</value>
   </data>
-  <data name="HomeResolutionUnavailable" xml:space="preserve">
-    <value>解像度不明</value>
-  </data>
   <data name="HomeResolveAffectedHint" xml:space="preserve">
     <value>該当する行の問題を解決し、「照合」を選択して新しいプランを作成してください。</value>
   </data>
@@ -2918,9 +2918,6 @@
   </data>
   <data name="HomeSeriesChoiceApplied" xml:space="preserve">
     <value>選択したシリーズを一致する {0} 件のファイルに反映しました。適用前に更新された各グループを確認してください。</value>
-  </data>
-  <data name="HomeSizeUnavailable" xml:space="preserve">
-    <value>サイズ不明</value>
   </data>
   <data name="HomeSkip" xml:space="preserve">
     <value>スキップ</value>
@@ -4733,9 +4730,6 @@
   <data name="ReviewFileReverted" xml:space="preserve">
     <value>{0}: 元に戻しました — {1}</value>
   </data>
-  <data name="ReviewFileSummaryUnavailable" xml:space="preserve">
-    <value>サイズ不明 · 解像度不明</value>
-  </data>
   <data name="ReviewFileWarning" xml:space="preserve">
     <value>{0}、警告: {1}</value>
   </data>
@@ -4898,11 +4892,23 @@
   <data name="ReviewOnePossibleMatch" xml:space="preserve">
     <value>候補 1 件</value>
   </data>
+  <data name="ReviewOperationCopy" xml:space="preserve">
+    <value>コピー</value>
+  </data>
+  <data name="ReviewOperationHardlink" xml:space="preserve">
+    <value>ハードリンク</value>
+  </data>
   <data name="ReviewOperationMany" xml:space="preserve">
     <value>合計 {0} 件の操作</value>
   </data>
+  <data name="ReviewOperationMove" xml:space="preserve">
+    <value>移動</value>
+  </data>
   <data name="ReviewOperationOne" xml:space="preserve">
     <value>合計 {0} 件の操作</value>
+  </data>
+  <data name="ReviewOperationSymlink" xml:space="preserve">
+    <value>シンボリックリンク</value>
   </data>
   <data name="ReviewOrganizedFile" xml:space="preserve">
     <value>{0}、{1}、整理済み</value>
