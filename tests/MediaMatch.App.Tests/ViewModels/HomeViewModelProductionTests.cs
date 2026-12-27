@@ -3596,6 +3596,62 @@ public sealed class HomeViewModelProductionTests
         }
     }
 
+    [Fact]
+    public async Task WaitForConflictComparisonsAsync_ReadCompletesInline_AppliesResultOnlyWhenPumped()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_comparison_dispatch_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Severance.S01E01.mkv");
+            var destination = Path.Combine(root, "Pilot.mkv");
+            await File.WriteAllTextAsync(source, "incoming");
+            await File.WriteAllTextAsync(destination, "disk");
+            var plan = CreatePlan(root, RenameAction.Move, [source], [destination]);
+            var preview = new Mock<IRenamePreviewService>();
+            preview.As<IOptionsRenamePreviewService>()
+                .Setup(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), root,
+                    RenameAction.Move, It.IsAny<MatchingOptions>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(plan);
+            // Synchronous continuations: completing this read resumes the comparison inline.
+            var existingRead = new TaskCompletionSource<MediaInfoResult?>();
+            var existingReadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var info = new Mock<IMediaInfoService>();
+            info.Setup(service => service.GetMediaInfoAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MediaInfoResult { FilePath = source });
+            info.Setup(service => service.GetMediaInfoAsync(destination, It.IsAny<CancellationToken>()))
+                .Returns(() =>
+                {
+                    existingReadStarted.TrySetResult();
+                    return existingRead.Task;
+                });
+
+            // Without a synchronization context, the read resumes on whichever thread completes it.
+            await Task.Run(async () =>
+            {
+                var vm = new HomeViewModel(null, null, null, null,
+                    previewService: preview.Object, mediaInfoService: info.Object);
+                vm.AddFiles([source]);
+                await vm.MatchCommand.ExecuteAsync(null);
+                var row = vm.MatchedFiles.Single();
+                await existingReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                var loading = row.ExistingFileSummary;
+
+                existingRead.SetResult(new MediaInfoResult { FilePath = destination });
+
+                row.ExistingFileSummary.Should().Be(loading,
+                    "the comparison result belongs to the UI thread, not the thread that finished the read");
+                await vm.WaitForConflictComparisonsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                row.IncomingFileSummary.Should().Be("8 B · Resolution unavailable");
+                row.ExistingFileSummary.Should().Be("4 B · Resolution unavailable");
+            });
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]

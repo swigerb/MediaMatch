@@ -292,6 +292,12 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private readonly SemaphoreSlim _dropBatchGate = new(1, 1);
     private readonly object _conflictComparisonTaskGate = new();
     private readonly HashSet<Task> _conflictComparisonTasks = [];
+#if MEDIAMATH_TESTS
+    // The test driving this view model owns its emulated UI thread. Work that the
+    // app marshals to DispatcherQueue waits here until that test pumps it.
+    private readonly Queue<Action> _testUiWork = new();
+    private TaskCompletionSource _testUiWorkQueued = new(TaskCreationOptions.RunContinuationsAsynchronously);
+#endif
     private NotificationService? _notificationService;
     private Operation? _operation;
     private int _transitionDepth;
@@ -3219,9 +3225,45 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         TrackConflictComparisonTasks(comparisonTasks);
     }
 
+#if MEDIAMATH_TESTS
+    /// <summary>
+    /// Runs queued conflict comparison results on the caller, the test's emulated UI
+    /// thread, until no comparison or review refresh remains.
+    /// </summary>
+    public async Task WaitForConflictComparisonsAsync()
+    {
+        var comparisons = new HashSet<Task>();
+        while (true)
+        {
+            Action? work;
+            Task queued;
+            lock (_conflictComparisonTaskGate)
+            {
+                comparisons.UnionWith(_conflictComparisonTasks);
+                if (!_testUiWork.TryDequeue(out work))
+                {
+                    if (_conflictComparisonTasks.Count == 0)
+                        break;
+                    if (_testUiWorkQueued.Task.IsCompleted)
+                        _testUiWorkQueued = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                }
+                queued = _testUiWorkQueued.Task;
+            }
+
+            if (work is not null)
+                work();
+            else
+                await queued;
+        }
+
+        // Surface comparison failures, as the app build's wait does.
+        await Task.WhenAll(comparisons);
+    }
+#else
     /// <summary>Waits for currently queued conflict comparison metadata.</summary>
     public Task WaitForConflictComparisonsAsync() =>
         Task.WhenAll(GetPendingConflictComparisonTasks());
+#endif
 
     private async Task PopulateConflictComparisonAsync(
         FileItemViewModel row,
@@ -3260,9 +3302,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 {
                     foreach (var task in tasks)
                         _conflictComparisonTasks.Remove(task);
+#if MEDIAMATH_TESTS
+                    // Queued with the removal, so a waiter always finds tracked work or this refresh.
+                    PostToTestUi(NotifyReviewStateChanged);
+#endif
                 }
-
+#if !MEDIAMATH_TESTS
                 Enqueue(NotifyReviewStateChanged);
+#endif
             },
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
@@ -5501,11 +5548,25 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 #endif
     }
 
-    private static Task EnqueueAndWaitAsync(Action action)
+    private Task EnqueueAndWaitAsync(Action action)
     {
 #if MEDIAMATH_TESTS
-        action();
-        return Task.CompletedTask;
+        // Like DispatcherQueue, never run UI work on the worker that finished the read.
+        var completion = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        PostToTestUi(() =>
+        {
+            try
+            {
+                action();
+                completion.SetResult();
+            }
+            catch (Exception ex)
+            {
+                completion.SetException(ex);
+            }
+        });
+        return completion.Task;
 #else
         var completion = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously);
@@ -5529,6 +5590,17 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         return completion.Task;
 #endif
     }
+
+#if MEDIAMATH_TESTS
+    private void PostToTestUi(Action action)
+    {
+        lock (_conflictComparisonTaskGate)
+        {
+            _testUiWork.Enqueue(action);
+            _testUiWorkQueued.TrySetResult();
+        }
+    }
+#endif
 
     private sealed class SynchronousProgress<T>(Action<T> report) : IProgress<T>
     {
