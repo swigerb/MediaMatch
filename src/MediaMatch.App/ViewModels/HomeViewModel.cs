@@ -3830,7 +3830,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 errors[item.OriginalPath] =
                     $"Reviewed replacement destination is missing or lacks safety evidence: {item.NewPath}";
             else if (!TryValidateDestination(
-                plan.OutputRoot,
+                plan.RootFor(item),
                 item.NewPath!,
                 out var error))
                 errors[item.OriginalPath] = error;
@@ -4276,9 +4276,11 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
             if (canTrustCompletedItems && successfulResults.Count > 0)
             {
+                var firstCompleted = approvedPlan.Items.FirstOrDefault(item =>
+                    PathsReferToSameLocation(item.OriginalPath, successfulResults[0].FilePath));
                 SetCompletedBatch(
                     approvedPlan.Id,
-                    approvedPlan.OutputRoot,
+                    firstCompleted is null ? approvedPlan.OutputRoot : approvedPlan.RootFor(firstCompleted),
                     successfulResults.Count,
                     _undoService is not null);
                 PreserveSourceSelectionIntent();
@@ -5048,14 +5050,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         bool ApplySeriesChoice);
 
     private sealed record PreviewConfiguration(
-        IReadOnlyDictionary<string, string> Patterns, string OutputRoot, bool InPlace)
+        IReadOnlyDictionary<string, string> Patterns, RenameDestinations Destinations)
     {
-        public string RootFor(string path) => InPlace ? SourceFolder(path) : OutputRoot;
+        public string OutputRoot => Destinations.OutputRoot;
+
+        public string RootFor(string path) => Destinations.RootFor(path);
 
         public FileOrganizationResult ResolveDestination(FileOrganizationResult preview) =>
-            InPlace
-                ? RenamePlanDestinationNormalizer.NormalizeInPlace(OutputRoot, preview)
-                : preview;
+            Destinations.Resolve(preview);
     }
 
     private static string SourceFolder(string path) =>
@@ -5072,11 +5074,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             : await _settingsRepository.LoadAsync();
         ct.ThrowIfCancellationRequested();
         var plan = _workflowSettings.Plan(settings, filePaths, new(preset));
-        var (root, inPlace) = plan.RequireSingleDestination();
         var patterns = plan.Targets.ToDictionary(
             pair => pair.Key, pair => pair.Value.Pattern,
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        return new PreviewConfiguration(patterns, root, inPlace);
+        return new PreviewConfiguration(patterns, plan.CreateDestinations());
     }
     private void UpdateStatusMessage()
     {

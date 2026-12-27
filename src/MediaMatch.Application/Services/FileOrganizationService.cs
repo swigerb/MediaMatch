@@ -168,7 +168,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
                     }
 
                     if (!DestinationPathSafety.TryValidateDestination(
-                        plan.OutputRoot, item.NewPath, out var pathError))
+                        plan.RootFor(item), item.NewPath, out var pathError))
                         throw new IOException(pathError);
                     if (_fileSystem.DirectoryExists(item.NewPath))
                     {
@@ -258,7 +258,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
                         item.OriginalPath,
                         item.NewPath,
                         plan.Action,
-                        plan.OutputRoot,
+                        plan.RootFor(item),
                         createdDirectories,
                         entryId,
                         replacement,
@@ -478,7 +478,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
                     return (item, error: string.Empty);
 
                 if (!DestinationPathSafety.TryValidateDestination(
-                    plan.OutputRoot, item.NewPath, out var error))
+                    plan.RootFor(item), item.NewPath, out var error))
                     return (item, error);
 
                 var conflictingSource = plan.Items.FirstOrDefault(candidate =>

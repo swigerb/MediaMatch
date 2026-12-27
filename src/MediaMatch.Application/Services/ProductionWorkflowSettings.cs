@@ -38,8 +38,7 @@ public sealed class ProductionWorkflowSettings : IRenameRequestPlanner
                 !string.IsNullOrWhiteSpace(format) ? format : null,
                 options.Preset, type);
             var root = options.OutputRoot ?? (movie ? options.MovieOutputRoot : options.EpisodeOutputRoot);
-            var explicitOutput = !string.IsNullOrWhiteSpace(root);
-            if (!explicitOutput)
+            if (string.IsNullOrWhiteSpace(root))
                 root = options.Preset?.OutputFolder;
             if (string.IsNullOrWhiteSpace(root) && options.Preset?.InPlace != true)
                 root = movie ? settings.OutputFolders.MoviesRoot : settings.OutputFolders.SeriesRoot;
@@ -53,7 +52,7 @@ public sealed class ProductionWorkflowSettings : IRenameRequestPlanner
                     : Path.GetFullPath(root!, directory);
                 if (!inPlace && File.Exists(output))
                     throw new InvalidOperationException($"Output path is a file: {output}");
-                targets[file] = new RenameTarget(type, pattern, Path.TrimEndingDirectorySeparator(output), inPlace, explicitOutput);
+                targets[file] = new RenameTarget(type, pattern, Path.TrimEndingDirectorySeparator(output), inPlace);
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
             {

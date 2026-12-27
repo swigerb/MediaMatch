@@ -254,7 +254,8 @@ public static class CompanionPlanBuilder
                     [.. primary.Warnings],
                     Success: true,
                     primary.Identity,
-                    UnitId: unitId);
+                    UnitId: unitId,
+                    OutputRoot: primary.OutputRoot);
                 var existingIndex = IndexOfSource(items, companion, comparer);
                 if (existingIndex >= 0)
                     items[existingIndex] = companionItem;

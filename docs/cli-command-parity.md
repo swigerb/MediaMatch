@@ -246,6 +246,11 @@ movie/episode directory or preset output folder remains authoritative and
 preserves the generated directory structure. Supplying an explicit root is
 therefore the way to request organization into folders.
 
+Movies, episodes and anime can share one batch even when their output roots
+differ. Every item keeps its own root and pattern, must stay inside that root,
+and the whole batch is one plan that rolls back and undoes together. When only
+one of the roots is configured, the other media type stays beside its source.
+
 Media Match checks each companion's own destination. For example, if
 `Movie.mkv` already exists but `Movie.en.srt` doesn't, only the video reports
 an occupied path. The GUI blocks the pair until you resolve the conflict.

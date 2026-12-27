@@ -397,7 +397,7 @@ internal sealed class RenameCommand
         }
 
         FileOrganizationPlan plan;
-        bool inPlace;
+        RenameDestinations destinations;
         try
         {
             var mediaType = MatchCommand.TryParseMediaTypeOverride(settings.MediaTypeOverride, out var requested)
@@ -405,13 +405,12 @@ internal sealed class RenameCommand
             var requestPlan = _planner.Plan(_appSettings, files, new(
                 preset, mediaType, settings.Pattern, settings.MovieFormat, settings.EpisodeFormat,
                 settings.Output, settings.MovieOutput, settings.EpisodeOutput));
-            var destination = requestPlan.RequireSingleDestination();
-            inPlace = destination.InPlace;
+            destinations = requestPlan.CreateDestinations();
             plan = await BuildPreviewPlanAsync(
                 files,
                 settings,
                 requestPlan,
-                destination.OutputRoot,
+                destinations.OutputRoot,
                 action,
                 cancellationToken).ConfigureAwait(false);
         }
@@ -419,14 +418,14 @@ internal sealed class RenameCommand
         {
             return WriteUsageError(isJson, ex.Message);
         }
-        plan = RenamePlanDestinationNormalizer.ExpandReviewedUnits(plan, inPlace);
+        plan = CompanionPlanBuilder.Expand(destinations.Resolve(plan), includeSubtitles: true, includeSidecars: true);
         plan = RenamePathTransformer.Apply(
             plan,
             new RenamePathTransformOptions(
                 settings.Lowercase,
                 settings.Scene,
                 settings.ReplacementsAfter));
-        plan = RenamePlanDestinationNormalizer.Normalize(plan, inPlace);
+        plan = destinations.Resolve(plan);
         var providerErrors = failureScope?.Failures
             .Select(failure => failure.Message)
             .ToArray() ?? [];
@@ -547,6 +546,7 @@ internal sealed class RenameCommand
                 var target = requestPlan.Targets[file];
                 var selection = settings.CreateSelection(target.MediaType);
                 var pattern = target.Pattern;
+                var targetRoot = target.OutputRoot;
                 if (selection is not null)
                 {
                     var selected = await ParsedMetadataRenamePreviewInvoker
@@ -554,7 +554,7 @@ internal sealed class RenameCommand
                             _previewService,
                             file,
                             pattern,
-                            outputRoot,
+                            targetRoot,
                             CreateMatchingOptions(settings, selection),
                             cancellationToken)
                         .ConfigureAwait(false);
@@ -577,7 +577,7 @@ internal sealed class RenameCommand
                                     _previewService,
                                     file,
                                     pattern,
-                                    outputRoot,
+                                    targetRoot,
                                     CreateMatchingOptions(settings, candidate),
                                     cancellationToken)
                                 .ConfigureAwait(false);
@@ -601,7 +601,7 @@ internal sealed class RenameCommand
                         _previewService,
                         new[] { file },
                         pattern,
-                        outputRoot,
+                        targetRoot,
                         action,
                         CreateMatchingOptions(settings),
                         cancellationToken)
@@ -618,14 +618,13 @@ internal sealed class RenameCommand
 
         var plans = new List<FileOrganizationPlan>();
         foreach (var group in files.GroupBy(
-                     file => requestPlan.Targets[file].Pattern,
-                     StringComparer.Ordinal))
+                     file => (requestPlan.Targets[file].Pattern, requestPlan.Targets[file].OutputRoot)))
         {
             var previewPlan = await ParsedMetadataRenamePreviewInvoker.PreviewPlanAsync(
                 _previewService,
                 group.ToList(),
-                group.Key,
-                outputRoot,
+                group.Key.Pattern,
+                group.Key.OutputRoot,
                 action,
                 CreateMatchingOptions(settings),
                 cancellationToken).ConfigureAwait(false);
@@ -655,8 +654,8 @@ internal sealed class RenameCommand
                         .PreviewSelectedAsync(
                             _previewService,
                             item.OriginalPath,
-                            group.Key,
-                            outputRoot,
+                            group.Key.Pattern,
+                            group.Key.OutputRoot,
                             CreateMatchingOptions(settings, candidate),
                             cancellationToken)
                         .ConfigureAwait(false));
@@ -870,11 +869,15 @@ internal sealed class RenameCommand
         IReadOnlyList<RenameExecutionResult> results,
         bool applied)
     {
+        var outputRoots = string.Join(", ", results
+            .Select(result => result.Organization.OutputRoot ?? outputRoot)
+            .DefaultIfEmpty(outputRoot)
+            .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal));
         AnsiConsole.MarkupLine(
             $"[bold]Reviewed plan[/] [blue]{Markup.Escape(planId.ToString())}[/]");
         AnsiConsole.MarkupLine(
             $"Action: [yellow]{Markup.Escape(action.ToString())}[/] " +
-            $"Output: [yellow]{Markup.Escape(outputRoot)}[/] " +
+            $"Output: [yellow]{Markup.Escape(outputRoots)}[/] " +
             $"State: [yellow]{(applied ? "applied" : "preview")}[/]");
         RenderTable(results, dryRun: !applied);
     }

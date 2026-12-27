@@ -605,26 +605,25 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             context.WorkingDirectory,
             ct,
             settings);
-        var plans = await BuildPreviewPlansAsync(request, context, settings, files, ct);
-        foreach (var plan in plans)
-            await WritePlanAsync(writer, plan.Items, ct);
+        var plan = await BuildPreviewPlanAsync(request, context, settings, files, ct);
+        var items = plan?.Items ?? [];
+        await WritePlanAsync(writer, items, ct);
 
-        var items = plans.SelectMany(plan => plan.Items).ToArray();
         if (request.SavePlanPath is not null)
         {
-            if (plans.Count != 1)
+            if (plan is null)
                 return CommandExecutionResult.Failure(
                     request.Command,
-                    "Saving one reviewed plan requires one output root; split per-media output roots into separate commands.",
+                    "No media files found; no plan was saved.",
                     MediaMatchExitCodes.UsageOrConfiguration);
 
             var savePath = Resolve(context.WorkingDirectory, request.SavePlanPath);
-            await _reviewedPlans.SaveAsync(plans[0], savePath, ct).ConfigureAwait(false);
-            await AuditRenameAsync(writer, plans[0].Id, plans[0].Action, RenameAuditEvents.Plan, items, 0);
+            await _reviewedPlans.SaveAsync(plan, savePath, ct).ConfigureAwait(false);
+            await AuditRenameAsync(writer, plan.Id, plan.Action, RenameAuditEvents.Plan, items, 0);
             return CommandExecutionResult.SuccessWithItems(
                 request.Command,
                 CreatePlanResult(
-                    plans[0],
+                    plan,
                     items,
                     dryRun: true,
                     applied: false,
@@ -636,7 +635,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             return CommandExecutionResult.SuccessWithItems(
                 request.Command,
                 CreateRenameItems(items, dryRun: true),
-                $"Dry run completed for {items.Length} item(s); no files changed.");
+                $"Dry run completed for {items.Count} item(s); no files changed.");
 
         return CommandExecutionResult.Failure(
             request.Command,
@@ -1057,7 +1056,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             });
     }
 
-    private async Task<IReadOnlyList<FileOrganizationPlan>> BuildPreviewPlansAsync(
+    private async Task<FileOrganizationPlan?> BuildPreviewPlanAsync(
         RenameRequest request,
         CommandExecutionContext context,
         AppSettings settings,
@@ -1065,7 +1064,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         CancellationToken ct)
     {
         if (files.Count == 0)
-            return Array.Empty<FileOrganizationPlan>();
+            return null;
 
         var requestPlan = _workflowSettings.Plan(settings, files, new(
             ProductionWorkflowSettings.FindPreset(settings, request.Preset),
@@ -1076,27 +1075,22 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         var groups = files.GroupBy(file =>
         {
             var target = requestPlan.Targets[file];
-            return new PreviewGroup(target.OutputRoot, target.Pattern, target.InPlace);
-        }).ToArray();
-        string? commonRoot = null;
-        if (request.SavePlanPath is not null || groups.All(group => group.Key.InPlace))
+            return (target.OutputRoot, target.Pattern);
+        });
+        RenameDestinations destinations;
+        try
         {
-            try
-            {
-                commonRoot = requestPlan.RequireSingleDestination().OutputRoot;
-            }
-            catch (InvalidOperationException ex)
-            {
-                throw new ReviewedPlanValidationException(
-                    $"{ex.Message} Saving one reviewed plan requires one output root.", ex);
-            }
+            destinations = requestPlan.CreateDestinations();
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new ReviewedPlanValidationException(ex.Message, ex);
         }
 
-        var plans = new List<FileOrganizationPlan>(groups.Length);
+        var results = new List<FileOrganizationResult>(files.Count);
         foreach (var group in groups)
         {
             ct.ThrowIfCancellationRequested();
-            var results = new List<FileOrganizationResult>();
             foreach (var file in group)
             {
                 var selection = ProviderSelectionConverter.Convert(
@@ -1199,29 +1193,19 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                     }
                 }
             }
-
-            var plan = RenamePlanDestinationNormalizer.ExpandReviewedUnits(
-                new FileOrganizationPlan(Guid.NewGuid(), group.Key.OutputRoot, request.Action, results),
-                group.Key.InPlace);
-            var transformed = RenamePathTransformer.Apply(
-                plan,
-                new RenamePathTransformOptions(
-                    request.Lowercase,
-                    request.Scene,
-                    request.ReplacementsAfter));
-            plans.Add(RenamePlanDestinationNormalizer.Normalize(
-                transformed,
-                group.Key.InPlace));
         }
 
-        if (commonRoot is null || plans.Count == 1)
-            return plans;
-
-        return new[]
-        {
-            new FileOrganizationPlan(
-                Guid.NewGuid(), commonRoot, request.Action, plans.SelectMany(plan => plan.Items).ToArray())
-        };
+        var plan = CompanionPlanBuilder.Expand(
+            destinations.Resolve(new FileOrganizationPlan(
+                Guid.NewGuid(), destinations.OutputRoot, request.Action, results)),
+            includeSubtitles: true,
+            includeSidecars: true);
+        return destinations.Resolve(RenamePathTransformer.Apply(
+            plan,
+            new RenamePathTransformOptions(
+                request.Lowercase,
+                request.Scene,
+                request.ReplacementsAfter)));
     }
 
     private static MatchingOptions CreateMatchingOptions(
@@ -1440,11 +1424,6 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
 #else
     private static bool IsNativeApplyEnabled => true;
 #endif
-
-    private sealed record PreviewGroup(
-        string OutputRoot,
-        string Pattern,
-        bool InPlace);
 
 }
 

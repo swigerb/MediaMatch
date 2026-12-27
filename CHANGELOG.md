@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Name files that hold several episodes with the full range and every title, such as `S01E01-E03 - Pilot & Cat's in the Bag & ...`. A file whose episodes aren't one consecutive range in a season stays unmatched instead of being named as a single episode.
 - Add the pattern tokens `{tmdbid}`, `{imdbid}`, `{tvdbid}`, `{tvmazeid}`, `{vf}`, `{vc}`, `{ac}`, `{channels}` and `{edition}` to the app and the CLI. An ID that the provider didn't supply is left out together with its label, so `[tvdbid-{tvdbid}]` never leaves an empty tag.
+- Rename movies, TV episodes and anime together when they have different library folders. Each file goes to its own folder with its own pattern, in one reviewed plan that is applied and undone as a whole, in the app and the CLI. Before, a mixed batch was refused.
 
 ## [1.1.3](docs/releases/windows-1.1.3.md)
 

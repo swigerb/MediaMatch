@@ -55,7 +55,7 @@ public static class RenamePathTransformer
         }
 
         var items = plan.Items
-            .Select(item => Transform(plan.OutputRoot, item, options))
+            .Select(item => Transform(plan.RootFor(item), item, options))
             .ToArray();
         return new FileOrganizationPlan(
             plan.Id,
@@ -137,7 +137,8 @@ public static class RenamePathTransformer
                 Success: false,
                 item.Identity,
                 item.Candidates,
-                item.UnitId);
+                item.UnitId,
+                OutputRoot: item.OutputRoot);
         }
 
         return item with { NewPath = safeDestination };

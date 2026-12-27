@@ -29,6 +29,7 @@ public sealed class HomeRenameOwnershipTests : IDisposable
     private TaskCompletionSource? _matchGate;
     private TaskCompletionSource? _episodeGate;
     private TaskCompletionSource? _batchGate;
+    private string? _moviesRoot;
     private bool _ambiguous;
     private int _navigations;
 
@@ -48,7 +49,7 @@ public sealed class HomeRenameOwnershipTests : IDisposable
                     await gate.Task;
                 return new AppSettings
                 {
-                    OutputFolders = new OutputFolderSettings { MoviesRoot = _root, SeriesRoot = _root }
+                    OutputFolders = new OutputFolderSettings { MoviesRoot = _moviesRoot ?? _root, SeriesRoot = _root }
                 };
             });
         var preview = new Mock<IRenamePreviewService>();
@@ -102,6 +103,30 @@ public sealed class HomeRenameOwnershipTests : IDisposable
         _home.AddFiles([_a]);
         _home.SetOriginalFilesSelected(true);
         _handoff = new RenamePanelHandoff(_home, () => _navigations++);
+    }
+
+    [Fact]
+    public async Task Apply_MoviesAndEpisodesWithDifferentRoots_RunsOnePlanWithARootPerItem()
+    {
+        _moviesRoot = Path.Combine(_root, "movies");
+        var movie = Path.Combine(_root, "source", "Inception.2010.mkv");
+        File.WriteAllText(movie, "movie");
+        _home.AddFiles([movie]);
+        _home.SetOriginalFilesSelected(true);
+
+        await _home.MatchCommand.ExecuteAsync(null);
+        foreach (var row in _home.PairedReviewRows)
+            row.IsReviewSelected = true;
+        await _home.RenameCommand.ExecuteAsync(null);
+
+        var plan = _executions.Should().ContainSingle().Subject;
+        plan.Items.Should().HaveCount(2);
+        foreach (var item in plan.Items)
+        {
+            var root = item.OriginalPath == movie ? _moviesRoot : _root;
+            plan.RootFor(item).Should().Be(root);
+            Path.GetDirectoryName(item.NewPath).Should().Be(root);
+        }
     }
 
     [Theory]
