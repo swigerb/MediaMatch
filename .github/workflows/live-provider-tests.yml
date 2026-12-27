@@ -3,7 +3,7 @@ name: Live provider tests
 on:
   workflow_dispatch:
   pull_request:
-    branches: [master]
+    branches: [main, dev]
     paths:
       - 'src/MediaMatch.Infrastructure/Providers/OpenSubtitlesProvider.cs'
       - 'src/MediaMatch.Infrastructure/Providers/Omdb*.cs'

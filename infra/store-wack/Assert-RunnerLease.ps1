@@ -4,8 +4,8 @@ $ErrorActionPreference = 'Stop'
 try {
     $lease = Get-Content -LiteralPath (Join-Path $env:ProgramData 'MediaMatch\Qualification\runner-lease.json') -Raw |
         ConvertFrom-Json
-    if ($env:GITHUB_WORKFLOW_REF -cne 'swigerb/MediaMatch/.github/workflows/store-qualification.yml@refs/heads/master' -or
-        $env:GITHUB_REPOSITORY -cne 'swigerb/MediaMatch' -or $env:GITHUB_REF -cne 'refs/heads/master' -or
+    if ($env:GITHUB_WORKFLOW_REF -cne 'swigerb/MediaMatch/.github/workflows/store-qualification.yml@refs/heads/main' -or
+        $env:GITHUB_REPOSITORY -cne 'swigerb/MediaMatch' -or $env:GITHUB_REF -cne 'refs/heads/main' -or
         $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $lease.sha -cnotmatch '\A[0-9a-f]{40}\z' -or
         $lease.sha -cne $env:GITHUB_SHA -or $lease.job -cnotin @('package','x64','arm64','qualify') -or
         $lease.job -cne $env:GITHUB_JOB -or [string]$lease.runId -notmatch '\A[1-9][0-9]*\z' -or

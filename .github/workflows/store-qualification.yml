@@ -18,15 +18,15 @@ jobs:
   preflight:
     runs-on: ubuntu-latest
     steps:
-      - name: Require current integrated master
+      - name: Require current integrated main
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = swigerb/MediaMatch
-          test "$GITHUB_REF" = refs/heads/master
-          test "$GITHUB_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq .object.sha)"
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
 
   package:
     name: Build integrated Store upload

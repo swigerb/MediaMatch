@@ -159,7 +159,7 @@ provide an explicit unique build-run identifier. The source manifest remains
 a placeholder. Each reserved build generates its
 own manifest from the supplied inputs, compiles both architectures, bundles
 them, and verifies the hashes of the embedded packages and bundle. The manual
-`store-qualification.yml` workflow builds from integrated `master`, runs installed WACK
+`store-qualification.yml` workflow builds from integrated `main`, runs installed WACK
 on native x64 and ARM64, and promotes only the verified original upload to a private
 handoff. See the [release gate](store-qualification.md#release-gate). A local build
 is not release evidence. No signing material, native reports or packages are uploaded

@@ -14,7 +14,7 @@ This project uses Squad. Run `claude --agent squad --mcp-config .mcp.json` (inte
 
 These rules win over the Squad block above, `.claude/agents/squad.md` and the Squad skills.
 
-- **Branches:** `dev` and `master` are the only long-lived branches. Start work from `dev` and open pull requests against `dev`; a pull request from `dev` to `master` then ships it. Merge that one with a merge commit, not a squash, so the two branches keep a shared history. Releases run from `master` only. Do not create the `insiders`, `preview` or `main` branches that Squad's `git-workflow` skill describes.
+- **Branches:** `dev` and `main` are the only long-lived branches. Start work from `dev` and open pull requests against `dev`; a pull request from `dev` to `main` then ships it. Merge that one with a merge commit, not a squash, so the two branches keep a shared history. Releases run from `main` only. Do not create the `insiders` or `preview` branches that Squad's `git-workflow` skill describes.
 - **Member models:** when you spawn a member, omit `model` so the member's own `.claude/agents/<member>.md` model applies, unless the user names a model for that spawn. The models in `.squad/config.json` are for GitHub Copilot. Do not pass the session model to members.
 - **Keep Copilot working:** do not change `.squad/config.json` models, `.github/agents/`, `.github/skills/` or `.github/hooks/` to suit Claude.
 - **UX review:** Kobayashi reviews only when swigerb asks for it. The XAML audit hook runs in Copilot only, so rely on the `ux-audit` pull request check for UI changes made here.

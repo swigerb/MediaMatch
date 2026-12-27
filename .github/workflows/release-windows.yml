@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Full commit SHA to package; if supplied, it must equal the dispatched master SHA
+        description: Full commit SHA to package; if supplied, it must equal the dispatched main SHA
         required: false
         type: string
         default: ''
@@ -46,13 +46,13 @@ env:
 jobs:
   release:
     name: Build and verify Windows candidate
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     permissions:
       contents: write
       actions: read
     steps:
-      - name: Checkout exact dispatched master source
+      - name: Checkout exact dispatched main source
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           ref: ${{ github.sha }}
@@ -81,7 +81,7 @@ jobs:
             }
             $sourceSha = $env:SOURCE_SHA_INPUT
             if ($sourceSha.ToLowerInvariant() -ne $env:DISPATCHED_SHA.ToLowerInvariant()) {
-              throw 'source_sha must exactly equal the dispatched master SHA.'
+              throw 'source_sha must exactly equal the dispatched main SHA.'
             }
           }
           $sourceSha = $sourceSha.ToLowerInvariant()
