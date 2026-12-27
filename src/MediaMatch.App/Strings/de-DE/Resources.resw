@@ -2934,6 +2934,12 @@
   <data name="HomeSourceConflict" xml:space="preserve">
     <value>Das Ziel steht mit einer anderen Quelle in Konflikt: {0}</value>
   </data>
+  <data name="HomeSuggestFilename" xml:space="preserve">
+    <value>Verfügbaren Namen vorschlagen</value>
+  </data>
+  <data name="HomeSuggestFilenameHint" xml:space="preserve">
+    <value>Trägt den nächsten freien nummerierten Namen ein. Erst „Aktualisieren“ übernimmt ihn.</value>
+  </data>
   <data name="HomeSupportedActionHint" xml:space="preserve">
     <value>Wählen Sie eine unterstützte Dateiaktion.</value>
   </data>
@@ -3014,6 +3020,12 @@
   </data>
   <data name="HomeWaitingForSelection" xml:space="preserve">
     <value>Warten auf die Auswahl eines Treffers für {0}...</value>
+  </data>
+  <data name="HomeWaitingHint" xml:space="preserve">
+    <value>Wählen Sie im geöffneten Dialog einen Treffer aus, oder brechen Sie ab, um später zu entscheiden.</value>
+  </data>
+  <data name="HomeWaitingTitle" xml:space="preserve">
+    <value>Warten auf Ihre Trefferauswahl…</value>
   </data>
   <data name="HomeWelcomeBYOK" xml:space="preserve">
     <value>TVmaze, Wikidata, AniList und Jikan funktionieren ohne Schlüssel. Für eine größere Abdeckung können Sie in den Einstellungen eigene API-Schlüssel (BYOK) hinzufügen.</value>

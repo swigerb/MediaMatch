@@ -2934,6 +2934,12 @@
   <data name="HomeSourceConflict" xml:space="preserve">
     <value>El destino entra en conflicto con otro origen: {0}</value>
   </data>
+  <data name="HomeSuggestFilename" xml:space="preserve">
+    <value>Sugerir un nombre disponible</value>
+  </data>
+  <data name="HomeSuggestFilenameHint" xml:space="preserve">
+    <value>Escribe el siguiente nombre numerado libre. No cambia nada hasta que elijas Actualizar.</value>
+  </data>
   <data name="HomeSupportedActionHint" xml:space="preserve">
     <value>Elige una acción de archivo compatible.</value>
   </data>
@@ -3014,6 +3020,12 @@
   </data>
   <data name="HomeWaitingForSelection" xml:space="preserve">
     <value>Esperando la selección de una coincidencia para {0}...</value>
+  </data>
+  <data name="HomeWaitingHint" xml:space="preserve">
+    <value>Elige una coincidencia en el cuadro de diálogo abierto o cancela para decidir más tarde.</value>
+  </data>
+  <data name="HomeWaitingTitle" xml:space="preserve">
+    <value>Esperando tu selección de coincidencia…</value>
   </data>
   <data name="HomeWelcomeBYOK" xml:space="preserve">
     <value>TVmaze, Wikidata, AniList y Jikan funcionan sin claves. Para ampliar la cobertura, puedes añadir tus propias claves de API (BYOK) en Configuración.</value>

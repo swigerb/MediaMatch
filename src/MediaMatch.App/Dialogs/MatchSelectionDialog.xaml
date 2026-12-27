@@ -81,17 +81,26 @@
                 AutomationProperties.AutomationId="ManualTitleSearchStatus" />
         </Grid>
 
+        <!-- The dialog is the only scroller, so tall cards at 200% text are never trapped in a nested one. -->
         <ListView
             x:Uid="MatchSelectionDialogSuggestionsList"
             x:Name="SuggestionsList"
             AutomationProperties.Name="Match suggestions"
             AutomationProperties.AutomationId="MatchSuggestionsList"
-            MaxHeight="260"
+            HorizontalContentAlignment="Stretch"
+            ScrollViewer.HorizontalScrollMode="Disabled"
+            ScrollViewer.VerticalScrollBarVisibility="Disabled"
+            ScrollViewer.VerticalScrollMode="Disabled"
             ItemsSource="{x:Bind ViewModel.Suggestions, Mode=OneWay}"
             SelectionChanged="SuggestionsList_SelectionChanged"
             PreviewKeyDown="SuggestionsList_PreviewKeyDown"
             DoubleTapped="SuggestionsList_DoubleTapped"
             SelectionMode="Single">
+            <ListView.ItemContainerStyle>
+                <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                </Style>
+            </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:MatchSuggestionItem">
                     <Grid
@@ -133,23 +142,24 @@
                             <TextBlock
                                 FontWeight="SemiBold"
                                 Text="{x:Bind Title, Mode=OneTime}"
-                                TextWrapping="WrapWholeWords" />
+                                TextWrapping="Wrap" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Text="{x:Bind DetailsText, Mode=OneTime}"
-                                TextWrapping="WrapWholeWords"
+                                TextWrapping="Wrap"
                                 Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibility(HasDetails), Mode=OneTime}" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Text="{x:Bind EpisodeTitle, Mode=OneTime}"
-                                TextWrapping="WrapWholeWords"
+                                TextWrapping="Wrap"
                                 Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibility(HasEpisodeTitle), Mode=OneTime}" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Style="{StaticResource CaptionTextBlockStyle}"
-                                Text="{x:Bind ProviderName, Mode=OneTime}" />
+                                Text="{x:Bind ProviderName, Mode=OneTime}"
+                                TextWrapping="Wrap" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 MaxLines="2"
@@ -161,7 +171,7 @@
                         <!-- Confidence -->
                         <StackPanel
                             Grid.Column="2"
-                            Width="72"
+                            MinWidth="56"
                             Spacing="4"
                             VerticalAlignment="Center"
                             Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibility(ShowConfidence), Mode=OneTime}">
@@ -184,7 +194,13 @@
             IsChecked="{x:Bind ViewModel.ApplySeriesChoice, Mode=TwoWay}"
             Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibility(ViewModel.CanApplySeriesChoice), Mode=OneWay}"
             AutomationProperties.Name="Apply this series choice to all matching files in this batch"
-            AutomationProperties.AutomationId="ApplySeriesChoiceToBatch" />
+            AutomationProperties.AutomationId="ApplySeriesChoiceToBatch">
+            <CheckBox.ContentTemplate>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                </DataTemplate>
+            </CheckBox.ContentTemplate>
+        </CheckBox>
 
         <Expander
             x:Name="ProviderIdOverride"

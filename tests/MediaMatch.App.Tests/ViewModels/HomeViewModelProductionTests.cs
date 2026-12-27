@@ -3485,6 +3485,9 @@ public sealed class HomeViewModelProductionTests
             var chooserLabels = new List<string>();
             vm.MatchDialogPresenter = dialog =>
             {
+                vm.IsAwaitingMatchSelection.Should().BeTrue();
+                vm.WorkflowStepTitle.Should().Be("Waiting for your match selection…",
+                    "every prompt, including the second one of a batch, must replace Working");
                 prompts.Add(vm.StatusMessage);
                 chooserLabels.Add(dialog.FileName);
                 return Task.FromResult<MatchSelection?>(null);
@@ -3516,6 +3519,16 @@ public sealed class HomeViewModelProductionTests
                 "the dialog's visible Matches for label must identify the source on both automatic and manual review");
             vm.CanApplyRenames.Should().BeFalse();
             vm.WorkflowStepTitle.Should().Be("2 files need a match");
+            vm.MatchDialogPresenter = _ => throw new InvalidOperationException("The dialog could not open.");
+            await vm.ChooseMatchCommand.ExecuteAsync(vm.PairedReviewRows[0].Review);
+            vm.IsAwaitingMatchSelection.Should().BeFalse("a failed dialog must not leave the page waiting");
+            vm.WorkflowStepTitle.Should().Be("2 files need a match");
+            vm.StatusMessage.Should().Contain("The dialog could not open.");
+            vm.MatchDialogPresenter = dialog =>
+            {
+                chooserLabels.Add(dialog.FileName);
+                return Task.FromResult<MatchSelection?>(null);
+            };
             vm.RemoveSelectedCommand.Execute(vm.PairedReviewRows[1].Key);
             var remaining = vm.PairedReviewRows.Single();
             remaining.SourceAutomationName.Should().NotContain(first);
@@ -3981,6 +3994,12 @@ public sealed class HomeViewModelProductionTests
             subtitleRow.PreviewDestination.Should().Be(occupiedRename);
             subtitleRow.DisplayPreviewWarning.Should().Be($"Destination already exists: {occupiedRename}");
             videoRow.DisplayPreviewWarning.Should().Be("The reviewed unit has a destination conflict.");
+
+            // Only the subtitle collides, yet the shared name must clear the whole unit.
+            vm.SuggestAvailableDestinationFileName(videoRow, "Barry - S01E01.mkv").Should().Be("Barry - S01E01 (1).mkv");
+            vm.SuggestAvailableDestinationFileName(videoRow, "Barry - S01E01 (free).mkv").Should().BeNull();
+            vm.SuggestAvailableDestinationFileName(videoRow, "Barry: S01E01?.mkv/").Should().BeNull();
+            videoRow.NewFileName.Should().Be("Barry - S01E01 (taken).mkv", "a suggestion must not apply itself");
 
             suffix = " (new)";
             await vm.EditDestinationFileNameCommand.ExecuteAsync(subtitleRow);

@@ -2934,6 +2934,12 @@
   <data name="HomeSourceConflict" xml:space="preserve">
     <value>保存先が別の元ファイルと競合しています: {0}</value>
   </data>
+  <data name="HomeSuggestFilename" xml:space="preserve">
+    <value>使用可能な名前を提案</value>
+  </data>
+  <data name="HomeSuggestFilenameHint" xml:space="preserve">
+    <value>次に空いている番号付きの名前を入力します。［更新］を選ぶまで何も変更されません。</value>
+  </data>
   <data name="HomeSupportedActionHint" xml:space="preserve">
     <value>サポートされているファイル操作を選択してください。</value>
   </data>
@@ -3014,6 +3020,12 @@
   </data>
   <data name="HomeWaitingForSelection" xml:space="preserve">
     <value>{0} の照合結果の選択を待機中...</value>
+  </data>
+  <data name="HomeWaitingHint" xml:space="preserve">
+    <value>開いているダイアログで照合結果を選択するか、キャンセルして後で決めてください。</value>
+  </data>
+  <data name="HomeWaitingTitle" xml:space="preserve">
+    <value>照合結果の選択を待っています…</value>
   </data>
   <data name="HomeWelcomeBYOK" xml:space="preserve">
     <value>TVmaze、Wikidata、AniList、Jikan はキーなしで利用できます。検索範囲を広げるには、設定で独自の API キー（BYOK）を追加してください。</value>

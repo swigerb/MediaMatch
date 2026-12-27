@@ -242,8 +242,13 @@ public static class HomeWorkflowState
         bool hasExplicitSourceSelection = false,
         int alreadyOrganizedCount = 0,
         int matchChoiceCount = 0,
-        string? applyScopeSummary = null)
+        string? applyScopeSummary = null,
+        bool isAwaitingMatchSelection = false)
     {
+        // The open dialog owns the next step, so the page behind it must not claim to be working.
+        if (isAwaitingMatchSelection)
+            return (UiText.Get("HomeWaitingTitle"), UiText.Get("HomeWaitingHint"));
+
         if (isProcessing)
             return (UiText.Get("HomeWorkingTitle"), UiText.Get("HomeWorkingHint"));
 
@@ -617,6 +622,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             LastCancelledMatchPath = null;
         if (previous?.Kind == Work.Conflict)
             BatchProgress.IsRunning = false;
+        SetMatchPrompt(null);
         IsProcessing = true;
         if (previous?.IsPreview == true && !operation.IsPreview)
             NotifyInputAvailabilityChanged(); // Ownership changed without a busy edge.
@@ -897,6 +903,22 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// <summary>Gets or sets a value indicating whether a batch operation is in progress.</summary>
     [ObservableProperty]
     public partial bool IsProcessing { get; set; }
+
+    /// <summary>Gets whether an open Review match dialog owns the next step.</summary>
+    public bool IsAwaitingMatchSelection => _matchPrompt is not null;
+
+    private object? _matchPrompt;
+
+    private void SetMatchPrompt(object? prompt)
+    {
+        if (ReferenceEquals(_matchPrompt, prompt))
+            return;
+        _matchPrompt = prompt;
+        OnPropertyChanged(nameof(IsAwaitingMatchSelection));
+        OnPropertyChanged(nameof(WorkflowStepTitle));
+        OnPropertyChanged(nameof(CompactWorkflowTitle));
+        OnPropertyChanged(nameof(WorkflowGuidance));
+    }
 
     /// <summary>Gets or sets a value indicating whether the folder scan is in progress.</summary>
     [ObservableProperty]
@@ -1313,7 +1335,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         CanMatchFiles,
         _hasExplicitSourceSelection && OriginalFiles.Any(file => !file.IsSelected),
         MatchedFiles.Count(file => file.IsAlreadyOrganized),
-        MatchChoiceCount).Title;
+        MatchChoiceCount,
+        isAwaitingMatchSelection: IsAwaitingMatchSelection).Title;
 
     /// <summary>Gets inline guidance for the next workflow action.</summary>
     public string WorkflowGuidance => HomeWorkflowState.GetGuidance(
@@ -1331,7 +1354,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             _hasExplicitSourceSelection && OriginalFiles.Any(file => !file.IsSelected),
         alreadyOrganizedCount: MatchedFiles.Count(file => file.IsAlreadyOrganized),
         matchChoiceCount: MatchChoiceCount,
-        applyScopeSummary: HasReviewRows ? ApplyScopeSummary : null).Message;
+        applyScopeSummary: HasReviewRows ? ApplyScopeSummary : null,
+        isAwaitingMatchSelection: IsAwaitingMatchSelection).Message;
 
     /// <summary>Gets severity derived from the same state used by guidance and Apply.</summary>
     public HomeWorkflowSeverity WorkflowSeverity => HomeWorkflowState.GetSeverity(
@@ -2458,6 +2482,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         var sourceLabel = pair?.HasDuplicateSourceName == true ? filePath : Path.GetFileName(filePath);
         var prompt = UiText.Format("HomeWaitingForSelection", sourceLabel);
         StatusMessage = prompt;
+        var matchPrompt = new object();
+        SetMatchPrompt(matchPrompt);
         try
         {
             ct.ThrowIfCancellationRequested();
@@ -2512,6 +2538,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         }
         finally
         {
+            // A replacement operation may already show its own prompt.
+            if (ReferenceEquals(_matchPrompt, matchPrompt))
+                SetMatchPrompt(null);
             if (!ct.IsCancellationRequested && ReferenceEquals(StatusMessage, prompt))
                 StatusMessage = previousStatus;
         }
@@ -3686,6 +3715,18 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             fileName,
             folder ?? row.PreviewDestinationFolder));
     }
+
+    /// <summary>
+    /// Finds a free name for a colliding edit under the Auto-number rules, or null when the name
+    /// is free or cannot be made valid. Nothing changes until the edit is confirmed and revalidated.
+    /// </summary>
+    public string? SuggestAvailableDestinationFileName(FileItemViewModel row, string fileName) =>
+        _review is { } review &&
+        TryResolveRecoveryTarget(row, out var primary) &&
+        PathsReferToSameLocation(primary.OriginalPath, row.FilePath)
+            ? ConflictResolutionService.SuggestAvailableFileName(
+                review.Plan, primary, fileName, row.PreviewDestinationFolder)
+            : null;
 
     internal static string DisplayWarning(string warning)
     {
@@ -5273,8 +5314,31 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         AutomationProperties.GetDescribedBy(textBox).Add(validation);
         var content = new StackPanel { Spacing = 8 };
+        string? suggestion = null;
+        var suggest = new Button
+        {
+            Content = new TextBlock
+            {
+                Text = UiText.Get("HomeSuggestFilename"),
+                TextWrapping = TextWrapping.Wrap
+            },
+            Visibility = Visibility.Collapsed
+        };
+        AutomationProperties.SetName(suggest, UiText.Get("HomeSuggestFilename"));
+        AutomationProperties.SetHelpText(suggest, UiText.Get("HomeSuggestFilenameHint"));
+        AutomationProperties.SetAutomationId(suggest, "SuggestAvailableNameButton");
+        ToolTipService.SetToolTip(suggest, UiText.Get("HomeSuggestFilenameHint"));
+        suggest.Click += (_, _) =>
+        {
+            if (suggestion is not { } name)
+                return;
+            textBox.Text = name;
+            textBox.Select(0, Path.GetFileNameWithoutExtension(name).Length);
+            textBox.Focus(FocusState.Programmatic);
+        };
         content.Children.Add(textBox);
         content.Children.Add(validation);
+        content.Children.Add(suggest);
         var dialog = new ContentDialog
         {
             Title = UiText.Get("HomeEditDestinationTitle"),
@@ -5293,11 +5357,15 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             dialog.IsPrimaryButtonEnabled = false;
             await Task.Delay(100, current.Token);
             var text = textBox.Text;
-            var message = await Task.Run(
-                () => GetDestinationFileNameValidationError(row, text),
+            var (message, available) = await Task.Run(
+                () => (GetDestinationFileNameValidationError(row, text),
+                    SuggestAvailableDestinationFileName(row, text)),
                 current.Token);
             if (current.IsCancellationRequested)
                 return;
+
+            suggestion = available;
+            suggest.Visibility = available is null ? Visibility.Collapsed : Visibility.Visible;
 
             var changed = !string.Equals(
                 validation.Message,

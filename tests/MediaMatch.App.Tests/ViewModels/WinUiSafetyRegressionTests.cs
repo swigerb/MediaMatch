@@ -1317,6 +1317,23 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void MatchSelection_LargeText_WrapsCardsAndUsesOneScroller()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/MatchSelectionDialog.xaml"));
+        var list = document.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "MatchSuggestionsList");
+        list.Attribute("MaxHeight").Should().BeNull("a 200% card is taller than any fixed nested viewport");
+        ((string?)list.Attribute("ScrollViewer.VerticalScrollMode")).Should().Be("Disabled");
+        list.Descendants().Where(element =>
+                element.Name.LocalName == "TextBlock" && (string?)element.Attribute("Text") != "{x:Bind ConfidenceText, Mode=OneTime}")
+            .Should().OnlyContain(text => (string?)text.Attribute("TextWrapping") == "Wrap");
+        document.Descendants().Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") == "ApplySeriesChoiceToBatch")
+            .Descendants().Single(element => element.Name.LocalName == "TextBlock")
+            .Attribute("TextWrapping")!.Value.Should().Be("Wrap");
+    }
+
+    [Fact]
     public void HomePage_SourceOnlyRowActionsKeepTheInvokingRowTarget()
     {
         var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");

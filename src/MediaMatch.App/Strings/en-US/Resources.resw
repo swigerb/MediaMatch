@@ -2934,6 +2934,12 @@
   <data name="HomeSourceConflict" xml:space="preserve">
     <value>Destination conflicts with another source: {0}</value>
   </data>
+  <data name="HomeSuggestFilename" xml:space="preserve">
+    <value>Suggest available name</value>
+  </data>
+  <data name="HomeSuggestFilenameHint" xml:space="preserve">
+    <value>Fills in the next free numbered name. Nothing changes until you choose Update.</value>
+  </data>
   <data name="HomeSupportedActionHint" xml:space="preserve">
     <value>Choose a supported file action.</value>
   </data>
@@ -3014,6 +3020,12 @@
   </data>
   <data name="HomeWaitingForSelection" xml:space="preserve">
     <value>Waiting for match selection for {0}...</value>
+  </data>
+  <data name="HomeWaitingHint" xml:space="preserve">
+    <value>Choose a match in the open dialog, or cancel to decide later.</value>
+  </data>
+  <data name="HomeWaitingTitle" xml:space="preserve">
+    <value>Waiting for your match selection…</value>
   </data>
   <data name="HomeWelcomeBYOK" xml:space="preserve">
     <value>TVmaze, Wikidata, AniList, and Jikan work without keys. Optionally add your own (BYOK) API keys in Settings for expanded coverage.</value>
