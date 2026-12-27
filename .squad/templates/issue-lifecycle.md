@@ -155,8 +155,6 @@ cd ../worktrees/{issue-number}
 {breaking change notice if applicable}
 
 Closes #{issue-number}
-
-Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 ```
 
 **Commit types:** `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `perf`, `style`, `build`, `ci`
