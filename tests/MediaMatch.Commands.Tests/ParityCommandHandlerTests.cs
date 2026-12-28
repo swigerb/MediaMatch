@@ -57,7 +57,7 @@ public sealed class ParityCommandHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task SubtitleDownload_ReportsRemainingQuotaAndExplainsLimits()
+    public async Task SubtitleDownload_ReportsRemainingQuotaAndExplainsDailyLimit()
     {
         var selected = new SubtitleDescriptor("Film", "en", SubtitleFormat.SubRip,
             "OpenSubtitles", "123", FileName: "Film.srt");
