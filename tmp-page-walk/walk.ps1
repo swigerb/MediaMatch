@@ -30,13 +30,15 @@ function Step($label, $id, $expect) {
   $seen = if ($expect) { [bool](Find $expect) } else { '-' }
   if ($p.HasExited) { "WALK EXITED at $label code $($p.ExitCode)"; return }
   Shot ('{0:00}-{1}' -f $script:n, $label)
-  "WALK $label action=$r expected=$seen dialogs=[$((Dialogs) -join '|')]"
+  $texts = @($win.FindAll($T::Descendants, [Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty, [Windows.Automation.ControlType]::Text)) | ForEach-Object { $_.Current.Name } | Where-Object { $_ })
+  "WALK $label texts=$($texts.Count) last='$(($texts | Select-Object -Last 1))' action=$r expected=$seen dialogs=[$((Dialogs) -join '|')]"
 }
-function Keys($k) { [void][Windows.Forms.SendKeys]; $win.SetFocus(); [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 1200 }
-function Esc { Keys '{ESC}'; if (@(Dialogs).Count) { "WALK   still open: $((Dialogs) -join '|')"; Keys '{ESC}' } }
+Add-Type -Name W -Namespace N -MemberDefinition '[DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr h);'
+function Keys($k) { [void][N.W]::SetForegroundWindow($p.MainWindowHandle); [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 1200 }
+function Esc { if (@(Dialogs).Count) { $null = Act 'CloseButton'; if (@(Dialogs).Count) { "WALK   still open: $((Dialogs) -join '|')"; Keys '{ESC}' } } else { Keys '{ESC}' } }
 Step rename $null PairedReviewList
-Step mediainfo MediaInfoInspectorButton; Esc
-Step editformat EditFormatButton; Esc
+Step more MoreButton; Step mediainfo MediaInfoInspectorButton; Esc
+Step more2 MoreButton; Step editformat EditFormatButton; Esc
 Step choosematch ChooseMatchButton MatchRecoveryDialog; Esc
 Step providerid MatchByProviderIdButton; Esc
 Step presetsmenu HomeRenamePresets

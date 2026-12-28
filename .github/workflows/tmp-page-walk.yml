@@ -26,9 +26,3 @@ jobs:
           github-token: ${{ github.token }}
       - shell: pwsh
         run: .\tmp-page-walk\walk.ps1 -Dir "$PWD\builds\${{ matrix.build }}\publish\win-x64" -Work "$env:RUNNER_TEMP\walk"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: walk-${{ matrix.build }}
-          retention-days: 3
-          path: ${{ runner.temp }}/walk
