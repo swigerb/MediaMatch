@@ -8,8 +8,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 - Find subtitles made for your exact video file. **Subtitles** and `mediamatch subtitle` first look the video up by its OpenSubtitles file hash, then search by name as before. Exact matches come first and are marked in the app, in the CLI table and as `exactMatch` in JSON. Files that are very small, locked, unreadable or stored only online are searched by name alone. Searching uses none of your daily downloads.
-- Choose which `ffprobe` and `ffmpeg` Media Match uses with **Helper tools** in **Settings**, or with `config set ffprobe_path` and `config set ffmpeg_path`. The file is checked before it is saved. Without a choice, Media Match looks in the folders on your PATH and then in the standard install folders.
-- A damaged video can no longer hold up a preview. `ffprobe` is stopped after 30 seconds, or as soon as you cancel, and the file is still matched by its name.
 
 ## [1.2.1](docs/releases/windows-1.2.1.md)
 

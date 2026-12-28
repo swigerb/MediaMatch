@@ -115,4 +115,4 @@ dotnet run --project src\MediaMatch.CLI -- match --path ".\The.Matrix.1999.mkv" 
 
 Check `%LOCALAPPDATA%\MediaMatch\logs` or, if logging failed, `%TEMP%\MediaMatch\logging-failures-<PID>.log`. Remove personal paths and filenames before [reporting a problem](https://github.com/swigerb/MediaMatch/issues). Don't share settings files or crash dumps publicly.
 
-[Privacy policy](https://swigerb.github.io/MediaMatch/privacy.html) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Privacy policy](https://swigerb.github.io/MediaMatch/privacy.html) · [Security policy](SECURITY.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
