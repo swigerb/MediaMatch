@@ -53,8 +53,8 @@ remain included in the installed payload.
 The script expects `dotnet.exe` under `$env:ProgramFiles\dotnet` and `vpk.exe` under
 `$env:USERPROFILE\.dotnet\tools`. Both paths can be overridden with `-DotNetPath` and `-VpkPath`.
 The `vpk` major/minor/build version must exactly match the pinned `Velopack` package reference;
-the File Explorer menu DLL also needs the Visual Studio C++ tools for the target architecture;
-the script stops before restore or publish when the tool and library differ.
+the script stops before restore or publish when the tool and library differ. The File Explorer
+menu DLL also needs the Visual Studio C++ tools for the target architecture.
 
 The Velopack route disables trimming and ReadyToRun for WinUI/CsWinRT runtime compatibility. It does
 not remove or modify the MSIX manifest; the existing MSIX route remains the default. The installer
