@@ -71,7 +71,8 @@ public sealed class ThumbnailService
 
                 var run = await _runner.RunAsync(new HelperToolRequest(
                     ffmpeg,
-                    [
+                    new[]
+                    {
                         "-nostdin",
                         "-ss", "00:00:30",
                         "-i", Path.GetFullPath(videoPath),
@@ -80,7 +81,7 @@ public sealed class ThumbnailService
                         "-vf", "scale=160:-1",
                         "-y",
                         thumbPath
-                    ],
+                    },
                     ThumbnailTimeout));
 
                 if (run.ExitCode != 0 || !File.Exists(thumbPath))
