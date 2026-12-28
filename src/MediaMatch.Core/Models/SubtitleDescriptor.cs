@@ -11,6 +11,7 @@ namespace MediaMatch.Core.Models;
 /// <param name="Hash">The hash of the subtitle file for deduplication.</param>
 /// <param name="Downloads">The number of times this subtitle has been downloaded.</param>
 /// <param name="FileName">The provider-supplied file name, when available.</param>
+/// <param name="IsExactMatch">Whether the provider linked this subtitle to the searched video file itself.</param>
 public sealed record SubtitleDescriptor(
     string Name,
     string Language,
@@ -19,7 +20,8 @@ public sealed record SubtitleDescriptor(
     string? DownloadUrl = null,
     string? Hash = null,
     int? Downloads = null,
-    string? FileName = null);
+    string? FileName = null,
+    bool IsExactMatch = false);
 
 /// <summary>
 /// Specifies the file format of a subtitle.
