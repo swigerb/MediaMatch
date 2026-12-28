@@ -42,7 +42,7 @@ if (-not $tools) { throw 'Visual C++ x64 tools not found.' }
 $source = Join-Path $repositoryRoot 'tests\MediaMatch.ShellExtension.Tests\ExplorerMenuTests.cpp'
 Push-Location $work
 try {
-    & $env:ComSpec /d /c "call `"$tools`" >nul && cl /nologo /std:c++17 /EHsc /W4 /MT /DUNICODE /D_UNICODE `"$source`" shell32.lib ole32.lib user32.lib"
+    & $env:ComSpec /d /c "call `"$tools`" >nul && cl /nologo /std:c++17 /EHsc /W4 /MT /DUNICODE /D_UNICODE `"$source`" shell32.lib ole32.lib user32.lib advapi32.lib"
 }
 finally { Pop-Location }
 $menuTest = Join-Path $work 'ExplorerMenuTests.exe'
@@ -65,6 +65,12 @@ Test-Menu 'absent'
 Install-App
 if ((Get-ItemPropertyValue -LiteralPath $classKey -Name 'AppPath') -ne $appPath) {
     throw 'The menu does not point to the installed app.'
+}
+foreach ($type in @('*', 'Directory')) {
+    $verb = "HKCU:\Software\Classes\$type\shell\MediaMatch.Open"
+    if ((Get-ItemPropertyValue -LiteralPath $verb -Name 'ExplorerCommandHandler') -ne (Split-Path $classKey -Leaf)) {
+        throw "The menu command is not registered for '$type'."
+    }
 }
 Test-Menu 'present'
 

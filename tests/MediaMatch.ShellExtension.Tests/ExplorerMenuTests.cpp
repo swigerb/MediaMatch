@@ -1,4 +1,5 @@
 #include <windows.h>
+#include <sddl.h>
 #include <shlobj.h>
 #include <wrl/client.h>
 #include <cstdio>
@@ -56,11 +57,43 @@ static int Find(HMENU popup, PCWSTR title, UINT& id)
     return found;
 }
 
+// COM ignores classes registered for the current user in elevated processes, such as CI jobs.
+// File Explorer isn't elevated, so the test drops to its medium integrity level.
+static bool UseMediumIntegrity()
+{
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_ADJUST_DEFAULT, &token))
+        return false;
+    TOKEN_MANDATORY_LABEL label{};
+    label.Label.Attributes = SE_GROUP_INTEGRITY;
+    auto done = ConvertStringSidToSidW(L"S-1-16-8192", &label.Label.Sid) != FALSE;
+    if (done)
+    {
+        done = SetTokenInformation(token, TokenIntegrityLevel, &label,
+            sizeof(label) + GetLengthSid(label.Label.Sid)) != FALSE;
+        LocalFree(label.Label.Sid);
+    }
+    CloseHandle(token);
+    return done;
+}
+
+// Explains why a registered command isn't in the menu.
+static void PrintHandlerState()
+{
+    CLSID id;
+    ComPtr<IExplorerCommand> command;
+    auto hr = CLSIDFromString(L"{8c1f6d0e-4b0a-4a53-9c58-2f7e6b3d91a4}", &id);
+    if (SUCCEEDED(hr))
+        hr = CoCreateInstance(id, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&command));
+    wprintf(L"Handler activation: 0x%08lX\n", hr);
+}
+
 // Usage: ExplorerMenuTests present|absent|invoke <paths in one folder>
 int wmain(int argc, wchar_t** argv)
 {
     CHECK(argc >= 3);
     const std::wstring mode = argv[1];
+    CHECK(UseMediumIntegrity());
     CHECK(SUCCEEDED(OleInitialize(nullptr)));
     {
         ComPtr<IContextMenu> menu;
@@ -69,6 +102,8 @@ int wmain(int argc, wchar_t** argv)
         CHECK(SUCCEEDED(CreateMenu(std::vector<std::wstring>(argv + 2, argv + argc), menu, popup)));
         UINT id = 0;
         const auto found = Find(popup, L"Open in Media Match", id);
+        if (!found)
+            PrintHandlerState();
         CHECK(found == (mode == L"absent" ? 0 : 1));
         if (mode == L"invoke")
         {
