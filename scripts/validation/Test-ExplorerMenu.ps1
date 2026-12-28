@@ -63,10 +63,14 @@ if ([string]::IsNullOrEmpty($MenuTestPath)) {
 }
 
 # The environment still has the folders of the user who started the job.
-$env:USERPROFILE = [Environment]::GetFolderPath('UserProfile')
-$env:APPDATA = [Environment]::GetFolderPath('ApplicationData')
-$env:LOCALAPPDATA = [Environment]::GetFolderPath('LocalApplicationData')
-$env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force -Path (Join-Path $env:LOCALAPPDATA 'Temp')).FullName
+$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$env:USERPROFILE = Get-ItemPropertyValue -Name 'ProfileImagePath' `
+    -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid"
+$env:APPDATA = Join-Path $env:USERPROFILE 'AppData\Roaming'
+$env:LOCALAPPDATA = Join-Path $env:USERPROFILE 'AppData\Local'
+$env:TEMP = $env:TMP = Join-Path $env:LOCALAPPDATA 'Temp'
+$env:USERNAME = Split-Path $env:USERPROFILE -Leaf
+New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
 
 $installDirectory = Join-Path $env:LOCALAPPDATA 'MediaMatch.Desktop'
 $dllDirectory = Join-Path $env:LOCALAPPDATA 'MediaMatch.ExplorerMenu'
