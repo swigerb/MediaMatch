@@ -591,28 +591,6 @@
     ]
   },
   {
-    "id": "Microsoft.Windows.AI.MachineLearning",
-    "version": "2.5.96",
-    "license": "license.txt",
-    "licenseType": "file",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "repository": "https://github.com/microsoft/windowsml",
-    "commit": "15ef6e12785e417d11711675211fab403c9b20d6",
-    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
-    "files": [
-      {
-        "sourceFile": "license.txt",
-        "file": "Microsoft.Windows.AI.MachineLearning-2.5.96-license.txt",
-        "sha256": "66395F8CB219087FAE2BD025010BD9076B736C14F03B48F20295471C0C376814"
-      },
-      {
-        "sourceFile": "ThirdPartyNotices.txt",
-        "file": "Microsoft.Windows.AI.MachineLearning-2.5.96-ThirdPartyNotices.txt",
-        "sha256": "FB0AF774B4D7CFFC5B9D046F2AAEADE2F37DF2F80ABF8033C95DFFFCC77A8866"
-      }
-    ]
-  },
-  {
     "id": "Microsoft.Windows.SDK.BuildTools",
     "version": "10.0.28000.3231",
     "license": null,
@@ -652,45 +630,6 @@
     ]
   },
   {
-    "id": "Microsoft.WindowsAppSDK",
-    "version": "2.7.2",
-    "license": "license.txt",
-    "licenseType": "file",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "repository": null,
-    "commit": null,
-    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
-    "files": [
-      {
-        "sourceFile": "license.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.2-license.txt",
-        "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
-      },
-      {
-        "sourceFile": "NOTICE.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.2-NOTICE.txt",
-        "sha256": "572B43D41DEA717DAE7DC5DE69ACB20A74DF025E8F5A3C0AA6F7BCA02615E23C"
-      }
-    ]
-  },
-  {
-    "id": "Microsoft.WindowsAppSDK.AI",
-    "version": "2.7.2",
-    "license": "license.txt",
-    "licenseType": "file",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "repository": null,
-    "commit": null,
-    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
-    "files": [
-      {
-        "sourceFile": "license.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.2-license.txt",
-        "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
-      }
-    ]
-  },
-  {
     "id": "Microsoft.WindowsAppSDK.Base",
     "version": "2.7.2",
     "license": "license.txt",
@@ -709,23 +648,6 @@
         "sourceFile": "NOTICE.txt",
         "file": "Microsoft.WindowsAppSDK-2.7.2-NOTICE.txt",
         "sha256": "572B43D41DEA717DAE7DC5DE69ACB20A74DF025E8F5A3C0AA6F7BCA02615E23C"
-      }
-    ]
-  },
-  {
-    "id": "Microsoft.WindowsAppSDK.DWrite",
-    "version": "2.7.2",
-    "license": "license.txt",
-    "licenseType": "file",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "repository": null,
-    "commit": null,
-    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
-    "files": [
-      {
-        "sourceFile": "license.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.2-license.txt",
-        "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
       }
     ]
   },
@@ -764,23 +686,6 @@
     ]
   },
   {
-    "id": "Microsoft.WindowsAppSDK.ML",
-    "version": "2.7.2",
-    "license": "license.txt",
-    "licenseType": "file",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "repository": null,
-    "commit": null,
-    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
-    "files": [
-      {
-        "sourceFile": "license.txt",
-        "file": "Microsoft.WindowsAppSDK.ML-2.7.2-license.txt",
-        "sha256": "E668E3CA605878AAE4201AF330D3447D1DCD4303EA3F18AA108249416C4C4419"
-      }
-    ]
-  },
-  {
     "id": "Microsoft.WindowsAppSDK.Runtime",
     "version": "2.7.2",
     "license": "license.txt",
@@ -799,40 +704,6 @@
         "sourceFile": "NOTICE.txt",
         "file": "Microsoft.WindowsAppSDK-2.7.2-NOTICE.txt",
         "sha256": "572B43D41DEA717DAE7DC5DE69ACB20A74DF025E8F5A3C0AA6F7BCA02615E23C"
-      }
-    ]
-  },
-  {
-    "id": "Microsoft.WindowsAppSDK.Search",
-    "version": "2.7.2",
-    "license": "license.txt",
-    "licenseType": "file",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "repository": null,
-    "commit": null,
-    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
-    "files": [
-      {
-        "sourceFile": "license.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.2-license.txt",
-        "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
-      }
-    ]
-  },
-  {
-    "id": "Microsoft.WindowsAppSDK.Widgets",
-    "version": "2.7.2",
-    "license": "license.txt",
-    "licenseType": "file",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "repository": null,
-    "commit": null,
-    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
-    "files": [
-      {
-        "sourceFile": "license.txt",
-        "file": "Microsoft.WindowsAppSDK-2.7.2-license.txt",
-        "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
       }
     ]
   },
@@ -1225,28 +1096,6 @@
         "sourceFile": "repository license at declared commit",
         "file": "dotnet-11.0.1-LICENSE.TXT",
         "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
-      }
-    ]
-  },
-  {
-    "id": "System.Numerics.Tensors",
-    "version": "9.0.0",
-    "license": "MIT",
-    "licenseType": "expression",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "repository": "https://github.com/dotnet/runtime",
-    "commit": "9d5a6a9aa463d6d10b0b0ba6d5982cc82f363dc3",
-    "licenseUrl": "https://licenses.nuget.org/MIT",
-    "files": [
-      {
-        "sourceFile": "LICENSE.TXT",
-        "file": "System.Numerics.Tensors-9.0.0-LICENSE.TXT",
-        "sha256": "D7A68596AB69B06F51CA278A6545148E4269A9381C26D597C13DF5D88E08CF5B"
-      },
-      {
-        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
-        "file": "System.Numerics.Tensors-9.0.0-THIRD-PARTY-NOTICES.TXT",
-        "sha256": "40686C6447A7D5B5D3693068E4571B5F483D7ED335AEEE773EF662440DE4C5D5"
       }
     ]
   },
