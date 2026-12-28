@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 - Keep matching when an online service is down. After a few failures in a row, Media Match skips the service for 30 seconds to 2 minutes and goes on with the others, then tries it again by itself. The Rename page and the CLI name each skipped service. In JSON output they are in `warnings`, and the exit code doesn't change.
+- Find subtitles made for your exact video file. **Subtitles** and `mediamatch subtitle` first look the video up by its OpenSubtitles file hash, then search by name as before. Exact matches come first and are marked in the app, in the CLI table and as `exactMatch` in JSON. Files that are very small, locked, unreadable or stored only online are searched by name alone. Searching uses none of your daily downloads.
 
 ## [1.2.1](docs/releases/windows-1.2.1.md)
 

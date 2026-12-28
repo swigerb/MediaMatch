@@ -770,7 +770,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             try
             {
                 results.AddRange(
-                    await provider.SearchAsync(query, request.Language, ct).ConfigureAwait(false));
+                    await SubtitleSearch.SearchAsync(provider, path, query, request.Language, ct)
+                        .ConfigureAwait(false));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -780,7 +781,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         }
 
         var items = results
-            .OrderByDescending(subtitle => subtitle.Downloads ?? 0)
+            .OrderByDescending(subtitle => subtitle.IsExactMatch)
+            .ThenByDescending(subtitle => subtitle.Downloads ?? 0)
             .Select(CommandSubtitleItem.Create)
             .ToArray();
         var status = errors.Count == 0

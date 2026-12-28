@@ -4041,6 +4041,9 @@
   <data name="PanelErrorDetail" xml:space="preserve">
     <value>Error: {0}</value>
   </data>
+  <data name="PanelExactMatch" xml:space="preserve">
+    <value>Exact match for your video</value>
+  </data>
   <data name="PanelExpectedHash" xml:space="preserve">
     <value>, expected {0}</value>
   </data>
@@ -6049,6 +6052,9 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SubtitlePanelTextBlockDownloadSelected.Text" xml:space="preserve">
     <value>Download Selected</value>
+  </data>
+  <data name="SubtitlePanelTextBlockExactMatch.Text" xml:space="preserve">
+    <value>Exact match for your video</value>
   </data>
   <data name="SubtitlePanelTextBlockFind.Text" xml:space="preserve">
     <value>Find</value>

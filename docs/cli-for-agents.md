@@ -181,6 +181,10 @@ mediamatch subtitle download --path <video> --lang en --file-id 123 --to <folder
 mediamatch subtitle download --path <video> --lang en --file-id 123 --to <folder> --yes
 ```
 
+The search looks for subtitles made for the exact video file first, then by its
+name. Prefer results with `exactMatch: true`, which are listed first: their
+timing should fit. Searching uses none of the daily downloads.
+
 Preview is offline and checks the request, not availability. After confirmation,
 the CLI searches again, requires one matching ID and language, and saves to the
 existing folder without overwriting. Each download uses one of the OpenSubtitles
