@@ -40,7 +40,7 @@ For very large selections, select the containing folder or use smaller batches. 
 - **Naming:** Use Plex or Jellyfin presets, preview a custom format such as `{n} ({y})`, or save your own preset.
 - **Review:** Right-click a row to change the match, edit its format or reorder files. Resolve conflicts by editing, skipping, numbering or choosing another folder.
 - **Tools:** Browse episodes, find subtitles, verify checksums, filter files and export lists. Install FFmpeg for stream details and tokens such as `{resolution}`, `{vc}`, `{channels}` and `{hdr}`. Media Match finds it on your PATH, or you can choose the files under **Helper tools** in **Settings**.
-- **Subtitles:** Add a free [OpenSubtitles](https://www.opensubtitles.com/en/consumers) API key in **Settings**. It allows 100 downloads a day without signing in.
+- **Subtitles:** Add a free [OpenSubtitles](https://www.opensubtitles.com/en/consumers) API key in **Settings**. It allows 100 downloads a day without signing in. Subtitles made for your exact video file are listed first and marked.
 - **Shortcuts:** Press **F1** for the full list or **Ctrl+Shift+C** to open the command console.
 
 ## Command line
@@ -115,4 +115,4 @@ dotnet run --project src\MediaMatch.CLI -- match --path ".\The.Matrix.1999.mkv" 
 
 Check `%LOCALAPPDATA%\MediaMatch\logs` or, if logging failed, `%TEMP%\MediaMatch\logging-failures-<PID>.log`. Remove personal paths and filenames before [reporting a problem](https://github.com/swigerb/MediaMatch/issues). Don't share settings files or crash dumps publicly.
 
-[Privacy policy](https://swigerb.github.io/MediaMatch/privacy.html) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Privacy policy](https://swigerb.github.io/MediaMatch/privacy.html) · [Security policy](SECURITY.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using MediaMatch.Application.Services;
 using MediaMatch.CLI.Infrastructure;
 using MediaMatch.Commands;
 using MediaMatch.Core.Providers;
@@ -80,12 +81,14 @@ internal sealed class SubtitleCommand
 
         var allResults = new List<Core.Models.SubtitleDescriptor>();
         var errors = new List<string>();
+        var videoPath = Path.GetFullPath(settings.Path);
         var query = Path.GetFileNameWithoutExtension(settings.Path);
 
         if (isJson || settings.Quiet)
         {
             await SearchAsync(
                 configuredProviders,
+                videoPath,
                 query,
                 settings.Language,
                 allResults,
@@ -99,6 +102,7 @@ internal sealed class SubtitleCommand
                 .StartAsync("Searching subtitle providers", async status =>
                     await SearchAsync(
                         configuredProviders,
+                        videoPath,
                         query,
                         settings.Language,
                         allResults,
@@ -122,7 +126,8 @@ internal sealed class SubtitleCommand
         if (isJson)
         {
             var items = allResults
-                .OrderByDescending(subtitle => subtitle.Downloads ?? 0)
+                .OrderByDescending(subtitle => subtitle.IsExactMatch)
+                .ThenByDescending(subtitle => subtitle.Downloads ?? 0)
                 .Select(CommandSubtitleItem.Create)
                 .ToArray();
             var status = errors.Count == 0
@@ -167,6 +172,7 @@ internal sealed class SubtitleCommand
 
     private static async Task SearchAsync(
         IEnumerable<ISubtitleProvider> providers,
+        string videoPath,
         string query,
         string language,
         ICollection<Core.Models.SubtitleDescriptor> results,
@@ -182,8 +188,8 @@ internal sealed class SubtitleCommand
 
             try
             {
-                var found = await provider
-                    .SearchAsync(query, language, cancellationToken)
+                var found = await SubtitleSearch
+                    .SearchAsync(provider, videoPath, query, language, cancellationToken)
                     .ConfigureAwait(false);
                 foreach (var subtitle in found)
                     results.Add(subtitle);
@@ -211,16 +217,20 @@ internal sealed class SubtitleCommand
         var table = new Table()
             .Border(TableBorder.Rounded)
             .AddColumn("[bold]Name[/]")
+            .AddColumn("[bold]Match[/]")
             .AddColumn("[bold]Language[/]")
             .AddColumn("[bold]Format[/]")
             .AddColumn("[bold]Provider[/]")
             .AddColumn("[bold]File ID[/]")
             .AddColumn("[bold]Downloads[/]");
 
-        foreach (var subtitle in subtitles.OrderByDescending(item => item.Downloads ?? 0))
+        foreach (var subtitle in subtitles
+                     .OrderByDescending(item => item.IsExactMatch)
+                     .ThenByDescending(item => item.Downloads ?? 0))
         {
             table.AddRow(
                 Markup.Escape(subtitle.Name),
+                subtitle.IsExactMatch ? "Exact" : "Name",
                 Markup.Escape(subtitle.Language),
                 subtitle.Format.ToString(),
                 Markup.Escape(subtitle.ProviderName ?? "-"),

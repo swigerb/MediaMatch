@@ -177,6 +177,24 @@ Describe 'CLI distribution' {
             { & $script:Assemble $archives (Join-Path $TestDrive 'missing') '1.1.0' } | Should -Throw '*win-arm64.zip*'
         }
 
+        It 'refuses a release without the macOS package' {
+            $archives = Join-Path $TestDrive 'no-mac'
+            New-Item -ItemType Directory -Path $archives | Out-Null
+            foreach ($target in 'win-x64.zip','win-arm64.zip','linux-x64.tar.gz') {
+                Set-Content -LiteralPath (Join-Path $archives "MediaMatch-CLI-1.1.0-$target") -Value "fixture $target"
+            }
+            { & $script:Assemble $archives (Join-Path $TestDrive 'no-mac-out') '1.1.0' } | Should -Throw '*osx-arm64.tar.gz*'
+
+            $packages = (Get-Content -LiteralPath (Join-Path $script:RepoRoot '.github/workflows/cli-packages.yml') -Raw) -replace "`r`n", "`n"
+            $packages | Should -Match '(?m)^  assemble:\n(?:    name: .+\n)?    needs: \[package, package-macos\]$'
+            $checks = [regex]::Match($packages, '(?ms)^  windows-linux-checks:\n.*?(?=^  \w)').Value
+            $checks | Should -Match 'never published'
+            $checks | Should -Not -Match 'upload-artifact'
+            $packages.Replace($checks, '') | Should -Not -Match 'never published'
+            $publish = Get-Content -LiteralPath (Join-Path $script:RepoRoot '.github/workflows/winget-publish.yml') -Raw
+            $publish | Should -Match '(?m)^  publish:\r?\n    needs: \[validate, packages\]'
+        }
+
         It 'uses the guarded release commit for the same native matrix as CI without forcing a NuGet endpoint' {
             $workflow = Get-Content -LiteralPath (Join-Path $script:RepoRoot '.github/workflows/winget-publish.yml') -Raw
             $workflow | Should -Not -Match 'api\.nuget\.org|--clobber'

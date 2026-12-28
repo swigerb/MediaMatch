@@ -1,4 +1,5 @@
 using System.Net;
+using MediaMatch.Application.Services;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 
@@ -29,8 +30,12 @@ public sealed class SubtitleDownloadCommandHandler(
 
         try
         {
-            var results = await provider.SearchAsync(
-                Path.GetFileNameWithoutExtension(request.Path), request.Language, ct).ConfigureAwait(false);
+            var results = await SubtitleSearch.SearchAsync(
+                provider,
+                Path.GetFullPath(request.Path, context.WorkingDirectory),
+                Path.GetFileNameWithoutExtension(request.Path),
+                request.Language,
+                ct).ConfigureAwait(false);
             var matches = results.Where(item =>
                 CommandSubtitleItem.OpenSubtitlesFileId(item) == request.FileId &&
                 string.Equals(item.Language, request.Language, StringComparison.OrdinalIgnoreCase))
