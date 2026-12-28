@@ -57,7 +57,7 @@ public sealed class ParityCommandHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task SubtitleDownload_ReportsRemainingQuotaAndExplainsDailyLimit()
+    public async Task SubtitleDownload_ReportsRemainingQuotaAndExplainsLimits()
     {
         var selected = new SubtitleDescriptor("Film", "en", SubtitleFormat.SubRip,
             "OpenSubtitles", "123", FileName: "Film.srt");
@@ -73,13 +73,15 @@ public sealed class ParityCommandHandlerTests : IDisposable
             .ThrowsAsync(new HttpRequestException(
                 "Response status code does not indicate success: 406 (Not Acceptable).",
                 null,
-                System.Net.HttpStatusCode.NotAcceptable));
+                System.Net.HttpStatusCode.NotAcceptable))
+            .ThrowsAsync(new HttpRequestException(HttpRequestError.ConfigurationLimitExceeded));
         var downloads = new SubtitleDownloadService([provider.Object], NullLogger<SubtitleDownloadService>.Instance);
         var handler = new SubtitleDownloadCommandHandler([provider.Object], downloads);
         var request = new SubtitleDownloadCommandRequest("Film.mkv", "en", 123, ".", false, true, Json);
 
         var saved = await handler.ExecuteAsync(request, Context(), CancellationToken.None);
         var limited = await handler.ExecuteAsync(request, Context(), CancellationToken.None);
+        var oversized = await handler.ExecuteAsync(request, Context(), CancellationToken.None);
 
         saved.ExitCode.Should().Be(MediaMatchExitCodes.Success);
         saved.Message.Should().EndWith("OpenSubtitles downloads remaining: 42.");
@@ -87,6 +89,8 @@ public sealed class ParityCommandHandlerTests : IDisposable
         limited.ExitCode.Should().Be(MediaMatchExitCodes.OperationalFailure);
         limited.EffectiveErrors.Should().Equal(
             "OpenSubtitles daily download limit reached. Try again after it resets.");
+        oversized.EffectiveErrors.Should().Equal(
+            "OpenSubtitles sent more data than expected, so the reply was not used.");
     }
 
     [Fact]

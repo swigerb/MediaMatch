@@ -4361,6 +4361,9 @@
   <data name="PanelProviderDailyLimit" xml:space="preserve">
     <value>{0} の 1 日あたりのダウンロード上限に達しました。リセット後にもう一度お試しください。</value>
   </data>
+  <data name="PanelProviderReplyTooLarge" xml:space="preserve">
+    <value>{0} から想定より大きいデータが送信されたため、応答は使用されませんでした。</value>
+  </data>
   <data name="PanelDownloadsRemaining" xml:space="preserve">
     <value>{0} の残りダウンロード数: {1}</value>
   </data>
