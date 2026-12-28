@@ -3,6 +3,7 @@ using FluentAssertions;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Actions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -121,18 +122,73 @@ public sealed class PlexRefreshActionTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_HttpError_DoesNotThrow()
+    public async Task ExecuteBatchAsync_500Files_SendsOneRequestPerSection()
     {
-        var handler = new Mock<HttpMessageHandler>();
-        handler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
-            .ThrowsAsync(new HttpRequestException("Connection refused"));
+        var server = new FakeMediaServer(HttpStatusCode.OK);
+        var action = new PlexRefreshAction(server.Client, ConfiguredSettings);
 
-        var action = new PlexRefreshAction(new HttpClient(handler.Object), ConfiguredSettings);
-        await action.Invoking(a => a.ExecuteAsync(SuccessResult))
-            .Should().NotThrowAsync();
+        await action.ExecuteBatchAsync([.. Enumerable.Repeat(SuccessResult, 500)]);
+
+        server.Requests.Select(request => request.RequestUri!.AbsolutePath).Should().Equal(
+            "/library/sections/1/refresh",
+            "/library/sections/2/refresh");
     }
+
+    [Fact]
+    public async Task ExecuteBatchAsync_NoSectionConfigured_RefreshesEveryLibrary()
+    {
+        var server = new FakeMediaServer(HttpStatusCode.OK);
+        var action = new PlexRefreshAction(server.Client, Settings());
+
+        await action.ExecuteBatchAsync([SuccessResult]);
+
+        server.Requests.Should().ContainSingle()
+            .Which.RequestUri!.AbsolutePath.Should().Be("/library/sections/all/refresh");
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, "*refused the sign-in (HTTP 401)*")]
+    [InlineData(HttpStatusCode.NotFound, "*did not find*(HTTP 404)*")]
+    [InlineData(HttpStatusCode.InternalServerError, "*answered with an error (HTTP 500)*")]
+    public async Task ExecuteBatchAsync_RequestNotAccepted_Throws(HttpStatusCode status, string message)
+    {
+        var action = new PlexRefreshAction(new FakeMediaServer(status).Client, Settings("1"));
+
+        await action.Invoking(a => a.ExecuteBatchAsync([SuccessResult]))
+            .Should().ThrowAsync<PostProcessActionException>().WithMessage(message);
+    }
+
+    [Fact]
+    public async Task ExecuteBatchAsync_OneSectionFails_RefreshesTheOthersAndNamesTheFailure()
+    {
+        var server = new FakeMediaServer(request =>
+            request.RequestUri!.AbsolutePath.Contains("/99/") ? HttpStatusCode.NotFound : HttpStatusCode.OK);
+        var action = new PlexRefreshAction(server.Client, Settings("99", "2"));
+
+        var thrown = await action.Invoking(a => a.ExecuteBatchAsync([SuccessResult]))
+            .Should().ThrowAsync<PostProcessActionException>();
+
+        thrown.Which.Message.Should().Contain("Library 99").And.NotContain("Library 2");
+        server.Requests.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task ExecuteBatchAsync_ServerUnreachable_ThrowsAfterOneAttempt()
+    {
+        var server = new FakeMediaServer(_ => throw new HttpRequestException("Connection refused"));
+        var action = new PlexRefreshAction(server.Client, ConfiguredSettings);
+
+        await action.Invoking(a => a.ExecuteBatchAsync([SuccessResult]))
+            .Should().ThrowAsync<PostProcessActionException>().WithMessage("*could not be reached*");
+        server.Requests.Should().ContainSingle("the other section is on the same server");
+    }
+
+    private static PlexSettings Settings(params string[] sections) => new()
+    {
+        Url = "http://plex.test:32400",
+        Token = "plex-token",
+        LibrarySectionIds = [.. sections]
+    };
 }
 
 public sealed class JellyfinRefreshActionTests
@@ -205,36 +261,105 @@ public sealed class JellyfinRefreshActionTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_SendsEmbyAuthHeader()
+    public async Task ExecuteBatchAsync_SendsCurrentAuthorizationHeaderOnly()
     {
-        var handler = new Mock<HttpMessageHandler>();
-        handler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.Is<HttpRequestMessage>(r =>
-                    r.Headers.Contains("X-Emby-Authorization")),
-                ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK));
+        var server = new FakeMediaServer(HttpStatusCode.NoContent);
+        var action = new JellyfinRefreshAction(server.Client, ConfiguredSettings);
 
-        var action = new JellyfinRefreshAction(new HttpClient(handler.Object), ConfiguredSettings);
-        await action.ExecuteAsync(SuccessResult);
+        await action.ExecuteBatchAsync([SuccessResult]);
 
-        handler.Protected().Verify("SendAsync", Times.Once(),
-            ItExpr.Is<HttpRequestMessage>(r => r.Headers.Contains("X-Emby-Authorization")),
-            ItExpr.IsAny<CancellationToken>());
+        var request = server.Requests.Should().ContainSingle().Subject;
+        request.Headers.Authorization!.ToString().Should().Be("MediaBrowser Token=\"jf-api-key\"");
+        request.Headers.Should().ContainSingle("Jellyfin 12 refuses the older sign-in headers");
     }
 
     [Fact]
-    public async Task ExecuteAsync_HttpError_DoesNotThrow()
+    public async Task ExecuteBatchAsync_500Files_SendsOneRequest()
     {
-        var handler = new Mock<HttpMessageHandler>();
-        handler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
-            .ThrowsAsync(new HttpRequestException("Down"));
+        var server = new FakeMediaServer(HttpStatusCode.NoContent);
+        var action = new JellyfinRefreshAction(server.Client, ConfiguredSettings);
 
-        var action = new JellyfinRefreshAction(new HttpClient(handler.Object), ConfiguredSettings);
-        await action.Invoking(a => a.ExecuteAsync(SuccessResult))
-            .Should().NotThrowAsync();
+        await action.ExecuteBatchAsync([.. Enumerable.Repeat(SuccessResult, 500)]);
+
+        server.Requests.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, "*refused the sign-in (HTTP 401)*")]
+    [InlineData(HttpStatusCode.Forbidden, "*refused the sign-in (HTTP 403)*")]
+    [InlineData(HttpStatusCode.NotFound, "*did not find*(HTTP 404)*")]
+    [InlineData(HttpStatusCode.InternalServerError, "*answered with an error (HTTP 500)*")]
+    public async Task ExecuteBatchAsync_RequestNotAccepted_Throws(HttpStatusCode status, string message)
+    {
+        var action = new JellyfinRefreshAction(new FakeMediaServer(status).Client, ConfiguredSettings);
+
+        await action.Invoking(a => a.ExecuteBatchAsync([SuccessResult]))
+            .Should().ThrowAsync<PostProcessActionException>().WithMessage(message);
+    }
+
+    [Fact]
+    public async Task ExecuteBatchAsync_ServerUnreachable_Throws()
+    {
+        var server = new FakeMediaServer(_ => throw new HttpRequestException("Down"));
+        var action = new JellyfinRefreshAction(server.Client, ConfiguredSettings);
+
+        await action.Invoking(a => a.ExecuteBatchAsync([SuccessResult]))
+            .Should().ThrowAsync<PostProcessActionException>().WithMessage("*could not be reached*");
+    }
+
+    [Fact]
+    public async Task ExecuteBatchAsync_Timeout_IsAFailureAndNotACancellation()
+    {
+        var server = new FakeMediaServer(_ => throw new TaskCanceledException("Timed out"));
+        var action = new JellyfinRefreshAction(server.Client, ConfiguredSettings);
+
+        await action.Invoking(a => a.ExecuteBatchAsync([SuccessResult]))
+            .Should().ThrowAsync<PostProcessActionException>().WithMessage("*did not answer in time*");
+    }
+
+    [Fact]
+    public async Task ExecuteBatchAsync_CallerCancels_PropagatesCancellation()
+    {
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        var action = new JellyfinRefreshAction(
+            new FakeMediaServer(HttpStatusCode.NoContent).Client, ConfiguredSettings);
+
+        await action.Invoking(a => a.ExecuteBatchAsync([SuccessResult], cts.Token))
+            .Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
+    public async Task ExecuteBatchAsync_AddressWithoutScheme_ThrowsWithoutSending()
+    {
+        var server = new FakeMediaServer(HttpStatusCode.NoContent);
+        var action = new JellyfinRefreshAction(
+            server.Client, new JellyfinSettings { Url = "jellyfin.test:8096", ApiKey = "key" });
+
+        await action.Invoking(a => a.ExecuteBatchAsync([SuccessResult]))
+            .Should().ThrowAsync<PostProcessActionException>().WithMessage("*address is not valid*");
+        server.Requests.Should().BeEmpty();
+    }
+}
+
+/// <summary>Records requests and answers them without a network.</summary>
+internal sealed class FakeMediaServer(Func<HttpRequestMessage, HttpStatusCode> respond) : HttpMessageHandler
+{
+    public FakeMediaServer(HttpStatusCode status)
+        : this(_ => status)
+    {
+    }
+
+    public List<HttpRequestMessage> Requests { get; } = [];
+
+    public HttpClient Client => new(this);
+
+    protected override Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Requests.Add(request);
+        return Task.FromResult(new HttpResponseMessage(respond(request)));
     }
 }
 

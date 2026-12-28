@@ -188,22 +188,11 @@ else {
             $_.managedIl -and
             $_.machine -eq 0x014C -and
             ($_.corFlags -band 0x00000002) -eq 0
-        # Microsoft.WindowsAppSDK.AI 2.7.0 ships this 0xAA64 file in
-        # runtimes-framework/win-x64/native as part of its x64 runtime payload.
-        $knownX64ExceptionPaths = @(
-            'Microsoft.Windows.Workloads.Resources_ec.dll'
-            'lib/app/Microsoft.Windows.Workloads.Resources_ec.dll'
-            'current/Microsoft.Windows.Workloads.Resources_ec.dll'
-        )
-        $knownX64Exception =
-            $knownX64ExceptionPaths -ccontains $_.path -and
-            $_.machine -eq 0xAA64
         $architectureNeutralResource =
             $_.resourceOnly -and
             $_.machine -ne 0xAA64
         $_.machine -ne $expectedMachine -and
             -not $architectureNeutralManagedIl -and
-            -not $knownX64Exception -and
             -not $architectureNeutralResource
     })
 }

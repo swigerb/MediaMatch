@@ -14,7 +14,15 @@ Rename and organize movies, TV episodes and anime on Windows 11. Compare each or
 | GitHub installer | Download the **x64** or **ARM64** `Setup.exe` from [Releases](https://github.com/swigerb/MediaMatch/releases/latest). Run the new installer to update. | Included, under **Show more options** |
 | Portable ZIP | Extract the matching `Portable.zip` to a new folder and run `Media Match.exe`. | Turn it on in **Settings**, under **Show more options** |
 
-GitHub downloads are **unsigned**. In PowerShell, run `Get-FileHash .\FILENAME` and compare the result with `SHA256SUMS.txt` (x64) or `SHA256SUMS.win-arm64.txt` (ARM64) from the same release. If the hashes differ, don't run the file. Don't use a GitHub installer to update a Store installation.
+GitHub downloads are **unsigned**. In PowerShell, run `Get-FileHash .\FILENAME` and compare the result with `SHA256SUMS.txt` (x64) or `SHA256SUMS.win-arm64.txt` (ARM64) from the same release. If the hashes differ, don't run the file.
+
+From version 1.3.0, every release file also has a signed build record. It proves that this repository's release workflow built the file. To check it, install the [GitHub CLI](https://cli.github.com), sign in with `gh auth login` and run:
+
+```powershell
+gh attestation verify .\FILENAME --repo swigerb/MediaMatch
+```
+
+Don't use a GitHub installer to update a Store installation.
 
 Media Match follows your Windows display language: English, German, Spanish, French or Japanese. Other languages fall back to English.
 
@@ -40,7 +48,7 @@ For very large selections, select the containing folder or use smaller batches. 
 - **Naming:** Use Plex or Jellyfin presets, preview a custom format such as `{n} ({y})`, or save your own preset.
 - **Review:** Right-click a row to change the match, edit its format or reorder files. Resolve conflicts by editing, skipping, numbering or choosing another folder.
 - **Tools:** Browse episodes, find subtitles, verify checksums, filter files and export lists. Install `ffprobe` for stream details and tokens such as `{resolution}`, `{vc}`, `{channels}` and `{hdr}`.
-- **Subtitles:** Add a free [OpenSubtitles](https://www.opensubtitles.com/en/consumers) API key in **Settings**. It allows 100 downloads a day without signing in.
+- **Subtitles:** Add a free [OpenSubtitles](https://www.opensubtitles.com/en/consumers) API key in **Settings**. It allows 100 downloads a day without signing in. Subtitles made for your exact video file are listed first and marked.
 - **Shortcuts:** Press **F1** for the full list or **Ctrl+Shift+C** to open the command console.
 
 ## Command line
@@ -115,4 +123,4 @@ dotnet run --project src\MediaMatch.CLI -- match --path ".\The.Matrix.1999.mkv" 
 
 Check `%LOCALAPPDATA%\MediaMatch\logs` or, if logging failed, `%TEMP%\MediaMatch\logging-failures-<PID>.log`. Remove personal paths and filenames before [reporting a problem](https://github.com/swigerb/MediaMatch/issues). Don't share settings files or crash dumps publicly.
 
-[Privacy policy](https://swigerb.github.io/MediaMatch/privacy.html) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Privacy policy](https://swigerb.github.io/MediaMatch/privacy.html) · [Security policy](SECURITY.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
