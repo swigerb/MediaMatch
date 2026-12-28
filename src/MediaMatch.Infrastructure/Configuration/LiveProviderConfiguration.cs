@@ -66,7 +66,8 @@ public sealed class LiveProviderConfiguration : ILiveProviderConfiguration
             TvdbApiKey = settings.ApiKeys.TvdbApiKey,
             TvdbPin = settings.ApiKeys.TvdbPin,
             OpenSubtitlesApiKey = settings.ApiKeys.OpenSubtitlesApiKey,
-            AcoustIdApiKey = settings.ApiKeys.AcoustIdApiKey
+            AcoustIdApiKey = settings.ApiKeys.AcoustIdApiKey,
+            AcoustIdUserKey = settings.ApiKeys.AcoustIdUserKey
         };
         var localImdbIndex = new LocalImdbIndexSettings
         {

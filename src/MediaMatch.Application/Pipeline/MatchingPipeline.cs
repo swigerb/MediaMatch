@@ -38,6 +38,8 @@ public sealed class MatchingPipeline :
     private readonly IMediaProviderRegistry? _providerRegistry;
     private readonly TieredMetadataResolver? _tieredResolver;
     private readonly IProviderFailureDiagnostics? _failureDiagnostics;
+    private readonly IMusicIdentifier? _musicIdentifier;
+    private readonly MusicDetector _musicDetector = new();
     private readonly ILogger<MatchingPipeline> _logger;
 
     /// <summary>Confidence threshold above which we short-circuit and stop searching.</summary>
@@ -53,6 +55,7 @@ public sealed class MatchingPipeline :
     /// <param name="movieProviders">The movie metadata providers to query.</param>
     /// <param name="logger">Optional logger for diagnostic output.</param>
     /// <param name="appSettings">Optional application settings controlling pipeline behavior.</param>
+    /// <param name="musicIdentifier">Identifies songs without complete tags by their sound.</param>
     public MatchingPipeline(
         IEnumerable<IEpisodeProvider> episodeProviders,
         IEnumerable<IMovieProvider> movieProviders,
@@ -60,7 +63,8 @@ public sealed class MatchingPipeline :
         AppSettings? appSettings = null,
         IMediaProviderRegistry? providerRegistry = null,
         TieredMetadataResolver? tieredResolver = null,
-        IProviderFailureDiagnostics? failureDiagnostics = null)
+        IProviderFailureDiagnostics? failureDiagnostics = null,
+        IMusicIdentifier? musicIdentifier = null)
     {
         ArgumentNullException.ThrowIfNull(episodeProviders);
         ArgumentNullException.ThrowIfNull(movieProviders);
@@ -74,6 +78,7 @@ public sealed class MatchingPipeline :
         _appSettings = appSettings;
         _providerRegistry = providerRegistry;
         _tieredResolver = tieredResolver;
+        _musicIdentifier = musicIdentifier;
         _failureDiagnostics = failureDiagnostics;
         _opportunisticMatcher = new OpportunisticMatcher(_episodeProviders, _movieProviders, logger: null);
     }
@@ -160,6 +165,9 @@ public sealed class MatchingPipeline :
         ArgumentNullException.ThrowIfNull(options);
         ValidateOptions(options);
         var selection = options.Selection;
+        if ((GetRequestedMediaType(options) ?? _detector.DetectMediaType(filePath)) is MediaType.Music)
+            return await MatchMusicAsync(filePath, selection, ct).ConfigureAwait(false);
+
         var resolverPin = GetResolverProviderPin(options, selection);
         var (episodeProviders, movieProviders) =
             resolverPin is not null && _tieredResolver is not null ||
@@ -782,6 +790,80 @@ public sealed class MatchingPipeline :
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Names a song from its own tags, without going online, or from its sound when the tags are incomplete.
+    /// </summary>
+    private async Task<MatchResult> MatchMusicAsync(
+        string filePath,
+        MatchSelection? selection,
+        CancellationToken ct)
+    {
+        using var activity = MediaMatchTelemetry.Source.StartActivity("mediamatch.match");
+        MediaMatchTelemetry.SetTag(activity, "media.kind", "music");
+        LastSuggestions = [];
+
+        if (selection is { IsProviderOnly: false })
+            return await MatchSelectedMusicAsync(filePath, selection, ct).ConfigureAwait(false);
+
+        var tags = _musicDetector.ReadTags(filePath);
+        if (tags is { Album: not null } || _musicIdentifier is null)
+            return FromTags(tags, explanation: null);
+        if (!MusicDetector.IsMusicFile(filePath))
+            return MatchResult.NoMatch(MediaType.Music);
+
+        var found = await _musicIdentifier
+            .IdentifyAsync(filePath, _musicDetector.GetHint(filePath), ct)
+            .ConfigureAwait(false);
+        if (found.Candidates.Count == 0)
+            return FromTags(tags, MusicMatchExplanation.For(found.Status));
+
+        MediaMatchTelemetry.SetTag(activity, "provider.id", "acoustid");
+        MediaMatchTelemetry.SetTag(activity, "result.count", found.Candidates.Count);
+        return new MatchResult(
+            MediaType.Music,
+            found.Candidates[0].Score,
+            "AcoustID",
+            Candidates: found.Candidates
+                .Select(candidate => MatchIdentity.From(
+                    candidate.Track, "AcoustID", MusicProviderKey, candidate.Score))
+                .ToArray(),
+            ProviderKey: MusicProviderKey,
+            Music: found.Candidates.Count == 1 ? found.Candidates[0].Track : null);
+    }
+
+    private const string MusicProviderKey = "musicbrainz";
+
+    private static MatchResult FromTags(MusicTrack? tags, string? explanation) =>
+        tags is null
+            ? MatchResult.NoMatch(MediaType.Music) with { Explanation = explanation }
+            : new MatchResult(MediaType.Music, 1f, "Tags", Music: tags, Explanation: explanation);
+
+    private async Task<MatchResult> MatchSelectedMusicAsync(
+        string filePath,
+        MatchSelection selection,
+        CancellationToken ct)
+    {
+        if (_musicIdentifier is null ||
+            selection.ProviderId is null ||
+            !selection.ProviderName.Equals(MusicProviderKey, StringComparison.OrdinalIgnoreCase))
+        {
+            return MatchResult.NoMatch(MediaType.Music);
+        }
+
+        var track = await _musicIdentifier
+            .GetTrackAsync(selection.ProviderId, filePath, _musicDetector.GetHint(filePath), ct)
+            .ConfigureAwait(false);
+        return track is null
+            ? MatchResult.NoMatch(MediaType.Music) with { Explanation = MusicMatchExplanation.Unavailable }
+            : new MatchResult(
+                MediaType.Music,
+                1f,
+                "MusicBrainz",
+                Candidates: [MatchIdentity.From(track, "MusicBrainz", MusicProviderKey, 1f)],
+                ProviderKey: MusicProviderKey,
+                Music: track);
     }
 
     private static bool DatasourceSupportsMediaType(

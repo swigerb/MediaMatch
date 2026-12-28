@@ -1,7 +1,10 @@
 using System.Net;
 using System.Text.Json;
 using FluentAssertions;
+using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Providers;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Moq.Protected;
@@ -10,6 +13,12 @@ namespace MediaMatch.Infrastructure.Tests.Providers;
 
 public sealed class MusicBrainzProviderTests
 {
+    private const string RecordingId = "b1a9c0e9-d987-4042-ae91-78d6a3267d69";
+
+    private static MusicBrainzProvider CreateProvider(Mock<HttpMessageHandler> handler) => new(
+        new MediaMatchHttpClient(new HttpClient(handler.Object), NullLogger<MediaMatchHttpClient>.Instance, maxRetries: 0),
+        new MetadataCache(new MemoryCache(new MemoryCacheOptions())));
+
     private static Mock<HttpMessageHandler> CreateHandler(string responseContent, HttpStatusCode status = HttpStatusCode.OK)
     {
         var handler = new Mock<HttpMessageHandler>();
@@ -27,10 +36,7 @@ public sealed class MusicBrainzProviderTests
     public void Name_ShouldBeMusicBrainz()
     {
         var handler = CreateHandler("{}");
-        var provider = new MusicBrainzProvider(new HttpClient(handler.Object)
-        {
-            BaseAddress = new Uri("https://musicbrainz.org/ws/2/")
-        });
+        var provider = CreateProvider(handler);
         provider.Name.Should().Be("MusicBrainz");
     }
 
@@ -80,10 +86,7 @@ public sealed class MusicBrainzProviderTests
         """;
 
         var handler = CreateHandler(json);
-        var provider = new MusicBrainzProvider(new HttpClient(handler.Object)
-        {
-            BaseAddress = new Uri("https://musicbrainz.org/ws/2/")
-        });
+        var provider = CreateProvider(handler);
 
         var results = await provider.SearchAsync("Queen", "Bohemian Rhapsody");
         results.Should().HaveCount(1);
@@ -100,10 +103,7 @@ public sealed class MusicBrainzProviderTests
     {
         var json = """{ "recordings": [] }""";
         var handler = CreateHandler(json);
-        var provider = new MusicBrainzProvider(new HttpClient(handler.Object)
-        {
-            BaseAddress = new Uri("https://musicbrainz.org/ws/2/")
-        });
+        var provider = CreateProvider(handler);
 
         var results = await provider.SearchAsync("Unknown", "Nothing");
         results.Should().BeEmpty();
@@ -114,10 +114,7 @@ public sealed class MusicBrainzProviderTests
     {
         var json = """{ "recordings": null }""";
         var handler = CreateHandler(json);
-        var provider = new MusicBrainzProvider(new HttpClient(handler.Object)
-        {
-            BaseAddress = new Uri("https://musicbrainz.org/ws/2/")
-        });
+        var provider = CreateProvider(handler);
 
         var results = await provider.SearchAsync("Unknown", "Nothing");
         results.Should().BeEmpty();
@@ -127,10 +124,7 @@ public sealed class MusicBrainzProviderTests
     public async Task SearchAsync_HttpError_ReturnsEmpty()
     {
         var handler = CreateHandler("error", HttpStatusCode.InternalServerError);
-        var provider = new MusicBrainzProvider(new HttpClient(handler.Object)
-        {
-            BaseAddress = new Uri("https://musicbrainz.org/ws/2/")
-        });
+        var provider = CreateProvider(handler);
 
         var results = await provider.SearchAsync("Foo", "Bar");
         results.Should().BeEmpty();
@@ -153,10 +147,7 @@ public sealed class MusicBrainzProviderTests
         """;
 
         var handler = CreateHandler(json);
-        var provider = new MusicBrainzProvider(new HttpClient(handler.Object)
-        {
-            BaseAddress = new Uri("https://musicbrainz.org/ws/2/")
-        });
+        var provider = CreateProvider(handler);
 
         var results = await provider.SearchAsync("Unknown", "Instrumental");
         results.Should().BeEmpty();
@@ -166,10 +157,7 @@ public sealed class MusicBrainzProviderTests
     public async Task LookupAsync_AlwaysReturnsNull()
     {
         var handler = CreateHandler("{}");
-        var provider = new MusicBrainzProvider(new HttpClient(handler.Object)
-        {
-            BaseAddress = new Uri("https://musicbrainz.org/ws/2/")
-        });
+        var provider = CreateProvider(handler);
 
         var result = await provider.LookupAsync("fingerprint", 300);
         result.Should().BeNull();
@@ -193,12 +181,93 @@ public sealed class MusicBrainzProviderTests
         """;
 
         var handler = CreateHandler(json);
-        var provider = new MusicBrainzProvider(new HttpClient(handler.Object)
-        {
-            BaseAddress = new Uri("https://musicbrainz.org/ws/2/")
-        });
+        var provider = CreateProvider(handler);
 
         var results = await provider.SearchAsync("Artist", "Song");
         results[0].Duration.Should().Be(240); // 240000ms / 1000
+    }
+
+    private const string SongOnSeveralReleases = """
+        {
+            "id": "b1a9c0e9-d987-4042-ae91-78d6a3267d69",
+            "title": "Under Pressure",
+            "length": 248000,
+            "artist-credit": [
+                { "name": "Queen", "joinphrase": " & " },
+                { "name": "David Bowie", "joinphrase": " feat. " },
+                { "name": "Guest", "joinphrase": "" }
+            ],
+            "genres": [ { "name": "pop", "count": 2 }, { "name": "rock", "count": 9 } ],
+            "releases": [
+                {
+                    "id": "1", "title": "Under Pressure", "status": "Official", "date": "1981-10-26",
+                    "release-group": { "primary-type": "Single", "first-release-date": "1981-10-26" },
+                    "media": [ { "position": 1, "tracks": [ { "position": 1 } ] } ]
+                },
+                {
+                    "id": "2", "title": "Greatest Hits II", "status": "Official", "date": "1991-10-28",
+                    "release-group": {
+                        "primary-type": "Album", "secondary-types": [ "Compilation" ],
+                        "first-release-date": "1991-10-28"
+                    },
+                    "media": [ { "position": 2, "tracks": [ { "position": 7 } ] } ]
+                },
+                {
+                    "id": "3", "title": "Hot Space", "status": "Official", "date": "1982-05-21",
+                    "artist-credit": [ { "name": "Queen", "joinphrase": "" } ],
+                    "release-group": { "primary-type": "Album", "secondary-types": [], "first-release-date": "1982-05-21" },
+                    "media": [ { "position": 1, "tracks": [ { "position": 11 } ] } ]
+                }
+            ]
+        }
+        """;
+
+    [Fact]
+    public async Task GetTrackAsync_WithoutAlbumHint_PrefersTheStudioAlbum()
+    {
+        var track = await CreateProvider(CreateHandler(SongOnSeveralReleases)).GetTrackAsync(RecordingId, null, default);
+
+        track!.Artist.Should().Be("Queen & David Bowie");
+        track.FeaturedArtists.Should().Equal("Guest");
+        track.Album.Should().Be("Hot Space");
+        track.AlbumArtist.Should().Be("Queen");
+        track.TrackNumber.Should().Be(11);
+        track.DiscNumber.Should().Be(1);
+        track.Year.Should().Be(1982);
+        track.Genre.Should().Be("rock");
+        track.Duration.Should().Be(248);
+    }
+
+    [Fact]
+    public async Task GetTrackAsync_FolderNamesAnAlbum_PicksThatAlbum()
+    {
+        var track = await CreateProvider(CreateHandler(SongOnSeveralReleases))
+            .GetTrackAsync(RecordingId, "1991 - Greatest Hits II [FLAC]", default);
+
+        track!.Album.Should().Be("Greatest Hits II");
+        track.DiscNumber.Should().Be(2);
+        track.TrackNumber.Should().Be(7);
+    }
+
+    [Fact]
+    public async Task GetTrackAsync_AskedTwice_CallsMusicBrainzOnce()
+    {
+        var handler = CreateHandler(SongOnSeveralReleases);
+        var provider = CreateProvider(handler);
+
+        await provider.GetTrackAsync(RecordingId, null, default);
+        await provider.GetTrackAsync(RecordingId, "Greatest Hits II", default);
+
+        handler.Protected().Verify("SendAsync", Times.Once(),
+            ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetTrackAsync_UnknownRecording_ReturnsNull()
+    {
+        var track = await CreateProvider(CreateHandler("{}", HttpStatusCode.NotFound))
+            .GetTrackAsync(RecordingId, null, default);
+
+        track.Should().BeNull();
     }
 }

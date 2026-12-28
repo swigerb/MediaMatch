@@ -229,6 +229,40 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>Gets a value indicating whether the user chose an ffmpeg.</summary>
     public bool HasFfmpegPath => FfmpegPath.Length > 0;
 
+    /// <summary>Gets the fpcalc the user chose; empty when it is found automatically.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFpcalcPath))]
+    public partial string FpcalcPath { get; private set; } = string.Empty;
+
+    /// <summary>Gets which fpcalc is in use.</summary>
+    [ObservableProperty]
+    public partial string FpcalcStatus { get; private set; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether the user chose an fpcalc.</summary>
+    public bool HasFpcalcPath => FpcalcPath.Length > 0;
+
+    /// <summary>Gets or sets the user's own AcoustID key.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveAcoustIdUserKeyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearAcoustIdUserKeyCommand))]
+    public partial string AcoustIdUserKey { get; set; } = string.Empty;
+
+    private string _savedAcoustIdUserKey = string.Empty;
+
+    /// <summary>Gets a value indicating whether the typed AcoustID key can be saved.</summary>
+    public bool CanSaveAcoustIdUserKey => CanSaveProviderCredential(AcoustIdUserKey, _savedAcoustIdUserKey);
+
+    /// <summary>Gets a value indicating whether there is an AcoustID key to clear.</summary>
+    public bool CanClearAcoustIdUserKey => CanClearProviderCredential(AcoustIdUserKey, _savedAcoustIdUserKey);
+
+    /// <summary>Gets the folder for renamed songs; empty keeps them in their own folder.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMusicOutputFolder))]
+    public partial string MusicOutputFolder { get; private set; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether a music folder is configured.</summary>
+    public bool HasMusicOutputFolder => MusicOutputFolder.Length > 0;
+
     /// <summary>Gets or sets whether File Explorer offers "Open in Media Match" for this copy of the app.</summary>
     [ObservableProperty]
     public partial bool ExplorerMenuEnabled { get; set; }
@@ -251,6 +285,8 @@ public partial class SettingsViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(ClearOmdbApiKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(ClearTvdbApiKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(ClearOpenSubtitlesApiKeyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveAcoustIdUserKeyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearAcoustIdUserKeyCommand))]
     public partial bool IsLoading { get; set; }
 
     /// <summary>Gets or sets a value indicating whether persisted settings loaded successfully.</summary>
@@ -264,6 +300,8 @@ public partial class SettingsViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(ClearOmdbApiKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(ClearTvdbApiKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(ClearOpenSubtitlesApiKeyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveAcoustIdUserKeyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearAcoustIdUserKeyCommand))]
     public partial bool HasLoadedSettings { get; set; }
 
     /// <summary>Gets or sets a value indicating whether an explicit provider credential write is active.</summary>
@@ -280,6 +318,8 @@ public partial class SettingsViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(ClearOmdbApiKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(ClearTvdbApiKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(ClearOpenSubtitlesApiKeyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveAcoustIdUserKeyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearAcoustIdUserKeyCommand))]
     public partial bool IsSavingProvider { get; set; }
 
     /// <summary>Gets a value indicating whether the TMDB key is configured.</summary>
@@ -743,6 +783,9 @@ public partial class SettingsViewModel : ViewModelBase
             RenameCompanionFiles = settings.RenameCompanionFiles;
             RemoveEmptySourceFolders = settings.RemoveEmptySourceFolders;
             ShowHelperTools(settings.HelperTools);
+            _savedAcoustIdUserKey = settings.ApiKeys.AcoustIdUserKey;
+            AcoustIdUserKey = _savedAcoustIdUserKey;
+            MusicOutputFolder = settings.OutputFolders.MusicRoot;
 
             SelectedThemeIndex = (int)settings.ThemeMode;
             SelectedFontScaleIndex = (int)settings.FontScale;
@@ -1148,6 +1191,70 @@ public partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     private Task ClearFfmpegAsync() => SaveHelperToolAsync(HelperTool.Ffmpeg, string.Empty);
 
+    [RelayCommand]
+    private Task BrowseFpcalcAsync() => BrowseHelperToolAsync(HelperTool.Fpcalc);
+
+    [RelayCommand]
+    private Task ClearFpcalcAsync() => SaveHelperToolAsync(HelperTool.Fpcalc, string.Empty);
+
+    [RelayCommand(CanExecute = nameof(CanSaveAcoustIdUserKey))]
+    private async Task SaveAcoustIdUserKeyAsync()
+    {
+        var credential = AcoustIdUserKey.Trim();
+        await SaveProviderCredentialAsync(
+            "AcoustID",
+            () => _settingsRepository.UpdateAsync(
+                settings => settings.ApiKeys.AcoustIdUserKey = credential),
+            () =>
+            {
+                _savedAcoustIdUserKey = credential;
+                if (AcoustIdUserKey.Trim() == credential)
+                    AcoustIdUserKey = credential;
+            });
+    }
+
+    [RelayCommand(CanExecute = nameof(CanClearAcoustIdUserKey))]
+    private async Task ClearAcoustIdUserKeyAsync() =>
+        await ClearProviderCredentialAsync(
+            "AcoustID",
+            () => _savedAcoustIdUserKey.Length == 0,
+            () => _settingsRepository.UpdateAsync(
+                settings => settings.ApiKeys.AcoustIdUserKey = string.Empty),
+            () =>
+            {
+                _savedAcoustIdUserKey = string.Empty;
+                AcoustIdUserKey = string.Empty;
+            });
+
+    [RelayCommand]
+    private async Task BrowseMusicOutputFolderAsync()
+    {
+        if (await PickFolderAsync() is { } path)
+            await SaveMusicOutputFolderAsync(path);
+    }
+
+    [RelayCommand]
+    private Task ClearMusicOutputFolderAsync() => SaveMusicOutputFolderAsync(string.Empty);
+
+    internal async Task SaveMusicOutputFolderAsync(string path)
+    {
+        if (!HasLoadedSettings)
+            return;
+
+        try
+        {
+            await _settingsRepository.UpdateAsync(settings => settings.OutputFolders.MusicRoot = path);
+        }
+        catch (Exception)
+        {
+            SetStatus(UiText.Get("ConfigFoldersFailed"), SettingsStatusSeverity.Error);
+            return;
+        }
+
+        MusicOutputFolder = path;
+        SetStatus(UiText.Get("ConfigFoldersSaved"), SettingsStatusSeverity.Success);
+    }
+
     private async Task BrowseHelperToolAsync(HelperTool tool)
     {
         if (await PickProgramAsync() is { } path)
@@ -1193,6 +1300,8 @@ public partial class SettingsViewModel : ViewModelBase
         FfmpegPath = settings.FfmpegPath;
         FfprobeStatus = DescribeHelperTool(HelperTool.Ffprobe, settings);
         FfmpegStatus = DescribeHelperTool(HelperTool.Ffmpeg, settings);
+        FpcalcPath = settings.FpcalcPath;
+        FpcalcStatus = DescribeHelperTool(HelperTool.Fpcalc, settings);
     }
 
     private string DescribeHelperTool(HelperTool tool, HelperToolSettings settings) =>
@@ -1200,7 +1309,7 @@ public partial class SettingsViewModel : ViewModelBase
             ? UiText.Format("ConfigHelperToolInUse", path)
             : UiText.Get(settings.GetPath(tool).Length > 0
                 ? "ConfigHelperToolChoiceMissing"
-                : "ConfigHelperToolNotFound");
+                : tool is HelperTool.Fpcalc ? "ConfigHelperToolFpcalcNotFound" : "ConfigHelperToolNotFound");
 
     private static bool IsValidApiKey(string key)
     {

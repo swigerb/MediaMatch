@@ -450,7 +450,7 @@ public sealed partial class RenamePreviewService :
                     ? $"Datasource '{matchResult.ResolutionProviderId}' is unavailable for this media type."
                 : matchResult.IsMatch
                     ? "Low confidence or incomplete match requires explicit manual approval"
-                    : "No match found from any provider";
+                    : matchResult.Explanation ?? "No match found from any provider";
             warnings.Insert(0, reason);
             return new FileOrganizationResult(
                 filePath, null, matchResult.Confidence, matchResult.MediaType,
@@ -460,9 +460,8 @@ public sealed partial class RenamePreviewService :
                 Candidates: matchResult.Candidates);
         }
 
-        var musicTrack = matchResult.MediaType is MediaType.Music
-            ? _musicDetector.DetectFromFile(filePath)
-            : null;
+        var musicTrack = matchResult.Music ??
+            (matchResult.MediaType is MediaType.Music ? _musicDetector.DetectFromFile(filePath) : null);
         var identity = MatchIdentity.From(matchResult);
         var bindings = new SanitizedMediaBindings(
             MediaInfoExpressionBindings.Wrap(
@@ -504,7 +503,8 @@ public sealed partial class RenamePreviewService :
             out var newPath,
             out var pathError))
         {
-            warnings.Insert(0, pathError);
+            // Tags without an album can't fill a pattern with an album folder.
+            warnings.Insert(0, matchResult.Explanation ?? pathError);
             return new FileOrganizationResult(
                 filePath,
                 string.IsNullOrEmpty(newPath) ? Path.Combine(outputRoot, newName) : newPath,

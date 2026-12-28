@@ -11,6 +11,9 @@ public enum HelperTool
     /// <summary>Extracts thumbnails from videos.</summary>
     Ffmpeg,
 
+    /// <summary>Creates sound fingerprints of songs. Part of Chromaprint.</summary>
+    Fpcalc,
+
     /// <summary>Runs custom scripts: Windows PowerShell on Windows, bash elsewhere.</summary>
     ScriptShell
 }

@@ -16,6 +16,7 @@ public sealed class PortableHomePageCoordinatorTests
         var root = Path.Combine(Path.GetTempPath(), "MediaMatch", Guid.NewGuid().ToString("N"));
         var movieRoot = Path.Combine(root, "Movies");
         var seriesRoot = Path.Combine(root, "Series");
+        var musicRoot = Path.Combine(root, "Music");
         var movie = Path.Combine(root, "A.Movie.2026.mkv");
         var episode = Path.Combine(root, "A.Show.S01E02.mkv");
         var music = Path.Combine(root, "Track.flac");
@@ -31,7 +32,8 @@ public sealed class PortableHomePageCoordinatorTests
             OutputFolders = new OutputFolderSettings
             {
                 MoviesRoot = movieRoot,
-                SeriesRoot = seriesRoot
+                SeriesRoot = seriesRoot,
+                MusicRoot = musicRoot
             }
         };
         var settingsRepository = new Mock<ISettingsRepository>();
@@ -81,7 +83,7 @@ public sealed class PortableHomePageCoordinatorTests
             "music-pattern.flac");
         VerifyPreview(previewService, movie, "movie-pattern", movieRoot);
         VerifyPreview(previewService, episode, "series-pattern", seriesRoot);
-        VerifyPreview(previewService, music, "music-pattern", seriesRoot);
+        VerifyPreview(previewService, music, "music-pattern", musicRoot);
         previewService.Verify(
             service => service.PreviewAsync(
                 It.IsAny<IReadOnlyList<string>>(),

@@ -74,6 +74,9 @@ public sealed record MatchIdentity(
                 result.ProviderKey);
         }
 
+        if (result.Music is not null)
+            return From(result.Music, result.ProviderSource, result.ProviderKey, result.Confidence);
+
         return new MatchIdentity(
             result.MediaType,
             string.Empty,
@@ -84,6 +87,24 @@ public sealed record MatchIdentity(
             result.ProviderSource,
             null);
     }
+
+    /// <summary>Creates identity evidence for a song, which is known by its artist and title.</summary>
+    public static MatchIdentity From(
+        MusicTrack track,
+        string providerSource,
+        string? providerKey,
+        float confidence) =>
+        new(
+            MediaType.Music,
+            string.IsNullOrWhiteSpace(track.Artist) ? track.Title : $"{track.Artist} - {track.Title}",
+            track.Year,
+            null,
+            null,
+            null,
+            providerSource,
+            track.MusicBrainzId,
+            Confidence: confidence,
+            ProviderKey: providerKey);
 
     /// <summary>Gets the concise human-readable identity shown for review.</summary>
     public string DisplayText

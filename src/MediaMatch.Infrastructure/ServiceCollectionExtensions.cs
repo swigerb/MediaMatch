@@ -379,22 +379,19 @@ public static class ServiceCollectionExtensions
 #pragma warning restore CA1416
 
         // Music providers
-        services.AddSingleton<IMusicProvider>(sp =>
-        {
-            var factory = sp.GetRequiredService<IHttpClientFactory>();
-            var httpClient = factory.CreateClient("MusicBrainz");
-            return new MusicBrainzProvider(httpClient, sp.GetRequiredService<ILogger<MusicBrainzProvider>>());
-        });
-        services.AddSingleton<IMusicProvider>(sp =>
-        {
-            var factory = sp.GetRequiredService<IHttpClientFactory>();
-            var httpClient = factory.CreateClient("AcoustID");
-            return new AcoustIdProvider(
-                httpClient,
-                settings.ApiKeys,
-                sp.GetRequiredService<ILogger<AcoustIdProvider>>(),
-                sp.GetRequiredService<ILiveProviderConfiguration>());
-        });
+        services.AddSingleton(sp => new MusicBrainzProvider(
+            ProviderHttpClients.CreateClient(sp, ProviderHttpClientNames.MusicBrainz),
+            sp.GetRequiredService<MetadataCache>(),
+            sp.GetRequiredService<ILogger<MusicBrainzProvider>>()));
+        services.AddSingleton<IMusicProvider>(sp => sp.GetRequiredService<MusicBrainzProvider>());
+        services.AddSingleton(sp => new AcoustIdProvider(
+            ProviderHttpClients.CreateClient(sp, ProviderHttpClientNames.AcoustId),
+            sp.GetRequiredService<MetadataCache>(),
+            settings.ApiKeys,
+            sp.GetRequiredService<ILogger<AcoustIdProvider>>(),
+            sp.GetRequiredService<ILiveProviderConfiguration>()));
+        services.AddSingleton<IMusicProvider>(sp => sp.GetRequiredService<AcoustIdProvider>());
+        services.AddSingleton<IMusicIdentifier, MusicIdentifier>();
 
         // Post-process actions
         services.AddSingleton<IPostProcessAction>(sp =>

@@ -37,7 +37,9 @@ public static class ProviderHttpClients
             ProviderHttpClientNames.Tvdb,
             ProviderHttpClientNames.OpenSubtitles,
             ProviderHttpClientNames.AniDb,
-            ProviderHttpClientNames.ImdbDatasets
+            ProviderHttpClientNames.ImdbDatasets,
+            ProviderHttpClientNames.AcoustId,
+            ProviderHttpClientNames.MusicBrainz
         })
         {
             var clientBuilder = services.AddHttpClient(
@@ -247,8 +249,8 @@ public static class ProviderHttpClients
         var queueBudget = provider.ToLowerInvariant() switch
         {
             ProviderHttpClientNames.TvMaze => TimeSpan.FromSeconds(60),
-            ProviderHttpClientNames.Wikidata => TimeSpan.FromSeconds(30),
-            ProviderHttpClientNames.Jikan or ProviderHttpClientNames.AniDb =>
+            ProviderHttpClientNames.Wikidata or ProviderHttpClientNames.AcoustId => TimeSpan.FromSeconds(30),
+            ProviderHttpClientNames.Jikan or ProviderHttpClientNames.AniDb or ProviderHttpClientNames.MusicBrainz =>
                 TimeSpan.FromMinutes(2),
             ProviderHttpClientNames.AniList => TimeSpan.FromMinutes(4),
             _ => TimeSpan.Zero

@@ -10,6 +10,7 @@ public static class HelperToolCheck
     {
         HelperTool.Ffprobe => "ffprobe",
         HelperTool.Ffmpeg => "ffmpeg",
+        HelperTool.Fpcalc => "fpcalc",
         _ => throw new ArgumentOutOfRangeException(nameof(tool))
     };
 

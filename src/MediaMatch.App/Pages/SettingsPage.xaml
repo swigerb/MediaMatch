@@ -907,6 +907,126 @@
                     </toolkit:SettingsCard>
 
                     <toolkit:SettingsExpander
+                        x:Uid="SettingsPageMusicGroup"
+                        Description="Songs are named from their tags. With fpcalc and an AcoustID key, songs without complete tags are identified by their sound."
+                        Header="Music"
+                        IsExpanded="True"
+                        AutomationProperties.AutomationId="SettingsMusicGroup"
+                        AutomationProperties.Name="Music settings">
+                        <toolkit:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xE8D6;" />
+                        </toolkit:SettingsExpander.HeaderIcon>
+                        <toolkit:SettingsExpander.Items>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageMusicFpcalcCard"
+                                Description="{x:Bind ViewModel.FpcalcStatus, Mode=OneWay}"
+                                Header="Sound fingerprints (fpcalc)"
+                                IsClickEnabled="False">
+                                <Grid MinWidth="320" MaxWidth="520" ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        x:Uid="SettingsPageMusicFpcalcPath"
+                                        IsReadOnly="True"
+                                        PlaceholderText="Found automatically"
+                                        Text="{x:Bind ViewModel.FpcalcPath, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="SettingsFpcalcPath"
+                                        AutomationProperties.Name="Chosen fpcalc location" />
+                                    <Button
+                                        x:Uid="SettingsPageMusicBrowseFpcalc"
+                                        Grid.Column="1"
+                                        Command="{x:Bind ViewModel.BrowseFpcalcCommand}"
+                                        Content="Browse…"
+                                        AutomationProperties.AutomationId="SettingsBrowseFpcalc"
+                                        AutomationProperties.Name="Browse for fpcalc" />
+                                    <Button
+                                        x:Uid="SettingsPageMusicClearFpcalc"
+                                        Grid.Column="2"
+                                        Command="{x:Bind ViewModel.ClearFpcalcCommand}"
+                                        Content="Clear"
+                                        IsEnabled="{x:Bind ViewModel.HasFpcalcPath, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="SettingsClearFpcalc"
+                                        AutomationProperties.Name="Find fpcalc automatically" />
+                                </Grid>
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageMusicKeyCard"
+                                Description="Your own free key from acoustid.org. Media Match sends the sound fingerprint and length of a song, never the song itself."
+                                Header="AcoustID key"
+                                IsClickEnabled="False">
+                                <StackPanel MinWidth="280" MaxWidth="420" Spacing="8">
+                                    <PasswordBox
+                                        x:Uid="SettingsPageMusicKey"
+                                        Password="{x:Bind ViewModel.AcoustIdUserKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        PasswordRevealMode="Peek"
+                                        PlaceholderText="Enter your AcoustID key"
+                                        AutomationProperties.AutomationId="SettingsAcoustIdUserKey"
+                                        AutomationProperties.Name="Your AcoustID key" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button
+                                            x:Uid="SettingsPageMusicSaveKey"
+                                            Command="{x:Bind ViewModel.SaveAcoustIdUserKeyCommand}"
+                                            Content="Save"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            AutomationProperties.AutomationId="SettingsSaveAcoustIdUserKey"
+                                            AutomationProperties.Name="Save AcoustID key" />
+                                        <Button
+                                            x:Uid="SettingsPageMusicClearKey"
+                                            Command="{x:Bind ViewModel.ClearAcoustIdUserKeyCommand}"
+                                            Content="Clear"
+                                            AutomationProperties.AutomationId="SettingsClearAcoustIdUserKey"
+                                            AutomationProperties.Name="Clear AcoustID key" />
+                                        <HyperlinkButton
+                                            x:Uid="SettingsPageMusicKeyLink"
+                                            Content="Get key &#x2197;"
+                                            NavigateUri="https://acoustid.org/api-key"
+                                            AutomationProperties.AutomationId="SettingsAcoustIdKeyLink"
+                                            AutomationProperties.Name="Open AcoustID key page" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageMusicFolderCard"
+                                Description="Used for songs; presets take priority."
+                                Header="Music folder"
+                                IsClickEnabled="False">
+                                <Grid MinWidth="320" MaxWidth="520" ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        x:Uid="SettingsPageMusicFolderPath"
+                                        IsReadOnly="True"
+                                        PlaceholderText="Keep in original folder"
+                                        Text="{x:Bind ViewModel.MusicOutputFolder, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="SettingsMusicOutputFolder"
+                                        AutomationProperties.Name="Music folder path" />
+                                    <Button
+                                        x:Uid="SettingsPageMusicBrowseFolder"
+                                        Grid.Column="1"
+                                        Command="{x:Bind ViewModel.BrowseMusicOutputFolderCommand}"
+                                        Content="Browse…"
+                                        AutomationProperties.AutomationId="SettingsBrowseMusicOutputFolder"
+                                        AutomationProperties.Name="Browse for music folder" />
+                                    <Button
+                                        x:Uid="SettingsPageMusicClearFolder"
+                                        Grid.Column="2"
+                                        Command="{x:Bind ViewModel.ClearMusicOutputFolderCommand}"
+                                        Content="Clear"
+                                        IsEnabled="{x:Bind ViewModel.HasMusicOutputFolder, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="SettingsClearMusicOutputFolder"
+                                        AutomationProperties.Name="Clear music folder" />
+                                </Grid>
+                            </toolkit:SettingsCard>
+                        </toolkit:SettingsExpander.Items>
+                    </toolkit:SettingsExpander>
+
+                    <toolkit:SettingsExpander
                         x:Uid="SettingsPageHelperToolsGroup"
                         Description="FFmpeg programs that read stream details and create thumbnails."
                         Header="Helper tools"

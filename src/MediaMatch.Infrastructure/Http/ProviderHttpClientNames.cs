@@ -13,4 +13,6 @@ public static class ProviderHttpClientNames
     public const string OpenSubtitles = "opensubtitles";
     public const string AniDb = "anidb";
     public const string ImdbDatasets = "imdb-datasets";
+    public const string AcoustId = "acoustid";
+    public const string MusicBrainz = "musicbrainz";
 }

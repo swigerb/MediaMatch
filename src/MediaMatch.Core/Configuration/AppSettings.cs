@@ -224,8 +224,11 @@ public sealed class ApiKeySettings
     /// <summary>Gets or sets the OpenSubtitles API key.</summary>
     public string OpenSubtitlesApiKey { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the AcoustID API key.</summary>
+    /// <summary>Gets or sets an AcoustID application key that replaces the one built into Media Match.</summary>
     public string AcoustIdApiKey { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the user's own AcoustID key, which AcoustID requires for lookups from 2027.</summary>
+    public string AcoustIdUserKey { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -268,6 +271,9 @@ public sealed class OutputFolderSettings
 
     /// <summary>Gets or sets the root output folder for organized TV series files.</summary>
     public string SeriesRoot { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the root output folder for organized songs. Empty keeps them in their own folder.</summary>
+    public string MusicRoot { get; set; } = string.Empty;
 }
 
 /// <summary>Full paths of helper tools chosen by the user. An empty path means the tool is found automatically.</summary>
@@ -279,11 +285,15 @@ public sealed class HelperToolSettings
     /// <summary>Gets or sets the full path of ffmpeg.</summary>
     public string FfmpegPath { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the full path of fpcalc.</summary>
+    public string FpcalcPath { get; set; } = string.Empty;
+
     /// <summary>Gets the chosen path of a tool.</summary>
     public string GetPath(HelperTool tool) => tool switch
     {
         HelperTool.Ffprobe => FfprobePath,
         HelperTool.Ffmpeg => FfmpegPath,
+        HelperTool.Fpcalc => FpcalcPath,
         _ => string.Empty
     };
 
@@ -294,6 +304,7 @@ public sealed class HelperToolSettings
         {
             case HelperTool.Ffprobe: FfprobePath = path; break;
             case HelperTool.Ffmpeg: FfmpegPath = path; break;
+            case HelperTool.Fpcalc: FpcalcPath = path; break;
             default: throw new ArgumentOutOfRangeException(nameof(tool));
         }
     }

@@ -41,15 +41,6 @@ public static class CommandRequestValidator
                     dataSources,
                     errors,
                     deferProviderDefaults);
-                if (!match.DetectOnly &&
-                    ProviderSelectionConverter.TryParseMediaType(
-                        match.MediaType,
-                        out var matchMediaType) &&
-                    matchMediaType == MediaMatch.Core.Enums.MediaType.Music)
-                {
-                    errors.Add(
-                        "Music metadata lookup is not supported by match; use --local-only, --legacy, --detect-only, or scan.");
-                }
                 if (match.DetectOnly && match.ProviderSelection is not null)
                     errors.Add(
                         "--local-only, --legacy, and --detect-only cannot be combined with provider selection.");
@@ -218,13 +209,6 @@ public static class CommandRequestValidator
             dataSources,
             errors,
             deferProviderDefaults);
-        if (ProviderSelectionConverter.TryParseMediaType(
-                request.MediaType,
-                out var renameMediaType) &&
-            renameMediaType == MediaMatch.Core.Enums.MediaType.Music)
-        {
-            errors.Add("Music metadata lookup is not supported by rename.");
-        }
         ValidateReplacementRules(request.ReplacementsBefore, "--replace-before", errors);
         ValidateReplacementRules(request.ReplacementsAfter, "--replace-after", errors);
     }
