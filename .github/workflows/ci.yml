@@ -152,6 +152,12 @@ jobs:
             -MarkdownSummaryPath (Join-Path $env:RUNNER_TEMP 'dependency-validation-matrix.md') `
             -FullPublishMatrix:$${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
+      - name: Exercise the installed File Explorer menu
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem "$env:RUNNER_TEMP\dependency-validation-matrix\package\release" -File -Filter '*-Setup.exe'
+          .\scripts\validation\Test-ExplorerMenu.ps1 -SetupPath $setup.FullName -DisposableProfileAcknowledged
+
       - name: Add dependency validation summary
         if: always()
         shell: pwsh

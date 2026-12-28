@@ -73,6 +73,8 @@ public partial class SettingsViewModel : ViewModelBase
     private int _outputFolderSaveVersion;
     private int _fileHandlingSaveVersion;
     private readonly IProviderHealthMonitor? _providerHealth;
+    private readonly IExplorerMenu? _explorerMenu;
+    private bool _isReadingExplorerMenu;
     private Action<Action>? _dispatchProviderHealth;
     private int _tmdbTestVersion;
     private int _omdbTestVersion;
@@ -200,6 +202,13 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>Gets or sets whether a Move removes source folders that it left empty.</summary>
     [ObservableProperty]
     public partial bool RemoveEmptySourceFolders { get; set; }
+
+    /// <summary>Gets or sets whether File Explorer offers "Open in Media Match" for this copy of the app.</summary>
+    [ObservableProperty]
+    public partial bool ExplorerMenuEnabled { get; set; }
+
+    /// <summary>Gets a value indicating whether the app manages the File Explorer menu itself.</summary>
+    public bool ShowsExplorerMenu => _explorerMenu?.IsAvailable == true;
 
     /// <summary>Gets or sets the live rename preview text.</summary>
     [ObservableProperty]
@@ -542,6 +551,35 @@ public partial class SettingsViewModel : ViewModelBase
     partial void OnRemoveEmptySourceFoldersChanged(bool value) =>
         QueueFileHandlingPersistence();
 
+    partial void OnExplorerMenuEnabledChanged(bool value)
+    {
+        if (_isReadingExplorerMenu || _explorerMenu is null)
+            return;
+
+        try
+        {
+            if (value)
+                _explorerMenu.Enable();
+            else
+                _explorerMenu.Disable();
+            SetStatus(
+                UiText.Get(value ? "ConfigExplorerMenuOn" : "ConfigExplorerMenuOff"),
+                SettingsStatusSeverity.Success);
+        }
+        catch (Exception)
+        {
+            SetStatus(UiText.Get("ConfigExplorerMenuFailed"), SettingsStatusSeverity.Error);
+            ReadExplorerMenu();
+        }
+    }
+
+    private void ReadExplorerMenu()
+    {
+        _isReadingExplorerMenu = true;
+        ExplorerMenuEnabled = ShowsExplorerMenu && _explorerMenu!.IsEnabled;
+        _isReadingExplorerMenu = false;
+    }
+
     partial void OnSelectedThemeIndexChanged(int value)
     {
         ApplyTheme((ThemeMode)value);
@@ -578,6 +616,7 @@ public partial class SettingsViewModel : ViewModelBase
     /// <param name="settingsPersistenceCoordinator">
     /// Coordinates pending preference saves across transient Settings pages.
     /// </param>
+    /// <param name="explorerMenu">Registers the File Explorer menu; the Store edition has none.</param>
     public SettingsViewModel(
         ISettingsRepository settingsRepository,
         IMemoryCache? memoryCache = null,
@@ -589,9 +628,11 @@ public partial class SettingsViewModel : ViewModelBase
         IProviderKeyValidator? providerKeyValidator = null,
         IMediaProviderRegistry? providerRegistry = null,
         SettingsPersistenceCoordinator? settingsPersistenceCoordinator = null,
-        IProviderHealthMonitor? providerHealth = null)
+        IProviderHealthMonitor? providerHealth = null,
+        IExplorerMenu? explorerMenu = null)
     {
         _providerHealth = providerHealth;
+        _explorerMenu = explorerMenu;
         _settingsRepository = settingsRepository;
         _memoryCache = memoryCache;
         _updateCheckService = updateCheckService;
@@ -604,6 +645,7 @@ public partial class SettingsViewModel : ViewModelBase
             settingsPersistenceCoordinator ?? new SettingsPersistenceCoordinator();
         BuiltInProviders = CreateBuiltInProviders(providerRegistry);
         RefreshCredentialRecoveryNotice();
+        ReadExplorerMenu();
         UpdateRenamePreview();
     }
 

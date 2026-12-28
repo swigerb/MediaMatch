@@ -24,10 +24,13 @@ public sealed class VelopackStartupTests
         applicationStart.Should().BeGreaterThan(mainStart);
         var main = program[mainStart..applicationStart];
         var dispatch = main.IndexOf(
-            "VelopackApp.Build().Run();", StringComparison.Ordinal);
+            "VelopackApp.Build()", StringComparison.Ordinal);
         var continuation = main.IndexOf(
             "VelopackStartup.ContinueAfterDispatch", StringComparison.Ordinal);
         dispatch.Should().BeGreaterThanOrEqualTo(0);
+        main[dispatch..continuation].Should().Contain(".Run();")
+            .And.Contain("OnAfterInstallFastCallback")
+            .And.Contain("OnBeforeUninstallFastCallback");
         continuation.Should().BeGreaterThan(dispatch);
         main.Should().NotContain("SerilogConfig");
         main.Should().NotContain("MediaMatchPaths");

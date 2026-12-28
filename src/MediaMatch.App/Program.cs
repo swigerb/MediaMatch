@@ -1,4 +1,7 @@
 using System.Runtime.InteropServices;
+#if !MEDIAMATCH_STORE
+using MediaMatch.App.Services;
+#endif
 using MediaMatch.Infrastructure.Observability;
 using Microsoft.UI.Dispatching;
 using Serilog;
@@ -18,12 +21,30 @@ internal static class Program
             return 1;
 #endif
 #if !MEDIAMATCH_STORE
-        VelopackApp.Build().Run();
+        VelopackApp.Build()
+            .OnAfterInstallFastCallback(_ => TryUpdateExplorerMenu(menu => menu.OnInstalledOrUpdated()))
+            .OnAfterUpdateFastCallback(_ => TryUpdateExplorerMenu(menu => menu.OnInstalledOrUpdated()))
+            .OnBeforeUninstallFastCallback(_ => TryUpdateExplorerMenu(menu => menu.OnUninstalling()))
+            .Run();
         return VelopackStartup.ContinueAfterDispatch(args, RunApplication);
 #else
         return RunApplication();
 #endif
     }
+
+#if !MEDIAMATCH_STORE
+    private static void TryUpdateExplorerMenu(Action<ExplorerMenu> update)
+    {
+        try
+        {
+            update(ExplorerMenu.ForCurrentApp());
+        }
+        catch (Exception)
+        {
+            // The menu is optional: never fail an install or uninstall over it. Settings shows its real state.
+        }
+    }
+#endif
 
     private static int RunApplication()
     {

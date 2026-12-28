@@ -447,6 +447,15 @@
   <data name="ConfigEnvironmentCopyFailed" xml:space="preserve">
     <value>Impossible de copier la version et l’environnement. Vérifiez le Presse-papiers et réessayez.</value>
   </data>
+  <data name="ConfigExplorerMenuFailed" xml:space="preserve">
+    <value>Impossible de modifier le menu de l’Explorateur de fichiers. Réessayez.</value>
+  </data>
+  <data name="ConfigExplorerMenuOff" xml:space="preserve">
+    <value>Le menu de l’Explorateur de fichiers est désactivé.</value>
+  </data>
+  <data name="ConfigExplorerMenuOn" xml:space="preserve">
+    <value>Le menu de l’Explorateur de fichiers est activé.</value>
+  </data>
   <data name="ConfigExpressionCopied" xml:space="preserve">
     <value>Expression copiée dans le Presse-papiers.</value>
   </data>
@@ -5416,6 +5425,21 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageEditSeriesExpression.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Modifier l’expression des séries</value>
+  </data>
+  <data name="SettingsPageExplorerMenuCard.Description" xml:space="preserve">
+    <value>Cliquez avec le bouton droit sur des fichiers ou dossiers, puis choisissez Afficher d’autres options &gt; Ouvrir dans Media Match.</value>
+  </data>
+  <data name="SettingsPageExplorerMenuCard.Header" xml:space="preserve">
+    <value>Menu de l’Explorateur de fichiers</value>
+  </data>
+  <data name="SettingsPageExplorerMenuToggle.OffContent" xml:space="preserve">
+    <value>Désactivé</value>
+  </data>
+  <data name="SettingsPageExplorerMenuToggle.OnContent" xml:space="preserve">
+    <value>Activé</value>
+  </data>
+  <data name="SettingsPageExplorerMenuToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Afficher Ouvrir dans Media Match dans l’Explorateur de fichiers</value>
   </data>
   <data name="SettingsPageOmdbApiKeyBox.PlaceholderText" xml:space="preserve">
     <value>Saisissez la clé d’API OMDb</value>

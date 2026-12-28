@@ -887,6 +887,25 @@
                         </toolkit:SettingsExpander.Items>
                     </toolkit:SettingsExpander>
 
+                    <toolkit:SettingsCard
+                        x:Uid="SettingsPageExplorerMenuCard"
+                        Description="Right-click files or folders and choose Show more options &gt; Open in Media Match."
+                        Header="File Explorer menu"
+                        IsClickEnabled="False"
+                        Visibility="{x:Bind ViewModel.ShowsExplorerMenu, Mode=OneTime, Converter={StaticResource BoolToVisibility}}"
+                        AutomationProperties.AutomationId="SettingsExplorerMenuCard">
+                        <toolkit:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xEC50;" />
+                        </toolkit:SettingsCard.HeaderIcon>
+                        <ToggleSwitch
+                            x:Uid="SettingsPageExplorerMenuToggle"
+                            OffContent="Off"
+                            OnContent="On"
+                            IsOn="{x:Bind ViewModel.ExplorerMenuEnabled, Mode=TwoWay}"
+                            AutomationProperties.AutomationId="SettingsExplorerMenu"
+                            AutomationProperties.Name="Show Open in Media Match in File Explorer" />
+                    </toolkit:SettingsCard>
+
                     <toolkit:SettingsExpander
                         x:Uid="SettingsPageSettingsMaintenanceGroup"
                         Description="Cache and application updates."
