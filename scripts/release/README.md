@@ -114,19 +114,27 @@ closed on API errors, duplicate tags, an existing draft or a published release. 
 separately. Existing drafts are never deleted or replaced, and release upload never uses clobber
 mode.
 
-Binaries remain local to that single job. No `upload-artifact` or `download-artifact` transfer is
-used: the original Velopack filenames are uploaded to a newly created draft (prerelease or stable,
-as selected), downloaded back with the same job token, and compared by filename, size, SHA-256 and
-payload manifest. The workflow verifies the release identity, target SHA, exact tag,
-draft/prerelease flags and exact
-asset set before and after transfer. Because GitHub's release listing is eventually consistent,
-post-mutation checks poll for at most 120 seconds only while the draft is absent or the uploaded
-asset set is still a strict subset. Other observed changes fail immediately. The upload and
-download commands use the same bound and retry only an explicit `release not found` response.
-Its installer remains `NotSigned`; the inner application ProductVersion must include the exact
-source SHA.
+For a stable draft, the workflow first runs `cli-packages.yml` for the same commit. The Windows job
+starts only when every CLI check has passed, so a missing macOS runner delays the draft instead of
+leaving it incomplete; re-run the failed jobs. The four CLI archives, `install.sh` and `SHA256SUMS`
+are checked and placed beside the Windows files. Prerelease drafts contain only the Windows files,
+because the WinGet and Homebrew metadata accepts stable versions only.
 
-The workflow deliberately has no signing, Store, WinGet or publication step. The original-name
+Before the draft is created, `actions/attest` signs one build record that covers every release file.
+After the download, `Assert-BuildAttestation.ps1` requires each file to have a record from this
+workflow and the exact source SHA.
+
+Windows binaries remain local to that single job: the original Velopack filenames are uploaded to a
+newly created draft (prerelease or stable, as selected), downloaded back with the same job token,
+and compared by filename, size, SHA-256 and payload manifest. The workflow verifies the release
+identity, target SHA, exact tag, draft/prerelease flags and exact asset set before and after
+transfer. Because GitHub's release listing is eventually consistent, post-mutation checks poll for
+at most 120 seconds only while the draft is absent or the uploaded asset set is still a strict
+subset. Other observed changes fail immediately. The upload and download commands use the same bound
+and retry only an explicit `release not found` response. Its installer remains `NotSigned`; the
+inner application ProductVersion must include the exact source SHA.
+
+The workflow deliberately has no code signing, Store, WinGet or publication step. The original-name
 Velopack installer is verified as `NotSigned`; Windows Smart App Control or SmartScreen can block an
 unsigned installer. The workflow also does not launch the GUI on the hosted runner because that
 runner is not native Windows 11 designer sign-off.
@@ -152,16 +160,27 @@ version with a prerelease label.
    D-Q5 (stable `win-x64` channel), and D-Q7 (unsigned installer) decisions.
 5. Before publishing, verify that the draft target still matches the approved integrated source.
    The maintainer publishes the verified draft by hand only after all required gates pass, for
-   example `gh release edit v1.2.0 --draft=false --latest`. NAS and WinGet packaging remain
-   separate explicit dispatches after that publication.
+   example `gh release edit v1.2.0 --draft=false --latest`. Wait for a green workflow run first: a
+   published release can't receive missing files. To include the Store or NAS packages, dispatch
+   `store-package.yml` or `nas-build.yml` with `release_tag` from the same `main` commit while the
+   release is still a draft. `winget-publish.yml` remains a separate explicit dispatch after
+   publication.
 
 After independent review, any native Windows 11 sign-off, and maintainer approval, publish the draft
 from the GitHub Releases page or with an explicit maintainer command. Publishing does not trigger
-NAS or WinGet automation. The maintainer must explicitly dispatch `nas-build.yml` or
-`winget-publish.yml` with a label-less stable release tag after deciding their artifacts are ready.
+Homebrew or WinGet automation. The maintainer must explicitly dispatch `winget-publish.yml` with the
+label-less stable release tag. It verifies the published files, updates the Homebrew tap and prepares
+the WinGet manifests; it never changes the release.
 The release workflow never performs that transition or dispatch. Roll back an unwanted candidate
 before publication by deleting that specific draft release manually. The workflow does not perform
 deletion or mutate an existing release.
+
+### Immutable releases
+
+No workflow changes a release after publication, so **Settings > General > Releases > Enable release
+immutability** can stay on. It protects only releases published after it is turned on. GitHub then
+locks the tag and every file, so a mistake needs a new version: a deleted immutable release never
+frees its tag name. Release notes can still be edited.
 
 ## Store upload package
 
@@ -189,7 +208,9 @@ gh workflow run store-package.yml --repo swigerb/MediaMatch --ref main -f store_
 
 `pack-store-bundle.ps1` recomputes the package family name from the supplied name and publisher and
 refuses a mismatch, so a mistyped value cannot produce a package. The optional `release_tag` input
-attaches the assets to that existing GitHub release (the only job with `contents: write`). The
+attaches the assets to that GitHub release (the only job with `contents: write`). The release must
+still be a draft that targets the dispatched commit. A separate job signs a build record for every
+Store file. The
 workflow never calls Partner Center: uploading the `.msixupload` and importing the listing remain
 manual owner steps, described in [Store submission](../../docs/distribution/store-submission.md).
 

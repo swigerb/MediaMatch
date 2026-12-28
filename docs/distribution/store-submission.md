@@ -8,7 +8,8 @@ for you, and no GitHub release submits anything on its own.
 
 A manual run of **Store upload package** on `main` builds the unsigned x64 and ARM64 MSIX files,
 bundles them, and publishes these assets as a workflow artifact (and, when `release_tag` is given,
-on that GitHub release):
+on that GitHub release, which must still be a draft built from the same commit). Every file gets a
+signed build record that `gh attestation verify <file> --repo swigerb/MediaMatch` checks:
 
 | File | Use |
 | --- | --- |
