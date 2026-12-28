@@ -61,6 +61,8 @@ public sealed record CommandSubtitleItem(
 {
     public int? FileId { get; init; }
 
+    public bool ExactMatch { get; init; }
+
     // The OpenSubtitles descriptor stores a numeric file ID, not a public download link.
     internal static int? OpenSubtitlesFileId(SubtitleDescriptor subtitle) =>
         string.Equals(subtitle.ProviderName, "OpenSubtitles", StringComparison.OrdinalIgnoreCase) &&
@@ -73,7 +75,11 @@ public sealed record CommandSubtitleItem(
             subtitle.Language,
             subtitle.Format.ToString(),
             subtitle.ProviderName,
-            subtitle.Downloads) { FileId = OpenSubtitlesFileId(subtitle) };
+            subtitle.Downloads)
+            {
+                FileId = OpenSubtitlesFileId(subtitle),
+                ExactMatch = subtitle.IsExactMatch
+            };
 }
 
 public sealed record CommandUndoItem(
