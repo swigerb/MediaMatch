@@ -12,4 +12,12 @@ The Microsoft Store edition still has the command in the main right-click menu.
 
 Choose **x64** or **ARM64**. Run `Setup.exe` to install or update, or extract the portable ZIP to a new folder and run `Media Match.exe`. GitHub builds are unsigned, so SmartScreen may warn you. Verify your download against `SHA256SUMS.txt` (x64) or `SHA256SUMS.win-arm64.txt` (ARM64).
 
+### Prove a download is genuine
+
+Every file in this release has a signed build record, which proves that the Media Match repository built it. To check a file, install the [GitHub CLI](https://cli.github.com), sign in with `gh auth login` and run:
+
+```powershell
+gh attestation verify .\FILENAME --repo swigerb/MediaMatch
+```
+
 The Microsoft Store manages updates for the Store edition.

@@ -5020,7 +5020,7 @@ public sealed class WinUiSafetyRegressionTests
             Read("src/MediaMatch.App/MediaMatch.App.csproj"));
         var version = project.Descendants("PackageReference")
             .Single(element =>
-                (string?)element.Attribute("Include") == "Microsoft.WindowsAppSDK")
+                (string?)element.Attribute("Include") == "Microsoft.WindowsAppSDK.WinUI")
             .Attribute("Version")!
             .Value;
         var packageRoot = Environment.GetEnvironmentVariable("NUGET_PACKAGES")

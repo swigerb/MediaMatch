@@ -436,6 +436,7 @@ internal sealed class RenameCommand
         var providerErrors = failureScope?.Failures
             .Select(failure => failure.Message)
             .ToArray() ?? [];
+        var warnings = ProviderSkipNotice.GetWarnings(failureScope);
         if (settings.SavePlan is not null)
         {
             try
@@ -459,10 +460,12 @@ internal sealed class RenameCommand
                     dryRun: true,
                     applied: false,
                     settings.SavePlan,
-                    providerErrors);
+                    providerErrors,
+                    warnings);
             else
             {
                 RenderPlan(plan, savedExecutionResults, applied: false);
+                CliConsoleOutput.WriteWarnings(warnings);
                 WriteProviderErrors(providerErrors);
             }
 
@@ -494,10 +497,11 @@ internal sealed class RenameCommand
             .ConfigureAwait(false);
 
         if (isJson)
-            WriteJson(executionResults, isDryRun, providerErrors);
+            WriteJson(executionResults, isDryRun, providerErrors, warnings);
         else
         {
             RenderTable(executionResults, isDryRun);
+            CliConsoleOutput.WriteWarnings(warnings);
             WriteProviderErrors(providerErrors);
         }
 
@@ -912,7 +916,8 @@ internal sealed class RenameCommand
         bool dryRun,
         bool applied,
         string? savedPlanPath = null,
-        IReadOnlyList<string>? errors = null) =>
+        IReadOnlyList<string>? errors = null,
+        IReadOnlyList<string>? warnings = null) =>
         WritePlanJson(
             plan.Id,
             plan.OutputRoot,
@@ -921,7 +926,8 @@ internal sealed class RenameCommand
             dryRun,
             applied,
             savedPlanPath,
-            errors);
+            errors,
+            warnings);
 
     private static void WritePlanJson(
         Guid planId,
@@ -931,7 +937,8 @@ internal sealed class RenameCommand
         bool dryRun,
         bool applied,
         string? savedPlanPath = null,
-        IReadOnlyList<string>? errors = null)
+        IReadOnlyList<string>? errors = null,
+        IReadOnlyList<string>? warnings = null)
     {
         var failed = results.Count(result => !result.OverallSuccess);
         CliJsonOutput.Write(
@@ -952,7 +959,8 @@ internal sealed class RenameCommand
                 dryRun,
                 items = results.Select(result => CreateJsonItem(result, dryRun)).ToArray()
             },
-            errors: errors);
+            errors: errors,
+            warnings: warnings);
     }
 
     private static MatchingOptions CreateMatchingOptions(
@@ -1021,7 +1029,8 @@ internal sealed class RenameCommand
     private static void WriteJson(
         IReadOnlyList<RenameExecutionResult> results,
         bool dryRun,
-        IReadOnlyList<string> errors)
+        IReadOnlyList<string> errors,
+        IReadOnlyList<string> warnings)
     {
         var items = results.Select(result => CreateJsonItem(result, dryRun)).ToArray();
         var failed = results.Count(result => !result.OverallSuccess);
@@ -1034,7 +1043,8 @@ internal sealed class RenameCommand
                     ? CliExitCodes.Success
                     : CliExitCodes.Failure,
             items,
-            errors);
+            errors,
+            warnings: warnings);
     }
 
     private static void WriteProviderErrors(IReadOnlyList<string> errors)

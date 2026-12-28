@@ -266,15 +266,18 @@ internal sealed class MatchCommand
             .Concat(resolutionErrors)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
+        var warnings = ProviderSkipNotice.GetWarnings(failureScope);
         if (isJson)
             WriteJson(
                 results,
                 settings.CommandName,
                 settings.Hits,
-                providerErrors);
+                providerErrors,
+                warnings);
         else
         {
             RenderTable(results, settings.Quiet);
+            CliConsoleOutput.WriteWarnings(warnings);
             WriteProviderErrors(providerErrors);
         }
 
@@ -461,7 +464,8 @@ internal sealed class MatchCommand
         List<CommandMatchResult> results,
         string commandName,
         int hits,
-        IReadOnlyList<string> errors)
+        IReadOnlyList<string> errors,
+        IReadOnlyList<string> warnings)
     {
         var items = results
             .Select(item => CommandMatchItem.Create(item.Analysis, item.Match, hits))
@@ -474,7 +478,8 @@ internal sealed class MatchCommand
                 ? CliExitCodes.Success
                 : CliExitCodes.UsageOrConfiguration,
             items,
-            errors);
+            errors,
+            warnings: warnings);
     }
 
     private static void WriteProviderErrors(IReadOnlyList<string> errors)

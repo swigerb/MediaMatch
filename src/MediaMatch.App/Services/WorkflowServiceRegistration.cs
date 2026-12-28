@@ -68,7 +68,8 @@ internal static class WorkflowServiceRegistration
             checksumService: sp.GetRequiredService<IChecksumService>(),
             mediaInfoService: sp.GetRequiredService<IMediaInfoService>(),
             auditLog: sp.GetRequiredService<IRenameAuditLog>(),
-            mediaServerRefresher: sp.GetRequiredService<IMediaServerRefresher>()
+            mediaServerRefresher: sp.GetRequiredService<IMediaServerRefresher>(),
+            failureDiagnostics: sp.GetService<IProviderFailureDiagnostics>()
 #if !MEDIAMATH_TESTS
             , dialogService: sp.GetRequiredService<IDialogService>()
 #endif

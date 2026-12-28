@@ -14,6 +14,7 @@ using MediaMatch.App.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -379,6 +380,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private readonly IMediaServerRefresher? _mediaServerRefresher;
     private readonly IMatchingPipeline? _matchingPipeline;
     private readonly IRenamePreviewService? _previewService;
+    private readonly IProviderFailureDiagnostics? _failureDiagnostics;
     private readonly ISettingsRepository? _settingsRepository;
     private readonly INavigationService? _navigationService;
     private readonly DatasourceMenuCatalog _datasourceCatalog;
@@ -1423,7 +1425,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         IMediaInfoService? mediaInfoService = null,
         Func<int, Task<bool>>? confirmReplace = null,
         IRenameAuditLog? auditLog = null,
-        IMediaServerRefresher? mediaServerRefresher = null
+        IMediaServerRefresher? mediaServerRefresher = null,
+        IProviderFailureDiagnostics? failureDiagnostics = null
 #if !MEDIAMATH_TESTS
         , IDialogService? dialogService = null
 #endif
@@ -1433,6 +1436,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _undoService = undoService;
         _auditLog = auditLog;
         _mediaServerRefresher = mediaServerRefresher;
+        _failureDiagnostics = failureDiagnostics;
         _matchingPipeline = matchingPipeline;
         _settingsRepository = settingsRepository;
         _navigationService = navigationService;
@@ -2025,6 +2029,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         }
 
         using var operation = BeginOperation(handoff is null ? Work.Preview : Work.Episodes);
+        using var failureScope = _failureDiagnostics?.BeginScope();
         var ct = operation.Token;
         try
         {
@@ -2156,7 +2161,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             else if (HomeWorkflowState.NeedsOnlyMatchChoices(previewCount, needsReview, MatchChoiceCount))
             {
                 // The persistent workflow bar owns the single actionable choice warning.
-                StatusMessage = UiText.Get("HomeFilesUnchanged");
+                StatusMessage = WithSkippedServices(UiText.Get("HomeFilesUnchanged"), failureScope);
                 _notificationService?.Clear();
                 return null;
             }
@@ -2177,13 +2182,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     ? UiText.Format("HomePreviewOrganized", previewCount, alreadyOrganizedCount)
                     : UiText.Format("HomePreviewReady", previewCount, plan.Items.Count);
             }
+            StatusMessage = WithSkippedServices(StatusMessage, failureScope);
             if (!operation.IsCurrent) return null;
             if (previewCount > 0 && incompatibleCount > 0)
                 _notificationService?.ShowWarning(StatusMessage);
             else if (handoff is null && previewCount == 0 && alreadyOrganizedCount != plan.Items.Count)
                 _notificationService?.ShowError(StatusMessage);
             else
-                PublishPlanOutcome(plan, StatusMessage);
+                PublishPlanOutcome(plan, StatusMessage, HasSkippedServices(failureScope));
             return operation.IsCurrent && HasCurrentReview
                 ? MatchedFiles.FirstOrDefault(row => row.IsMatched)
                 : null;
@@ -2604,6 +2610,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         }
 
         using var operation = BeginOperation(Work.Preview);
+        using var failureScope = _failureDiagnostics?.BeginScope();
         var ct = operation.Token;
         var fileName = Path.GetFileName(primary.OriginalPath);
         try
@@ -2655,7 +2662,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 _ =>
                     UiText.Format("HomeRematchReview", fileName)
             };
-            PublishPlanOutcome(validated.Plan, StatusMessage);
+            StatusMessage = WithSkippedServices(StatusMessage, failureScope);
+            PublishPlanOutcome(validated.Plan, StatusMessage, HasSkippedServices(failureScope));
             NotifyReviewStateChanged();
         }
         catch (Exception) when (!operation.IsCurrent)
@@ -3240,6 +3248,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 ? Array.Empty<MatchIdentity>()
                 : [primary.Identity]);
         using var operation = BeginOperation(Work.Preview);
+        using var failureScope = _failureDiagnostics?.BeginScope();
         var ct = operation.Token;
 
         try
@@ -3308,7 +3317,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             {
                 var error = SafeNamingAdjustment.FirstBlockingWarning(exactPreview.Warnings) is { } warning
                     ? DisplayWarning(warning) : UiText.Get("HomeNoExactMatch");
-                StatusMessage = UiText.Format("HomeIdPreviewFailed", error);
+                StatusMessage = WithSkippedServices(
+                    UiText.Format("HomeIdPreviewFailed", error), failureScope);
                 _notificationService?.ShowError(StatusMessage);
                 return;
             }
@@ -3340,7 +3350,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     : providerIdOnly
                     ? UiText.Format("HomeMatchedId", Path.GetFileName(primary.OriginalPath))
                     : UiText.Format("HomeMatchSelected", Path.GetFileName(primary.OriginalPath));
-            PublishPlanOutcome(validated.Plan, StatusMessage);
+            StatusMessage = WithSkippedServices(StatusMessage, failureScope);
+            PublishPlanOutcome(validated.Plan, StatusMessage, HasSkippedServices(failureScope));
             NotifyReviewStateChanged();
         }
         catch (Exception) when (!operation.IsCurrent)
@@ -4011,9 +4022,18 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 ? StringComparison.OrdinalIgnoreCase
                 : StringComparison.Ordinal);
 
+    private static bool HasSkippedServices(IProviderFailureScope? scope) =>
+        scope?.SkippedProviders is { Count: > 0 };
+
+    private static string WithSkippedServices(string message, IProviderFailureScope? scope) =>
+        scope?.SkippedProviders is { Count: > 0 } skipped
+            ? $"{message} {UiText.Format("HomeServicesSkipped", string.Join(", ", skipped))}"
+            : message;
+
     private void PublishPlanOutcome(
         FileOrganizationPlan plan,
-        string contextualMessage)
+        string contextualMessage,
+        bool hasSkippedServices = false)
     {
         var validCount = plan.Items.Count(item =>
             item.Success &&
@@ -4024,7 +4044,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             !item.Success && !IsSkipped(item));
         if (validCount == 0 && reviewCount > 0)
             _notificationService?.ShowError(contextualMessage);
-        else if (reviewCount > 0)
+        else if (reviewCount > 0 || hasSkippedServices)
             _notificationService?.ShowWarning(contextualMessage);
         else if (validCount > 0)
             _notificationService?.ShowSuccess(contextualMessage);

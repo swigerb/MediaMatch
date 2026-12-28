@@ -3069,6 +3069,9 @@
   <data name="HomeSeriesChoiceApplied" xml:space="preserve">
     <value>Applied this series choice to {0} matching files. Review every updated unit before applying.</value>
   </data>
+  <data name="HomeServicesSkipped" xml:space="preserve">
+    <value>Skipped because not responding: {0}. Match again in a few minutes to include them.</value>
+  </data>
   <data name="HomeSkip" xml:space="preserve">
     <value>Skip</value>
   </data>
