@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Choose which `ffprobe` and `ffmpeg` Media Match uses with **Helper tools** in **Settings**, or with `config set ffprobe_path` and `config set ffmpeg_path`. The file is checked before it is saved. Without a choice, Media Match looks in the folders on your PATH and then in the standard install folders.
 - A damaged video can no longer hold up a preview. `ffprobe` is stopped after 30 seconds, or as soon as you cancel, and the file is still matched by its name.
+- Files with their own NFO or XML file are matched without going online. Media Match uses the title and IDs in that file as they are, so an ID that the file doesn't list is left out of the new name.
+- Previews that use video details, such as `{resolution}`, are faster the second time. Media Match remembers the details of up to 2,000 files until it closes, and reads a file again when its size or modified time changes.
+- **Review match** and **Episodes** use less memory, because posters load at the size they are shown.
 
 ## [1.2.1](docs/releases/windows-1.2.1.md)
 
