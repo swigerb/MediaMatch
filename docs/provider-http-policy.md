@@ -11,4 +11,6 @@ An operation has one shared budget:
 
 General API providers use `ApiConfiguration`; AniDB and its mapping download use `AniDbConfiguration`. AniDB's configured per-request interval is applied before every retry attempt in addition to the shared HTTP retry policy. Unconfigured providers return without making a request. Provider methods retain their fallback behavior: a failed metadata lookup is isolated and does not authorize a rename.
 
+AcoustID lookups are limited to three a second and MusicBrainz lookups to one every 1.1 seconds. Only songs without a title, artist and album tag are looked up, and both answers are cached. The AcoustID keys are sent as headers, so they don't appear in logged addresses.
+
 Tests use `FakeTimeProvider` and mocked `HttpMessageHandler` instances. Persistent 429, deadline expiry, caller cancellation, Retry-After date handling, mapping/XML access, and binary downloads do not sleep or use live network services.

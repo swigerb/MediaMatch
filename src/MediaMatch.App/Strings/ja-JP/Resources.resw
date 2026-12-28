@@ -240,6 +240,12 @@
   <data name="ConfigAmbiguous" xml:space="preserve">
     <value>一致があいまいなため、手動で選択してください</value>
   </data>
+  <data name="ConfigAcoustIdCredit" xml:space="preserve">
+    <value>曲の音による識別には AcoustID を使用しています (CC BY-SA 3.0 ライセンス)。</value>
+  </data>
+  <data name="ConfigMusicBrainzCredit" xml:space="preserve">
+    <value>曲の情報は MusicBrainz より提供されています (CC0 1.0、パブリック ドメイン)。</value>
+  </data>
   <data name="ConfigAniDbCredit" xml:space="preserve">
     <value>メタデータは AniDB より提供されています。</value>
   </data>

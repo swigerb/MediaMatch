@@ -197,7 +197,6 @@ public sealed class MusicBrainzProviderTests
                 { "name": "David Bowie", "joinphrase": " feat. " },
                 { "name": "Guest", "joinphrase": "" }
             ],
-            "genres": [ { "name": "pop", "count": 2 }, { "name": "rock", "count": 9 } ],
             "releases": [
                 {
                     "id": "1", "title": "Under Pressure", "status": "Official", "date": "1981-10-26",
@@ -234,7 +233,6 @@ public sealed class MusicBrainzProviderTests
         track.TrackNumber.Should().Be(11);
         track.DiscNumber.Should().Be(1);
         track.Year.Should().Be(1982);
-        track.Genre.Should().Be("rock");
         track.Duration.Should().Be(248);
     }
 
@@ -262,6 +260,24 @@ public sealed class MusicBrainzProviderTests
             ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>());
     }
 
+    [LiveMusicBrainzFact]
+    public async Task GetTrackAsync_LiveMusicBrainz_ReturnsAlbumAndTrackNumber()
+    {
+        // MusicBrainz refuses requests without a user agent.
+        using var client = new HttpClient();
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("MediaMatch-tests/1.0 (https://github.com/swigerb/MediaMatch)");
+        var provider = new MusicBrainzProvider(
+            new MediaMatchHttpClient(client, NullLogger<MediaMatchHttpClient>.Instance),
+            new MetadataCache(new MemoryCache(new MemoryCacheOptions())));
+
+        var found = await provider.SearchAsync("Queen", "Bohemian Rhapsody");
+        var track = await provider.GetTrackAsync(found[0].MusicBrainzId!, album: null, default);
+
+        track!.Artist.Should().Be("Queen");
+        track.Album.Should().NotBeNullOrEmpty();
+        track.TrackNumber.Should().BePositive();
+    }
+
     [Fact]
     public async Task GetTrackAsync_UnknownRecording_ReturnsNull()
     {
@@ -269,5 +285,14 @@ public sealed class MusicBrainzProviderTests
             .GetTrackAsync(RecordingId, null, default);
 
         track.Should().BeNull();
+    }
+
+    private sealed class LiveMusicBrainzFactAttribute : FactAttribute
+    {
+        public LiveMusicBrainzFactAttribute()
+        {
+            if (Environment.GetEnvironmentVariable("MEDIAMATCH_LIVE_TESTS") != "1")
+                Skip = "Set MEDIAMATCH_LIVE_TESTS=1 to ask MusicBrainz itself.";
+        }
     }
 }

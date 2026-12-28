@@ -88,6 +88,8 @@ public partial class AboutViewModel : ViewModelBase
             "Optional BYOK provider: TheTVDB. Metadata provided by TheTVDB." => UiText.Get("ConfigTvdbCredit"),
             "Local metadata read from NFO sidecar files." => UiText.Format("ConfigSidecarCredit", "NFO"),
             "Local metadata read from XML sidecar files." => UiText.Format("ConfigSidecarCredit", "XML"),
+            "Songs identified by sound with AcoustID, licensed under CC BY-SA 3.0." => UiText.Get("ConfigAcoustIdCredit"),
+            "Song details from MusicBrainz, available under CC0 1.0 (public domain)." => UiText.Get("ConfigMusicBrainzCredit"),
             "Metadata supplied by AniDB." => UiText.Get("ConfigAniDbCredit"),
             "This product uses the TMDB API but is not endorsed or certified by TMDB." => UiText.Get("ConfigTmdbCredit"),
             LocalImdbIndexTerms.Notice => UiText.Get("ConfigImdbCredit"),
@@ -121,6 +123,7 @@ public partial class AboutViewModel : ViewModelBase
     {
         "TVmaze license, CC BY-SA 4.0" => UiText.Format("ConfigProviderLicense", "TVmaze", "CC BY-SA 4.0"),
         "Wikidata license, CC0 1.0" => UiText.Format("ConfigProviderLicense", "Wikidata", "CC0 1.0"),
+        "AcoustID license, CC BY-SA 3.0" => UiText.Format("ConfigProviderLicense", "AcoustID", "CC BY-SA 3.0"),
         "MediaMatch project" => UiText.Get("ConfigProject"),
         "IMDb Non-Commercial Datasets" => UiText.Get("ConfigImdbDatasets"),
         var api when api.EndsWith(" API", StringComparison.Ordinal) => UiText.Format("ConfigApi", api[..^4]),

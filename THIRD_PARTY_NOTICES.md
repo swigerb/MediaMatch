@@ -116,6 +116,20 @@ MediaMatch credits [TVmaze](https://www.tvmaze.com/) as the source in the
 application About page and repository documentation. It uses the public,
 unauthenticated endpoints and does not use TVmaze's separate premium user API.
 
+## Song identification
+
+Songs without complete tags are identified with [AcoustID](https://acoustid.org/),
+whose data is licensed under
+[Creative Commons Attribution-ShareAlike 3.0 Unported](https://creativecommons.org/licenses/by-sa/3.0/).
+Song details come from the core data of [MusicBrainz](https://musicbrainz.org/),
+available under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+MediaMatch doesn't request MusicBrainz genres, which have a noncommercial license.
+
+The fingerprint tool `fpcalc` from
+[Chromaprint](https://github.com/acoustid/chromaprint) is not part of any
+MediaMatch download. Users install it themselves, and MediaMatch runs it as a
+separate program. Chromaprint as a whole is licensed under LGPL 2.1.
+
 ## Repository asset provenance
 
 The following records identify where branded assets entered the repository.

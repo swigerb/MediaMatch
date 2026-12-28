@@ -240,6 +240,12 @@
   <data name="ConfigAmbiguous" xml:space="preserve">
     <value>La coincidencia es ambigua y requiere una selección manual explícita</value>
   </data>
+  <data name="ConfigAcoustIdCredit" xml:space="preserve">
+    <value>Canciones identificadas por su sonido con AcoustID, con licencia CC BY-SA 3.0.</value>
+  </data>
+  <data name="ConfigMusicBrainzCredit" xml:space="preserve">
+    <value>Datos de canciones de MusicBrainz, disponibles bajo CC0 1.0 (dominio público).</value>
+  </data>
   <data name="ConfigAniDbCredit" xml:space="preserve">
     <value>Metadatos proporcionados por AniDB.</value>
   </data>

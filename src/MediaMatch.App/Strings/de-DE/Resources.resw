@@ -240,6 +240,12 @@
   <data name="ConfigAmbiguous" xml:space="preserve">
     <value>Bei mehrdeutiger Übereinstimmung ist eine manuelle Auswahl erforderlich</value>
   </data>
+  <data name="ConfigAcoustIdCredit" xml:space="preserve">
+    <value>Klangerkennung von Titeln mit AcoustID, lizenziert unter CC BY-SA 3.0.</value>
+  </data>
+  <data name="ConfigMusicBrainzCredit" xml:space="preserve">
+    <value>Titeldaten von MusicBrainz, verfügbar unter CC0 1.0 (gemeinfrei).</value>
+  </data>
   <data name="ConfigAniDbCredit" xml:space="preserve">
     <value>Metadaten von AniDB.</value>
   </data>

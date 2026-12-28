@@ -57,6 +57,8 @@ public sealed class AboutAttributionModelTests
             "nfo",
             "xml",
             "anidb",
+            "acoustid",
+            "musicbrainz",
             "imdb-local");
         model.Sources.SelectMany(source => source.Links)
             .Select(link => link.AutomationId)
@@ -81,7 +83,7 @@ public sealed class AboutAttributionModelTests
         var model = new AboutAttributionModel(registry);
 
         model.Imdb.Should().BeNull();
-        model.OptionalSources.Should().BeEmpty();
+        model.OptionalSources.Select(source => source.ProviderId).Should().Equal("acoustid", "musicbrainz");
     }
 
     [Fact]

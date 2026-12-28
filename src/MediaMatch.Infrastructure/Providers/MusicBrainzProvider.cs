@@ -89,12 +89,13 @@ public sealed partial class MusicBrainzProvider : IMusicProvider, IProviderCapab
             return null;
 
         MbRecording recording;
+        // Genres are left out: unlike the rest, MusicBrainz licenses them for noncommercial use only.
         try
         {
             recording = await _cache.GetOrCreateAsync(
                 new MetadataCacheKey("musicbrainz", "recording", id.ToString("D"), "none", "1"),
                 async token => await _http.GetAsync(
-                        $"{BaseUrl}recording/{id:D}?inc=artist-credits+releases+release-groups+media+genres&fmt=json",
+                        $"{BaseUrl}recording/{id:D}?inc=artist-credits+releases+release-groups+media&fmt=json",
                         MusicBrainzJsonContext.Default.MbRecording,
                         token)
                     .ConfigureAwait(false) ??
@@ -127,7 +128,6 @@ public sealed partial class MusicBrainzProvider : IMusicProvider, IProviderCapab
             AlbumArtist: albumArtist.Length > 0 ? albumArtist : artist,
             TrackNumber: medium?.FirstTrack?.Position,
             DiscNumber: medium?.Position,
-            Genre: recording.Genres?.MaxBy(genre => genre.Count)?.Name,
             Year: ParseYear(release?.ReleaseGroup?.FirstReleaseDate) ?? ParseYear(release?.Date),
             FeaturedArtists: featured.Count > 0 ? featured : null,
             MusicBrainzId: recording.Id,
@@ -212,9 +212,6 @@ public sealed partial class MusicBrainzProvider : IMusicProvider, IProviderCapab
 
         [JsonPropertyName("releases")]
         public List<MbRelease>? Releases { get; set; }
-
-        [JsonPropertyName("genres")]
-        public List<MbGenre>? Genres { get; set; }
     }
 
     private sealed class MbArtistCredit
@@ -233,15 +230,6 @@ public sealed partial class MusicBrainzProvider : IMusicProvider, IProviderCapab
     {
         [JsonPropertyName("name")]
         public string? Name { get; set; }
-    }
-
-    private sealed class MbGenre
-    {
-        [JsonPropertyName("name")]
-        public string? Name { get; set; }
-
-        [JsonPropertyName("count")]
-        public int Count { get; set; }
     }
 
     private sealed class MbRelease
