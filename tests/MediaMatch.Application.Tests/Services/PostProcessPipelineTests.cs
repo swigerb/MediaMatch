@@ -254,6 +254,82 @@ public sealed class PostProcessPipelineTests
     }
 
     [Fact]
+    public async Task ExecuteAfterApplyAsync_500Files_RunsBatchActionOnceAfterEveryFile()
+    {
+        var order = new List<string>();
+        IReadOnlyList<FileOrganizationResult>? received = null;
+        var refresh = CreateBatchAction("refresh");
+        refresh.Setup(a => a.ExecuteBatchAsync(
+                It.IsAny<IReadOnlyList<FileOrganizationResult>>(), It.IsAny<CancellationToken>()))
+            .Callback<IReadOnlyList<FileOrganizationResult>, CancellationToken>((results, _) =>
+            {
+                order.Add("refresh");
+                received = results;
+            })
+            .Returns(Task.CompletedTask);
+        var perFile = CreateAction("per-file");
+        perFile.Setup(a => a.ExecuteAsync(It.IsAny<FileOrganizationResult>(), It.IsAny<CancellationToken>()))
+            .Callback(() => order.Add("file"))
+            .Returns(Task.CompletedTask);
+        var failed = SuccessResult with { Success = false, NewPath = null };
+
+        var executions = await RenamePostActionService.ExecuteAfterApplyAsync(
+            [failed, .. Enumerable.Repeat(SuccessResult, 500)],
+            new HashSet<string>(["refresh", "per-file"], StringComparer.OrdinalIgnoreCase),
+            new PostProcessPipeline([refresh.Object, perFile.Object]));
+
+        order.Should().HaveCount(501);
+        order[^1].Should().Be("refresh");
+        order.Count(entry => entry == "refresh").Should().Be(1);
+        received.Should().HaveCount(500).And.OnlyContain(result => result.Success);
+        refresh.Verify(a => a.ExecuteAsync(
+            It.IsAny<FileOrganizationResult>(), It.IsAny<CancellationToken>()), Times.Never);
+        executions.Should().HaveCount(501);
+        executions[0].PostActionsSucceeded.Should().BeNull();
+        executions.Skip(1).Should().OnlyContain(execution => execution.OverallSuccess);
+    }
+
+    [Fact]
+    public async Task ExecuteAfterApplyAsync_BatchActionFails_ReportsTheReason()
+    {
+        var refresh = CreateBatchAction("refresh");
+        refresh.Setup(a => a.ExecuteBatchAsync(
+                It.IsAny<IReadOnlyList<FileOrganizationResult>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new PostProcessActionException("The server refused the sign-in."));
+
+        var executions = await RenamePostActionService.ExecuteAfterApplyAsync(
+            [SuccessResult, SuccessResult],
+            new HashSet<string>(["refresh"], StringComparer.OrdinalIgnoreCase),
+            new PostProcessPipeline([refresh.Object]));
+
+        executions.Should().HaveCount(2).And.OnlyContain(execution =>
+            execution.Organization.Success && !execution.OverallSuccess);
+        executions[0].EffectivePostActionWarnings.Should().Equal(
+            "Post-action 'refresh' failed: The server refused the sign-in.");
+    }
+
+    [Fact]
+    public async Task ExecuteBatchAsync_NoSuccessfulResult_DoesNotRunBatchAction()
+    {
+        var refresh = CreateBatchAction("refresh");
+        var pipeline = new PostProcessPipeline([refresh.Object]);
+
+        var outcomes = await pipeline.ExecuteBatchAsync([SuccessResult with { Success = false }]);
+
+        outcomes.Should().ContainSingle().Which.Should().BeEmpty();
+        refresh.Verify(a => a.ExecuteBatchAsync(
+            It.IsAny<IReadOnlyList<FileOrganizationResult>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private static Mock<IBatchPostProcessAction> CreateBatchAction(string name)
+    {
+        var mock = new Mock<IBatchPostProcessAction>();
+        mock.Setup(a => a.Name).Returns(name);
+        mock.Setup(a => a.IsAvailable).Returns(true);
+        return mock;
+    }
+
+    [Fact]
     public async Task ExecuteAsync_NullFilter_RunsAll()
     {
         var a1 = CreateAction("action1");
