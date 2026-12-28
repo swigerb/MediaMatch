@@ -73,10 +73,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
 
-    steps:
+    steps: &shared-libs-steps
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup .NET 11.0.101
@@ -111,6 +111,13 @@ jobs:
         if: always() && runner.os == 'Windows' && steps.profile_snapshot_before.outcome == 'success'
         shell: pwsh
         run: .\scripts\ci\ProfileMetadataSnapshot.ps1 -Phase After
+
+  # Separate from shared-libs so that a wait for a macOS runner holds up only the
+  # macOS build, not the Linux, web and command-line jobs.
+  shared-libs-macos:
+    needs: dependency-audit
+    runs-on: macos-latest
+    steps: *shared-libs-steps
 
   cli:
     needs: shared-libs
@@ -675,7 +682,7 @@ jobs:
     uses: ./.github/workflows/cli-packages.yml
 
   macos:
-    needs: shared-libs
+    needs: shared-libs-macos
     runs-on: macos-26
     env:
       MACOS_XCODE_VERSION: '26.6'
