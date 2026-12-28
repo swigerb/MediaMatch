@@ -909,16 +909,16 @@
                                             Text="Enter the server address and a Plex token."
                                             TextWrapping="Wrap" />
                                         <controls:WrappingPanel Spacing="8">
-                                            <controls:StatusPill Tone="{x:Bind ViewModel.Plex.StatusTone, Mode=OneWay}">
+                                            <controls:StatusPill Tone="{x:Bind Plex.StatusTone, Mode=OneWay}">
                                                 <TextBlock
-                                                    Text="{x:Bind ViewModel.Plex.Status, Mode=OneWay}"
+                                                    Text="{x:Bind Plex.Status, Mode=OneWay}"
                                                     Style="{StaticResource StatusPillTextStyle}"
                                                     AutomationProperties.AutomationId="SettingsPlexServerStatus" />
                                             </controls:StatusPill>
-                                            <controls:StatusPill Tone="{x:Bind ViewModel.Plex.TestTone, Mode=OneWay}">
+                                            <controls:StatusPill Tone="{x:Bind Plex.TestTone, Mode=OneWay}">
                                                 <TextBlock
                                                     x:Name="PlexServerTestResult"
-                                                    Text="{x:Bind ViewModel.Plex.TestStatus, Mode=OneWay}"
+                                                    Text="{x:Bind Plex.TestStatus, Mode=OneWay}"
                                                     Style="{StaticResource StatusPillTextStyle}"
                                                     AutomationProperties.AutomationId="SettingsPlexServerTestResult"
                                                     AutomationProperties.LiveSetting="Polite" />
@@ -932,12 +932,12 @@
                                         InputScope="Url"
                                         IsSpellCheckEnabled="False"
                                         PlaceholderText="http://192.168.1.20:32400"
-                                        Text="{x:Bind ViewModel.Plex.Address, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        Text="{x:Bind Plex.Address, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         AutomationProperties.AutomationId="SettingsPlexAddress"
                                         AutomationProperties.Name="Plex server address" />
                                     <PasswordBox
                                         x:Uid="SettingsPagePlexTokenBox"
-                                        Password="{x:Bind ViewModel.Plex.Credential, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        Password="{x:Bind Plex.Credential, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         PasswordRevealMode="Peek"
                                         PlaceholderText="Enter Plex token"
                                         AutomationProperties.AutomationId="SettingsPlexToken"
@@ -945,20 +945,20 @@
                                     <controls:WrappingPanel Spacing="8">
                                         <Button
                                             x:Uid="SettingsPageTestPlexServer"
-                                            Command="{x:Bind ViewModel.Plex.TestCommand}"
+                                            Command="{x:Bind Plex.TestCommand}"
                                             Content="Test"
                                             AutomationProperties.AutomationId="SettingsTestPlexServer"
                                             AutomationProperties.Name="Test Plex connection" />
                                         <Button
                                             x:Uid="SettingsPageSavePlexServer"
-                                            Command="{x:Bind ViewModel.Plex.SaveCommand}"
+                                            Command="{x:Bind Plex.SaveCommand}"
                                             Content="Save"
                                             Style="{StaticResource AccentButtonStyle}"
                                             AutomationProperties.AutomationId="SettingsSavePlexServer"
                                             AutomationProperties.Name="Save Plex connection" />
                                         <Button
                                             x:Uid="SettingsPageClearPlexServer"
-                                            Command="{x:Bind ViewModel.Plex.ClearCommand}"
+                                            Command="{x:Bind Plex.ClearCommand}"
                                             Content="Clear"
                                             AutomationProperties.AutomationId="SettingsClearPlexServer"
                                             AutomationProperties.Name="Clear Plex connection" />
@@ -982,16 +982,16 @@
                                             Text="Enter the server address and an API key. Create one in the Jellyfin dashboard, under API Keys."
                                             TextWrapping="Wrap" />
                                         <controls:WrappingPanel Spacing="8">
-                                            <controls:StatusPill Tone="{x:Bind ViewModel.Jellyfin.StatusTone, Mode=OneWay}">
+                                            <controls:StatusPill Tone="{x:Bind Jellyfin.StatusTone, Mode=OneWay}">
                                                 <TextBlock
-                                                    Text="{x:Bind ViewModel.Jellyfin.Status, Mode=OneWay}"
+                                                    Text="{x:Bind Jellyfin.Status, Mode=OneWay}"
                                                     Style="{StaticResource StatusPillTextStyle}"
                                                     AutomationProperties.AutomationId="SettingsJellyfinServerStatus" />
                                             </controls:StatusPill>
-                                            <controls:StatusPill Tone="{x:Bind ViewModel.Jellyfin.TestTone, Mode=OneWay}">
+                                            <controls:StatusPill Tone="{x:Bind Jellyfin.TestTone, Mode=OneWay}">
                                                 <TextBlock
                                                     x:Name="JellyfinServerTestResult"
-                                                    Text="{x:Bind ViewModel.Jellyfin.TestStatus, Mode=OneWay}"
+                                                    Text="{x:Bind Jellyfin.TestStatus, Mode=OneWay}"
                                                     Style="{StaticResource StatusPillTextStyle}"
                                                     AutomationProperties.AutomationId="SettingsJellyfinServerTestResult"
                                                     AutomationProperties.LiveSetting="Polite" />
@@ -1005,12 +1005,12 @@
                                         InputScope="Url"
                                         IsSpellCheckEnabled="False"
                                         PlaceholderText="http://192.168.1.20:8096"
-                                        Text="{x:Bind ViewModel.Jellyfin.Address, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        Text="{x:Bind Jellyfin.Address, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         AutomationProperties.AutomationId="SettingsJellyfinAddress"
                                         AutomationProperties.Name="Jellyfin server address" />
                                     <PasswordBox
                                         x:Uid="SettingsPageJellyfinApiKeyBox"
-                                        Password="{x:Bind ViewModel.Jellyfin.Credential, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        Password="{x:Bind Jellyfin.Credential, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         PasswordRevealMode="Peek"
                                         PlaceholderText="Enter Jellyfin API key"
                                         AutomationProperties.AutomationId="SettingsJellyfinApiKey"
@@ -1018,20 +1018,20 @@
                                     <controls:WrappingPanel Spacing="8">
                                         <Button
                                             x:Uid="SettingsPageTestJellyfinServer"
-                                            Command="{x:Bind ViewModel.Jellyfin.TestCommand}"
+                                            Command="{x:Bind Jellyfin.TestCommand}"
                                             Content="Test"
                                             AutomationProperties.AutomationId="SettingsTestJellyfinServer"
                                             AutomationProperties.Name="Test Jellyfin connection" />
                                         <Button
                                             x:Uid="SettingsPageSaveJellyfinServer"
-                                            Command="{x:Bind ViewModel.Jellyfin.SaveCommand}"
+                                            Command="{x:Bind Jellyfin.SaveCommand}"
                                             Content="Save"
                                             Style="{StaticResource AccentButtonStyle}"
                                             AutomationProperties.AutomationId="SettingsSaveJellyfinServer"
                                             AutomationProperties.Name="Save Jellyfin connection" />
                                         <Button
                                             x:Uid="SettingsPageClearJellyfinServer"
-                                            Command="{x:Bind ViewModel.Jellyfin.ClearCommand}"
+                                            Command="{x:Bind Jellyfin.ClearCommand}"
                                             Content="Clear"
                                             AutomationProperties.AutomationId="SettingsClearJellyfinServer"
                                             AutomationProperties.Name="Clear Jellyfin connection" />

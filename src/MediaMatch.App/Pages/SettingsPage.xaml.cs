@@ -13,6 +13,11 @@ namespace MediaMatch.App.Pages;
 public sealed partial class SettingsPage : Page
 {
     public SettingsViewModel ViewModel { get; }
+
+    // The page binds to these directly: they are never null, so the bindings need no fallback values.
+    public MediaServerConnectionViewModel Plex => ViewModel.Plex;
+    public MediaServerConnectionViewModel Jellyfin => ViewModel.Jellyfin;
+
     private readonly Button _retryLoadSettingsButton;
     private readonly PageFocusReturn _providerFocus;
 
@@ -61,8 +66,8 @@ public sealed partial class SettingsPage : Page
 
             AnnounceProviderTestResult(e.PropertyName);
         };
-        AnnounceServerTestResult(ViewModel.Plex, PlexServerTestResult);
-        AnnounceServerTestResult(ViewModel.Jellyfin, JellyfinServerTestResult);
+        AnnounceServerTestResult(Plex, PlexServerTestResult);
+        AnnounceServerTestResult(Jellyfin, JellyfinServerTestResult);
         UpdateLoadState();
     }
 
