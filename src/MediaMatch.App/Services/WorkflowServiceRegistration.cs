@@ -25,6 +25,11 @@ internal static class WorkflowServiceRegistration
         services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
         services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
         services.AddSingleton<IRenamePreviewService, RenamePreviewService>();
+        services.AddSingleton<IMatchSuggestionService>(sp => new MatchSuggestionService(
+            sp.GetServices<ILlmProvider>(),
+            sp.GetRequiredService<ISettingsRepository>(),
+            (ISuggestedTitleSearchPipeline)sp.GetRequiredService<IMatchingPipeline>(),
+            sp.GetService<ILogger<MatchSuggestionService>>()));
         services.AddSingleton<IFileSystem, PhysicalFileSystem>();
         services.AddSingleton<IFileOrganizationService, FileOrganizationService>();
         services.AddSingleton<IBatchOperationService, BatchOperationService>();
@@ -63,7 +68,8 @@ internal static class WorkflowServiceRegistration
             checksumService: sp.GetRequiredService<IChecksumService>(),
             mediaInfoService: sp.GetRequiredService<IMediaInfoService>(),
             auditLog: sp.GetRequiredService<IRenameAuditLog>(),
-            failureDiagnostics: sp.GetService<IProviderFailureDiagnostics>()
+            failureDiagnostics: sp.GetService<IProviderFailureDiagnostics>(),
+            matchSuggestionService: sp.GetRequiredService<IMatchSuggestionService>()
 #if !MEDIAMATH_TESTS
             , dialogService: sp.GetRequiredService<IDialogService>()
 #endif

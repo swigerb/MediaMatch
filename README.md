@@ -41,6 +41,7 @@ For very large selections, select the containing folder or use smaller batches. 
 - **Review:** Right-click a row to change the match, edit its format or reorder files. Resolve conflicts by editing, skipping, numbering or choosing another folder.
 - **Tools:** Browse episodes, find subtitles, verify checksums, filter files and export lists. Install `ffprobe` for stream details and tokens such as `{resolution}`, `{vc}`, `{channels}` and `{hdr}`.
 - **Subtitles:** Add a free [OpenSubtitles](https://www.opensubtitles.com/en/consumers) API key in **Settings**. It allows 100 downloads a day without signing in. Subtitles made for your exact video file are listed first and marked.
+- **AI suggestions:** Optional and off by default. Choose OpenAI, Azure OpenAI or [Ollama](https://ollama.com) in **Settings**, then use **Suggest a match** on a file that didn't match. Media Match sends only the file name, asks you first unless Ollama runs on your PC, and shows only titles that a metadata provider confirms. OpenAI and Azure OpenAI may charge your account.
 - **Shortcuts:** Press **F1** for the full list or **Ctrl+Shift+C** to open the command console.
 
 ## Command line

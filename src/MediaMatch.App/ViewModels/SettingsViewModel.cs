@@ -203,6 +203,9 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool RemoveEmptySourceFolders { get; set; }
 
+    /// <summary>Gets the AI service that suggests matches.</summary>
+    public AiServiceViewModel AiService { get; }
+
     /// <summary>Gets or sets whether File Explorer offers "Open in Media Match" for this copy of the app.</summary>
     [ObservableProperty]
     public partial bool ExplorerMenuEnabled { get; set; }
@@ -631,6 +634,7 @@ public partial class SettingsViewModel : ViewModelBase
         IProviderHealthMonitor? providerHealth = null,
         IExplorerMenu? explorerMenu = null)
     {
+        AiService = new(settingsRepository, SetStatus);
         _providerHealth = providerHealth;
         _explorerMenu = explorerMenu;
         _settingsRepository = settingsRepository;
@@ -710,6 +714,7 @@ public partial class SettingsViewModel : ViewModelBase
             SeriesOutputFolder = settings.OutputFolders.SeriesRoot;
             RenameCompanionFiles = settings.RenameCompanionFiles;
             RemoveEmptySourceFolders = settings.RemoveEmptySourceFolders;
+            AiService.Load(settings.LlmSettings);
 
             SelectedThemeIndex = (int)settings.ThemeMode;
             SelectedFontScaleIndex = (int)settings.FontScale;

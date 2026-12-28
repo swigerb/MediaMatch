@@ -106,7 +106,7 @@ public sealed class WinUiSafetyRegressionTests
         ((int?)inclusion.Attribute("Grid.RowSpan")).Should().Be(2);
         proposal.Descendants().Where(element => element.Name.LocalName == "Button")
             .Select(element => ((int?)element.Attribute("Width"), (int?)element.Attribute("Height")))
-            .Should().HaveCount(4).And.OnlyContain(size => size.Item1 == 32 && size.Item2 == 32);
+            .Should().HaveCount(5).And.OnlyContain(size => size.Item1 == 32 && size.Item2 == 32);
 
         // MinHeight alone missed the measured 88 px pitch: both cards added vertical padding.
         const double sourceContent = 20 + 16; // Body + caption, taller than one 32 DIP input.
@@ -1634,7 +1634,7 @@ public sealed class WinUiSafetyRegressionTests
             .And.NotContain("SaveSettingsCommand");
         document.Descendants()
             .Where(element => element.Name.LocalName == "PasswordBox")
-            .Should().HaveCount(5)
+            .Should().HaveCount(7)
             .And.OnlyContain(box =>
                 (string?)box.Attribute("PasswordRevealMode") == "Peek");
         document.Descendants()
@@ -1644,7 +1644,7 @@ public sealed class WinUiSafetyRegressionTests
                     .StartsWith(
                         "SettingsSave",
                         StringComparison.Ordinal) == true)
-            .Should().HaveCount(4);
+            .Should().HaveCount(5);
 
         xaml.IndexOf(
                 "SettingsNamingStyleCard",

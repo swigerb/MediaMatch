@@ -4,388 +4,161 @@ using FluentAssertions;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Providers;
-using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
-using Moq.Protected;
 
 namespace MediaMatch.Infrastructure.Tests.Providers;
 
-public sealed class OpenAiProviderTests
+public sealed class LlmProviderTests
 {
-    private static LlmConfiguration OpenAiConfig => new()
+    private const string ChatAnswer = """{"choices":[{"message":{"role":"assistant","content":"{\"candidates\":[]}"}}]}""";
+    private const string OllamaAnswer = """{"message":{"role":"assistant","content":"{\"candidates\":[]}"},"done":true}""";
+
+    private static readonly LlmQuestion Question =
+        new("Identify the file.", "Movie \"Ü\".mkv", """{"type":"object","properties":{}}""");
+
+    private static LlmConfiguration Configuration => new()
     {
-        Provider = LlmProviderType.OpenAI,
-        OpenAiApiKey = "sk-test123",
-        OpenAiModel = "gpt-4o",
-        SystemPrompt = "You are a helper.",
-        MaxTokens = 100
+        OpenAiApiKey = " sk-test ",
+        AzureOpenAiEndpoint = "https://example.openai.azure.com/openai/deployments/old",
+        AzureOpenAiApiKey = "azure-key",
+        AzureOpenAiDeployment = "my-deployment"
     };
 
-    private static MediaContext TestContext => new(
-        "Movie.2024.1080p.mkv", "Movie", "The Movie", null, null, 2024, "1080p", null);
-
-    private static Mock<HttpMessageHandler> CreateHandler(string responseContent, HttpStatusCode status = HttpStatusCode.OK)
-    {
-        var handler = new Mock<HttpMessageHandler>();
-        handler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(status)
-            {
-                Content = new StringContent(responseContent)
-            });
-        return handler;
-    }
-
-    private static string BuildChatResponse(string content) =>
-        JsonSerializer.Serialize(new { choices = new[] { new { message = new { role = "assistant", content } } } });
-
     [Fact]
-    public void Name_ShouldBeOpenAI()
+    public async Task AskAsync_OpenAi_SendsKeyModelAndSchemaOnlyToOpenAi()
     {
-        var handler = CreateHandler("{}");
-        var provider = new OpenAiProvider(new HttpClient(handler.Object), OpenAiConfig);
-        provider.Name.Should().Be("OpenAI");
+        var handler = new RecordingHandler(ChatAnswer);
+
+        var answer = await new OpenAiProvider(new HttpClient(handler)).AskAsync(Configuration, Question);
+
+        answer.Should().Be("""{"candidates":[]}""");
+        handler.Address.Should().Be("https://api.openai.com/v1/chat/completions");
+        handler.Headers.Should().Contain("Authorization", "Bearer sk-test");
+        var body = handler.Body;
+        body.GetProperty("model").GetString().Should().Be("gpt-6-luna");
+        body.GetProperty("store").GetBoolean().Should().BeFalse();
+        body.GetProperty("messages")[0].GetProperty("content").GetString().Should().Be(Question.Instructions);
+        body.GetProperty("messages")[1].GetProperty("content").GetString().Should().Be(Question.Text);
+        body.GetProperty("response_format").GetProperty("json_schema").GetProperty("strict").GetBoolean()
+            .Should().BeTrue();
+
+        // Current models refuse a request that has either of these.
+        body.TryGetProperty("max_tokens", out _).Should().BeFalse();
+        body.TryGetProperty("temperature", out _).Should().BeFalse();
     }
 
     [Fact]
-    public void IsAvailable_WithApiKey_ReturnsTrue()
+    public async Task AskAsync_AzureOpenAi_UsesTheResourcesV1Api()
     {
-        var handler = CreateHandler("{}");
-        var provider = new OpenAiProvider(new HttpClient(handler.Object), OpenAiConfig);
-        provider.IsAvailable.Should().BeTrue();
+        var handler = new RecordingHandler(ChatAnswer);
+
+        await new AzureOpenAiProvider(new HttpClient(handler)).AskAsync(Configuration, Question);
+
+        handler.Address.Should().Be("https://example.openai.azure.com/openai/v1/chat/completions");
+        handler.Headers.Should().Contain("api-key", "azure-key").And.NotContainKey("Authorization");
+        handler.Body.GetProperty("model").GetString().Should().Be("my-deployment");
     }
 
     [Fact]
-    public void IsAvailable_NoApiKey_ReturnsFalse()
+    public async Task AskAsync_Ollama_SendsNoKey()
     {
-        var config = new LlmConfiguration { Provider = LlmProviderType.OpenAI, OpenAiApiKey = "" };
-        var handler = CreateHandler("{}");
-        var provider = new OpenAiProvider(new HttpClient(handler.Object), config);
-        provider.IsAvailable.Should().BeFalse();
+        var handler = new RecordingHandler(OllamaAnswer);
+
+        var answer = await new OllamaProvider(new HttpClient(handler)).AskAsync(Configuration, Question);
+
+        answer.Should().Be("""{"candidates":[]}""");
+        handler.Address.Should().Be("http://localhost:11434/api/chat");
+        handler.Headers.Should().NotContainKeys("Authorization", "api-key");
+        handler.Body.GetProperty("model").GetString().Should().Be("gemma4:e2b");
+        handler.Body.GetProperty("stream").GetBoolean().Should().BeFalse();
+        handler.Body.GetProperty("format").GetProperty("type").GetString().Should().Be("object");
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, LlmProblem.KeyRefused)]
+    [InlineData(HttpStatusCode.TooManyRequests, LlmProblem.LimitReached)]
+    [InlineData(HttpStatusCode.NotFound, LlmProblem.ModelNotFound)]
+    [InlineData(HttpStatusCode.BadRequest, LlmProblem.RequestRefused)]
+    [InlineData(HttpStatusCode.TemporaryRedirect, LlmProblem.RequestRefused)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, LlmProblem.ServerError)]
+    public async Task AskAsync_ErrorStatus_SaysWhatIsWrongWithoutQuotingTheAnswer(
+        HttpStatusCode status, LlmProblem problem)
+    {
+        var handler = new RecordingHandler("secret answer", status);
+
+        var failure = await new OpenAiProvider(new HttpClient(handler))
+            .Invoking(provider => provider.AskAsync(Configuration, Question))
+            .Should().ThrowAsync<LlmServiceException>();
+
+        failure.Which.Problem.Should().Be(problem);
+        failure.Which.StatusCode.Should().Be((int)status);
+        failure.Which.ToString().Should().NotContain("secret answer").And.NotContain("sk-test");
+        handler.Requests.Should().Be(1, "a repeated request could cost the user money");
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("""{"choices":[]}""")]
+    [InlineData("""{"choices":[{"message":{"content":null,"refusal":"No."}}]}""")]
+    [InlineData("""{"choices":[{"message":{"content":""}}]}""")]
+    [InlineData("""{"choices":[{"message":{"content":["text"]}}]}""")]
+    public async Task AskAsync_AnswerWithoutText_IsUnusable(string answer)
+    {
+        var failure = await new OpenAiProvider(new HttpClient(new RecordingHandler(answer)))
+            .Invoking(provider => provider.AskAsync(Configuration, Question))
+            .Should().ThrowAsync<LlmServiceException>();
+
+        failure.Which.Problem.Should().Be(LlmProblem.UnusableAnswer);
     }
 
     [Fact]
-    public void IsAvailable_WrongProvider_ReturnsFalse()
+    public async Task AskAsync_NoConnection_IsUnreachable()
     {
-        var config = new LlmConfiguration { Provider = LlmProviderType.Ollama, OpenAiApiKey = "sk-test" };
-        var handler = CreateHandler("{}");
-        var provider = new OpenAiProvider(new HttpClient(handler.Object), config);
-        provider.IsAvailable.Should().BeFalse();
+        var handler = new RecordingHandler(ChatAnswer) { Failure = new HttpRequestException("refused") };
+
+        var failure = await new OllamaProvider(new HttpClient(handler))
+            .Invoking(provider => provider.AskAsync(Configuration, Question))
+            .Should().ThrowAsync<LlmServiceException>();
+
+        failure.Which.Problem.Should().Be(LlmProblem.Unreachable);
     }
 
     [Fact]
-    public async Task GenerateRenameAsync_ValidResponse_ReturnsSuggestion()
+    public async Task AskAsync_UserCancels_IsNotReportedAsATimeout()
     {
-        var json = BuildChatResponse("The Movie (2024).mkv");
-        var handler = CreateHandler(json);
-        var provider = new OpenAiProvider(new HttpClient(handler.Object), OpenAiConfig);
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
 
-        var result = await provider.GenerateRenameAsync("test prompt", TestContext);
-        result.Should().Be("The Movie (2024).mkv");
+        await new OpenAiProvider(new HttpClient(new RecordingHandler(ChatAnswer)))
+            .Invoking(provider => provider.AskAsync(Configuration, Question, cancelled.Token))
+            .Should().ThrowAsync<OperationCanceledException>();
     }
 
-    [Fact]
-    public async Task GenerateRenameAsync_EmptyContent_ReturnsEmpty()
+    private sealed class RecordingHandler(string answer, HttpStatusCode status = HttpStatusCode.OK)
+        : HttpMessageHandler
     {
-        var json = BuildChatResponse("   ");
-        var handler = CreateHandler(json);
-        var provider = new OpenAiProvider(new HttpClient(handler.Object), OpenAiConfig);
+        public string? Address { get; private set; }
 
-        var result = await provider.GenerateRenameAsync("prompt", TestContext);
-        result.Should().BeEmpty();
-    }
+        public Dictionary<string, string> Headers { get; private set; } = [];
 
-    [Fact]
-    public async Task GenerateRenameAsync_HttpError_Throws()
-    {
-        var handler = CreateHandler("error", HttpStatusCode.InternalServerError);
-        var provider = new OpenAiProvider(new HttpClient(handler.Object), OpenAiConfig);
+        public JsonElement Body { get; private set; }
 
-        await provider.Invoking(p => p.GenerateRenameAsync("prompt", TestContext))
-            .Should().ThrowAsync<HttpRequestException>();
-    }
+        public int Requests { get; private set; }
 
-    [Fact]
-    public async Task GenerateRenameAsync_SendsBearerToken()
-    {
-        var json = BuildChatResponse("result");
-        var handler = CreateHandler(json);
-        handler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.Is<HttpRequestMessage>(r =>
-                    r.Headers.Authorization != null &&
-                    r.Headers.Authorization.Scheme == "Bearer" &&
-                    r.Headers.Authorization.Parameter == "sk-test123"),
-                ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(json)
-            });
+        public Exception? Failure { get; init; }
 
-        var provider = new OpenAiProvider(new HttpClient(handler.Object), OpenAiConfig);
-        await provider.GenerateRenameAsync("prompt", TestContext);
-
-        handler.Protected().Verify("SendAsync", Times.AtLeastOnce(),
-            ItExpr.Is<HttpRequestMessage>(r =>
-                r.Headers.Authorization != null && r.Headers.Authorization.Scheme == "Bearer"),
-            ItExpr.IsAny<CancellationToken>());
-    }
-}
-
-public sealed class AzureOpenAiProviderTests
-{
-    private static LlmConfiguration AzureConfig => new()
-    {
-        Provider = LlmProviderType.AzureOpenAI,
-        AzureOpenAiEndpoint = "https://myresource.openai.azure.com/",
-        AzureOpenAiApiKey = "azure-key-123",
-        AzureOpenAiDeployment = "gpt-4o",
-        AzureOpenAiApiVersion = "2024-02-01",
-        SystemPrompt = "You are a helper.",
-        MaxTokens = 100
-    };
-
-    private static MediaContext TestContext => new(
-        "Movie.2024.mkv", "Movie", "The Movie", null, null, 2024, null, null);
-
-    [Fact]
-    public void Name_ShouldBeAzureOpenAI()
-    {
-        var handler = new Mock<HttpMessageHandler>();
-        handler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK));
-        var provider = new AzureOpenAiProvider(new HttpClient(handler.Object), AzureConfig);
-        provider.Name.Should().Be("AzureOpenAI");
-    }
-
-    [Fact]
-    public void IsAvailable_AllConfigured_ReturnsTrue()
-    {
-        var handler = new Mock<HttpMessageHandler>();
-        handler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK));
-        var provider = new AzureOpenAiProvider(new HttpClient(handler.Object), AzureConfig);
-        provider.IsAvailable.Should().BeTrue();
-    }
-
-    [Fact]
-    public void IsAvailable_MissingEndpoint_ReturnsFalse()
-    {
-        var config = new LlmConfiguration
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Provider = LlmProviderType.AzureOpenAI,
-            AzureOpenAiEndpoint = "",
-            AzureOpenAiApiKey = "key",
-            AzureOpenAiDeployment = "deploy"
-        };
-        var handler = new Mock<HttpMessageHandler>();
-        handler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK));
-        var provider = new AzureOpenAiProvider(new HttpClient(handler.Object), config);
-        provider.IsAvailable.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task GenerateRenameAsync_ValidResponse_ReturnsSuggestion()
-    {
-        var json = JsonSerializer.Serialize(new
-        {
-            choices = new[] { new { message = new { role = "assistant", content = "Clean Name.mkv" } } }
-        });
-
-        var handler = new Mock<HttpMessageHandler>();
-        handler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(json)
-            });
-
-        var provider = new AzureOpenAiProvider(new HttpClient(handler.Object), AzureConfig);
-        var result = await provider.GenerateRenameAsync("prompt", TestContext);
-        result.Should().Be("Clean Name.mkv");
-    }
-
-    [Fact]
-    public async Task GenerateRenameAsync_UsesApiKeyHeader()
-    {
-        var json = JsonSerializer.Serialize(new
-        {
-            choices = new[] { new { message = new { content = "result" } } }
-        });
-
-        var handler = new Mock<HttpMessageHandler>();
-        handler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.Is<HttpRequestMessage>(r =>
-                    r.Headers.Contains("api-key")),
-                ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(json)
-            });
-
-        var provider = new AzureOpenAiProvider(new HttpClient(handler.Object), AzureConfig);
-        await provider.GenerateRenameAsync("prompt", TestContext);
-
-        handler.Protected().Verify("SendAsync", Times.Once(),
-            ItExpr.Is<HttpRequestMessage>(r => r.Headers.Contains("api-key")),
-            ItExpr.IsAny<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task GenerateRenameAsync_EmptyResponse_ReturnsEmpty()
-    {
-        var json = JsonSerializer.Serialize(new
-        {
-            choices = new[] { new { message = new { content = "  " } } }
-        });
-
-        var handler = new Mock<HttpMessageHandler>();
-        handler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(json)
-            });
-
-        var provider = new AzureOpenAiProvider(new HttpClient(handler.Object), AzureConfig);
-        var result = await provider.GenerateRenameAsync("prompt", TestContext);
-        result.Should().BeEmpty();
-    }
-}
-
-public sealed class OllamaProviderTests
-{
-    private static LlmConfiguration OllamaConfig => new()
-    {
-        Provider = LlmProviderType.Ollama,
-        OllamaEndpoint = "http://localhost:11434",
-        OllamaModel = "llama3",
-        SystemPrompt = "You are a helper.",
-        MaxTokens = 100
-    };
-
-    private static MediaContext TestContext => new(
-        "Show.S01E01.mkv", "TV", "Show", 1, 1, null, null, null);
-
-    [Fact]
-    public void Name_ShouldBeOllama()
-    {
-        var handler = new Mock<HttpMessageHandler>();
-        handler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK));
-        var provider = new OllamaProvider(new HttpClient(handler.Object), OllamaConfig);
-        provider.Name.Should().Be("Ollama");
-    }
-
-    [Fact]
-    public void IsAvailable_WhenOllamaProvider_ReturnsTrue()
-    {
-        var handler = new Mock<HttpMessageHandler>();
-        handler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK));
-        var provider = new OllamaProvider(new HttpClient(handler.Object), OllamaConfig);
-        provider.IsAvailable.Should().BeTrue();
-    }
-
-    [Fact]
-    public void IsAvailable_WhenDifferentProvider_ReturnsFalse()
-    {
-        var config = new LlmConfiguration { Provider = LlmProviderType.OpenAI };
-        var handler = new Mock<HttpMessageHandler>();
-        handler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK));
-        var provider = new OllamaProvider(new HttpClient(handler.Object), config);
-        provider.IsAvailable.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task GenerateRenameAsync_ValidResponse_ReturnsSuggestion()
-    {
-        var json = JsonSerializer.Serialize(new { response = "Show S01E01.mkv" });
-        var handler = new Mock<HttpMessageHandler>();
-        handler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(json)
-            });
-
-        var provider = new OllamaProvider(new HttpClient(handler.Object), OllamaConfig);
-        var result = await provider.GenerateRenameAsync("prompt", TestContext);
-        result.Should().Be("Show S01E01.mkv");
-    }
-
-    [Fact]
-    public async Task GenerateRenameAsync_EmptyResponse_ReturnsEmpty()
-    {
-        var json = JsonSerializer.Serialize(new { response = "   " });
-        var handler = new Mock<HttpMessageHandler>();
-        handler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(json)
-            });
-
-        var provider = new OllamaProvider(new HttpClient(handler.Object), OllamaConfig);
-        var result = await provider.GenerateRenameAsync("prompt", TestContext);
-        result.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task GenerateRenameAsync_HttpError_Throws()
-    {
-        var handler = new Mock<HttpMessageHandler>();
-        handler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
-
-        var provider = new OllamaProvider(new HttpClient(handler.Object), OllamaConfig);
-        await provider.Invoking(p => p.GenerateRenameAsync("prompt", TestContext))
-            .Should().ThrowAsync<HttpRequestException>();
-    }
-
-    [Fact]
-    public async Task GenerateRenameAsync_PostsToGenerateEndpoint()
-    {
-        var json = JsonSerializer.Serialize(new { response = "result" });
-        var handler = new Mock<HttpMessageHandler>();
-        handler.Protected()
-            .Setup<Task<HttpResponseMessage>>("SendAsync",
-                ItExpr.Is<HttpRequestMessage>(r =>
-                    r.RequestUri!.ToString().Contains("/api/generate") &&
-                    r.Method == HttpMethod.Post),
-                ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(json)
-            });
-
-        var provider = new OllamaProvider(new HttpClient(handler.Object), OllamaConfig);
-        await provider.GenerateRenameAsync("prompt", TestContext);
-
-        handler.Protected().Verify("SendAsync", Times.Once(),
-            ItExpr.Is<HttpRequestMessage>(r => r.RequestUri!.ToString().Contains("/api/generate")),
-            ItExpr.IsAny<CancellationToken>());
+            cancellationToken.ThrowIfCancellationRequested();
+            Requests++;
+            if (Failure is not null)
+                throw Failure;
+            Address = request.RequestUri!.AbsoluteUri;
+            Headers = request.Headers.ToDictionary(header => header.Key, header => string.Join(",", header.Value));
+            Body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken)).RootElement;
+            return new HttpResponseMessage(status) { Content = new StringContent(answer) };
+        }
     }
 }

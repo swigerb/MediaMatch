@@ -26,7 +26,6 @@ public static class ServiceCollectionExtensions
     /// <param name="services">The service collection to register services into.</param>
     /// <param name="config">Optional API configuration; uses defaults when <see langword="null"/>.</param>
     /// <param name="aniDbConfig">Optional AniDB configuration; uses defaults when <see langword="null"/>.</param>
-    /// <param name="llmConfig">Optional LLM provider configuration; uses defaults when <see langword="null"/>.</param>
     /// <param name="appSettings">Optional application settings; uses defaults when <see langword="null"/>.</param>
     /// <param name="persistentCacheDirectory">
     /// Explicit profile-specific metadata cache root; omitted values register a memory-only store.
@@ -36,7 +35,6 @@ public static class ServiceCollectionExtensions
         this IServiceCollection services,
         ApiConfiguration? config = null,
         AniDbConfiguration? aniDbConfig = null,
-        LlmConfiguration? llmConfig = null,
         AppSettings? appSettings = null,
         string? persistentCacheDirectory = null)
     {
@@ -45,9 +43,6 @@ public static class ServiceCollectionExtensions
 
         var aniDbConf = aniDbConfig ?? new AniDbConfiguration();
         services.AddSingleton(aniDbConf);
-
-        var llmConf = llmConfig ?? new LlmConfiguration();
-        services.AddSingleton(llmConf);
 
         var settings = appSettings ?? new AppSettings();
         services.AddSingleton(settings);
@@ -342,28 +337,10 @@ public static class ServiceCollectionExtensions
                 sp.GetRequiredService<ILiveProviderConfiguration>(),
                 sp.GetService<IProviderFailureDiagnostics>()));
 
-        // LLM providers for AI-assisted renaming
-        services.AddSingleton<ILlmProvider>(sp =>
-        {
-            var factory = sp.GetRequiredService<IHttpClientFactory>();
-            var httpClient = factory.CreateClient("OpenAI");
-            httpClient.Timeout = TimeSpan.FromSeconds(llmConf.TimeoutSeconds);
-            return new OpenAiProvider(httpClient, llmConf, sp.GetRequiredService<ILogger<OpenAiProvider>>());
-        });
-        services.AddSingleton<ILlmProvider>(sp =>
-        {
-            var factory = sp.GetRequiredService<IHttpClientFactory>();
-            var httpClient = factory.CreateClient("AzureOpenAI");
-            httpClient.Timeout = TimeSpan.FromSeconds(llmConf.TimeoutSeconds);
-            return new AzureOpenAiProvider(httpClient, llmConf, sp.GetRequiredService<ILogger<AzureOpenAiProvider>>());
-        });
-        services.AddSingleton<ILlmProvider>(sp =>
-        {
-            var factory = sp.GetRequiredService<IHttpClientFactory>();
-            var httpClient = factory.CreateClient("Ollama");
-            httpClient.Timeout = TimeSpan.FromSeconds(llmConf.TimeoutSeconds);
-            return new OllamaProvider(httpClient, llmConf, sp.GetRequiredService<ILogger<OllamaProvider>>());
-        });
+        // AI services that suggest matches, used only after the user sets one up
+        AddLlmProvider(services, "OpenAI", useProxy: true, client => new OpenAiProvider(client));
+        AddLlmProvider(services, "AzureOpenAI", useProxy: true, client => new AzureOpenAiProvider(client));
+        AddLlmProvider(services, "Ollama", useProxy: false, client => new OllamaProvider(client));
 
         // File clone services (Windows-only, suppressed for cross-platform TFM)
 #pragma warning disable CA1416
@@ -426,6 +403,21 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IPlatformService, PlatformService>();
 
         return services;
+    }
+
+    private static void AddLlmProvider(
+        IServiceCollection services,
+        string name,
+        bool useProxy,
+        Func<HttpClient, ILlmProvider> create)
+    {
+        services.AddHttpClient(name, client =>
+            {
+                client.Timeout = Timeout.InfiniteTimeSpan;
+                client.MaxResponseContentBufferSize = LlmHttp.MaxResponseBytes;
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => LlmHttp.CreateHandler(useProxy));
+        services.AddSingleton(sp => create(sp.GetRequiredService<IHttpClientFactory>().CreateClient(name)));
     }
 
     /// <summary>

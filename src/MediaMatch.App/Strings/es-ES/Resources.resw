@@ -2472,6 +2472,72 @@
   <data name="HomePageChooseMatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Elegir coincidencia</value>
   </data>
+  <data name="HomePageSuggestMatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Sugerir una coincidencia con IA</value>
+  </data>
+  <data name="SuggestAsking" xml:space="preserve">
+    <value>Consultando a {0} sobre {1}...</value>
+  </data>
+  <data name="SuggestNotSetUp" xml:space="preserve">
+    <value>Primero elija un servicio de IA en Configuración.</value>
+  </data>
+  <data name="SuggestNoIdea" xml:space="preserve">
+    <value>{0} no reconoce {1}. Pruebe a buscar por título.</value>
+  </data>
+  <data name="SuggestNotConfirmed" xml:space="preserve">
+    <value>{0} sugirió {1}, pero ninguna base de datos lo confirma, así que no se ofrece como coincidencia.</value>
+  </data>
+  <data name="SuggestCouldNotCheck" xml:space="preserve">
+    <value>{0} sugirió {1}, pero no se pudo acceder a las bases de datos para comprobarlo. Inténtelo más tarde.</value>
+  </data>
+  <data name="SuggestFailed" xml:space="preserve">
+    <value>No se pudo sugerir una coincidencia: {0}</value>
+  </data>
+  <data name="SuggestOllamaUnreachable" xml:space="preserve">
+    <value>Ollama no responde en {0}. Inicie Ollama y vuelva a intentarlo.</value>
+  </data>
+  <data name="SuggestUnreachable" xml:space="preserve">
+    <value>No se puede acceder a {0} en {1}. Compruebe la conexión a Internet y la dirección en Configuración.</value>
+  </data>
+  <data name="SuggestTimedOut" xml:space="preserve">
+    <value>{0} tardó demasiado en responder. Vuelva a intentarlo.</value>
+  </data>
+  <data name="SuggestKeyRefused" xml:space="preserve">
+    <value>{0} rechazó la clave de API. Compruébela en Configuración.</value>
+  </data>
+  <data name="SuggestOllamaModelMissing" xml:space="preserve">
+    <value>Ollama no tiene el modelo {0}. Descárguelo con el comando: ollama pull {0}</value>
+  </data>
+  <data name="SuggestModelNotFound" xml:space="preserve">
+    <value>{0} no encuentra el modelo o la implementación. Compruebe el nombre en Configuración.</value>
+  </data>
+  <data name="SuggestLimitReached" xml:space="preserve">
+    <value>{0} indica que se alcanzó un límite de uso o que se agotó el saldo. Revise su cuenta en el servicio.</value>
+  </data>
+  <data name="SuggestRequestRefused" xml:space="preserve">
+    <value>{0} rechazó la solicitud (error {1}). Es posible que otro modelo funcione.</value>
+  </data>
+  <data name="SuggestServerError" xml:space="preserve">
+    <value>{0} tiene un problema (error {1}). Inténtelo más tarde.</value>
+  </data>
+  <data name="SuggestUnusableAnswer" xml:space="preserve">
+    <value>{0} dio una respuesta que no se puede usar. Vuelva a intentarlo o elija otro modelo.</value>
+  </data>
+  <data name="SuggestConsentTitle" xml:space="preserve">
+    <value>¿Enviar este nombre de archivo a {0}?</value>
+  </data>
+  <data name="SuggestConsentPrompt" xml:space="preserve">
+    <value>Para sugerir una coincidencia, Media Match envía este nombre de archivo a {0} ({1}):</value>
+  </data>
+  <data name="SuggestConsentDetails" xml:space="preserve">
+    <value>No se envían el vídeo ni su carpeta. Se aplican las condiciones de privacidad de {0}, que podría cobrar a su cuenta.</value>
+  </data>
+  <data name="SuggestConsentRemember" xml:space="preserve">
+    <value>No volver a preguntar para {0}</value>
+  </data>
+  <data name="SuggestConsentSend" xml:space="preserve">
+    <value>Enviar nombre de archivo</value>
+  </data>
   <data name="HomePageClearCompletedButton.Content" xml:space="preserve">
     <value>Quitar completadas</value>
   </data>
@@ -4796,6 +4862,15 @@ Descarga: https://ffmpeg.org/download.html</value>
   <data name="ReviewChooseMatch" xml:space="preserve">
     <value>Elegir coincidencia para {0}</value>
   </data>
+  <data name="ReviewSuggestMatch" xml:space="preserve">
+    <value>Sugerir una coincidencia para {0} con IA</value>
+  </data>
+  <data name="ReviewSuggestedMatch" xml:space="preserve">
+    <value>Comprobar la coincidencia sugerida</value>
+  </data>
+  <data name="ReviewSuggestedNote" xml:space="preserve">
+    <value>{0} sugirió estos títulos a partir del nombre del archivo y una base de datos en línea confirma que existen. Compruebe que alguno corresponde realmente a su archivo.</value>
+  </data>
   <data name="ReviewClear" xml:space="preserve">
     <value>Borrar</value>
   </data>
@@ -5431,6 +5506,129 @@ Descarga: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageEditSeriesExpression.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Editar expresión de series</value>
+  </data>
+  <data name="AiServiceOff" xml:space="preserve">
+    <value>Desactivado</value>
+  </data>
+  <data name="AiServiceSends" xml:space="preserve">
+    <value>Los nombres de archivo se envían a {0} ({1}).</value>
+  </data>
+  <data name="AiServiceAddress" xml:space="preserve">
+    <value>Introduzca una dirección que empiece por http:// o https://</value>
+  </data>
+  <data name="AiServiceHttpsAddress" xml:space="preserve">
+    <value>Introduzca una dirección que empiece por https://</value>
+  </data>
+  <data name="AiServiceAsks" xml:space="preserve">
+    <value>Media Match pregunta antes de enviar cada nombre de archivo a {0}.</value>
+  </data>
+  <data name="AiServiceDoesNotAsk" xml:space="preserve">
+    <value>Al sugerir una coincidencia, los nombres de archivo se envían a {0} sin preguntar.</value>
+  </data>
+  <data name="AiServiceSaveFailed" xml:space="preserve">
+    <value>No se pudo guardar la configuración del servicio de IA. La configuración anterior sigue activa.</value>
+  </data>
+  <data name="AiServiceTurnedOff" xml:space="preserve">
+    <value>Las sugerencias de IA están desactivadas.</value>
+  </data>
+  <data name="AiServiceCleared" xml:space="preserve">
+    <value>Las sugerencias de IA están desactivadas y se borraron todas las opciones y claves de los servicios de IA.</value>
+  </data>
+  <data name="SettingsPageAiGroup.Header" xml:space="preserve">
+    <value>Sugerencias de IA</value>
+  </data>
+  <data name="SettingsPageAiGroup.Description" xml:space="preserve">
+    <value>Opcional. Permita que un servicio de IA sugiera coincidencias para los archivos que Media Match no puede identificar.</value>
+  </data>
+  <data name="SettingsPageAiGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Configuración de sugerencias de IA</value>
+  </data>
+  <data name="SettingsPageAiServiceCard.Header" xml:space="preserve">
+    <value>Servicio de IA</value>
+  </data>
+  <data name="SettingsPageAiServiceDescription.Text" xml:space="preserve">
+    <value>Solo se usa el nombre del archivo, y solo cuando pide una sugerencia. OpenAI y Azure OpenAI usan su propia cuenta y pueden cobrarle. Ollama es gratuito y puede ejecutarse en este equipo.</value>
+  </data>
+  <data name="SettingsPageAiServiceSelector.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Servicio de IA</value>
+  </data>
+  <data name="SettingsPageOpenAiKeyBox.Header" xml:space="preserve">
+    <value>Clave de API</value>
+  </data>
+  <data name="SettingsPageOpenAiKeyBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Clave de API de OpenAI</value>
+  </data>
+  <data name="SettingsPageOpenAiModelBox.Header" xml:space="preserve">
+    <value>Modelo</value>
+  </data>
+  <data name="SettingsPageOpenAiModelBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Modelo de OpenAI</value>
+  </data>
+  <data name="SettingsPageOpenAiKeyLink.Content" xml:space="preserve">
+    <value>Obtener clave ↗</value>
+  </data>
+  <data name="SettingsPageOpenAiKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Abrir el sitio web de claves de API de OpenAI</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiEndpointBox.Header" xml:space="preserve">
+    <value>Punto de conexión</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiEndpointBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Punto de conexión de Azure OpenAI</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiKeyBox.Header" xml:space="preserve">
+    <value>Clave de API</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiKeyBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Clave de API de Azure OpenAI</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiDeploymentBox.Header" xml:space="preserve">
+    <value>Nombre de la implementación</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiDeploymentBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Nombre de la implementación de Azure OpenAI</value>
+  </data>
+  <data name="SettingsPageOllamaEndpointBox.Header" xml:space="preserve">
+    <value>Dirección</value>
+  </data>
+  <data name="SettingsPageOllamaEndpointBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Dirección de Ollama</value>
+  </data>
+  <data name="SettingsPageOllamaModelBox.Header" xml:space="preserve">
+    <value>Modelo</value>
+  </data>
+  <data name="SettingsPageOllamaModelBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Modelo de Ollama</value>
+  </data>
+  <data name="SettingsPageOllamaLink.Content" xml:space="preserve">
+    <value>Obtener Ollama ↗</value>
+  </data>
+  <data name="SettingsPageOllamaLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Abrir el sitio web de descarga de Ollama</value>
+  </data>
+  <data name="SettingsPageSaveAiService.Content" xml:space="preserve">
+    <value>Guardar</value>
+  </data>
+  <data name="SettingsPageSaveAiService.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Guardar servicio de IA</value>
+  </data>
+  <data name="SettingsPageClearAiService.Content" xml:space="preserve">
+    <value>Borrar</value>
+  </data>
+  <data name="SettingsPageClearAiService.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Desactivar y borrar todos los servicios de IA</value>
+  </data>
+  <data name="SettingsPageAiConsentCard.Header" xml:space="preserve">
+    <value>Preguntar antes de enviar un nombre de archivo</value>
+  </data>
+  <data name="SettingsPageAiConsentToggle.OffContent" xml:space="preserve">
+    <value>Desactivado</value>
+  </data>
+  <data name="SettingsPageAiConsentToggle.OnContent" xml:space="preserve">
+    <value>Activado</value>
+  </data>
+  <data name="SettingsPageAiConsentToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Preguntar antes de enviar un nombre de archivo al servicio de IA</value>
   </data>
   <data name="SettingsPageExplorerMenuCard.Description" xml:space="preserve">
     <value>Haz clic con el botón derecho en archivos o carpetas y elige Mostrar más opciones &gt; Abrir en Media Match.</value>

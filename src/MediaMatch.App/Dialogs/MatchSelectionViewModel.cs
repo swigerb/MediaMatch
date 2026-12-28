@@ -50,6 +50,13 @@ public partial class MatchSelectionViewModel : ObservableObject
 
     public bool IsProviderIdOnly { get; private set; }
 
+    /// <summary>Gets the AI service that named the shown candidates, if one did.</summary>
+    public string? SuggestedBy { get; private set; }
+
+    /// <summary>Gets where the shown candidates come from and that they need a check.</summary>
+    [ObservableProperty]
+    public partial string SuggestionNote { get; private set; } = string.Empty;
+
     public bool RequiresMediaTypeSelection =>
         IsProviderIdOnly && DetectedMediaType == MediaType.Unknown;
 
@@ -63,6 +70,7 @@ public partial class MatchSelectionViewModel : ObservableObject
 
     public bool CanApplySeriesChoice =>
         !IsProviderIdOnly &&
+        SuggestedBy is null &&
         DetectedMediaType is MediaType.TvSeries or MediaType.Anime;
 
     public bool CanUsePrimaryButton => HasValidProviderId ||
@@ -72,7 +80,9 @@ public partial class MatchSelectionViewModel : ObservableObject
 
     public string DialogTitle => IsProviderIdOnly
         ? UiText.Get("ReviewMatchById")
-        : UiText.Get("ReviewMatch");
+        : SuggestedBy is null
+            ? UiText.Get("ReviewMatch")
+            : UiText.Get("ReviewSuggestedMatch");
 
     public string PrimaryButtonText => IsProviderIdOnly
         ? UiText.Get("ReviewPreviewMatch")
@@ -192,7 +202,8 @@ public partial class MatchSelectionViewModel : ObservableObject
         IEnumerable<MatchSuggestion> suggestions,
         MediaType mediaType = MediaType.Unknown,
         IReadOnlyDictionary<MediaType, IReadOnlyList<string>>? exactProviderNames = null,
-        bool providerIdOnly = false)
+        bool providerIdOnly = false,
+        string? suggestedBy = null)
     {
         var previousProviderName = SelectedProviderName;
         _isLoadingSuggestions = true;
@@ -201,6 +212,10 @@ public partial class MatchSelectionViewModel : ObservableObject
             FileName = fileName;
             DetectedMediaType = mediaType;
             IsProviderIdOnly = providerIdOnly;
+            SuggestedBy = suggestedBy;
+            SuggestionNote = suggestedBy is null
+                ? string.Empty
+                : UiText.Format("ReviewSuggestedNote", suggestedBy);
             Suggestions.Clear();
             _exactProviderNames.Clear();
             SelectedMatch = null;
@@ -223,7 +238,7 @@ public partial class MatchSelectionViewModel : ObservableObject
             {
                 Suggestions.Add(new MatchSuggestionItem(
                     suggestion,
-                    confidenceCounts[Math.Round(suggestion.Confidence, 6)] == 1));
+                    suggestedBy is null && confidenceCounts[Math.Round(suggestion.Confidence, 6)] == 1));
             }
 
             if (exactProviderNames is not null)
@@ -469,6 +484,13 @@ public partial class MatchSelectionViewModel : ObservableObject
             return false;
         }
 
+        if (SelectedMatch.Identity is { } suggested)
+        {
+            selection = MatchSelection.FromSuggestion(suggested);
+            SelectedSelection = selection;
+            return true;
+        }
+
         var identity = new MatchIdentity(
             DetectedMediaType,
             SelectedMatch.Title,
@@ -665,6 +687,7 @@ public partial class MatchSelectionViewModel : ObservableObject
 
     private void ReplaceSuggestions(IReadOnlyList<MatchSuggestion> suggestions)
     {
+        SuggestionNote = string.Empty;
         Suggestions.Clear();
         SelectedMatch = null;
         SelectedSelection = null;

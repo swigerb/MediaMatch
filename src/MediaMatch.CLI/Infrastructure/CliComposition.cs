@@ -101,7 +101,6 @@ internal static class CliComposition
                 .AddHttpClientInstrumentation());
 
         services.AddMediaMatchInfrastructure(
-            llmConfig: settings.LlmSettings,
             appSettings: settings,
             persistentCacheDirectory: paths.CacheDirectory);
         if (!OperatingSystem.IsWindows())

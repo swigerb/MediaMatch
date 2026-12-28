@@ -2472,6 +2472,72 @@
   <data name="HomePageChooseMatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>候補を選択</value>
   </data>
+  <data name="HomePageSuggestMatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>AI で照合候補を提案</value>
+  </data>
+  <data name="SuggestAsking" xml:space="preserve">
+    <value>{0} に {1} を問い合わせ中...</value>
+  </data>
+  <data name="SuggestNotSetUp" xml:space="preserve">
+    <value>最初に設定で AI サービスを選択してください。</value>
+  </data>
+  <data name="SuggestNoIdea" xml:space="preserve">
+    <value>{0} は {1} を認識できませんでした。タイトル検索をお試しください。</value>
+  </data>
+  <data name="SuggestNotConfirmed" xml:space="preserve">
+    <value>{0} は {1} を提案しましたが、データベースで確認できなかったため、照合候補には表示しません。</value>
+  </data>
+  <data name="SuggestCouldNotCheck" xml:space="preserve">
+    <value>{0} は {1} を提案しましたが、データベースに接続できず確認できませんでした。後でもう一度お試しください。</value>
+  </data>
+  <data name="SuggestFailed" xml:space="preserve">
+    <value>照合候補を提案できませんでした: {0}</value>
+  </data>
+  <data name="SuggestOllamaUnreachable" xml:space="preserve">
+    <value>Ollama が {0} で応答しません。Ollama を起動してからもう一度お試しください。</value>
+  </data>
+  <data name="SuggestUnreachable" xml:space="preserve">
+    <value>{1} の {0} に接続できません。インターネット接続と設定のアドレスを確認してください。</value>
+  </data>
+  <data name="SuggestTimedOut" xml:space="preserve">
+    <value>{0} の応答に時間がかかりすぎました。もう一度お試しください。</value>
+  </data>
+  <data name="SuggestKeyRefused" xml:space="preserve">
+    <value>{0} が API キーを拒否しました。設定で確認してください。</value>
+  </data>
+  <data name="SuggestOllamaModelMissing" xml:space="preserve">
+    <value>Ollama にモデル {0} がありません。次のコマンドでダウンロードしてください: ollama pull {0}</value>
+  </data>
+  <data name="SuggestModelNotFound" xml:space="preserve">
+    <value>{0} でモデルまたはデプロイが見つかりません。設定で名前を確認してください。</value>
+  </data>
+  <data name="SuggestLimitReached" xml:space="preserve">
+    <value>{0} の使用制限に達したか、クレジットがなくなりました。サービスのアカウントを確認してください。</value>
+  </data>
+  <data name="SuggestRequestRefused" xml:space="preserve">
+    <value>{0} が要求を拒否しました (エラー {1})。別のモデルなら動作する可能性があります。</value>
+  </data>
+  <data name="SuggestServerError" xml:space="preserve">
+    <value>{0} で問題が発生しています (エラー {1})。後でもう一度お試しください。</value>
+  </data>
+  <data name="SuggestUnusableAnswer" xml:space="preserve">
+    <value>{0} の回答は使用できませんでした。もう一度試すか、別のモデルを選択してください。</value>
+  </data>
+  <data name="SuggestConsentTitle" xml:space="preserve">
+    <value>このファイル名を {0} に送信しますか?</value>
+  </data>
+  <data name="SuggestConsentPrompt" xml:space="preserve">
+    <value>照合候補を提案するために、Media Match はこのファイル名を {0} ({1}) に送信します:</value>
+  </data>
+  <data name="SuggestConsentDetails" xml:space="preserve">
+    <value>動画とフォルダーは送信されません。{0} のプライバシー条件が適用され、アカウントに料金が発生する場合があります。</value>
+  </data>
+  <data name="SuggestConsentRemember" xml:space="preserve">
+    <value>{0} については次回から確認しない</value>
+  </data>
+  <data name="SuggestConsentSend" xml:space="preserve">
+    <value>ファイル名を送信</value>
+  </data>
   <data name="HomePageClearCompletedButton.Content" xml:space="preserve">
     <value>完了分をクリア</value>
   </data>
@@ -4796,6 +4862,15 @@
   <data name="ReviewChooseMatch" xml:space="preserve">
     <value>{0} の照合候補を選択</value>
   </data>
+  <data name="ReviewSuggestMatch" xml:space="preserve">
+    <value>AI で {0} の照合候補を提案</value>
+  </data>
+  <data name="ReviewSuggestedMatch" xml:space="preserve">
+    <value>提案された照合候補を確認</value>
+  </data>
+  <data name="ReviewSuggestedNote" xml:space="preserve">
+    <value>{0} がファイル名から提案したタイトルです。オンライン データベースで実在することを確認済みです。実際のファイルと一致するか確認してください。</value>
+  </data>
   <data name="ReviewClear" xml:space="preserve">
     <value>クリア</value>
   </data>
@@ -5431,6 +5506,129 @@
   </data>
   <data name="SettingsPageEditSeriesExpression.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>シリーズの式を編集</value>
+  </data>
+  <data name="AiServiceOff" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="AiServiceSends" xml:space="preserve">
+    <value>ファイル名の送信先は {0} ({1}) です。</value>
+  </data>
+  <data name="AiServiceAddress" xml:space="preserve">
+    <value>http:// または https:// で始まるアドレスを入力してください</value>
+  </data>
+  <data name="AiServiceHttpsAddress" xml:space="preserve">
+    <value>https:// で始まるアドレスを入力してください</value>
+  </data>
+  <data name="AiServiceAsks" xml:space="preserve">
+    <value>Media Match は {0} にファイル名を送信する前に毎回確認します。</value>
+  </data>
+  <data name="AiServiceDoesNotAsk" xml:space="preserve">
+    <value>照合候補の提案を選択すると、確認なしでファイル名が {0} に送信されます。</value>
+  </data>
+  <data name="AiServiceSaveFailed" xml:space="preserve">
+    <value>AI サービスの設定を保存できませんでした。以前の設定が引き続き使用されます。</value>
+  </data>
+  <data name="AiServiceTurnedOff" xml:space="preserve">
+    <value>AI による提案はオフです。</value>
+  </data>
+  <data name="AiServiceCleared" xml:space="preserve">
+    <value>AI による提案をオフにし、AI サービスの設定とキーをすべて消去しました。</value>
+  </data>
+  <data name="SettingsPageAiGroup.Header" xml:space="preserve">
+    <value>AI による提案</value>
+  </data>
+  <data name="SettingsPageAiGroup.Description" xml:space="preserve">
+    <value>省略可能。Media Match が識別できないファイルの照合候補を AI サービスが提案します。</value>
+  </data>
+  <data name="SettingsPageAiGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>AI による提案の設定</value>
+  </data>
+  <data name="SettingsPageAiServiceCard.Header" xml:space="preserve">
+    <value>AI サービス</value>
+  </data>
+  <data name="SettingsPageAiServiceDescription.Text" xml:space="preserve">
+    <value>使用されるのはファイル名だけで、照合候補の提案を選択したときに限られます。OpenAI と Azure OpenAI は自分のアカウントを使用し、料金が発生する場合があります。Ollama は無料で、このコンピューターで実行できます。</value>
+  </data>
+  <data name="SettingsPageAiServiceSelector.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>AI サービス</value>
+  </data>
+  <data name="SettingsPageOpenAiKeyBox.Header" xml:space="preserve">
+    <value>API キー</value>
+  </data>
+  <data name="SettingsPageOpenAiKeyBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>OpenAI API キー</value>
+  </data>
+  <data name="SettingsPageOpenAiModelBox.Header" xml:space="preserve">
+    <value>モデル</value>
+  </data>
+  <data name="SettingsPageOpenAiModelBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>OpenAI モデル</value>
+  </data>
+  <data name="SettingsPageOpenAiKeyLink.Content" xml:space="preserve">
+    <value>キーを取得 ↗</value>
+  </data>
+  <data name="SettingsPageOpenAiKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>OpenAI API キーの Web サイトを開く</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiEndpointBox.Header" xml:space="preserve">
+    <value>エンドポイント</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiEndpointBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Azure OpenAI エンドポイント</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiKeyBox.Header" xml:space="preserve">
+    <value>API キー</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiKeyBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Azure OpenAI API キー</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiDeploymentBox.Header" xml:space="preserve">
+    <value>デプロイ名</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiDeploymentBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Azure OpenAI デプロイ名</value>
+  </data>
+  <data name="SettingsPageOllamaEndpointBox.Header" xml:space="preserve">
+    <value>アドレス</value>
+  </data>
+  <data name="SettingsPageOllamaEndpointBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ollama のアドレス</value>
+  </data>
+  <data name="SettingsPageOllamaModelBox.Header" xml:space="preserve">
+    <value>モデル</value>
+  </data>
+  <data name="SettingsPageOllamaModelBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ollama モデル</value>
+  </data>
+  <data name="SettingsPageOllamaLink.Content" xml:space="preserve">
+    <value>Ollama を入手 ↗</value>
+  </data>
+  <data name="SettingsPageOllamaLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ollama のダウンロード サイトを開く</value>
+  </data>
+  <data name="SettingsPageSaveAiService.Content" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="SettingsPageSaveAiService.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>AI サービスを保存</value>
+  </data>
+  <data name="SettingsPageClearAiService.Content" xml:space="preserve">
+    <value>クリア</value>
+  </data>
+  <data name="SettingsPageClearAiService.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>すべての AI サービスをオフにして消去</value>
+  </data>
+  <data name="SettingsPageAiConsentCard.Header" xml:space="preserve">
+    <value>ファイル名を送信する前に確認する</value>
+  </data>
+  <data name="SettingsPageAiConsentToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="SettingsPageAiConsentToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
+  </data>
+  <data name="SettingsPageAiConsentToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>AI サービスにファイル名を送信する前に確認する</value>
   </data>
   <data name="SettingsPageExplorerMenuCard.Description" xml:space="preserve">
     <value>ファイルまたはフォルダーを右クリックし、[その他のオプションを確認] &gt; [Media Match で開く] を選択します。</value>

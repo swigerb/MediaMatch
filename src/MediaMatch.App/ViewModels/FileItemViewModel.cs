@@ -326,6 +326,20 @@ public partial class FileItemViewModel : ViewModelBase
     /// <summary>Gets whether this row can reopen retained candidate selection.</summary>
     public bool CanChooseMatch => ShowMatchActions && RetainedCandidates.Count > 0 && !IsMatched;
 
+    /// <summary>Gets or sets whether an AI service is set up that can suggest matches.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSuggestMatch))]
+    public partial bool IsSuggestionServiceReady { get; set; }
+
+    /// <summary>Gets whether this row is an unmatched video that an AI service may identify.</summary>
+    public bool CanSuggestMatch =>
+        IsSuggestionServiceReady &&
+        ShowMatchActions &&
+        !IsMatched &&
+        string.IsNullOrWhiteSpace(MatchIdentity) &&
+        MediaType is nameof(Core.Enums.MediaType.Movie) or nameof(Core.Enums.MediaType.TvSeries)
+            or nameof(Core.Enums.MediaType.Anime);
+
     internal bool IsAwaitingMatchChoice => CanChooseMatch && ReviewState == MatchReviewState.Ambiguous;
 
     // Only the exact selection instruction is redundant with the workflow guidance.
@@ -389,6 +403,9 @@ public partial class FileItemViewModel : ViewModelBase
 
     /// <summary>Gets the accessible name of the candidate recovery action.</summary>
     public string ChooseMatchAutomationName => UiText.Format("ReviewChooseMatch", OriginalFileName);
+
+    /// <summary>Gets the accessible name of the AI suggestion action.</summary>
+    public string SuggestMatchAutomationName => UiText.Format("ReviewSuggestMatch", OriginalFileName);
 
     /// <summary>Gets the accessible name of the provider-ID recovery action.</summary>
     public string MatchByProviderIdAutomationName =>
@@ -717,8 +734,11 @@ public partial class FileItemViewModel : ViewModelBase
         OnPropertyChanged(nameof(SourceAutomationName));
     }
 
-    partial void OnMatchIdentityChanged(string value) =>
+    partial void OnMatchIdentityChanged(string value)
+    {
         OnPropertyChanged(nameof(MatchIdentityDisplay));
+        OnPropertyChanged(nameof(CanSuggestMatch));
+    }
 
     partial void OnProviderSourceChanged(string value)
     {
@@ -732,6 +752,7 @@ public partial class FileItemViewModel : ViewModelBase
     partial void OnOriginalFileNameChanged(string value)
     {
         OnPropertyChanged(nameof(ChooseMatchAutomationName));
+        OnPropertyChanged(nameof(SuggestMatchAutomationName));
         OnPropertyChanged(nameof(MatchByProviderIdAutomationName));
         OnPropertyChanged(nameof(AutomationName));
         OnPropertyChanged(nameof(SourceAutomationName));
@@ -742,6 +763,7 @@ public partial class FileItemViewModel : ViewModelBase
     partial void OnMediaTypeChanged(string value)
     {
         OnPropertyChanged(nameof(MediaTypeDisplay));
+        OnPropertyChanged(nameof(CanSuggestMatch));
         OnPropertyChanged(nameof(AutomationName));
         OnPropertyChanged(nameof(SourceAutomationName));
     }
@@ -760,6 +782,7 @@ public partial class FileItemViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(MatchSelectionAutomationName));
         OnPropertyChanged(nameof(CanChooseMatch));
+        OnPropertyChanged(nameof(CanSuggestMatch));
         OnPropertyChanged(nameof(NeedsReview));
         OnPropertyChanged(nameof(AutomationName));
         OnPropertyChanged(nameof(IsReadyPreview));
@@ -791,6 +814,7 @@ public partial class FileItemViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsReadyPreview));
         OnPropertyChanged(nameof(NeedsReview));
         OnPropertyChanged(nameof(CanChooseMatch));
+        OnPropertyChanged(nameof(CanSuggestMatch));
         OnPropertyChanged(nameof(CanResolveConflict));
         OnPropertyChanged(nameof(ReviewStatusLabel));
         OnPropertyChanged(nameof(CurrentPath));
@@ -828,6 +852,7 @@ public partial class FileItemViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanResolveConflict));
         OnPropertyChanged(nameof(ShowMatchActions));
         OnPropertyChanged(nameof(CanChooseMatch));
+        OnPropertyChanged(nameof(CanSuggestMatch));
         OnPropertyChanged(nameof(ReviewStatusLabel));
     }
 

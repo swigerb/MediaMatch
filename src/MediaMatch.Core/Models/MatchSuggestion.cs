@@ -16,6 +16,9 @@ namespace MediaMatch.Core.Models;
 /// <param name="PosterUrl">The provider artwork URL, when available.</param>
 /// <param name="Status">The provider's release or airing status, when available.</param>
 /// <param name="EpisodeTitle">The matched episode title, when available.</param>
+/// <param name="Identity">
+/// The complete match, set when its type or episode doesn't come from the file name.
+/// </param>
 public sealed record MatchSuggestion(
     string ProviderName,
     double Confidence,
@@ -29,4 +32,5 @@ public sealed record MatchSuggestion(
     string? PosterUrl = null,
     string? ProviderKey = null,
     string? Status = null,
-    string? EpisodeTitle = null);
+    string? EpisodeTitle = null,
+    MatchIdentity? Identity = null);

@@ -907,6 +907,157 @@
                     </toolkit:SettingsCard>
 
                     <toolkit:SettingsExpander
+                        x:Uid="SettingsPageAiGroup"
+                        Description="Optional. Let an AI service suggest matches for files Media Match can't identify."
+                        Header="AI suggestions"
+                        IsExpanded="True"
+                        AutomationProperties.AutomationId="SettingsAiGroup"
+                        AutomationProperties.Name="AI suggestion settings">
+                        <toolkit:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xE82F;" />
+                        </toolkit:SettingsExpander.HeaderIcon>
+                        <toolkit:SettingsExpander.Items>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageAiServiceCard"
+                                Header="AI service"
+                                IsClickEnabled="False"
+                                AutomationProperties.AutomationId="SettingsAiServiceCard">
+                                <toolkit:SettingsCard.Description>
+                                    <StackPanel Spacing="8">
+                                        <TextBlock
+                                            x:Uid="SettingsPageAiServiceDescription"
+                                            Text="Only the file name is used, and only when you choose Suggest a match. OpenAI and Azure OpenAI use your own account and may charge you. Ollama is free and can run on this computer."
+                                            TextWrapping="Wrap" />
+                                        <controls:StatusPill
+                                            HorizontalAlignment="Left"
+                                            Tone="{x:Bind ViewModel.AiService.StatusTone, Mode=OneWay}">
+                                            <TextBlock
+                                                Text="{x:Bind ViewModel.AiService.Status, Mode=OneWay}"
+                                                Style="{StaticResource StatusPillTextStyle}"
+                                                AutomationProperties.AutomationId="SettingsAiServiceStatus" />
+                                        </controls:StatusPill>
+                                    </StackPanel>
+                                </toolkit:SettingsCard.Description>
+                                <StackPanel MinWidth="280" MaxWidth="420" Spacing="8">
+                                    <ComboBox
+                                        x:Uid="SettingsPageAiServiceSelector"
+                                        HorizontalAlignment="Stretch"
+                                        ItemsSource="{x:Bind ViewModel.AiService.ServiceLabels, Mode=OneTime}"
+                                        SelectedIndex="{x:Bind ViewModel.AiService.ServiceIndex, Mode=TwoWay}"
+                                        AutomationProperties.AutomationId="SettingsAiService"
+                                        AutomationProperties.Name="AI service" />
+                                    <StackPanel
+                                        Spacing="8"
+                                        Visibility="{x:Bind ViewModel.AiService.IsOpenAi, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        <PasswordBox
+                                            x:Uid="SettingsPageOpenAiKeyBox"
+                                            Header="API key"
+                                            Password="{x:Bind ViewModel.AiService.OpenAiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            PasswordRevealMode="Peek"
+                                            AutomationProperties.AutomationId="SettingsOpenAiKey"
+                                            AutomationProperties.Name="OpenAI API key" />
+                                        <TextBox
+                                            x:Uid="SettingsPageOpenAiModelBox"
+                                            Header="Model"
+                                            IsSpellCheckEnabled="False"
+                                            Text="{x:Bind ViewModel.AiService.OpenAiModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            AutomationProperties.AutomationId="SettingsOpenAiModel"
+                                            AutomationProperties.Name="OpenAI model" />
+                                        <HyperlinkButton
+                                            x:Uid="SettingsPageOpenAiKeyLink"
+                                            Content="Get key &#x2197;"
+                                            NavigateUri="https://platform.openai.com/api-keys"
+                                            AutomationProperties.AutomationId="SettingsOpenAiKeyLink"
+                                            AutomationProperties.Name="Open the OpenAI API key website" />
+                                    </StackPanel>
+                                    <StackPanel
+                                        Spacing="8"
+                                        Visibility="{x:Bind ViewModel.AiService.IsAzure, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBox
+                                            x:Uid="SettingsPageAzureOpenAiEndpointBox"
+                                            Header="Endpoint"
+                                            InputScope="Url"
+                                            IsSpellCheckEnabled="False"
+                                            PlaceholderText="https://example.openai.azure.com"
+                                            Text="{x:Bind ViewModel.AiService.AzureEndpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            AutomationProperties.AutomationId="SettingsAzureOpenAiEndpoint"
+                                            AutomationProperties.Name="Azure OpenAI endpoint" />
+                                        <PasswordBox
+                                            x:Uid="SettingsPageAzureOpenAiKeyBox"
+                                            Header="API key"
+                                            Password="{x:Bind ViewModel.AiService.AzureKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            PasswordRevealMode="Peek"
+                                            AutomationProperties.AutomationId="SettingsAzureOpenAiKey"
+                                            AutomationProperties.Name="Azure OpenAI API key" />
+                                        <TextBox
+                                            x:Uid="SettingsPageAzureOpenAiDeploymentBox"
+                                            Header="Deployment name"
+                                            IsSpellCheckEnabled="False"
+                                            Text="{x:Bind ViewModel.AiService.AzureDeployment, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            AutomationProperties.AutomationId="SettingsAzureOpenAiDeployment"
+                                            AutomationProperties.Name="Azure OpenAI deployment name" />
+                                    </StackPanel>
+                                    <StackPanel
+                                        Spacing="8"
+                                        Visibility="{x:Bind ViewModel.AiService.IsOllama, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBox
+                                            x:Uid="SettingsPageOllamaEndpointBox"
+                                            Header="Address"
+                                            InputScope="Url"
+                                            IsSpellCheckEnabled="False"
+                                            Text="{x:Bind ViewModel.AiService.OllamaEndpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            AutomationProperties.AutomationId="SettingsOllamaEndpoint"
+                                            AutomationProperties.Name="Ollama address" />
+                                        <TextBox
+                                            x:Uid="SettingsPageOllamaModelBox"
+                                            Header="Model"
+                                            IsSpellCheckEnabled="False"
+                                            Text="{x:Bind ViewModel.AiService.OllamaModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            AutomationProperties.AutomationId="SettingsOllamaModel"
+                                            AutomationProperties.Name="Ollama model" />
+                                        <HyperlinkButton
+                                            x:Uid="SettingsPageOllamaLink"
+                                            Content="Get Ollama &#x2197;"
+                                            NavigateUri="https://ollama.com/download"
+                                            AutomationProperties.AutomationId="SettingsOllamaLink"
+                                            AutomationProperties.Name="Open the Ollama download website" />
+                                    </StackPanel>
+                                    <controls:WrappingPanel Spacing="8">
+                                        <Button
+                                            x:Uid="SettingsPageSaveAiService"
+                                            Command="{x:Bind ViewModel.AiService.SaveCommand}"
+                                            Content="Save"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            AutomationProperties.AutomationId="SettingsSaveAiService"
+                                            AutomationProperties.Name="Save AI service" />
+                                        <Button
+                                            x:Uid="SettingsPageClearAiService"
+                                            Command="{x:Bind ViewModel.AiService.ClearCommand}"
+                                            Content="Clear"
+                                            AutomationProperties.AutomationId="SettingsClearAiService"
+                                            AutomationProperties.Name="Turn off and clear all AI services" />
+                                    </controls:WrappingPanel>
+                                </StackPanel>
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageAiConsentCard"
+                                Description="{x:Bind ViewModel.AiService.SendingDescription, Mode=OneWay}"
+                                Header="Ask before sending a file name"
+                                IsClickEnabled="False"
+                                Visibility="{x:Bind ViewModel.AiService.SendsFileNames, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                AutomationProperties.AutomationId="SettingsAiConsentCard">
+                                <ToggleSwitch
+                                    x:Uid="SettingsPageAiConsentToggle"
+                                    OffContent="Off"
+                                    OnContent="On"
+                                    IsOn="{x:Bind ViewModel.AiService.AskBeforeSending, Mode=TwoWay}"
+                                    AutomationProperties.AutomationId="SettingsAiAskBeforeSending"
+                                    AutomationProperties.Name="Ask before sending a file name to the AI service" />
+                            </toolkit:SettingsCard>
+                        </toolkit:SettingsExpander.Items>
+                    </toolkit:SettingsExpander>
+
+                    <toolkit:SettingsExpander
                         x:Uid="SettingsPageSettingsMaintenanceGroup"
                         Description="Cache and application updates."
                         Header="Maintenance"

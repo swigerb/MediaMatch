@@ -41,7 +41,7 @@ public sealed class AppSettings
     /// </summary>
     public bool EnableOpportunisticMode { get; set; } = true;
 
-    /// <summary>LLM provider settings for AI-assisted renaming.</summary>
+    /// <summary>Settings of the optional AI service that suggests matches.</summary>
     public LlmConfiguration LlmSettings { get; set; } = new();
 
     /// <summary>Multi-episode naming strategy.</summary>

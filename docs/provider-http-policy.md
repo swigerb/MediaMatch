@@ -1,6 +1,6 @@
 # Provider HTTP policy
 
-All provider operations that can cross the network use `MediaMatchHttpClient`, including JSON searches and details, AniDB and AniDB-TVDb XML, and OpenSubtitles binary downloads.
+All metadata and subtitle provider operations that can cross the network use `MediaMatchHttpClient`, including JSON searches and details, AniDB and AniDB-TVDb XML, and OpenSubtitles binary downloads.
 
 An operation has one shared budget:
 
@@ -18,6 +18,18 @@ An operation has one shared budget:
 - While a provider is paused, its requests fail at once without a retry and matching continues with the next provider. The first pause lasts 30 seconds.
 - After the pause, one request without retries tests the provider while the others still skip it. If it answers, the provider is used normally again. If it fails, the next pause is twice as long, up to two minutes.
 - The app and the CLI name each skipped provider. A key test in **Settings** is always sent.
+
+## AI services
+
+OpenAI, Azure OpenAI and Ollama don't use `MediaMatchHttpClient`. They are asked only when the user chooses **Suggest a match**, once per click.
+
+- A request is never retried, because each one can cost the user money. A paused provider doesn't affect it.
+- Redirects aren't followed, so the file name and the key only go to the address the user agreed to.
+- OpenAI and Azure OpenAI have 60 seconds to answer. Ollama has three minutes, because it may have to load the model first.
+- An answer can have at most 4,000 tokens and 1 MB. Anything that doesn't fit the requested JSON shape is rejected.
+- Errors never quote the file name, the key or the answer.
+
+## Configuration
 
 General API providers use `ApiConfiguration`; AniDB and its mapping download use `AniDbConfiguration`. AniDB's configured per-request interval is applied before every retry attempt in addition to the shared HTTP retry policy. Unconfigured providers return without making a request. Provider methods retain their fallback behavior: a failed metadata lookup is isolated and does not authorize a rename.
 

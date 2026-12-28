@@ -1,3 +1,4 @@
+using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
@@ -29,5 +30,29 @@ public interface IManualMatchSearchPipeline
     Task<IReadOnlyList<MatchIdentity>> SearchByTitleAsync(
         string filePath,
         string query,
+        CancellationToken ct = default);
+}
+
+/// <summary>A title search with details that the file name can't provide or states wrongly.</summary>
+/// <param name="Title">The movie or series title.</param>
+/// <param name="MediaType">Whether to search movies or series.</param>
+/// <param name="Year">The release year of a movie, which wins over the one in the file name.</param>
+/// <param name="Episode">The episode, which counts only when the file name doesn't identify one.</param>
+public sealed record SuggestedTitleSearch(
+    string Title,
+    MediaType MediaType,
+    int? Year = null,
+    SeasonEpisodeMatch? Episode = null);
+
+/// <summary>Looks up a suggested title for a file whose name doesn't identify it.</summary>
+public interface ISuggestedTitleSearchPipeline
+{
+    /// <summary>
+    /// Searches like <see cref="IManualMatchSearchPipeline.SearchByTitleAsync"/>, with the type,
+    /// year and episode of the suggestion.
+    /// </summary>
+    Task<IReadOnlyList<MatchIdentity>> SearchSuggestedTitleAsync(
+        string filePath,
+        SuggestedTitleSearch search,
         CancellationToken ct = default);
 }

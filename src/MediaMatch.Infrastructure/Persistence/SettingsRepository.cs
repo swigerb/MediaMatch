@@ -368,6 +368,7 @@ public sealed class SettingsRepository :
                         SettingsJsonSerializerContext.Default.AppSettings)
                     ?? throw new JsonException("Settings document could not be deserialized.");
 
+                ReplaceUnusedLlmModels(settings.LlmSettings);
                 DecryptLegacyCredentials(settings);
                 var credentialResolution = await ResolveStoredCredentialsAsync(
                         document,
@@ -563,6 +564,18 @@ public sealed class SettingsRepository :
         Unchanged,
         Migrated,
         LegacyPreserved
+    }
+
+    // Versions before 1.3.0 saved these default models although no feature used them. While no
+    // service is chosen they aren't the user's choice, so the current defaults apply.
+    private static void ReplaceUnusedLlmModels(LlmConfiguration llm)
+    {
+        if (llm.Provider != LlmProviderType.None)
+            return;
+        if (llm.OpenAiModel == "gpt-4o")
+            llm.OpenAiModel = LlmConfiguration.DefaultOpenAiModel;
+        if (llm.OllamaModel == "llama3")
+            llm.OllamaModel = LlmConfiguration.DefaultOllamaModel;
     }
 
     private static bool MigrateLegacyRenamePatterns(

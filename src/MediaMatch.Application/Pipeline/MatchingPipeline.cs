@@ -25,6 +25,7 @@ public sealed class MatchingPipeline :
     IMatchingPipeline,
     IExactMatchingPipeline,
     IManualMatchSearchPipeline,
+    ISuggestedTitleSearchPipeline,
     IParsedMetadataMatchingPipeline,
     IOptionsMatchingPipeline
 {
@@ -257,7 +258,8 @@ public sealed class MatchingPipeline :
                 ProviderKey: selected.ProviderKey);
         }
 
-        var fileIdentity = releaseInfo.SeasonEpisode;
+        var fileIdentity = releaseInfo.SeasonEpisode ??
+            (episodeHint.HasIdentity ? null : selection.FallbackEpisode);
         var assignedEpisode = options.EpisodeSeriesContext?.AssignedEpisode;
         if (mediaType is not (MediaType.TvSeries or MediaType.Anime) ||
             (assignedEpisode is null && fileIdentity is null && !episodeHint.HasIdentity))
@@ -371,6 +373,38 @@ public sealed class MatchingPipeline :
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
         var (detection, episodeHint) =
             DetectWithEpisodeIdentity(filePath, new MatchingOptions());
+        return await SearchByTitleAsync(query, detection, episodeHint, ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<MatchIdentity>> SearchSuggestedTitleAsync(
+        string filePath,
+        SuggestedTitleSearch search,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentNullException.ThrowIfNull(search);
+        ArgumentException.ThrowIfNullOrWhiteSpace(search.Title);
+        var (detection, episodeHint) =
+            DetectWithEpisodeIdentity(filePath, new MatchingOptions(mediaType: search.MediaType));
+        detection = detection with
+        {
+            ReleaseInfo = detection.ReleaseInfo with
+            {
+                Year = search.Year ?? detection.ReleaseInfo.Year,
+                SeasonEpisode = detection.ReleaseInfo.SeasonEpisode ??
+                    (episodeHint.HasIdentity ? null : search.Episode)
+            }
+        };
+        return await SearchByTitleAsync(search.Title, detection, episodeHint, ct).ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<MatchIdentity>> SearchByTitleAsync(
+        string query,
+        DetectionResult detection,
+        EpisodeIdentityHint episodeHint,
+        CancellationToken ct)
+    {
         if (detection.MediaType is not (MediaType.Movie or MediaType.TvSeries or MediaType.Anime))
             return [];
 

@@ -2472,6 +2472,72 @@
   <data name="HomePageChooseMatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Treffer wählen</value>
   </data>
+  <data name="HomePageSuggestMatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Mit KI einen Treffer vorschlagen</value>
+  </data>
+  <data name="SuggestAsking" xml:space="preserve">
+    <value>{0} wird zu {1} befragt...</value>
+  </data>
+  <data name="SuggestNotSetUp" xml:space="preserve">
+    <value>Wählen Sie zuerst in den Einstellungen einen KI-Dienst aus.</value>
+  </data>
+  <data name="SuggestNoIdea" xml:space="preserve">
+    <value>{0} erkennt {1} nicht. Versuchen Sie es stattdessen mit einer Titelsuche.</value>
+  </data>
+  <data name="SuggestNotConfirmed" xml:space="preserve">
+    <value>{0} hat {1} vorgeschlagen, aber keine Datenbank bestätigt das. Daher wird es nicht als Treffer angeboten.</value>
+  </data>
+  <data name="SuggestCouldNotCheck" xml:space="preserve">
+    <value>{0} hat {1} vorgeschlagen, aber die Datenbanken waren zur Prüfung nicht erreichbar. Versuchen Sie es später erneut.</value>
+  </data>
+  <data name="SuggestFailed" xml:space="preserve">
+    <value>Es konnte kein Treffer vorgeschlagen werden: {0}</value>
+  </data>
+  <data name="SuggestOllamaUnreachable" xml:space="preserve">
+    <value>Ollama antwortet unter {0} nicht. Starten Sie Ollama, und versuchen Sie es erneut.</value>
+  </data>
+  <data name="SuggestUnreachable" xml:space="preserve">
+    <value>{0} ist unter {1} nicht erreichbar. Prüfen Sie Ihre Internetverbindung und die Adresse in den Einstellungen.</value>
+  </data>
+  <data name="SuggestTimedOut" xml:space="preserve">
+    <value>{0} hat zu lange für die Antwort gebraucht. Versuchen Sie es erneut.</value>
+  </data>
+  <data name="SuggestKeyRefused" xml:space="preserve">
+    <value>{0} hat den API-Schlüssel abgelehnt. Prüfen Sie ihn in den Einstellungen.</value>
+  </data>
+  <data name="SuggestOllamaModelMissing" xml:space="preserve">
+    <value>Ollama hat das Modell {0} nicht. Laden Sie es mit diesem Befehl herunter: ollama pull {0}</value>
+  </data>
+  <data name="SuggestModelNotFound" xml:space="preserve">
+    <value>{0} findet das Modell oder die Bereitstellung nicht. Prüfen Sie den Namen in den Einstellungen.</value>
+  </data>
+  <data name="SuggestLimitReached" xml:space="preserve">
+    <value>{0} meldet, dass ein Nutzungslimit erreicht oder Ihr Guthaben aufgebraucht ist. Prüfen Sie Ihr Konto dort.</value>
+  </data>
+  <data name="SuggestRequestRefused" xml:space="preserve">
+    <value>{0} hat die Anfrage abgelehnt (Fehler {1}). Ein anderes Modell funktioniert möglicherweise.</value>
+  </data>
+  <data name="SuggestServerError" xml:space="preserve">
+    <value>Bei {0} ist ein Problem aufgetreten (Fehler {1}). Versuchen Sie es später erneut.</value>
+  </data>
+  <data name="SuggestUnusableAnswer" xml:space="preserve">
+    <value>{0} hat eine unbrauchbare Antwort gegeben. Versuchen Sie es erneut, oder wählen Sie ein anderes Modell.</value>
+  </data>
+  <data name="SuggestConsentTitle" xml:space="preserve">
+    <value>Diesen Dateinamen an {0} senden?</value>
+  </data>
+  <data name="SuggestConsentPrompt" xml:space="preserve">
+    <value>Um einen Treffer vorzuschlagen, sendet Media Match diesen Dateinamen an {0} ({1}):</value>
+  </data>
+  <data name="SuggestConsentDetails" xml:space="preserve">
+    <value>Das Video und sein Ordner werden nicht gesendet. Es gelten die Datenschutzbestimmungen von {0}, und Ihrem Konto können Kosten entstehen.</value>
+  </data>
+  <data name="SuggestConsentRemember" xml:space="preserve">
+    <value>Für {0} nicht mehr fragen</value>
+  </data>
+  <data name="SuggestConsentSend" xml:space="preserve">
+    <value>Dateinamen senden</value>
+  </data>
   <data name="HomePageClearCompletedButton.Content" xml:space="preserve">
     <value>Erledigte entfernen</value>
   </data>
@@ -4796,6 +4862,15 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="ReviewChooseMatch" xml:space="preserve">
     <value>Treffer für {0} auswählen</value>
   </data>
+  <data name="ReviewSuggestMatch" xml:space="preserve">
+    <value>Mit KI einen Treffer für {0} vorschlagen</value>
+  </data>
+  <data name="ReviewSuggestedMatch" xml:space="preserve">
+    <value>Vorgeschlagenen Treffer prüfen</value>
+  </data>
+  <data name="ReviewSuggestedNote" xml:space="preserve">
+    <value>{0} hat diese Titel anhand des Dateinamens vorgeschlagen, und eine Online-Datenbank bestätigt, dass es sie gibt. Prüfen Sie, ob einer davon wirklich zu Ihrer Datei passt.</value>
+  </data>
   <data name="ReviewClear" xml:space="preserve">
     <value>Löschen</value>
   </data>
@@ -5431,6 +5506,129 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageEditSeriesExpression.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Serienausdruck bearbeiten</value>
+  </data>
+  <data name="AiServiceOff" xml:space="preserve">
+    <value>Aus</value>
+  </data>
+  <data name="AiServiceSends" xml:space="preserve">
+    <value>Dateinamen gehen an {0} ({1}).</value>
+  </data>
+  <data name="AiServiceAddress" xml:space="preserve">
+    <value>Geben Sie eine Adresse ein, die mit http:// oder https:// beginnt</value>
+  </data>
+  <data name="AiServiceHttpsAddress" xml:space="preserve">
+    <value>Geben Sie eine Adresse ein, die mit https:// beginnt</value>
+  </data>
+  <data name="AiServiceAsks" xml:space="preserve">
+    <value>Media Match fragt, bevor ein Dateiname an {0} geht.</value>
+  </data>
+  <data name="AiServiceDoesNotAsk" xml:space="preserve">
+    <value>Wenn Sie einen Treffer vorschlagen lassen, gehen Dateinamen ohne Nachfrage an {0}.</value>
+  </data>
+  <data name="AiServiceSaveFailed" xml:space="preserve">
+    <value>Die Einstellungen für den KI-Dienst konnten nicht gespeichert werden. Die bisherigen Einstellungen bleiben aktiv.</value>
+  </data>
+  <data name="AiServiceTurnedOff" xml:space="preserve">
+    <value>KI-Vorschläge sind ausgeschaltet.</value>
+  </data>
+  <data name="AiServiceCleared" xml:space="preserve">
+    <value>KI-Vorschläge sind ausgeschaltet, und alle Einstellungen und Schlüssel der KI-Dienste wurden gelöscht.</value>
+  </data>
+  <data name="SettingsPageAiGroup.Header" xml:space="preserve">
+    <value>KI-Vorschläge</value>
+  </data>
+  <data name="SettingsPageAiGroup.Description" xml:space="preserve">
+    <value>Optional. Lassen Sie einen KI-Dienst Treffer für Dateien vorschlagen, die Media Match nicht erkennt.</value>
+  </data>
+  <data name="SettingsPageAiGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Einstellungen für KI-Vorschläge</value>
+  </data>
+  <data name="SettingsPageAiServiceCard.Header" xml:space="preserve">
+    <value>KI-Dienst</value>
+  </data>
+  <data name="SettingsPageAiServiceDescription.Text" xml:space="preserve">
+    <value>Es wird nur der Dateiname verwendet, und nur wenn Sie einen Treffer vorschlagen lassen. OpenAI und Azure OpenAI nutzen Ihr eigenes Konto und können Kosten verursachen. Ollama ist kostenlos und kann auf diesem Computer laufen.</value>
+  </data>
+  <data name="SettingsPageAiServiceSelector.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>KI-Dienst</value>
+  </data>
+  <data name="SettingsPageOpenAiKeyBox.Header" xml:space="preserve">
+    <value>API-Schlüssel</value>
+  </data>
+  <data name="SettingsPageOpenAiKeyBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>OpenAI-API-Schlüssel</value>
+  </data>
+  <data name="SettingsPageOpenAiModelBox.Header" xml:space="preserve">
+    <value>Modell</value>
+  </data>
+  <data name="SettingsPageOpenAiModelBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>OpenAI-Modell</value>
+  </data>
+  <data name="SettingsPageOpenAiKeyLink.Content" xml:space="preserve">
+    <value>Schlüssel anfordern ↗</value>
+  </data>
+  <data name="SettingsPageOpenAiKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>OpenAI-Website für API-Schlüssel öffnen</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiEndpointBox.Header" xml:space="preserve">
+    <value>Endpunkt</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiEndpointBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Azure OpenAI-Endpunkt</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiKeyBox.Header" xml:space="preserve">
+    <value>API-Schlüssel</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiKeyBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Azure OpenAI-API-Schlüssel</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiDeploymentBox.Header" xml:space="preserve">
+    <value>Bereitstellungsname</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiDeploymentBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Azure OpenAI-Bereitstellungsname</value>
+  </data>
+  <data name="SettingsPageOllamaEndpointBox.Header" xml:space="preserve">
+    <value>Adresse</value>
+  </data>
+  <data name="SettingsPageOllamaEndpointBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ollama-Adresse</value>
+  </data>
+  <data name="SettingsPageOllamaModelBox.Header" xml:space="preserve">
+    <value>Modell</value>
+  </data>
+  <data name="SettingsPageOllamaModelBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ollama-Modell</value>
+  </data>
+  <data name="SettingsPageOllamaLink.Content" xml:space="preserve">
+    <value>Ollama herunterladen ↗</value>
+  </data>
+  <data name="SettingsPageOllamaLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ollama-Downloadseite öffnen</value>
+  </data>
+  <data name="SettingsPageSaveAiService.Content" xml:space="preserve">
+    <value>Speichern</value>
+  </data>
+  <data name="SettingsPageSaveAiService.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>KI-Dienst speichern</value>
+  </data>
+  <data name="SettingsPageClearAiService.Content" xml:space="preserve">
+    <value>Leeren</value>
+  </data>
+  <data name="SettingsPageClearAiService.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Alle KI-Dienste ausschalten und löschen</value>
+  </data>
+  <data name="SettingsPageAiConsentCard.Header" xml:space="preserve">
+    <value>Vor dem Senden eines Dateinamens fragen</value>
+  </data>
+  <data name="SettingsPageAiConsentToggle.OffContent" xml:space="preserve">
+    <value>Aus</value>
+  </data>
+  <data name="SettingsPageAiConsentToggle.OnContent" xml:space="preserve">
+    <value>Ein</value>
+  </data>
+  <data name="SettingsPageAiConsentToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Vor dem Senden eines Dateinamens an den KI-Dienst fragen</value>
   </data>
   <data name="SettingsPageExplorerMenuCard.Description" xml:space="preserve">
     <value>Klicken Sie mit der rechten Maustaste auf Dateien oder Ordner und wählen Sie „Weitere Optionen anzeigen“ &gt; „In Media Match öffnen“.</value>
