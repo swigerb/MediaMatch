@@ -376,6 +376,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private readonly IBatchOperationService? _batchService;
     private readonly IUndoService? _undoService;
     private readonly IRenameAuditLog? _auditLog;
+    private readonly PostProcessPipeline? _postProcessPipeline;
     private readonly IMatchingPipeline? _matchingPipeline;
     private readonly IRenamePreviewService? _previewService;
     private readonly ISettingsRepository? _settingsRepository;
@@ -1406,6 +1407,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// <param name="mediaFileDiscovery">The production media scanner.</param>
     /// <param name="workflowSettings">The production preset and pattern resolver.</param>
     /// <param name="confirmUndoSession">Optional session-revert confirmation used by tests.</param>
+    /// <param name="postProcessPipeline">Saves the files chosen in Settings beside renamed videos.</param>
     public HomeViewModel(
         IBatchOperationService? batchService,
         IUndoService? undoService,
@@ -1421,7 +1423,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         IChecksumService? checksumService = null,
         IMediaInfoService? mediaInfoService = null,
         Func<int, Task<bool>>? confirmReplace = null,
-        IRenameAuditLog? auditLog = null
+        IRenameAuditLog? auditLog = null,
+        PostProcessPipeline? postProcessPipeline = null
 #if !MEDIAMATH_TESTS
         , IDialogService? dialogService = null
 #endif
@@ -1430,6 +1433,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _batchService = batchService;
         _undoService = undoService;
         _auditLog = auditLog;
+        _postProcessPipeline = postProcessPipeline;
         _matchingPipeline = matchingPipeline;
         _settingsRepository = settingsRepository;
         _navigationService = navigationService;
@@ -4298,6 +4302,11 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 }
             }
 
+            // The rename must be in History first, so that the added files join its entry.
+            var descriptionsSaved = !canTrustCompletedItems ||
+                job.Status != BatchStatus.Completed ||
+                await SaveDescriptiveFilesAsync(approvedPlan, successfulResults, operation.Token);
+
             foreach (var result in job.Files)
             {
                 var previewItem = MatchedFiles.FirstOrDefault(file =>
@@ -4405,6 +4414,13 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 _notificationService?.ShowInfo(StatusMessage);
             else if (job.Status == BatchStatus.Failed)
                 _notificationService?.ShowError(UiText.Get("HomeBatchNotApplied"));
+
+            if (!descriptionsSaved)
+            {
+                var warning = UiText.Get("HomeSavedFilesWarning");
+                StatusMessage += " " + warning;
+                _notificationService?.ShowWarning(warning);
+            }
         }
         catch (Exception ex)
         {
@@ -4455,6 +4471,52 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             }
 
             StatusMessage = testPlan ? UiText.Get("HomeTestNotStarted") : UiText.Get("HomeApplyNotStarted");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Saves the NFO files, posters and backgrounds chosen in Settings. A problem here never turns
+    /// a finished rename into a failed one.
+    /// </summary>
+    /// <returns>Whether everything that was chosen went well.</returns>
+    private async Task<bool> SaveDescriptiveFilesAsync(
+        FileOrganizationPlan plan,
+        IReadOnlyList<BatchFileItem> renamed,
+        CancellationToken ct)
+    {
+        if (_postProcessPipeline is null || _settingsRepository is null || renamed.Count == 0)
+            return true;
+
+        try
+        {
+            var actions = (await _settingsRepository.LoadAsync(ct)).SavedFiles.GetActionNames();
+            if (actions.Count == 0)
+                return true;
+
+            StatusMessage = UiText.Get("HomeSavingFiles");
+            var succeeded = true;
+            foreach (var file in renamed)
+            {
+                var item = plan.Items.FirstOrDefault(item =>
+                    PathsReferToSameLocation(item.OriginalPath, file.FilePath));
+                if (item is null)
+                    continue;
+
+                var outcomes = await _postProcessPipeline.ExecuteAsync(
+                    item with { NewPath = file.NewPath }, actions, ct);
+                succeeded &= outcomes.All(outcome => outcome.Success);
+            }
+
+            return succeeded;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not save files beside the renamed videos");
             return false;
         }
     }

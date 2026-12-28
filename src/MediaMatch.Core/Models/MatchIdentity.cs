@@ -24,7 +24,8 @@ public sealed record MatchIdentity(
     [property: JsonIgnore] int? PremiereYear = null,
     [property: JsonIgnore] string? Status = null,
     ExternalIds? ExternalIds = null,
-    string? ProviderKey = null)
+    string? ProviderKey = null,
+    [property: JsonIgnore] SimpleDate? AirDate = null)
 {
     /// <summary>Creates identity evidence from the exact provider match used by preview.</summary>
     public static MatchIdentity From(MatchResult result)
@@ -71,7 +72,8 @@ public sealed record MatchIdentity(
                 result.SeriesInfo?.StartDate?.Year,
                 result.SeriesInfo?.Status,
                 result.SeriesInfo?.ExternalIds,
-                result.ProviderKey);
+                result.ProviderKey,
+                result.Episode.AirDate);
         }
 
         return new MatchIdentity(

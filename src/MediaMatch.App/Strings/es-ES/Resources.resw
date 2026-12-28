@@ -2034,6 +2034,12 @@
   <data name="HomeAskPolicy" xml:space="preserve">
     <value>Preguntar es la regla predeterminada para evitar sobrescrituras. No se cambiaron las opciones de las filas.</value>
   </data>
+  <data name="HomeSavedFilesWarning" xml:space="preserve">
+    <value>No se pudieron guardar algunos archivos NFO, pósteres o fondos. Comprueba tu clave de API de TMDB y tu conexión.</value>
+  </data>
+  <data name="HomeSavingFiles" xml:space="preserve">
+    <value>Guardando archivos junto a los vídeos…</value>
+  </data>
   <data name="HomeAuditWarning" xml:space="preserve">
     <value>No se pudo escribir el registro de auditoría de cambios de nombre. Comprueba los permisos de la carpeta.</value>
   </data>
@@ -5539,6 +5545,51 @@ Descarga: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageHelperToolsGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Configuración de herramientas auxiliares</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesCard.Description" xml:space="preserve">
+    <value>Después de cambiar el nombre, guarda un archivo NFO con el título, la sinopsis y los identificadores para Kodi y Jellyfin. Los archivos existentes siempre se conservan.</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesCard.Header" xml:space="preserve">
+    <value>Guardar archivos NFO</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.OffContent" xml:space="preserve">
+    <value>Desactivado</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.OnContent" xml:space="preserve">
+    <value>Activado</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Guardar archivos NFO junto a los vídeos</value>
+  </data>
+  <data name="SettingsPageSavePostersCard.Description" xml:space="preserve">
+    <value>Después de cambiar el nombre, guarda un póster para Plex, Jellyfin y Kodi. Necesita tu clave de API de TMDB. Las imágenes existentes siempre se conservan.</value>
+  </data>
+  <data name="SettingsPageSavePostersCard.Header" xml:space="preserve">
+    <value>Guardar pósteres</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.OffContent" xml:space="preserve">
+    <value>Desactivado</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.OnContent" xml:space="preserve">
+    <value>Activado</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Guardar pósteres junto a los vídeos</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsCard.Description" xml:space="preserve">
+    <value>Después de cambiar el nombre, guarda un fondo para Plex, Jellyfin y Kodi. Necesita tu clave de API de TMDB. Las imágenes existentes siempre se conservan.</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsCard.Header" xml:space="preserve">
+    <value>Guardar fondos</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.OffContent" xml:space="preserve">
+    <value>Desactivado</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.OnContent" xml:space="preserve">
+    <value>Activado</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Guardar fondos junto a los vídeos</value>
   </data>
   <data name="SettingsPageRemoveEmptyFoldersCard.Description" xml:space="preserve">
     <value>Después de mover, quita las carpetas que hayan quedado vacías. Las carpetas que agregaste siempre se conservan.</value>

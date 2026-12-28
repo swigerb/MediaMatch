@@ -866,6 +866,45 @@
                                     AutomationProperties.Name="Remove empty source folders after a move" />
                             </toolkit:SettingsCard>
                             <toolkit:SettingsCard
+                                x:Uid="SettingsPageSaveNfoFilesCard"
+                                Description="After a rename, save an NFO file with the title, plot and IDs for Kodi and Jellyfin. Existing files always stay."
+                                Header="Save NFO files"
+                                IsClickEnabled="False">
+                                <ToggleSwitch
+                                    x:Uid="SettingsPageSaveNfoFilesToggle"
+                                    OffContent="Off"
+                                    OnContent="On"
+                                    IsOn="{x:Bind ViewModel.SaveNfoFiles, Mode=TwoWay}"
+                                    AutomationProperties.AutomationId="SettingsNfoFiles"
+                                    AutomationProperties.Name="Save NFO files beside videos" />
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageSavePostersCard"
+                                Description="After a rename, save a poster for Plex, Jellyfin and Kodi. Needs your TMDB API key. Existing pictures always stay."
+                                Header="Save posters"
+                                IsClickEnabled="False">
+                                <ToggleSwitch
+                                    x:Uid="SettingsPageSavePostersToggle"
+                                    OffContent="Off"
+                                    OnContent="On"
+                                    IsOn="{x:Bind ViewModel.SavePosters, Mode=TwoWay}"
+                                    AutomationProperties.AutomationId="SettingsPosters"
+                                    AutomationProperties.Name="Save posters beside videos" />
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageSaveBackgroundsCard"
+                                Description="After a rename, save a background for Plex, Jellyfin and Kodi. Needs your TMDB API key. Existing pictures always stay."
+                                Header="Save backgrounds"
+                                IsClickEnabled="False">
+                                <ToggleSwitch
+                                    x:Uid="SettingsPageSaveBackgroundsToggle"
+                                    OffContent="Off"
+                                    OnContent="On"
+                                    IsOn="{x:Bind ViewModel.SaveBackgrounds, Mode=TwoWay}"
+                                    AutomationProperties.AutomationId="SettingsBackgrounds"
+                                    AutomationProperties.Name="Save backgrounds beside videos" />
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
                                 x:Uid="SettingsPageSettingsDestinationPreviewCard"
                                 Header="Destination preview"
                                 Description="Rendered from synthetic examples."

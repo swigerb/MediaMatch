@@ -205,6 +205,18 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool RemoveEmptySourceFolders { get; set; }
 
+    /// <summary>Gets or sets whether NFO files are saved beside renamed videos.</summary>
+    [ObservableProperty]
+    public partial bool SaveNfoFiles { get; set; }
+
+    /// <summary>Gets or sets whether posters are saved beside renamed videos.</summary>
+    [ObservableProperty]
+    public partial bool SavePosters { get; set; }
+
+    /// <summary>Gets or sets whether backgrounds are saved beside renamed videos.</summary>
+    [ObservableProperty]
+    public partial bool SaveBackgrounds { get; set; }
+
     /// <summary>Gets the ffprobe the user chose; empty when it is found automatically.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFfprobePath))]
@@ -577,6 +589,15 @@ public partial class SettingsViewModel : ViewModelBase
     partial void OnRemoveEmptySourceFoldersChanged(bool value) =>
         QueueFileHandlingPersistence();
 
+    partial void OnSaveNfoFilesChanged(bool value) =>
+        QueueFileHandlingPersistence();
+
+    partial void OnSavePostersChanged(bool value) =>
+        QueueFileHandlingPersistence();
+
+    partial void OnSaveBackgroundsChanged(bool value) =>
+        QueueFileHandlingPersistence();
+
     partial void OnExplorerMenuEnabledChanged(bool value)
     {
         if (_isReadingExplorerMenu || _explorerMenu is null)
@@ -742,6 +763,9 @@ public partial class SettingsViewModel : ViewModelBase
             SeriesOutputFolder = settings.OutputFolders.SeriesRoot;
             RenameCompanionFiles = settings.RenameCompanionFiles;
             RemoveEmptySourceFolders = settings.RemoveEmptySourceFolders;
+            SaveNfoFiles = settings.SavedFiles.Nfo;
+            SavePosters = settings.SavedFiles.Posters;
+            SaveBackgrounds = settings.SavedFiles.Backgrounds;
             ShowHelperTools(settings.HelperTools);
 
             SelectedThemeIndex = (int)settings.ThemeMode;
@@ -1538,6 +1562,12 @@ public partial class SettingsViewModel : ViewModelBase
         var version = ++_fileHandlingSaveVersion;
         var companions = RenameCompanionFiles;
         var removeEmptyFolders = RemoveEmptySourceFolders;
+        var savedFiles = new SavedFileSettings
+        {
+            Nfo = SaveNfoFiles,
+            Posters = SavePosters,
+            Backgrounds = SaveBackgrounds
+        };
         _ = _settingsPersistenceCoordinator.ScheduleAsync(
             SettingsPersistenceScope.FileHandling,
             InstantApplyDelay,
@@ -1552,6 +1582,7 @@ public partial class SettingsViewModel : ViewModelBase
                     {
                         settings.RenameCompanionFiles = companions;
                         settings.RemoveEmptySourceFolders = removeEmptyFolders;
+                        settings.SavedFiles = savedFiles;
                     });
                 }
                 catch (Exception)

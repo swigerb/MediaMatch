@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Choose which `ffprobe` and `ffmpeg` Media Match uses with **Helper tools** in **Settings**, or with `config set ffprobe_path` and `config set ffmpeg_path`. The file is checked before it is saved. Without a choice, Media Match looks in the folders on your PATH and then in the standard install folders.
 - A damaged video can no longer hold up a preview. `ffprobe` is stopped after 30 seconds, or as soon as you cancel, and the file is still matched by its name.
 - Thumbnails made with `--apply thumbnail` follow the same conflict rules as renamed files: a picture that already has the name stays as it is. Added thumbnails are listed in **History** and can be reverted, together with their video or on their own.
+- Save posters, backgrounds and NFO files beside renamed videos, with names that Plex, Jellyfin and Kodi use. Everything is off until you turn it on under **Settings**, or name it in the CLI with `--apply nfo,poster,background`. Files that already exist are never replaced, and every added file is listed in **History** and can be reverted. Posters and backgrounds need your own TMDB API key. NFO files work without it but hold fewer details. Pictures and `tvshow.nfo` for a show are saved only when its folder has the name of the show.
 
 ## [1.2.1](docs/releases/windows-1.2.1.md)
 

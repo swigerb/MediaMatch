@@ -23,13 +23,17 @@ public sealed class FileHandlingViewModelTests
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
         viewModel.RenameCompanionFiles.Should().BeTrue();
         viewModel.RemoveEmptySourceFolders.Should().BeFalse();
+        settings.SavedFiles.GetActionNames().Should().BeEmpty();
 
         viewModel.RenameCompanionFiles = false;
         viewModel.RemoveEmptySourceFolders = true;
+        viewModel.SaveNfoFiles = true;
+        viewModel.SaveBackgrounds = true;
         await viewModel.WaitForPendingSettingsSavesAsync();
 
         settings.RenameCompanionFiles.Should().BeFalse();
         settings.RemoveEmptySourceFolders.Should().BeTrue();
+        settings.SavedFiles.GetActionNames().Should().BeEquivalentTo("nfo", "background");
     }
 
     [Fact]

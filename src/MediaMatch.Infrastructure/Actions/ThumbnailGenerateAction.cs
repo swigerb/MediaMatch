@@ -13,13 +13,6 @@ public sealed class ThumbnailGenerateAction : IPostProcessAction
 {
     private static readonly TimeSpan ThumbnailTimeout = TimeSpan.FromMinutes(5);
 
-    // Files that were renamed with their video. ffmpeg would accept a poster as input.
-    private static readonly HashSet<string> CompanionExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tbn", ".nfo", ".xml",
-        ".srt", ".sub", ".ssa", ".ass", ".smi", ".idx", ".vtt"
-    };
-
     private readonly IHelperToolLocator _tools;
     private readonly IHelperToolRunner _runner;
     private readonly IAddedFileWriter _files;
@@ -60,7 +53,7 @@ public sealed class ThumbnailGenerateAction : IPostProcessAction
         }
 
         var videoPath = Path.GetFullPath(result.NewPath ?? result.OriginalPath);
-        if (CompanionExtensions.Contains(Path.GetExtension(videoPath)))
+        if (VideoFolder.IsCompanion(videoPath))
             return;
 
         if (!File.Exists(videoPath))
