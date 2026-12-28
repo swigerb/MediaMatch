@@ -12,7 +12,7 @@ changes, and update the policy page and its effective date together.
 | Provider keys protected with Windows DPAPI for the current user | `ISettingsEncryption` in `src\MediaMatch.Core`, implemented under Infrastructure persistence; other settings are plain JSON. |
 | Settings, history, caches and logs are local, normally under `%LOCALAPPDATA%\MediaMatch\` | `MediaMatchPaths` in `src\MediaMatch.Core\Paths`; the `MEDIAMATCH_SETTINGS_DIR` and `MEDIAMATCH_LOG_DIR` overrides move them. A Store (MSIX) install may keep this data in the package's virtualized storage, so the policy only says it stays on the device. |
 | Lookups send search terms to the selected provider; keyless TVmaze and Wikidata | README "Metadata providers"; provider implementations under `src\MediaMatch.Infrastructure`. A keyless lookup is not an offline lookup. |
-| Optional subtitle and AI endpoints send the query or prompt to the service you chose | `ISubtitleProvider` and `ILlmProvider` are optional and require configuration (`IsAvailable`). |
+| Optional subtitle and AI endpoints send the query or prompt to the service you chose; subtitle search also sends a hash calculated from the video's size and parts of its content | `ISubtitleProvider` and `ILlmProvider` are optional and require configuration (`IsAvailable`). |
 
 For the next release, review the separate local `rename-audit.jsonl` files
 (filenames, not full paths; not removed by clearing undo history). In direct

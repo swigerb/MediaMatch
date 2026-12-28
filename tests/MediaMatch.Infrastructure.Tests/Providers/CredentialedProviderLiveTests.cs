@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Providers;
 using MediaMatch.Infrastructure.Caching;
@@ -53,6 +54,45 @@ public sealed class CredentialedProviderLiveTests
         provider.LastDownloadQuota.Should().NotBeNull();
         provider.LastDownloadQuota!.Remaining.Should().BeInRange(0, 99);
         provider.LastDownloadQuota.ResetsAtUtc.Should().NotBeNull();
+    }
+
+    // Searches use none of the daily downloads.
+    [CredentialedLiveFact(OpenSubtitlesKeyVariable)]
+    public async Task OpenSubtitles_PublishedReferenceVideo_HasTheReferenceHashAndIsAccepted()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"MediaMatch-breakdance-{Guid.NewGuid():N}.avi");
+        try
+        {
+            using (var http = new HttpClient())
+            {
+                await using var source = await http.GetStreamAsync(
+                    "https://opensubtitles.github.io/oshash/downloads/breakdance.avi");
+                await using var target = File.Create(path);
+                await source.CopyToAsync(target);
+            }
+
+            var hash = await OpenSubtitlesHash.TryComputeAsync(path);
+            hash.Should().Be(new VideoFileHash("8e245d9679d31e12", 12_909_756));
+
+            using var services = CreateServices();
+            var diagnostics = new ProviderFailureDiagnostics();
+            var provider = new OpenSubtitlesProvider(
+                ProviderHttpClients.CreateClient(services, ProviderHttpClientNames.OpenSubtitles),
+                new ApiConfiguration(),
+                new ApiKeySettings { OpenSubtitlesApiKey = ReadKey(OpenSubtitlesKeyVariable) },
+                NullLogger<OpenSubtitlesProvider>.Instance,
+                failureDiagnostics: diagnostics);
+            using var failures = diagnostics.BeginScope();
+
+            var results = await provider.SearchByHashAsync(hash!.Value, hash.FileSize, "all");
+
+            failures.Failures.Should().BeEmpty();
+            results.Should().NotBeEmpty().And.OnlyContain(subtitle => subtitle.IsExactMatch);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [CredentialedLiveFact(OmdbKeyVariable)]

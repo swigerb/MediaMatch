@@ -82,6 +82,9 @@ package-manager installation on the same PATH.
    container. Hosted Windows and macOS images have preinstalled runtimes; the
    release verification in step 5 removes them before it runs the published
    archives.
+   The Windows and Linux packages are also checked on their own, so a missing
+   macOS runner doesn't delay them. `assemble` still needs the macOS package,
+   and the release can't publish without it.
 2. Copy the per-RID byte size and median of 11 warm `--help` launches from
    the job summaries to the release PR. Windows x64 fails if its median
    exceeds 120% of the interleaved framework-dependent baseline. See the
