@@ -9,6 +9,9 @@ icacls $w /grant 'Everyone:(OI)(CI)F' | Out-Null
 $id='{8c1f6d0e-4b0a-4a53-9c58-2f7e6b3d91a4}'
 Get-ComputerInfo OsName,OsVersion | Format-List | Out-Host
 Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System | Select-Object EnableLUA | Out-Host
+
+$user=@'
+$ErrorActionPreference='Stop'; $w='C:\menu'; $id='{8c1f6d0e-4b0a-4a53-9c58-2f7e6b3d91a4}'; $log="$w\log.txt"; Set-Location $w
 function Reg($hive,$class,$never,$default){
   $k=[Microsoft.Win32.Registry]::$hive
   $c=$k.CreateSubKey("Software\Classes\CLSID\$id"); $c.SetValue('AppPath',"$w\app.exe"); $s=$c.CreateSubKey('InprocServer32'); $s.SetValue('',"$w\MediaMatch.ExplorerMenu.dll"); $s.SetValue('ThreadingModel','Apartment')
@@ -17,13 +20,17 @@ function Reg($hive,$class,$never,$default){
     $p=$k.CreateSubKey("Software\Classes\$t\shell\MmPlain"); $p.SetValue('','PlainVerb'); $p.CreateSubKey('command').SetValue('','notepad.exe "%1"') }
 }
 function Unreg { foreach($h in 'CurrentUser','LocalMachine'){ $k=[Microsoft.Win32.Registry]::$h; $k.DeleteSubKeyTree("Software\Classes\CLSID\$id",$false); foreach($t in '*','Directory','AllFilesystemObjects'){ foreach($v in 'MediaMatch.Open','MmPlain'){ $k.DeleteSubKeyTree("Software\Classes\$t\shell\$v",$false) } } } }
-$log="$w\log.txt"
-function Probe($name){ Add-Content $log "== $name"
-  & "$w\probe.exe" $log high "$w\film.mkv" "$w\folder"; & "$w\probe.exe" $log medium "$w\film.mkv" "$w\folder"
-  & runas.exe /trustlevel:0x20000 "$w\probe.exe $log basic $w\film.mkv $w\folder" | Out-Null; Start-Sleep 6 }
-Reg CurrentUser @('*','Directory') $true $true; Probe 'as shipped'; Unreg
-Reg CurrentUser @('*','Directory') $false $true; Probe 'no NeverDefault'; Unreg
-Reg CurrentUser @('*','Directory') $false $false; Probe 'no NeverDefault or default'; Unreg
-Reg CurrentUser @('AllFilesystemObjects') $true $true; Probe 'AllFilesystemObjects'; Unreg
-Reg LocalMachine @('*','Directory') $true $true; Probe 'HKLM'; Unreg
-Get-Content $log
+
+foreach($v in @(@('as shipped',$true,$true),@('no NeverDefault',$false,$true))){
+  Unreg2; Reg CurrentUser @('*','Directory') $v[1] $v[2]; Add-Content $log "== $($v[0]) as $env:USERNAME"
+  & "$w\probe.exe" $log user "$w\film.mkv" "$w\folder" }
+'@
+$user=$user.Replace('function Unreg ','function Unreg2 ').Replace("'CurrentUser','LocalMachine'","'CurrentUser'")
+Set-Content "$w\user.ps1" $user
+$pw=ConvertTo-SecureString 'Tmp-Probe-9431!x' -AsPlainText -Force
+New-LocalUser menuuser -Password $pw | Out-Null; Add-LocalGroupMember Users menuuser
+$c=[pscredential]::new("$env:COMPUTERNAME\menuuser",$pw)
+$p=Start-Process powershell.exe -Credential $c -LoadUserProfile -WorkingDirectory $w -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $w\user.ps1" -PassThru -RedirectStandardError "$w\err.txt" -RedirectStandardOutput "$w\out.txt"
+$p.WaitForExit(90000) | Out-Null
+Get-Content "$w\err.txt","$w\out.txt"
+Get-Content "$w\log.txt"
