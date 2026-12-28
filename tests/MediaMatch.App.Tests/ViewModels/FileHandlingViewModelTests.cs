@@ -47,6 +47,24 @@ public sealed class FileHandlingViewModelTests
     }
 
     [Fact]
+    public void HistorySession_AddedFile_FollowsItsVideoButCanBeCheckedAlone()
+    {
+        var added = new UndoEntry("/library/a.mkv", "/library/a.jpg", DateTimeOffset.UtcNow, MediaType.Movie,
+            EntryId: Guid.NewGuid(), SessionId: _session, Action: RenameAction.Copy, IsAddedFile: true);
+        var session = new HistorySessionViewModel(
+            [Entry("a.mkv", Guid.Empty), added, Entry("b.mkv", Guid.Empty)]);
+        var picture = session.DisplayEntries.Single(entry => entry.NewFileName == "a.jpg");
+        var video = session.DisplayEntries.Single(entry => entry.NewFileName == "a.mkv");
+
+        picture.IsChecked = true;
+        session.CheckedEntries.Should().Equal(picture);
+
+        picture.IsChecked = false;
+        video.IsChecked = true;
+        session.CheckedEntries.Select(entry => entry.NewFileName).Should().BeEquivalentTo("a.mkv", "a.jpg");
+    }
+
+    [Fact]
     public void HistoryEntry_RemovedFolders_AreShownUntilReverted()
     {
         var entry = Entry("a.mkv", Guid.Empty) with { RemovedDirectories = ["/incoming/Show"] };

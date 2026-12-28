@@ -5174,6 +5174,9 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="ReviewCopied" xml:space="preserve">
     <value>Copied</value>
   </data>
+  <data name="ReviewAdded" xml:space="preserve">
+    <value>Added</value>
+  </data>
   <data name="ReviewHardlinked" xml:space="preserve">
     <value>Hardlinked</value>
   </data>
@@ -5197,6 +5200,9 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="ReviewUndoCopy" xml:space="preserve">
     <value>Deletes the copied files and leaves their originals unchanged.</value>
+  </data>
+  <data name="ReviewUndoAdded" xml:space="preserve">
+    <value>Deletes the added files and leaves the videos unchanged.</value>
   </data>
   <data name="ReviewUndoHardlink" xml:space="preserve">
     <value>Removes only the new hard links. The original files stay in place.</value>

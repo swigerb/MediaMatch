@@ -120,7 +120,7 @@ public sealed record CommandUndoItem(
             entry.SessionId == Guid.Empty ? null : entry.SessionId,
             entry.OriginalPath,
             entry.NewPath,
-            entry.Action.ToString(),
+            entry.GetActionName(),
             entry.MediaType.ToString(),
             entry.State.ToString(),
             entry.Timestamp,

@@ -11,12 +11,13 @@ public sealed class ThumbnailGenerateActionTests
 {
     private const string Ffmpeg = "/tools/ffmpeg";
     private readonly Mock<IHelperToolRunner> _runner = new();
+    private readonly Mock<IAddedFileWriter> _files = new();
 
     private ThumbnailGenerateAction CreateAction(string? ffmpeg = null)
     {
         var tools = new Mock<IHelperToolLocator>();
         tools.Setup(locator => locator.Find(HelperTool.Ffmpeg)).Returns(ffmpeg);
-        return new ThumbnailGenerateAction(tools.Object, _runner.Object);
+        return new ThumbnailGenerateAction(tools.Object, _runner.Object, _files.Object);
     }
 
     [Fact]
@@ -43,6 +44,25 @@ public sealed class ThumbnailGenerateActionTests
             var video = Path.Combine(folder, name + ".mkv");
             await File.WriteAllTextAsync(video, "");
             HelperToolRequest? request = null;
+            string? destination = null;
+            var temporary = Path.Combine(folder, "new.jpg");
+            _files
+                .Setup(files => files.AddAsync(
+                    It.IsAny<FileOrganizationResult>(),
+                    It.IsAny<string>(),
+                    It.IsAny<Func<string, CancellationToken, Task<bool>>>(),
+                    It.IsAny<CancellationToken>()))
+                .Returns(async (
+                    FileOrganizationResult _,
+                    string path,
+                    Func<string, CancellationToken, Task<bool>> create,
+                    CancellationToken token) =>
+                {
+                    destination = path;
+                    return await create(temporary, token)
+                        ? AddedFileOutcome.Added
+                        : AddedFileOutcome.NotCreated;
+                });
             _runner
                 .Setup(runner => runner.RunAsync(It.IsAny<HelperToolRequest>(), It.IsAny<CancellationToken>()))
                 .Callback<HelperToolRequest, CancellationToken>((value, _) => request = value)
@@ -53,7 +73,33 @@ public sealed class ThumbnailGenerateActionTests
 
             request!.ToolPath.Should().Be(Ffmpeg);
             request.Arguments.Should().ContainInConsecutiveOrder("-i", video);
-            request.Arguments[^1].Should().Be(Path.Combine(folder, name + ".jpg"));
+            request.Arguments[^1].Should().Be(temporary);
+            request.Arguments.Should().NotContain("-y");
+            destination.Should().Be(Path.Combine(folder, name + ".jpg"));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("Movie-poster.png")]
+    [InlineData("Movie.nfo")]
+    [InlineData("Movie.en.srt")]
+    public async Task ExecuteAsync_CompanionFile_MakesNoThumbnail(string name)
+    {
+        var folder = Directory.CreateTempSubdirectory("mediamatch_thumbnail_").FullName;
+        try
+        {
+            var companion = Path.Combine(folder, name);
+            await File.WriteAllTextAsync(companion, "");
+
+            await CreateAction(Ffmpeg).ExecuteAsync(new FileOrganizationResult(
+                companion, null, 0.9f, MediaType.Movie, new List<string>(), true));
+
+            _files.VerifyNoOtherCalls();
+            _runner.VerifyNoOtherCalls();
         }
         finally
         {

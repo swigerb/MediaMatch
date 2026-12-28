@@ -413,6 +413,7 @@ public static class ServiceCollectionExtensions
                 sp.GetRequiredService<JellyfinSettings>(),
                 sp.GetRequiredService<ILogger<JellyfinRefreshAction>>());
         });
+        services.AddSingleton<IAddedFileWriter, AddedFileWriter>();
         services.AddSingleton<IPostProcessAction, ThumbnailGenerateAction>();
 
         // Network path detection (Windows P/Invoke)

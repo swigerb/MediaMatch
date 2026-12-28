@@ -5174,6 +5174,9 @@
   <data name="ReviewCopied" xml:space="preserve">
     <value>コピー済み</value>
   </data>
+  <data name="ReviewAdded" xml:space="preserve">
+    <value>追加済み</value>
+  </data>
   <data name="ReviewHardlinked" xml:space="preserve">
     <value>ハードリンク作成済み</value>
   </data>
@@ -5197,6 +5200,9 @@
   </data>
   <data name="ReviewUndoCopy" xml:space="preserve">
     <value>コピーを削除します。元のファイルは変更しません。</value>
+  </data>
+  <data name="ReviewUndoAdded" xml:space="preserve">
+    <value>追加したファイルを削除します。動画は変更しません。</value>
   </data>
   <data name="ReviewUndoHardlink" xml:space="preserve">
     <value>作成したハードリンクだけを削除します。元のファイルは残ります。</value>
