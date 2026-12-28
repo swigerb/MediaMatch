@@ -260,7 +260,7 @@ public sealed partial class MediaMatchCommandLine
 
     private void AddValueCompletions(Command command)
     {
-        if (command.Name == "lookup")
+        if (command.Name is "lookup" or "missing")
             return;
 
         foreach (var option in command.Options)

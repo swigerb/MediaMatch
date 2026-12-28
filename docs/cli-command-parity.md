@@ -429,7 +429,7 @@ undo appends an `undo` line to `rename-audit.jsonl`.
 | CLI-3 | History: browse, export, revert, clear | `history list [--limit]`, `history show <batch-id>`, `history export [--export-format json\|csv] [--to <new-file>]`, `history clear [--yes]` over the shared `RenameHistoryService` batch grouping; revert is `undo <batch-id>` | Implemented (#56) |
 | CLI-4 | Symlink and reflink rename actions | `--action` and `rename_action` accept `move`, `copy`, `hardlink`, `clone`, and `test` | Host difference: symlink and reflink stay desktop-only ([#54 E7](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7982606856), #55) |
 | CLI-5 | Subtitle download | `subtitle` searches; `subtitle download --path <video> --lang <code> --file-id <id> --to <folder>` with `--dry-run` or `--yes` | Implemented (#56) |
-| CLI-6 | Series and episode browser | Read-only `lookup movie\|series\|episodes` | Implemented (#56) |
+| CLI-6 | Series and episode browser | Read-only `lookup movie\|series\|episodes`; `missing <folder>` lists the episodes a library lacks | Implemented (#56) |
 | CLI-7 | Format editor with live preview | Offline `template test <expression> [--sample movie\|episode\|music\|<file-name>]` | Implemented (#56) |
 | CLI-8 | Preset editor | `preset list` and `preset show <name>` (read-only) | Implemented (#56) |
 | CLI-9 | Checksum and SFV verification | None | Deferred (P3, outside #55-#60) |

@@ -1,3 +1,4 @@
+using MediaMatch.Application.MissingEpisodes;
 using MediaMatch.Application.Services;
 using MediaMatch.CLI.Commands;
 using MediaMatch.Commands;
@@ -348,6 +349,13 @@ internal sealed class CliCommandExecutor(
                         DataSources(),
                         configuration.Settings)
                     .ExecuteAsync(lookup, context, cancellationToken)
+                    .ConfigureAwait(false);
+            case MissingEpisodesCommandRequest missing:
+                return await new MissingEpisodesCommandHandler(
+                        services.GetRequiredService<IMissingEpisodesService>(),
+                        services.GetRequiredService<MediaFileDiscovery>(),
+                        configuration.Settings)
+                    .ExecuteAsync(missing, context, cancellationToken)
                     .ConfigureAwait(false);
             case InfoRequest info:
                 return await new InfoCommandHandler(HostInfo())

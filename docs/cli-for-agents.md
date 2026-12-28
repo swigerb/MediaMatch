@@ -233,12 +233,29 @@ These commands are read-only:
 mediamatch lookup movie "<title>" [--year <yyyy>] [--provider <id>] [--hits <n>]
 mediamatch lookup series "<title>" [--provider <id>] [--hits <n>]
 mediamatch lookup episodes <series-id> --provider <id> [--season <n>]
+mediamatch missing <folder> [--provider tmdb|tvdb|tvmaze] [--series-id <id>] [--order airdate|dvd|absolute] [--specials] [--to <new-file>] [--export-format json|csv]
 mediamatch template test "<template>" [--sample movie|episode|music|<file-name>]
 mediamatch preset list
 mediamatch preset show "<name>"
 ```
 
 `template test` needs no network. An invalid template exits 2.
+
+`missing` compares the videos in a library folder, including subfolders, with each show's
+episode list:
+
+- Episodes that haven't aired are left out. Specials are left out unless you pass `--specials`.
+- A file that holds several episodes counts for each of them. Files named by date or by absolute
+  number are recognized.
+- `--order` states the order that the file names follow. Only TheTVDB has DVD order.
+- Each show has a `status`: `complete`, `hasGaps`, `notIdentified`, `noEpisodeList`,
+  `numberingMismatch` or `serviceUnavailable`. Only `hasGaps` lists missing episodes. A `note`
+  explains anything to check, such as `unmatchedFiles` that fit no episode.
+- If the service doesn't answer, the show is `serviceUnavailable`, never missing, and the command
+  exits 1 with status `partial` or `error`.
+- If the wrong show is found, add the year or an ID such as `{tvdb-81189}` to its folder name, or
+  check that folder alone with `--provider` and `--series-id`.
+- `--to` saves the list as JSON or CSV. It never overwrites a file.
 
 ### Completion
 

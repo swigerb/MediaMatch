@@ -4,6 +4,7 @@ using MediaMatch.Application.Commands;
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
+using MediaMatch.Application.MissingEpisodes;
 using MediaMatch.Application.Services;
 using MediaMatch.Commands;
 using MediaMatch.Core.Configuration;
@@ -65,6 +66,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private readonly IReleaseFeed? _releaseFeed;
     private readonly IExpressionEngine? _expressionEngine;
     private readonly ISubtitleDownloadService? _subtitleDownloads;
+    private readonly IMissingEpisodesService? _missingEpisodes;
 
     public ApplicationCommandExecutor(
         IMediaAnalysisService analysisService,
@@ -95,7 +97,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         MediaMatchPaths? paths = null,
         IReleaseFeed? releaseFeed = null,
         IExpressionEngine? expressionEngine = null,
-        ISubtitleDownloadService? subtitleDownloads = null)
+        ISubtitleDownloadService? subtitleDownloads = null,
+        IMissingEpisodesService? missingEpisodes = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
@@ -127,6 +130,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         _releaseFeed = releaseFeed;
         _expressionEngine = expressionEngine;
         _subtitleDownloads = subtitleDownloads;
+        _missingEpisodes = missingEpisodes;
     }
 
     public async Task<CommandExecutionResult> ExecuteAsync(
@@ -181,7 +185,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             var invocationContext =
                 _metadataRequestContext as IInvocationSettingsContext;
             var requiresInvocationScope = configuration?.RequiresInvocationScope == true &&
-                request is ScanRequest or MatchRequest or RenameRequest or LookupRequest or
+                request is ScanRequest or MatchRequest or RenameRequest or LookupRequest or MissingEpisodesCommandRequest or
                     SubtitleRequest or SubtitleDownloadCommandRequest or CacheClearRequest or CacheStatusRequest or ConfigCheckRequest;
             if (requiresInvocationScope &&
                 invocationContext is null &&
@@ -247,6 +251,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 LookupRequest lookup when _providerRegistry is not null =>
                     await new LookupCommandHandler(_providerRegistry, dataSources, invocationSettings!)
                         .ExecuteAsync(lookup, context, cancellationToken),
+                MissingEpisodesCommandRequest missing when _missingEpisodes is not null =>
+                    await new MissingEpisodesCommandHandler(_missingEpisodes, _discovery, invocationSettings!)
+                        .ExecuteAsync(missing, context, cancellationToken),
                 InfoRequest info => await new InfoCommandHandler(_hostInfo).ExecuteAsync(info, context, cancellationToken),
                 UpgradeRequest upgrade => await new UpgradeCommandHandler(_hostInfo, _releaseFeed)
                     .ExecuteAsync(upgrade, context, cancellationToken),
