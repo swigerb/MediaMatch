@@ -31,15 +31,21 @@ jobs:
             $shipped = Get-ChildItem "$env:RUNNER_TEMP\$build\publish\win-x64" -File -Recurse | Where-Object Extension -ne '.pdb'
             "SIZE $build unpacked $(($shipped | Measure-Object Length -Sum).Sum)"
           }
-      - name: Measure
+      - name: Largest precompiled files
         shell: pwsh
         run: |
-          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors | Format-List
-          .\tmp-start-test\Measure-Startup.ps1 -Before "$env:RUNNER_TEMP\before\publish\win-x64" `
-            -After "$env:RUNNER_TEMP\after\publish\win-x64" -Work "$env:RUNNER_TEMP\start"
-          Get-Content "$env:RUNNER_TEMP\start\startup.csv"
-      - name: Show logs on failure
-        if: failure()
-        shell: pwsh
-        run: Get-ChildItem "$env:RUNNER_TEMP\start" -Recurse -Filter *.log -ErrorAction SilentlyContinue | Select-Object -Last 2 | Get-Content -Tail 60
-# rerun
+          $b = "$env:RUNNER_TEMP\before\publish\win-x64"; $a = "$env:RUNNER_TEMP\after\publish\win-x64"
+          Get-ChildItem $a -Filter *.dll | ForEach-Object {
+            $d = $_.Length - (Get-Item "$b\$($_.Name)").Length
+            if ($d -ne 0) { [pscustomobject]@{ Name = $_.Name; GrowthKB = [int]($d / 1KB) } }
+          } | Sort-Object GrowthKB -Descending | Select-Object -First 25 | Format-Table
+          Copy-Item tmp-start-test\Measure-Startup.ps1 $env:RUNNER_TEMP
+          Get-ChildItem $a, $b -Recurse -Filter *.pdb | Remove-Item
+      - uses: actions/upload-artifact@v4
+        with:
+          name: start-test
+          retention-days: 3
+          path: |
+            ${{ runner.temp }}/before/publish/win-x64
+            ${{ runner.temp }}/after/publish/win-x64
+            ${{ runner.temp }}/Measure-Startup.ps1
