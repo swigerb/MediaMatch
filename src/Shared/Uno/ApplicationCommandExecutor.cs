@@ -1347,6 +1347,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         CommandExecutionResult result,
         IProviderFailureScope? failureScope)
     {
+        if (ProviderSkipNotice.GetWarnings(failureScope) is { Count: > 0 } warnings)
+            result = result with { Warnings = [.. result.Warnings ?? [], .. warnings] };
         if (failureScope is null || failureScope.Failures.Count == 0)
             return result;
 
