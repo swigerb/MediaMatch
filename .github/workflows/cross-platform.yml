@@ -30,10 +30,10 @@ jobs:
   dependency-audit:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup .NET 11.0.101
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '11.0.101'
 
@@ -73,14 +73,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
 
-    steps:
-      - uses: actions/checkout@v4
+    steps: &shared-libs-steps
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup .NET 11.0.101
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '11.0.101'
 
@@ -112,6 +112,13 @@ jobs:
         shell: pwsh
         run: .\scripts\ci\ProfileMetadataSnapshot.ps1 -Phase After
 
+  # Separate from shared-libs so that a wait for a macOS runner holds up only the
+  # macOS build, not the Linux, web and command-line jobs.
+  shared-libs-macos:
+    needs: dependency-audit
+    runs-on: macos-latest
+    steps: *shared-libs-steps
+
   cli:
     needs: shared-libs
     strategy:
@@ -139,10 +146,10 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup .NET 11.0.101
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '11.0.101'
 
@@ -664,7 +671,7 @@ jobs:
             [Environment]::NewLine)
 
       - name: Upload CLI artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mediamatch-cli-${{ matrix.rid }}
           path: ${{ runner.temp }}/mediamatch-cli-archives/
@@ -675,16 +682,16 @@ jobs:
     uses: ./.github/workflows/cli-packages.yml
 
   macos:
-    needs: shared-libs
+    needs: shared-libs-macos
     runs-on: macos-26
     env:
       MACOS_XCODE_VERSION: '26.6'
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup .NET 11.0.101
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '11.0.101'
 
@@ -752,7 +759,7 @@ jobs:
 
       - name: Upload macOS artifact
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mediamatch-macos
           path: src/MediaMatch.App.macOS/bin/Release/
@@ -763,10 +770,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup .NET 11.0.101
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '11.0.101'
 
@@ -831,7 +838,7 @@ jobs:
 
       - name: Upload Linux artifact
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mediamatch-linux
           path: src/MediaMatch.App.Linux/bin/Release/
@@ -842,10 +849,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup .NET 11.0.101
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '11.0.101'
 
@@ -880,7 +887,7 @@ jobs:
 
       - name: Upload browser artifact
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mediamatch-wasm
           path: src/MediaMatch.App.Web/bin/Release/
