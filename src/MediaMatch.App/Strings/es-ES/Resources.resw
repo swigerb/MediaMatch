@@ -447,6 +447,15 @@
   <data name="ConfigEnvironmentCopyFailed" xml:space="preserve">
     <value>No se han podido copiar la versión y el entorno. Comprueba el Portapapeles e inténtalo de nuevo.</value>
   </data>
+  <data name="ConfigExplorerMenuFailed" xml:space="preserve">
+    <value>No se pudo cambiar el menú del Explorador de archivos. Inténtalo de nuevo.</value>
+  </data>
+  <data name="ConfigExplorerMenuOff" xml:space="preserve">
+    <value>El menú del Explorador de archivos está desactivado.</value>
+  </data>
+  <data name="ConfigExplorerMenuOn" xml:space="preserve">
+    <value>El menú del Explorador de archivos está activado.</value>
+  </data>
   <data name="ConfigExpressionCopied" xml:space="preserve">
     <value>Se ha copiado la expresión en el Portapapeles.</value>
   </data>
@@ -5416,6 +5425,21 @@ Descarga: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageEditSeriesExpression.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Editar expresión de series</value>
+  </data>
+  <data name="SettingsPageExplorerMenuCard.Description" xml:space="preserve">
+    <value>Haz clic con el botón derecho en archivos o carpetas y elige Mostrar más opciones &gt; Abrir en Media Match.</value>
+  </data>
+  <data name="SettingsPageExplorerMenuCard.Header" xml:space="preserve">
+    <value>Menú del Explorador de archivos</value>
+  </data>
+  <data name="SettingsPageExplorerMenuToggle.OffContent" xml:space="preserve">
+    <value>Desactivado</value>
+  </data>
+  <data name="SettingsPageExplorerMenuToggle.OnContent" xml:space="preserve">
+    <value>Activado</value>
+  </data>
+  <data name="SettingsPageExplorerMenuToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Mostrar Abrir en Media Match en el Explorador de archivos</value>
   </data>
   <data name="SettingsPageOmdbApiKeyBox.PlaceholderText" xml:space="preserve">
     <value>Introduce la clave de API de OMDb</value>

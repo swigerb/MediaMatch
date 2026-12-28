@@ -101,7 +101,9 @@ For MSIX builds on an x64 Windows host, install the Visual Studio **Desktop deve
 with C++** tools and Windows 11 SDK. Include the x64 compiler and **MSVC ARM64 build
 tools** for the two-architecture bundle. The native File Explorer command uses the
 static C++ runtime and is built for each package architecture. The unpackaged
-Velopack build does not build or register it.
+Velopack build needs the same tools: it compiles that source as
+`MediaMatch.ExplorerMenu.dll`, a separate COM class that the app registers for the
+current user under **Show more options**.
 
 The Store property group in `src\MediaMatch.App\MediaMatch.App.csproj`:
 

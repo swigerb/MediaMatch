@@ -229,6 +229,7 @@ public partial class App : Microsoft.UI.Xaml.Application
 
 #if !MEDIAMATCH_STORE
         services.AddSingleton<ThumbnailService>();
+        services.AddSingleton<IExplorerMenu>(ExplorerMenu.ForCurrentApp());
 #endif
 
         // Notification service

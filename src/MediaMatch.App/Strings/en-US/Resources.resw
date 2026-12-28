@@ -447,6 +447,15 @@
   <data name="ConfigEnvironmentCopyFailed" xml:space="preserve">
     <value>Could not copy version and environment. Check the clipboard and try again.</value>
   </data>
+  <data name="ConfigExplorerMenuFailed" xml:space="preserve">
+    <value>The File Explorer menu couldn't be changed. Try again.</value>
+  </data>
+  <data name="ConfigExplorerMenuOff" xml:space="preserve">
+    <value>The File Explorer menu is off.</value>
+  </data>
+  <data name="ConfigExplorerMenuOn" xml:space="preserve">
+    <value>The File Explorer menu is on.</value>
+  </data>
   <data name="ConfigExpressionCopied" xml:space="preserve">
     <value>Expression copied to the clipboard.</value>
   </data>
@@ -5416,6 +5425,21 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageEditSeriesExpression.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Edit series expression</value>
+  </data>
+  <data name="SettingsPageExplorerMenuCard.Description" xml:space="preserve">
+    <value>Right-click files or folders and choose Show more options &gt; Open in Media Match.</value>
+  </data>
+  <data name="SettingsPageExplorerMenuCard.Header" xml:space="preserve">
+    <value>File Explorer menu</value>
+  </data>
+  <data name="SettingsPageExplorerMenuToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="SettingsPageExplorerMenuToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="SettingsPageExplorerMenuToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Show Open in Media Match in File Explorer</value>
   </data>
   <data name="SettingsPageOmdbApiKeyBox.PlaceholderText" xml:space="preserve">
     <value>Enter OMDb API key</value>

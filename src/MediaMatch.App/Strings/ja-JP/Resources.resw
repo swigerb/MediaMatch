@@ -447,6 +447,15 @@
   <data name="ConfigEnvironmentCopyFailed" xml:space="preserve">
     <value>バージョンと環境の情報をコピーできませんでした。クリップボードを確認してからもう一度お試しください。</value>
   </data>
+  <data name="ConfigExplorerMenuFailed" xml:space="preserve">
+    <value>エクスプローラーのメニューを変更できませんでした。もう一度お試しください。</value>
+  </data>
+  <data name="ConfigExplorerMenuOff" xml:space="preserve">
+    <value>エクスプローラーのメニューはオフです。</value>
+  </data>
+  <data name="ConfigExplorerMenuOn" xml:space="preserve">
+    <value>エクスプローラーのメニューはオンです。</value>
+  </data>
   <data name="ConfigExpressionCopied" xml:space="preserve">
     <value>式をクリップボードにコピーしました。</value>
   </data>
@@ -5416,6 +5425,21 @@
   </data>
   <data name="SettingsPageEditSeriesExpression.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>シリーズの式を編集</value>
+  </data>
+  <data name="SettingsPageExplorerMenuCard.Description" xml:space="preserve">
+    <value>ファイルまたはフォルダーを右クリックし、[その他のオプションを確認] &gt; [Media Match で開く] を選択します。</value>
+  </data>
+  <data name="SettingsPageExplorerMenuCard.Header" xml:space="preserve">
+    <value>エクスプローラーのメニュー</value>
+  </data>
+  <data name="SettingsPageExplorerMenuToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="SettingsPageExplorerMenuToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
+  </data>
+  <data name="SettingsPageExplorerMenuToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>エクスプローラーに「Media Match で開く」を表示</value>
   </data>
   <data name="SettingsPageOmdbApiKeyBox.PlaceholderText" xml:space="preserve">
     <value>OMDb API キーを入力</value>

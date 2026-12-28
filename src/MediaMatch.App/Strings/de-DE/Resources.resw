@@ -447,6 +447,15 @@
   <data name="ConfigEnvironmentCopyFailed" xml:space="preserve">
     <value>Version und Umgebung konnten nicht kopiert werden. Überprüfen Sie die Zwischenablage und versuchen Sie es erneut.</value>
   </data>
+  <data name="ConfigExplorerMenuFailed" xml:space="preserve">
+    <value>Das Datei-Explorer-Menü konnte nicht geändert werden. Versuchen Sie es erneut.</value>
+  </data>
+  <data name="ConfigExplorerMenuOff" xml:space="preserve">
+    <value>Das Datei-Explorer-Menü ist ausgeschaltet.</value>
+  </data>
+  <data name="ConfigExplorerMenuOn" xml:space="preserve">
+    <value>Das Datei-Explorer-Menü ist eingeschaltet.</value>
+  </data>
   <data name="ConfigExpressionCopied" xml:space="preserve">
     <value>Ausdruck in die Zwischenablage kopiert.</value>
   </data>
@@ -5416,6 +5425,21 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageEditSeriesExpression.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Serienausdruck bearbeiten</value>
+  </data>
+  <data name="SettingsPageExplorerMenuCard.Description" xml:space="preserve">
+    <value>Klicken Sie mit der rechten Maustaste auf Dateien oder Ordner und wählen Sie „Weitere Optionen anzeigen“ &gt; „In Media Match öffnen“.</value>
+  </data>
+  <data name="SettingsPageExplorerMenuCard.Header" xml:space="preserve">
+    <value>Datei-Explorer-Menü</value>
+  </data>
+  <data name="SettingsPageExplorerMenuToggle.OffContent" xml:space="preserve">
+    <value>Aus</value>
+  </data>
+  <data name="SettingsPageExplorerMenuToggle.OnContent" xml:space="preserve">
+    <value>Ein</value>
+  </data>
+  <data name="SettingsPageExplorerMenuToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>„In Media Match öffnen“ im Datei-Explorer anzeigen</value>
   </data>
   <data name="SettingsPageOmdbApiKeyBox.PlaceholderText" xml:space="preserve">
     <value>OMDb-API-Schlüssel eingeben</value>

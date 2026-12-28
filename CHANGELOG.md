@@ -5,6 +5,10 @@ All notable changes to MediaMatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1](docs/releases/windows-1.2.1.md)
+
+- Add **Open in Media Match** to the File Explorer right-click menu for the GitHub downloads, under **Show more options**. It takes any mix of files and folders, as the Store edition does. The installer adds it and uninstalling removes it. In the portable ZIP, turn it on with **File Explorer menu** in **Settings**. The same switch turns it off, and later installers keep that choice.
+
 ## [1.2.0](docs/releases/windows-1.2.0.md)
 
 - Name files that hold several episodes with the full range and every title, such as `S01E01-E03 - Pilot & Cat's in the Bag & ...`. A file whose episodes aren't one consecutive range in a season stays unmatched instead of being named as a single episode.

@@ -269,6 +269,11 @@ if (-not (Test-Path -LiteralPath $mainExecutable -PathType Leaf)) {
     throw "Published payload is missing the expected entry point: $mainExecutable"
 }
 
+$explorerMenu = Join-Path $PublishDirectory 'MediaMatch.ExplorerMenu.dll'
+if (-not (Test-Path -LiteralPath $explorerMenu -PathType Leaf)) {
+    throw "Published payload is missing the File Explorer menu: $explorerMenu"
+}
+
 $mainExecutableMetadata = [Diagnostics.FileVersionInfo]::GetVersionInfo($mainExecutable)
 if ($mainExecutableMetadata.ProductName -ne 'Media Match' -or
     $mainExecutableMetadata.FileDescription -ne 'Media Match') {

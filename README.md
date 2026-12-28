@@ -11,8 +11,8 @@ Rename and organize movies, TV episodes and anime on Windows 11. Compare each or
 | Windows 11 edition | Install and update | File Explorer menu |
 |---|---|---|
 | [Microsoft Store](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) | Official version by MightyB. The Store manages installation and updates. | Included |
-| GitHub installer | Download the **x64** or **ARM64** `Setup.exe` from [Releases](https://github.com/swigerb/MediaMatch/releases/latest). Run the new installer to update. | Not included |
-| Portable ZIP | Extract the matching `Portable.zip` to a new folder and run `Media Match.exe`. | Not included |
+| GitHub installer | Download the **x64** or **ARM64** `Setup.exe` from [Releases](https://github.com/swigerb/MediaMatch/releases/latest). Run the new installer to update. | Included, under **Show more options** |
+| Portable ZIP | Extract the matching `Portable.zip` to a new folder and run `Media Match.exe`. | Turn it on in **Settings**, under **Show more options** |
 
 GitHub downloads are **unsigned**. In PowerShell, run `Get-FileHash .\FILENAME` and compare the result with `SHA256SUMS.txt` (x64) or `SHA256SUMS.win-arm64.txt` (ARM64) from the same release. If the hashes differ, don't run the file. Don't use a GitHub installer to update a Store installation.
 
@@ -27,9 +27,11 @@ Media Match follows your Windows display language: English, German, Spanish, Fre
 
 ## Shell extension
 
-The Microsoft Store edition includes this menu. The GitHub downloads don't.
-
 Select files or folders in Windows 11 File Explorer, right-click and choose **Open in Media Match**. Rename scans subfolders and lists each supported file once. It doesn't automatically match or rename anything.
+
+- **Microsoft Store:** the command is in the main right-click menu.
+- **GitHub installer:** choose **Show more options** first, or press **Shift+F10**. Setup adds the command and uninstalling removes it. Turn it off with **File Explorer menu** in **Settings**.
+- **Portable ZIP:** turn on **File Explorer menu** in **Settings**, and the command appears under **Show more options**. If you move the folder, turn it on again. Turn it off before you delete the folder.
 
 For very large selections, select the containing folder or use smaller batches. You don't need a separate CLI or registry setup.
 
