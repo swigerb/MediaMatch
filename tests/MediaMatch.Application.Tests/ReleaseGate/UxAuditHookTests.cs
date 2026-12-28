@@ -265,7 +265,7 @@ public sealed class UxAuditHookTests
         }
         var program = File.ReadAllText(Path.Combine(RepoRoot, "src", "MediaMatch.App", "Program.cs"));
         program.IndexOf("if (!UxCaptureProfile.Confirm())", StringComparison.Ordinal)
-            .Should().BeInRange(0, program.IndexOf("VelopackApp.Build().Run()", StringComparison.Ordinal) - 1);
+            .Should().BeInRange(0, program.IndexOf("VelopackApp.Build()", StringComparison.Ordinal) - 1);
     }
 
     [Fact]
