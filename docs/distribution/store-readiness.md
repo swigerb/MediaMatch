@@ -103,7 +103,8 @@ tools** for the two-architecture bundle. The native File Explorer command uses t
 static C++ runtime and is built for each package architecture. The unpackaged
 Velopack build needs the same tools: it compiles that source as
 `MediaMatch.ExplorerMenu.dll`, a separate COM class that the app registers for the
-current user under **Show more options**.
+current user under **Show more options**. File Explorer leaves out per-user commands when it
+runs elevated, for example when User Account Control is off for an administrator.
 
 The Store property group in `src\MediaMatch.App\MediaMatch.App.csproj`:
 
