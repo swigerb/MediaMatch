@@ -7,8 +7,18 @@ permissions:
 jobs:
   menu:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.101'
       - shell: pwsh
-        run: ./tmp-menu/run.ps1
+        run: |
+          dotnet tool install --global vpk --version 1.2.161
+          $env:DOTNET_ROLL_FORWARD='Major'; Remove-Item Env:DOTNET_ROOT -ErrorAction SilentlyContinue
+          ./scripts/release/pack-windows.ps1 -DotNetPath (Get-Command dotnet).Source -VpkPath "$HOME\.dotnet\tools\vpk.exe" -NuGetSource https://api.nuget.org/v3/index.json -ArtifactRoot C:\pack
+      - shell: pwsh
+        run: |
+          echo "== start"
+          ./scripts/validation/Test-ExplorerMenu.ps1 -SetupPath (Get-Item C:\pack\release\*-Setup.exe).FullName -DisposableProfileAcknowledged

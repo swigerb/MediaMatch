@@ -1,5 +1,4 @@
 #include <windows.h>
-#include <sddl.h>
 #include <shlobj.h>
 #include <wrl/client.h>
 #include <cstdio>
@@ -57,24 +56,17 @@ static int Find(HMENU popup, PCWSTR title, UINT& id)
     return found;
 }
 
-// COM ignores classes registered for the current user in elevated processes, such as CI jobs.
-// File Explorer isn't elevated, so the test drops to its medium integrity level.
-static bool UseMediumIntegrity()
+// The Shell leaves out handlers registered for the current user in elevated processes. File Explorer isn't elevated.
+static bool IsElevated()
 {
     HANDLE token = nullptr;
-    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_ADJUST_DEFAULT, &token))
-        return false;
-    TOKEN_MANDATORY_LABEL label{};
-    label.Label.Attributes = SE_GROUP_INTEGRITY;
-    auto done = ConvertStringSidToSidW(L"S-1-16-8192", &label.Label.Sid) != FALSE;
-    if (done)
-    {
-        done = SetTokenInformation(token, TokenIntegrityLevel, &label,
-            sizeof(label) + GetLengthSid(label.Label.Sid)) != FALSE;
-        LocalFree(label.Label.Sid);
-    }
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+        return true;
+    TOKEN_ELEVATION elevation{ 1 };
+    DWORD size = 0;
+    GetTokenInformation(token, TokenElevation, &elevation, sizeof(elevation), &size);
     CloseHandle(token);
-    return done;
+    return elevation.TokenIsElevated != 0;
 }
 
 // Explains why a registered command isn't in the menu.
@@ -93,7 +85,7 @@ int wmain(int argc, wchar_t** argv)
 {
     CHECK(argc >= 3);
     const std::wstring mode = argv[1];
-    CHECK(UseMediumIntegrity());
+    CHECK(!IsElevated());
     CHECK(SUCCEEDED(OleInitialize(nullptr)));
     {
         ComPtr<IContextMenu> menu;

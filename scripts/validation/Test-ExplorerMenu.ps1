@@ -2,13 +2,16 @@
 .SYNOPSIS
 Installs a packed Setup.exe and checks the File Explorer menu it registers, up to uninstall.
 .DESCRIPTION
-This installs and uninstalls Media Match for the current user, so it only runs on a disposable machine.
+The Shell leaves out per-user menu commands in elevated processes, and CI jobs are elevated. The checks therefore
+run as a temporary standard user, so this needs an elevated shell and only runs on a disposable machine.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
     [string]$SetupPath,
-    [switch]$DisposableProfileAcknowledged
+    [switch]$DisposableProfileAcknowledged,
+    # Set by the script itself when it runs again as the standard user.
+    [string]$MenuTestPath
 )
 
 Set-StrictMode -Version Latest
@@ -16,10 +19,55 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
 if (-not $DisposableProfileAcknowledged) {
-    throw 'This installs and uninstalls Media Match. Pass -DisposableProfileAcknowledged only on a disposable machine.'
+    throw 'This adds a user and installs Media Match. Pass -DisposableProfileAcknowledged only on a disposable machine.'
 }
 
-$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+if ([string]::IsNullOrEmpty($MenuTestPath)) {
+    $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+    $source = Join-Path $repositoryRoot 'tests\MediaMatch.ShellExtension.Tests\ExplorerMenuTests.cpp'
+    $tools = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -all -products '*' `
+        -prerelease -find 'VC\Auxiliary\Build\vcvars64.bat' | Select-Object -First 1
+    if (-not $tools) { throw 'Visual C++ x64 tools not found.' }
+
+    $userName = 'mediamatch-menu'
+    $shared = Join-Path $env:SystemDrive "mediamatch-menu-$([guid]::NewGuid().ToString('N'))"
+    New-Item -ItemType Directory -Path $shared | Out-Null
+    & icacls.exe $shared /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
+    Push-Location $shared
+    try {
+        & $env:ComSpec /d /c "call `"$tools`" >nul && cl /nologo /std:c++17 /EHsc /W4 /MT /DUNICODE /D_UNICODE `"$source`" shell32.lib ole32.lib user32.lib advapi32.lib"
+        Copy-Item -LiteralPath $SetupPath -Destination 'Setup.exe'
+        Copy-Item -LiteralPath $PSCommandPath -Destination 'Test-ExplorerMenu.ps1'
+
+        $password = ConvertTo-SecureString "Mm1!$([guid]::NewGuid())" -AsPlainText -Force
+        New-LocalUser -Name $userName -Password $password | Out-Null
+        Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $userName
+        $process = Start-Process -FilePath (Join-Path $PSHOME 'pwsh.exe') -PassThru `
+            -Credential ([pscredential]::new("$env:COMPUTERNAME\$userName", $password)) -LoadUserProfile `
+            -WorkingDirectory $shared -RedirectStandardOutput "$shared\output.txt" -RedirectStandardError "$shared\error.txt" `
+            -ArgumentList @(
+                '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', "$shared\Test-ExplorerMenu.ps1",
+                '-SetupPath', "$shared\Setup.exe", '-MenuTestPath', "$shared\ExplorerMenuTests.exe",
+                '-DisposableProfileAcknowledged')
+        $null = $process.Handle
+        $finished = $process.WaitForExit(600000)
+        Get-Content -LiteralPath "$shared\output.txt", "$shared\error.txt"
+        if (-not $finished) { throw 'The menu checks did not finish.' }
+        if ($process.ExitCode -ne 0) { throw "The menu checks failed with exit code $($process.ExitCode)." }
+    }
+    finally {
+        Pop-Location
+        Remove-LocalUser -Name $userName -ErrorAction SilentlyContinue
+    }
+    return
+}
+
+# The environment still has the folders of the user who started the job.
+$env:USERPROFILE = [Environment]::GetFolderPath('UserProfile')
+$env:APPDATA = [Environment]::GetFolderPath('ApplicationData')
+$env:LOCALAPPDATA = [Environment]::GetFolderPath('LocalApplicationData')
+$env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force -Path (Join-Path $env:LOCALAPPDATA 'Temp')).FullName
+
 $installDirectory = Join-Path $env:LOCALAPPDATA 'MediaMatch.Desktop'
 $dllDirectory = Join-Path $env:LOCALAPPDATA 'MediaMatch.ExplorerMenu'
 $appPath = Join-Path $installDirectory 'current\MediaMatch.App.exe'
@@ -36,17 +84,6 @@ $file = Join-Path $media '--yes & Film é.mkv'
 New-Item -ItemType Directory -Path $folder -Force | Out-Null
 Set-Content -LiteralPath $file -Value 'test'
 
-$tools = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -all -products '*' `
-    -prerelease -find 'VC\Auxiliary\Build\vcvars64.bat' | Select-Object -First 1
-if (-not $tools) { throw 'Visual C++ x64 tools not found.' }
-$source = Join-Path $repositoryRoot 'tests\MediaMatch.ShellExtension.Tests\ExplorerMenuTests.cpp'
-Push-Location $work
-try {
-    & $env:ComSpec /d /c "call `"$tools`" >nul && cl /nologo /std:c++17 /EHsc /W4 /MT /DUNICODE /D_UNICODE `"$source`" shell32.lib ole32.lib user32.lib advapi32.lib"
-}
-finally { Pop-Location }
-$menuTest = Join-Path $work 'ExplorerMenuTests.exe'
-
 function Install-App {
     $process = Start-Process -FilePath $SetupPath -ArgumentList '--silent' -PassThru
     if (-not $process.WaitForExit(180000)) { throw 'Setup.exe did not finish.' }
@@ -57,7 +94,7 @@ function Install-App {
 function Test-Menu([string]$Mode) {
     foreach ($selection in @(@($file), @($folder), @($folder, $file))) {
         Write-Host "Menu ($Mode) for $($selection.Count) item(s):"
-        & $menuTest $Mode @selection
+        & $MenuTestPath $Mode @selection
     }
 }
 
@@ -75,7 +112,7 @@ foreach ($type in @('*', 'Directory')) {
 Test-Menu 'present'
 
 Write-Host 'Choosing the command for a folder and a file together:'
-& $menuTest 'invoke' $folder $file
+& $MenuTestPath 'invoke' $folder $file
 $deadline = [DateTimeOffset]::UtcNow.AddSeconds(30)
 do {
     Start-Sleep -Milliseconds 250
