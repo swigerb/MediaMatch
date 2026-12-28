@@ -4290,7 +4290,9 @@ public sealed class WinUiSafetyRegressionTests
             "TmdbKeyTestResult",
             "OmdbKeyTestResult",
             "TvdbKeyTestResult",
-            "OpenSubtitlesKeyTestResult"
+            "OpenSubtitlesKeyTestResult",
+            "PlexServerTestResult",
+            "JellyfinServerTestResult"
         ]);
         var liveRegions = xamlFiles
             .SelectMany(path =>
@@ -4302,7 +4304,7 @@ public sealed class WinUiSafetyRegressionTests
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
 
-        liveRegions.Should().HaveCount(33);
+        liveRegions.Should().HaveCount(35);
         liveRegions.Select(region =>
                 (string?)region.Attribute(xamlNamespace + "Name"))
             .Should().OnlyContain(name => name != null,

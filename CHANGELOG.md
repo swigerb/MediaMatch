@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 - Find subtitles made for your exact video file. **Subtitles** and `mediamatch subtitle` first look the video up by its OpenSubtitles file hash, then search by name as before. Exact matches come first and are marked in the app, in the CLI table and as `exactMatch` in JSON. Files that are very small, locked, unreadable or stored only online are searched by name alone. Searching uses none of your daily downloads.
+- Connect Plex and Jellyfin in **Settings**, under **Media servers**. Enter the server address and a token or API key, and **Test** says whether it works or what to fix. Turn on **Refresh after rename**, which is off by default, and each saved server scans its library once after every rename. A refresh that fails is reported without marking the rename as failed. Tokens are kept in the encrypted credential store.
 
 ## [1.2.1](docs/releases/windows-1.2.1.md)
 
