@@ -181,7 +181,8 @@ public sealed record CommandExecutionResult(
     JsonElement? Items = null,
     IReadOnlyList<string>? Errors = null,
     string? Message = null,
-    bool HostRendered = false)
+    bool HostRendered = false,
+    IReadOnlyList<string>? Warnings = null)
 {
     private static readonly JsonSerializerOptions ItemSerializerOptions =
         new(JsonSerializerDefaults.Web);

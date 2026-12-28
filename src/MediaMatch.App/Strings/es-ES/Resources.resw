@@ -3069,6 +3069,9 @@
   <data name="HomeSeriesChoiceApplied" xml:space="preserve">
     <value>Se asignó la serie elegida a {0} archivos coincidentes. Revisa cada grupo actualizado antes de aplicar los cambios.</value>
   </data>
+  <data name="HomeServicesSkipped" xml:space="preserve">
+    <value>Omitidos porque no responden: {0}. Vuelve a buscar coincidencias en unos minutos para incluirlos.</value>
+  </data>
   <data name="HomeSkip" xml:space="preserve">
     <value>Omitir</value>
   </data>
@@ -4052,6 +4055,9 @@
   </data>
   <data name="PanelErrorDetail" xml:space="preserve">
     <value>Error: {0}</value>
+  </data>
+  <data name="PanelExactMatch" xml:space="preserve">
+    <value>Coincidencia exacta con tu vídeo</value>
   </data>
   <data name="PanelExpectedHash" xml:space="preserve">
     <value>, valor esperado {0}</value>
@@ -6112,6 +6118,9 @@ Descarga: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SubtitlePanelTextBlockDownloadSelected.Text" xml:space="preserve">
     <value>Descargar selección</value>
+  </data>
+  <data name="SubtitlePanelTextBlockExactMatch.Text" xml:space="preserve">
+    <value>Coincidencia exacta con tu vídeo</value>
   </data>
   <data name="SubtitlePanelTextBlockFind.Text" xml:space="preserve">
     <value>Buscar</value>

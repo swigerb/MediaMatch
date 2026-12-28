@@ -3069,6 +3069,9 @@
   <data name="HomeSeriesChoiceApplied" xml:space="preserve">
     <value>Applied this series choice to {0} matching files. Review every updated unit before applying.</value>
   </data>
+  <data name="HomeServicesSkipped" xml:space="preserve">
+    <value>Skipped because not responding: {0}. Match again in a few minutes to include them.</value>
+  </data>
   <data name="HomeSkip" xml:space="preserve">
     <value>Skip</value>
   </data>
@@ -4052,6 +4055,9 @@
   </data>
   <data name="PanelErrorDetail" xml:space="preserve">
     <value>Error: {0}</value>
+  </data>
+  <data name="PanelExactMatch" xml:space="preserve">
+    <value>Exact match for your video</value>
   </data>
   <data name="PanelExpectedHash" xml:space="preserve">
     <value>, expected {0}</value>
@@ -6112,6 +6118,9 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SubtitlePanelTextBlockDownloadSelected.Text" xml:space="preserve">
     <value>Download Selected</value>
+  </data>
+  <data name="SubtitlePanelTextBlockExactMatch.Text" xml:space="preserve">
+    <value>Exact match for your video</value>
   </data>
   <data name="SubtitlePanelTextBlockFind.Text" xml:space="preserve">
     <value>Find</value>

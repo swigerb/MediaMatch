@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace MediaMatch.Commands;
 
@@ -62,7 +63,8 @@ public static class CommandJsonEnvelope
             result.Items,
             result.EffectiveErrors,
             result.Message,
-            compact);
+            compact,
+            warnings: result.Warnings);
 
     public static string Serialize(
         string command,
@@ -72,29 +74,27 @@ public static class CommandJsonEnvelope
         IReadOnlyList<string>? errors = null,
         string? message = null,
         bool compact = false,
-        object? context = null) =>
-        context is null
-            ? JsonSerializer.Serialize(
-                new
-                {
-                    command,
-                    status,
-                    exitCode,
-                    items,
-                    errors = errors ?? [],
-                    message
-                },
-                compact ? CompactOptions : Options)
-            : JsonSerializer.Serialize(
-                new
-                {
-                    command,
-                    status,
-                    exitCode,
-                    items,
-                    errors = errors ?? [],
-                    message,
-                    context
-                },
-                compact ? CompactOptions : Options);
+        object? context = null,
+        IReadOnlyList<string>? warnings = null) =>
+        JsonSerializer.Serialize(
+            new Envelope(
+                command,
+                status,
+                exitCode,
+                items,
+                errors ?? [],
+                warnings is { Count: > 0 } ? warnings : null,
+                message,
+                context),
+            compact ? CompactOptions : Options);
+
+    private sealed record Envelope(
+        string Command,
+        string Status,
+        int ExitCode,
+        object? Items,
+        IReadOnlyList<string> Errors,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Warnings,
+        string? Message,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] object? Context);
 }
