@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.2.1](docs/releases/windows-1.2.1.md)
 
 - Add **Open in Media Match** to the File Explorer right-click menu for the GitHub downloads, under **Show more options**. It takes any mix of files and folders, as the Store edition does. The installer adds it and uninstalling removes it. In the portable ZIP, turn it on with **File Explorer menu** in **Settings**. The same switch turns it off, and later installers keep that choice.
+- Every release file has a signed build record. Run `gh attestation verify FILENAME --repo swigerb/MediaMatch` with the [GitHub CLI](https://cli.github.com) to prove that this repository built your download.
 
 ## [1.2.0](docs/releases/windows-1.2.0.md)
 
