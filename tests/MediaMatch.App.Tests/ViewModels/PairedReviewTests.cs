@@ -32,6 +32,18 @@ public sealed class PairedReviewTests
         pair.HasOperation.Should().Be(label is "Ready" or "Conflict");
     }
 
+    [Theory]
+    [InlineData("Ready")]
+    [InlineData("Conflict")]
+    public void CompanionWithoutSourceRow_ShowsItsReviewStateOnBothSides(string expected)
+    {
+        var pair = new PairedReviewItemViewModel(null, CreateCard(expected).Review);
+
+        pair.Review!.ReviewStatusLabel.Should().Be(expected);
+        pair.SourceStatusDisplay.Should().Be(expected);
+        pair.SourceMetadataDisplay.Should().EndWith($" · {expected}");
+    }
+
     [Fact]
     public void ReviewCard_Conflict_ShortensPathsAndKeepsTheFullReason()
     {

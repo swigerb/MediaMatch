@@ -11,6 +11,7 @@
     xmlns:controls="using:MediaMatch.App.Controls"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
+    KeyboardAcceleratorPlacementMode="Hidden"
     NavigationCacheMode="Required"
     AllowDrop="True"
     DragOver="Page_DragOver"
@@ -1394,7 +1395,8 @@
                                             TextTrimming="None"
                                             ToolTipService.ToolTip="{x:Bind PreviewDestination, Mode=OneWay}"
                                             AutomationProperties.Name="{x:Bind DestinationAutomationName, Mode=OneWay}" />
-                                        <Grid Grid.Row="1" ColumnSpacing="8">
+                                        <!-- The pill owns its gap, so the text lines up with the name when no action shows. -->
+                                        <Grid Grid.Row="1">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
@@ -1402,6 +1404,7 @@
                                             </Grid.ColumnDefinitions>
                                             <Border
                                                 x:Name="OperationPill"
+                                                Margin="0,0,8,0"
                                                 Padding="6,0"
                                                 VerticalAlignment="Center"
                                                 Background="{ThemeResource SubtleFillColorSecondaryBrush}"
@@ -1438,6 +1441,7 @@
                                                 AutomationProperties.Name="{x:Bind DestinationSecondaryDisplay, Mode=OneWay}" />
                                             <controls:StatusPill
                                                 x:Name="ReviewStatusBadge"
+                                                Margin="8,0,0,0"
                                                 Grid.Column="2"
                                                 VerticalAlignment="Center"
                                                 Style="{StaticResource ReviewStatusBadgeStyle}"
