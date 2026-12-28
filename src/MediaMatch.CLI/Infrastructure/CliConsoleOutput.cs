@@ -46,10 +46,12 @@ internal sealed class CliConsoleOutput(bool json) : IConsoleOutput
                 result.ExitCode,
                 result.Items,
                 result.EffectiveErrors,
-                result.Message);
+                result.Message,
+                result.Warnings);
             return;
         }
 
+        WriteWarnings(result.Warnings ?? []);
         foreach (var error in result.EffectiveErrors)
             Console.Error.WriteLine($"Error: {error}");
         if (result.EffectiveErrors.Count == 0 &&
@@ -57,6 +59,13 @@ internal sealed class CliConsoleOutput(bool json) : IConsoleOutput
         {
             AnsiConsole.MarkupLine(Markup.Escape(result.Message));
         }
+    }
+
+    /// <summary>Writes warnings to standard error, which never holds tables or JSON.</summary>
+    internal static void WriteWarnings(IReadOnlyList<string> warnings)
+    {
+        foreach (var warning in warnings)
+            Console.Error.WriteLine($"Warning: {warning}");
     }
 
     private void WriteMessage(CommandMessageEvent message)
