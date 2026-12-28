@@ -1,4 +1,3 @@
-using System.Net.Http.Headers;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
@@ -8,10 +7,13 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace MediaMatch.Infrastructure.Actions;
 
 /// <summary>
-/// Post-process action that triggers a Plex library section refresh via HTTP.
+/// Post-process action that triggers a Plex library section refresh via HTTP, once per rename run.
 /// </summary>
-public sealed class PlexRefreshAction : IPostProcessAction
+public sealed class PlexRefreshAction : IBatchPostProcessAction
 {
+    /// <summary>Plex's own name for every library, used when no library is configured.</summary>
+    private const string AllSections = "all";
+
     private readonly HttpClient _http;
     private readonly PlexSettings _settings;
     private readonly ILogger<PlexRefreshAction> _logger;
@@ -36,7 +38,13 @@ public sealed class PlexRefreshAction : IPostProcessAction
     }
 
     /// <inheritdoc />
-    public async Task ExecuteAsync(FileOrganizationResult result, CancellationToken ct = default)
+    public Task ExecuteAsync(FileOrganizationResult result, CancellationToken ct = default) =>
+        ExecuteBatchAsync([result], ct);
+
+    /// <inheritdoc />
+    public async Task ExecuteBatchAsync(
+        IReadOnlyList<FileOrganizationResult> results,
+        CancellationToken ct = default)
     {
         if (!IsAvailable)
         {
@@ -44,23 +52,61 @@ public sealed class PlexRefreshAction : IPostProcessAction
             return;
         }
 
-        var baseUrl = _settings.Url.TrimEnd('/');
+        var sections = _settings.LibrarySectionIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (sections.Count == 0)
+            sections.Add(AllSections);
 
-        foreach (var sectionId in _settings.LibrarySectionIds)
+        var failures = new List<(string Section, PostProcessActionException Error)>();
+        foreach (var section in sections)
         {
-            var url = $"{baseUrl}/library/sections/{sectionId}/refresh";
-            using var request = new HttpRequestMessage(HttpMethod.Post, url);
-            request.Headers.Add("X-Plex-Token", _settings.Token);
-
             try
             {
-                using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
-                _logger.LogInformation("Plex refresh section {Section}: {Status}", sectionId, response.StatusCode);
+                await RefreshSectionAsync(section, ct).ConfigureAwait(false);
             }
-            catch (Exception ex)
+            catch (PostProcessActionException ex)
             {
-                _logger.LogWarning(ex, "Plex refresh failed for section {Section}", sectionId);
+                _logger.LogWarning(ex, "Plex refresh failed for section {Section}", section);
+                failures.Add((section, ex));
+
+                // No answer at all: the other sections are on the same server.
+                if (ex.InnerException is not null)
+                    break;
             }
         }
+
+        if (failures.Count == 0)
+            return;
+
+        if (sections.Count == 1 || failures[^1].Error.InnerException is not null)
+            throw failures[^1].Error;
+
+        throw new PostProcessActionException(string.Join(
+            " ",
+            failures.Select(failure => $"Library {failure.Section}: {failure.Error.Message}")));
+    }
+
+    private async Task RefreshSectionAsync(string section, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            MediaServerRequest.BuildUri(
+                "Plex",
+                _settings.Url,
+                $"/library/sections/{Uri.EscapeDataString(section)}/refresh"));
+        try
+        {
+            request.Headers.Add("X-Plex-Token", _settings.Token.Trim());
+        }
+        catch (FormatException)
+        {
+            throw new PostProcessActionException("The Plex token is not valid.");
+        }
+
+        var status = await MediaServerRequest.SendAsync(_http, request, "Plex", ct).ConfigureAwait(false);
+        _logger.LogInformation("Plex refresh section {Section} accepted: {Status}", section, status);
     }
 }
