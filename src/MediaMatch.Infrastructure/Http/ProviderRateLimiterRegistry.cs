@@ -64,6 +64,13 @@ public sealed class ProviderRateLimiterRegistry : IDisposable
                     permitLimit: 2,
                     window: TimeSpan.FromSeconds(1))
             ],
+            // TMDb stops answering somewhere around 40 requests per second.
+            ProviderHttpClientNames.Tmdb =>
+            [
+                RollingWindow(
+                    permitLimit: 35,
+                    window: TimeSpan.FromSeconds(1))
+            ],
             _ => []
         };
 

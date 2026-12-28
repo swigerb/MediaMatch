@@ -43,7 +43,10 @@ public sealed class MatchingPipeline :
     /// <summary>Confidence threshold above which we short-circuit and stop searching.</summary>
     private const float HighConfidenceThreshold = 0.85f;
 
-    /// <summary>Most recent opportunistic suggestions from the last ProcessAsync call.</summary>
+    /// <summary>
+    /// Opportunistic suggestions from the ProcessAsync call that ended last. A batch matches several
+    /// files at once, so this belongs to a known file only after matching a single file.
+    /// </summary>
     public IReadOnlyList<MatchSuggestion> LastSuggestions { get; private set; } = Array.Empty<MatchSuggestion>();
 
     /// <summary>
@@ -874,14 +877,11 @@ public sealed class MatchingPipeline :
     {
         ArgumentNullException.ThrowIfNull(filePaths);
 
-        var results = new MatchResult[filePaths.Count];
-        for (int i = 0; i < filePaths.Count; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            results[i] = await ProcessAsync(filePaths[i], ct).ConfigureAwait(false);
-        }
-
-        return results;
+        return await new PreviewBatch().RunAsync(
+                filePaths,
+                (filePath, token) => ProcessAsync(filePath, token),
+                ct)
+            .ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
@@ -905,17 +905,11 @@ public sealed class MatchingPipeline :
         ArgumentNullException.ThrowIfNull(options);
         ValidateOptions(options);
 
-        var results = new MatchResult[filePaths.Count];
-        for (int i = 0; i < filePaths.Count; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            results[i] = await ProcessAsync(
-                filePaths[i],
-                options,
-                ct).ConfigureAwait(false);
-        }
-
-        return results;
+        return await new PreviewBatch().RunAsync(
+                filePaths,
+                (filePath, token) => ProcessAsync(filePath, options, token),
+                ct)
+            .ConfigureAwait(false);
     }
 
     private (IReadOnlyList<IEpisodeProvider> Episode, IReadOnlyList<IMovieProvider> Movie)

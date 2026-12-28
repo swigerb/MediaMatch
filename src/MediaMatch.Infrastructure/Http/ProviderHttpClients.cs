@@ -275,7 +275,8 @@ public static class ProviderHttpClients
         var queueBudget = provider.ToLowerInvariant() switch
         {
             ProviderHttpClientNames.TvMaze => TimeSpan.FromSeconds(60),
-            ProviderHttpClientNames.Wikidata => TimeSpan.FromSeconds(30),
+            // Two requests run at once, so another file can first wait for a slow answer.
+            ProviderHttpClientNames.Wikidata => TimeSpan.FromSeconds(60),
             ProviderHttpClientNames.Jikan or ProviderHttpClientNames.AniDb =>
                 TimeSpan.FromMinutes(2),
             ProviderHttpClientNames.AniList => TimeSpan.FromMinutes(4),

@@ -169,19 +169,18 @@ public sealed partial class RenamePreviewService :
         ArgumentNullException.ThrowIfNull(filePaths);
         ArgumentNullException.ThrowIfNull(renamePattern);
 
-        var groups = new List<FileOrganizationResult>(filePaths.Count);
-        foreach (var filePath in filePaths)
-        {
-            ct.ThrowIfCancellationRequested();
-            var root = Path.GetDirectoryName(Path.GetFullPath(filePath));
-            if (string.IsNullOrEmpty(root))
-                root = Directory.GetCurrentDirectory();
+        return await new PreviewBatch().RunAsync(
+                filePaths,
+                (filePath, token) =>
+                {
+                    var root = Path.GetDirectoryName(Path.GetFullPath(filePath));
+                    if (string.IsNullOrEmpty(root))
+                        root = Directory.GetCurrentDirectory();
 
-            var result = await PreviewOneAsync(filePath, renamePattern, root, ct).ConfigureAwait(false);
-            groups.Add(result);
-        }
-
-        return groups;
+                    return PreviewOneAsync(filePath, renamePattern, root, token);
+                },
+                ct)
+            .ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
@@ -280,23 +279,17 @@ public sealed partial class RenamePreviewService :
         string renamePattern,
         string outputRoot,
         MatchingOptions options,
-        CancellationToken ct)
-    {
-        var results = new List<FileOrganizationResult>(filePaths.Count);
-        foreach (var filePath in filePaths)
-        {
-            ct.ThrowIfCancellationRequested();
-            results.Add(await PreviewOneAsync(
+        CancellationToken ct) =>
+        await (options.PreviewBatch ?? new PreviewBatch()).RunAsync(
+                filePaths,
+                (filePath, token) => PreviewOneAsync(
                     filePath,
                     renamePattern,
                     outputRoot,
                     options,
-                    ct)
-                .ConfigureAwait(false));
-        }
-
-        return results;
-    }
+                    token),
+                ct)
+            .ConfigureAwait(false);
 
     private async Task<FileOrganizationResult> PreviewOneAsync(
         string filePath,
