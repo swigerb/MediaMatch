@@ -123,6 +123,7 @@ internal sealed class SubtitleCommand
                 errors.Add(providerError);
         }
 
+        var warnings = ProviderSkipNotice.GetWarnings(failureScope);
         if (isJson)
         {
             var items = allResults
@@ -142,7 +143,8 @@ internal sealed class SubtitleCommand
                         ? CliExitCodes.Success
                         : CliExitCodes.Failure,
                 items,
-                errors);
+                errors,
+                warnings: warnings);
         }
         else
         {
@@ -157,6 +159,7 @@ internal sealed class SubtitleCommand
                     AnsiConsole.MarkupLine($"\n[green]{allResults.Count} subtitle(s) found.[/]");
             }
 
+            CliConsoleOutput.WriteWarnings(warnings);
             foreach (var error in errors)
                 Console.Error.WriteLine($"Error: {error}");
         }

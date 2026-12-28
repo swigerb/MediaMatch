@@ -12,6 +12,12 @@
     "exitCode": { "enum": [0, 1, 2, 130] },
     "items": { "$comment": "Command-specific payload; see info, context-get and other item schemas." },
     "errors": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "warnings": {
+      "description": "Present only when an online service that is not responding was skipped.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
     "message": { "type": ["string", "null"] },
     "context": {
       "description": "Present only when a saved context default supplied part of the invocation.",

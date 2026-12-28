@@ -14,7 +14,7 @@ on:
         type: string
         default: ''
       release_tag:
-        description: Optional existing GitHub release tag (for example v1.0.0) to attach the Store assets to
+        description: Optional tag of an unpublished draft release (for example v1.0.0) built from this commit, to attach the Store assets to
         required: false
         type: string
         default: ''
@@ -245,9 +245,29 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  attach:
-    name: Attach Store assets to the release
+  attest:
+    name: Sign build records for the Store files
     needs: package
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download Store assets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: store-assets-${{ github.run_id }}
+          path: store-assets
+
+      - name: Sign a build record for every Store file
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: store-assets/*
+
+  attach:
+    name: Attach Store assets to the draft release
+    needs: attest
     if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
     runs-on: ubuntu-latest
     permissions:
@@ -259,7 +279,7 @@ jobs:
           name: store-assets-${{ github.run_id }}
           path: store-assets
 
-      - name: Attach to the existing release
+      - name: Attach to the draft release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -269,6 +289,11 @@ jobs:
           if ($env:RELEASE_TAG -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
             throw 'release_tag must be a stable v<Major>.<Minor>.<Patch> tag.'
           }
-          gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --json tagName | Out-Null
+          # A published release may be immutable, and its files must match their own commit.
+          $release = gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY `
+            --json isDraft,targetCommitish | ConvertFrom-Json
+          if (-not $release.isDraft -or $release.targetCommitish -cne $env:GITHUB_SHA) {
+            throw "Release '$env:RELEASE_TAG' must be a draft that targets $env:GITHUB_SHA."
+          }
           $assets = @(Get-ChildItem -LiteralPath store-assets -File | Select-Object -ExpandProperty FullName)
-          gh release upload $env:RELEASE_TAG @assets --repo $env:GITHUB_REPOSITORY --clobber
+          gh release upload $env:RELEASE_TAG @assets --repo $env:GITHUB_REPOSITORY

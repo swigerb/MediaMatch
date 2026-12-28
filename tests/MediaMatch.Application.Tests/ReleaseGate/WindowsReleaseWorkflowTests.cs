@@ -32,7 +32,7 @@ public sealed class WindowsReleaseWorkflowTests
         Path.Combine(RepositoryRoot, ".github", "workflows", "winget-publish.yml");
 
     [Fact]
-    public void Workflow_IsManualMasterOnlyAndUsesOneTrustedJob()
+    public void Workflow_IsManualMainOnlyAndUsesOneTrustedReleaseJob()
     {
         var workflow = File.ReadAllText(WorkflowPath);
         var beforeJobs = workflow[..workflow.IndexOf("\njobs:", StringComparison.Ordinal)];
@@ -43,9 +43,11 @@ public sealed class WindowsReleaseWorkflowTests
                 @"(?m)^  (push|pull_request|release|schedule|repository_dispatch):\s*$")
             .Should()
             .BeFalse();
-        GetJobNames(workflow).Should().Equal("release");
-        GetJobBlock(workflow, "release").Should().Contain(
+        GetJobNames(workflow).Should().Equal("cli", "release");
+        GetJobBlock(workflow, "cli").Should().Contain(
             "if: github.ref == 'refs/heads/main'");
+        GetJobBlock(workflow, "release").Should().Contain(
+            "!cancelled() && github.ref == 'refs/heads/main' &&");
         GetCriticalViolations(
                 workflow,
                 File.ReadAllText(ReleaseStatePath),
@@ -69,7 +71,8 @@ public sealed class WindowsReleaseWorkflowTests
             .Should()
             .Be(1);
         workflow.Should().NotContain("upload-artifact");
-        workflow.Should().NotContain("download-artifact");
+        Regex.Matches(workflow, "download-artifact").Count.Should().Be(
+            1, "only the CLI files come from another job");
         workflow.Should().NotContain("gh release delete");
         workflow.Should().NotContain("gh release edit");
         workflow.Should().NotContain("--clobber");
@@ -81,7 +84,7 @@ public sealed class WindowsReleaseWorkflowTests
         Regex.Matches(workflow, @"if: \$\{\{ inputs\.create_draft \}\}")
             .Count
             .Should()
-            .Be(4);
+            .Be(5);
 
         var runBlocks = Regex.Matches(
                 workflow,
@@ -244,7 +247,7 @@ public sealed class WindowsReleaseWorkflowTests
             workflow,
             @"(?m)^\s+uses:\s+(?<action>[^@\s]+)@(?<pin>[^\s]+)",
             RegexOptions.CultureInvariant);
-        uses.Should().HaveCount(2);
+        uses.Should().HaveCount(4);
         uses.Should().OnlyContain(match =>
             match.Groups["pin"].Value.Length == 40 &&
             Regex.IsMatch(match.Groups["pin"].Value, "^[0-9a-f]{40}$"));
@@ -335,38 +338,84 @@ public sealed class WindowsReleaseWorkflowTests
     }
 
     [Fact]
-    public void SideEffectWorkflows_AreStableTagDispatchOnly()
+    public void PackageManagerPublish_IsStableTagDispatchOnly()
     {
-        foreach (var path in new[] { NasWorkflowPath, WingetWorkflowPath })
-        {
-            var workflow = File.ReadAllText(path);
+        var workflow = File.ReadAllText(WingetWorkflowPath);
 
-            GetSideEffectWorkflowViolations(workflow).Should().BeEmpty();
+        GetSideEffectWorkflowViolations(workflow).Should().BeEmpty();
 
-            var automaticPublishMutation = workflow.Replace(
-                "workflow_dispatch:",
-                "release:\n    types: [published]\n  workflow_dispatch:",
-                StringComparison.Ordinal);
-            GetSideEffectWorkflowViolations(automaticPublishMutation)
-                .Should()
-                .NotBeEmpty("publishing must never restore automatic side effects");
+        var automaticPublishMutation = workflow.Replace(
+            "workflow_dispatch:",
+            "release:\n    types: [published]\n  workflow_dispatch:",
+            StringComparison.Ordinal);
+        GetSideEffectWorkflowViolations(automaticPublishMutation)
+            .Should()
+            .NotBeEmpty("publishing must never restore automatic side effects");
 
-            var branchCheckoutMutation = workflow.Replace(
-                "ref: refs/tags/${{ inputs.release_tag }}",
-                "ref: ${{ github.ref }}",
-                StringComparison.Ordinal);
-            GetSideEffectWorkflowViolations(branchCheckoutMutation)
-                .Should()
-                .NotBeEmpty("the dispatched branch must never replace the release tag");
+        var branchCheckoutMutation = workflow.Replace(
+            "ref: refs/tags/${{ inputs.release_tag }}",
+            "ref: ${{ github.ref }}",
+            StringComparison.Ordinal);
+        GetSideEffectWorkflowViolations(branchCheckoutMutation)
+            .Should()
+            .NotBeEmpty("the dispatched branch must never replace the release tag");
 
-            var releaseStateMutation = workflow.Replace(
-                "--json isDraft,isPrerelease",
-                "--json tagName",
-                StringComparison.Ordinal);
-            GetSideEffectWorkflowViolations(releaseStateMutation)
-                .Should()
-                .NotBeEmpty("builds must fail unless the published stable state is checked");
-        }
+        var releaseStateMutation = workflow.Replace(
+            "--json isDraft,isPrerelease",
+            "--json tagName",
+            StringComparison.Ordinal);
+        GetSideEffectWorkflowViolations(releaseStateMutation)
+            .Should()
+            .NotBeEmpty("builds must fail unless the published stable state is checked");
+    }
+
+    [Fact]
+    public void Workflow_StagesCliFilesAndSignsEveryFileBeforeTheDraftExists()
+    {
+        var workflow = File.ReadAllText(WorkflowPath);
+        GetJobBlock(workflow, "cli").Should()
+            .Contain("uses: ./.github/workflows/cli-packages.yml")
+            .And.Contain("commit: ${{ github.sha }}");
+
+        var release = GetJobBlock(workflow, "release");
+        release.Should().Contain("needs: cli")
+            .And.Contain("needs.cli.result == 'success'")
+            .And.Contain("id-token: write")
+            .And.Contain("attestations: write")
+            .And.Contain(@"subject-path: ${{ runner.temp }}\windows-release\release\*");
+        var order = new[]
+            {
+                "Add-CliReleaseAssets.ps1",
+                "uses: actions/attest@",
+                "gh release create $env:RELEASE_TAG",
+                "'download'",
+                "Assert-BuildAttestation.ps1"
+            }
+            .Select(text => release.IndexOf(text, StringComparison.Ordinal))
+            .ToArray();
+        order.Should().OnlyContain(index => index >= 0).And.BeInAscendingOrder();
+    }
+
+    [Fact]
+    public void ReleaseUploads_TargetOnlyUnpublishedDrafts()
+    {
+        var workflows = Directory.GetFiles(Path.GetDirectoryName(WorkflowPath)!, "*.yml");
+        // A published release may be immutable, so nothing may add or replace its files.
+        workflows.Where(path => Regex.IsMatch(
+                File.ReadAllText(path), @"gh release upload|^\s*'upload'\s*$", RegexOptions.Multiline))
+            .Select(Path.GetFileName)
+            .Should()
+            .BeEquivalentTo("nas-build.yml", "release-windows.yml", "store-package.yml");
+        workflows.Select(File.ReadAllText).Should().OnlyContain(workflow =>
+            !workflow.Contains("--clobber", StringComparison.Ordinal));
+
+        var nas = File.ReadAllText(NasWorkflowPath);
+        nas.Should().Contain("if: github.ref == 'refs/heads/main'")
+            .And.Contain("ref: ${{ github.sha }}")
+            .And.Contain("persist-credentials: false")
+            .And.Contain("true,false,$GITHUB_SHA");
+        nas.IndexOf("actions/attest@", StringComparison.Ordinal).Should().BePositive()
+            .And.BeLessThan(nas.IndexOf("gh release upload", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -1322,7 +1371,7 @@ public sealed class WindowsReleaseWorkflowTests
             }
         }
 
-        Require(GetJobNames(workflow).SequenceEqual(["release"]), "single release job");
+        Require(GetJobNames(workflow).SequenceEqual(["cli", "release"]), "single release job");
         Require(workflow.Contains(
             "ref: ${{ github.sha }}", StringComparison.Ordinal), "exact github.sha checkout");
         Require(workflow.Contains(
@@ -1350,10 +1399,10 @@ public sealed class WindowsReleaseWorkflowTests
             !workflow.Contains("--clobber", StringComparison.Ordinal),
             "private draft-only creation");
         Require(Regex.Matches(
-                workflow, @"if: \$\{\{ inputs\.create_draft \}\}").Count == 4,
+                workflow, @"if: \$\{\{ inputs\.create_draft \}\}").Count == 5,
             "draft creation gates");
         Require(!workflow.Contains("upload-artifact", StringComparison.Ordinal) &&
-                !workflow.Contains("download-artifact", StringComparison.Ordinal),
+                Regex.Matches(workflow, "download-artifact").Count == 1,
             "artifact transfer");
         Require(Regex.Matches(workflow, @"(?m)^      contents: write\s*$").Count == 1,
             "single write permission");
@@ -1378,7 +1427,7 @@ public sealed class WindowsReleaseWorkflowTests
             "dual-architecture release assets");
         Require(Regex.Matches(
                 workflow, @"(?m)^\s+uses:\s+[^@\s]+@[0-9a-f]{40}\s")
-            .Count == Regex.Matches(workflow, @"(?m)^\s+uses:\s+").Count,
+            .Count == Regex.Matches(workflow, @"(?m)^\s+uses:\s+(?!\./)").Count,
             "all action pins");
         Require(state.Contains("--paginate --slurp", StringComparison.Ordinal) &&
                 state.Contains("$exitCode -ne 0", StringComparison.Ordinal) &&

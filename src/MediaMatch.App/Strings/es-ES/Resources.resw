@@ -3072,6 +3072,9 @@
   <data name="HomeSeriesChoiceApplied" xml:space="preserve">
     <value>Se asignó la serie elegida a {0} archivos coincidentes. Revisa cada grupo actualizado antes de aplicar los cambios.</value>
   </data>
+  <data name="HomeServicesSkipped" xml:space="preserve">
+    <value>Omitidos porque no responden: {0}. Vuelve a buscar coincidencias en unos minutos para incluirlos.</value>
+  </data>
   <data name="HomeSkip" xml:space="preserve">
     <value>Omitir</value>
   </data>
