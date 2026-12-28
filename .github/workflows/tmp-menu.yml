@@ -1,0 +1,14 @@
+name: Temporary menu experiment
+on:
+  push:
+    branches: [claude/project-thread-6nldko]
+permissions:
+  contents: read
+jobs:
+  menu:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: ./tmp-menu/run.ps1
