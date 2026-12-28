@@ -1,3 +1,5 @@
+using System.Globalization;
+using MediaMatch.Application.Detection;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Models;
 using Scriban.Runtime;
@@ -19,7 +21,8 @@ public sealed class MediaBindings : ScriptObject, IMediaBindings
         string? filePath = null,
         MediaTechnicalInfo? techInfo = null,
         int? endEpisode = null,
-        string? parsedOriginalFileNameStem = null)
+        string? parsedOriginalFileNameStem = null,
+        ExternalIds? providerIds = null)
     {
         var b = new MediaBindings();
         endEpisode ??= episode.EndEpisode;
@@ -55,6 +58,11 @@ public sealed class MediaBindings : ScriptObject, IMediaBindings
 
         SetFileBindings(b, filePath, parsedOriginalFileNameStem);
         SetTechnicalBindings(b, techInfo);
+        SetServerIdBindings(
+            b,
+            providerIds,
+            seriesInfo?.ExternalIds,
+            LegacyIds(seriesInfo?.ImdbId, seriesInfo?.TmdbId));
         SetMediaServerBindings(b, episode, seriesInfo, endEpisode);
         return b;
     }
@@ -65,7 +73,8 @@ public sealed class MediaBindings : ScriptObject, IMediaBindings
         MovieInfo? movieInfo = null,
         string? filePath = null,
         MediaTechnicalInfo? techInfo = null,
-        string? parsedOriginalFileNameStem = null)
+        string? parsedOriginalFileNameStem = null,
+        ExternalIds? providerIds = null)
     {
         var b = new MediaBindings();
 
@@ -87,6 +96,13 @@ public sealed class MediaBindings : ScriptObject, IMediaBindings
 
         SetFileBindings(b, filePath, parsedOriginalFileNameStem);
         SetTechnicalBindings(b, techInfo);
+        SetServerIdBindings(
+            b,
+            providerIds,
+            movie.ExternalIds,
+            movieInfo?.ExternalIds,
+            LegacyIds(movie.ImdbId, movie.TmdbId),
+            LegacyIds(movieInfo?.ImdbId, movieInfo?.TmdbId));
         SetMediaServerBindings(b, movie);
         return b;
     }
@@ -132,6 +148,12 @@ public sealed class MediaBindings : ScriptObject, IMediaBindings
             b.SetValue("extension", Path.GetExtension(filePath), readOnly: false);
             b.SetValue("file", filePath, readOnly: false);
         }
+
+        // Bound even when the name carries no edition, so a pattern can use it for every file.
+        b.SetValue(
+            "edition",
+            filePath is null ? null : ReleaseInfoParser.ParseEdition(Path.GetFileName(filePath)),
+            readOnly: false);
     }
 
     private static string? FirstCrewByJob(IReadOnlyList<Person> crew, string job) =>
@@ -146,7 +168,29 @@ public sealed class MediaBindings : ScriptObject, IMediaBindings
         b.SetValue("hdr", techInfo.HdrFormat, readOnly: false);
         b.SetValue("resolution", techInfo.Resolution, readOnly: false);
         b.SetValue("bitdepth", techInfo.BitDepth, readOnly: false);
+        b.SetValue("vf", techInfo.Resolution, readOnly: false);
+        b.SetValue("vc", techInfo.VideoCodec, readOnly: false);
+        b.SetValue("ac", techInfo.AudioCodec, readOnly: false);
+        b.SetValue("channels", techInfo.AudioChannels, readOnly: false);
     }
+
+    /// <summary>
+    /// Binds each server ID from the first source that states it for that exact service. An ID
+    /// that no source states stays bound as missing, so it is left out instead of being guessed.
+    /// </summary>
+    private static void SetServerIdBindings(MediaBindings b, params ExternalIds?[] sources)
+    {
+        var ids = sources.Aggregate(
+            ExternalIds.Empty,
+            (merged, source) => merged.Merge(source).Ids);
+        b.SetValue("tmdbid", ids.TmdbId, readOnly: false);
+        b.SetValue("imdbid", ids.ImdbId, readOnly: false);
+        b.SetValue("tvdbid", ids.TvdbId, readOnly: false);
+        b.SetValue("tvmazeid", ids.TvMazeId, readOnly: false);
+    }
+
+    private static ExternalIds LegacyIds(string? imdbId, int? tmdbId) =>
+        new(ImdbId: imdbId, TmdbId: tmdbId?.ToString(CultureInfo.InvariantCulture));
 
     private static void SetMediaServerBindings(MediaBindings b, Episode episode, SeriesInfo? seriesInfo, int? endEpisode = null)
     {

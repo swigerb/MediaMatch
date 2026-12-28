@@ -21,7 +21,13 @@ public sealed partial class SettingsPage : Page
         ViewModel = App.GetService<SettingsViewModel>();
         InitializeComponent();
         _providerFocus = new PageFocusReturn(this);
-        Unloaded += (_, _) => _providerFocus.Cancel();
+        Loaded += (_, _) => ViewModel.StartProviderHealthUpdates(
+            update => DispatcherQueue.TryEnqueue(() => update()));
+        Unloaded += (_, _) =>
+        {
+            _providerFocus.Cancel();
+            ViewModel.StopProviderHealthUpdates();
+        };
         _retryLoadSettingsButton = new Button
         {
             Content = UiText.Get("ConfigRetry"),

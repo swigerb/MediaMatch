@@ -18,6 +18,7 @@ namespace MediaMatch.Core.Models;
 /// <param name="ConflictResolution">The explicit conflict handling selected during review.</param>
 /// <param name="ExistingDestinationSha256">The reviewed bytes of an occupied destination approved for replacement.</param>
 /// <param name="ReviewedSourceSha256">The reviewed source bytes expected at replacement execution.</param>
+/// <param name="OutputRoot">The output root that must contain this item, or <c>null</c> to use the plan's root.</param>
 public sealed record FileOrganizationResult(
     string OriginalPath,
     string? NewPath,
@@ -30,7 +31,8 @@ public sealed record FileOrganizationResult(
     Guid UnitId = default,
     ConflictResolution ConflictResolution = ConflictResolution.Ask,
     string? ExistingDestinationSha256 = null,
-    string? ReviewedSourceSha256 = null)
+    string? ReviewedSourceSha256 = null,
+    string? OutputRoot = null)
 {
     /// <summary>Creates a failed <see cref="FileOrganizationResult"/> with the specified reason.</summary>
     /// <param name="originalPath">The original file path.</param>

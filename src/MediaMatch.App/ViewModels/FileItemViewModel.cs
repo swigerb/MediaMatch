@@ -75,6 +75,12 @@ public partial class FileItemViewModel : ViewModelBase
         ProviderSource = identity?.ProviderSource ?? string.Empty;
         MatchIdentity = identity?.DisplayText ?? string.Empty;
         ProviderId = identity?.ProviderId ?? string.Empty;
+        ArtworkUrl = identity?.PosterUrl ??
+            preview.Candidates?.FirstOrDefault(candidate =>
+                identity is not null &&
+                candidate.ProviderId == identity.ProviderId &&
+                candidate.ProviderSource == identity.ProviderSource)?.PosterUrl ??
+            string.Empty;
         UnitId = preview.UnitId;
         ConflictResolution = preview.ConflictResolution;
         ExistingDestinationSha256 = preview.ExistingDestinationSha256;
@@ -200,6 +206,10 @@ public partial class FileItemViewModel : ViewModelBase
     [ObservableProperty]
     public partial string ProviderId { get; set; } = string.Empty;
 
+    /// <summary>Gets the matched poster address, or an empty string when the provider has none.</summary>
+    [ObservableProperty]
+    public partial string ArtworkUrl { get; set; } = string.Empty;
+
     /// <summary>Gets the atomic companion unit that owns this reviewed row.</summary>
     [ObservableProperty]
     public partial Guid UnitId { get; set; }
@@ -260,11 +270,11 @@ public partial class FileItemViewModel : ViewModelBase
 
     /// <summary>Gets the incoming file size and resolution summary for conflict comparison.</summary>
     [ObservableProperty]
-    public partial string IncomingFileSummary { get; set; } = UiText.Get("ReviewFileSummaryUnavailable");
+    public partial string IncomingFileSummary { get; set; } = string.Empty;
 
     /// <summary>Gets the existing file size and resolution summary for conflict comparison.</summary>
     [ObservableProperty]
-    public partial string ExistingFileSummary { get; set; } = UiText.Get("ReviewFileSummaryUnavailable");
+    public partial string ExistingFileSummary { get; set; } = string.Empty;
 
     /// <summary>Gets or sets a value indicating whether this file has been successfully matched.</summary>
     [ObservableProperty]
@@ -281,11 +291,25 @@ public partial class FileItemViewModel : ViewModelBase
     /// <summary>Gets localized informational notes, such as safe file naming adjustments, that do not block Apply.</summary>
     public string DisplayPreviewNote => DisplayPreviewLines(notes: true);
 
-    private string DisplayPreviewLines(bool notes) => string.IsNullOrEmpty(PreviewWarning)
-        ? string.Empty
-        : string.Join(Environment.NewLine, PreviewWarning.Split(Environment.NewLine)
-            .Where(line => SafeNamingAdjustment.IsAdjustment(line) == notes)
-            .Select(HomeViewModel.DisplayWarning));
+    /// <summary>Gets <see cref="DisplayPreviewWarning"/> with file names in place of full paths.</summary>
+    public string CompactPreviewWarning => DisplayPreviewLines(notes: false, ShortenPath);
+
+    private string DisplayPreviewLines(bool notes, Func<string, string>? shorten = null) =>
+        string.IsNullOrEmpty(PreviewWarning)
+            ? string.Empty
+            : string.Join(Environment.NewLine, PreviewWarning.Split(Environment.NewLine)
+                .Where(line => SafeNamingAdjustment.IsAdjustment(line) == notes)
+                .Select(line => HomeViewModel.DisplayWarning(shorten?.Invoke(line) ?? line)));
+
+    private static string ShortenPath(string warning)
+    {
+        var separator = warning.IndexOf(": ", StringComparison.Ordinal);
+        return separator >= 0 &&
+            Path.IsPathFullyQualified(warning[(separator + 2)..]) &&
+            Path.GetFileName(warning[(separator + 2)..]) is { Length: > 0 } name
+                ? $"{warning[..separator]}: {name}"
+                : warning;
+    }
 
     /// <summary>Gets or sets whether this row can recover its owning primary by exact ID.</summary>
     [ObservableProperty]

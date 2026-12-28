@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using FluentAssertions;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Providers;
 using MediaMatch.Infrastructure.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -143,6 +144,42 @@ public sealed class ProviderResilienceTests
 
         (await request.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeNull();
         attempts.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task JikanClient_NeverAnswers_FailsAfterTwoAttemptsAsATimeout()
+    {
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var attempts = 0;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .Returns(async (HttpRequestMessage _, CancellationToken token) =>
+            {
+                Interlocked.Increment(ref attempts);
+                await Task.Delay(Timeout.InfiniteTimeSpan, time, token);
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            });
+        var services = new ServiceCollection();
+        services.AddSingleton<TimeProvider>(time);
+        services.AddMediaMatchInfrastructure(new ApiConfiguration { MaxRetries = 3, TimeoutSeconds = 5 });
+        services.AddHttpClient(ProviderHttpClientNames.Jikan)
+            .ConfigurePrimaryHttpMessageHandler(() => handler.Object);
+        using var provider = services.BuildServiceProvider();
+        var client = ProviderHttpClients.CreateClient(provider, ProviderHttpClientNames.Jikan);
+
+        var request = client.GetStringAsync("https://test.local");
+        for (var second = 0; second < 60 && !request.IsCompleted; second++)
+        {
+            time.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(5);
+        }
+
+        (await ((Func<Task>)(() => request.WaitAsync(TimeSpan.FromSeconds(5))))
+            .Should().ThrowAsync<HttpRequestException>()).WithInnerException<TimeoutException>();
+        attempts.Should().Be(2);
+        provider.GetRequiredService<IProviderHealthMonitor>().Get("jikan").TimedOut.Should().BeTrue();
     }
 
     [Fact]

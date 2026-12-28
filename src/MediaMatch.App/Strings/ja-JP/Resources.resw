@@ -123,6 +123,12 @@
   <data name="ConfigAdjustedFieldAudioChannelFormat" xml:space="preserve">
     <value>オーディオ チャンネル形式</value>
   </data>
+  <data name="ConfigAdjustedFieldAudioChannels" xml:space="preserve">
+    <value>オーディオ チャンネル</value>
+  </data>
+  <data name="ConfigAdjustedFieldAudioCodec" xml:space="preserve">
+    <value>オーディオ コーデック</value>
+  </data>
   <data name="ConfigAdjustedFieldCastMemberName" xml:space="preserve">
     <value>出演者名</value>
   </data>
@@ -137,6 +143,9 @@
   </data>
   <data name="ConfigAdjustedFieldDolbyVisionFlag" xml:space="preserve">
     <value>Dolby Vision フラグ</value>
+  </data>
+  <data name="ConfigAdjustedFieldEdition" xml:space="preserve">
+    <value>エディション</value>
   </data>
   <data name="ConfigAdjustedFieldEpisodeAirDate" xml:space="preserve">
     <value>エピソードの放送日</value>
@@ -192,6 +201,12 @@
   <data name="ConfigAdjustedFieldTMDbID" xml:space="preserve">
     <value>TMDb ID</value>
   </data>
+  <data name="ConfigAdjustedFieldTVDBID" xml:space="preserve">
+    <value>TVDB ID</value>
+  </data>
+  <data name="ConfigAdjustedFieldTVmazeID" xml:space="preserve">
+    <value>TVmaze ID</value>
+  </data>
   <data name="ConfigAdjustedFieldTrackArtist" xml:space="preserve">
     <value>トラックのアーティスト</value>
   </data>
@@ -203,6 +218,12 @@
   </data>
   <data name="ConfigAdjustedFieldVideoBitDepth" xml:space="preserve">
     <value>ビデオのビット深度</value>
+  </data>
+  <data name="ConfigAdjustedFieldVideoCodec" xml:space="preserve">
+    <value>ビデオ コーデック</value>
+  </data>
+  <data name="ConfigAdjustedFieldVideoFormat" xml:space="preserve">
+    <value>ビデオ形式</value>
   </data>
   <data name="ConfigAdjustedFieldVideoResolution" xml:space="preserve">
     <value>ビデオ解像度</value>
@@ -227,6 +248,9 @@
   </data>
   <data name="ConfigAnime" xml:space="preserve">
     <value>アニメ</value>
+  </data>
+  <data name="ConfigAnimeMatching" xml:space="preserve">
+    <value>アニメの照合</value>
   </data>
   <data name="ConfigAnimePattern" xml:space="preserve">
     <value>アニメのパターン</value>
@@ -447,6 +471,12 @@
   <data name="ConfigFileGone" xml:space="preserve">
     <value>読み込んだファイルが利用できなくなりました。もう一度選択するか、サンプル データを使用してください。</value>
   </data>
+  <data name="ConfigFileHandlingFailed" xml:space="preserve">
+    <value>この変更を保存できませんでした。以前の設定が引き続き有効です。</value>
+  </data>
+  <data name="ConfigFileHandlingSaved" xml:space="preserve">
+    <value>ファイルの処理設定を保存しました。</value>
+  </data>
   <data name="ConfigFileNotPreviewed" xml:space="preserve">
     <value>読み込んだファイルをプレビューできませんでした。</value>
   </data>
@@ -501,14 +531,32 @@
   <data name="ConfigIndexAccessFailed" xml:space="preserve">
     <value>ローカル IMDb インデックスにアクセスできませんでした。ほかの MediaMatch ウィンドウを閉じ、アクセス権を確認してから [修復 / 再ダウンロード] をお試しください。</value>
   </data>
-  <data name="ConfigIndexCancelled" xml:space="preserve">
-    <value>インデックスの更新をキャンセルしました。以前のインデックスは保持されています。</value>
+  <data name="ConfigIndexCancelPromptInstalled" xml:space="preserve">
+    <value>この更新を停止しますか? インストール済みのインデックスはそのまま残ります。</value>
+  </data>
+  <data name="ConfigIndexCancelPromptMissing" xml:space="preserve">
+    <value>このダウンロードを停止しますか? インデックスはまだインストールされていないため、オフライン検索は利用できません。</value>
+  </data>
+  <data name="ConfigIndexCancelledInstalled" xml:space="preserve">
+    <value>キャンセルしました。{0}</value>
+  </data>
+  <data name="ConfigIndexCancelledMissing" xml:space="preserve">
+    <value>キャンセルしました。インデックスはインストールされていません。</value>
+  </data>
+  <data name="ConfigIndexCancelling" xml:space="preserve">
+    <value>キャンセルしています…</value>
   </data>
   <data name="ConfigIndexDamaged" xml:space="preserve">
     <value>ローカル IMDb インデックスが破損しているか、サポートされていない形式です。[修復 / 再ダウンロード] を選択して置き換えるか、先に破損したインデックスを削除してください。</value>
   </data>
   <data name="ConfigIndexDownload" xml:space="preserve">
     <value>インデックスのダウンロード / 更新</value>
+  </data>
+  <data name="ConfigIndexPhaseDownloading" xml:space="preserve">
+    <value>ダウンロードしています…</value>
+  </data>
+  <data name="ConfigIndexPhaseIndexing" xml:space="preserve">
+    <value>インデックスを作成しています…</value>
   </data>
   <data name="ConfigIndexPreparing" xml:space="preserve">
     <value>インデックスのダウンロードを準備しています…</value>
@@ -533,6 +581,9 @@
   </data>
   <data name="ConfigIndexUpdateFailed" xml:space="preserve">
     <value>ローカル IMDb インデックスを更新できませんでした。接続を確認し、[修復 / 再ダウンロード] を選択して再試行してください。以前のインデックスは保持されています。</value>
+  </data>
+  <data name="ConfigIndexUpdateFailedMissing" xml:space="preserve">
+    <value>IMDb のローカル インデックスをダウンロードできませんでした。接続を確認し、[修復 / 再ダウンロード] を選択して再試行してください。インデックスはインストールされていません。</value>
   </data>
   <data name="ConfigIndexing" xml:space="preserve">
     <value>タイトルのインデックスを作成しています…</value>
@@ -560,6 +611,9 @@
   </data>
   <data name="ConfigInvalidKey" xml:space="preserve">
     <value>無効なキー</value>
+  </data>
+  <data name="ConfigInvalidKeyNotSaved" xml:space="preserve">
+    <value>無効なキー · 未保存</value>
   </data>
   <data name="ConfigInvalidPath" xml:space="preserve">
     <value>保存先のパスが無効です: {0}</value>
@@ -753,6 +807,15 @@
   <data name="ConfigLocalIndex" xml:space="preserve">
     <value>ローカル IMDb インデックス</value>
   </data>
+  <data name="ConfigLookupFailed" xml:space="preserve">
+    <value>前回の検索に失敗しました</value>
+  </data>
+  <data name="ConfigLookupFailedHttp" xml:space="preserve">
+    <value>前回の検索に失敗しました (HTTP {0})</value>
+  </data>
+  <data name="ConfigLookupTimedOut" xml:space="preserve">
+    <value>前回の検索がタイムアウトしました</value>
+  </data>
   <data name="ConfigLowConfidence" xml:space="preserve">
     <value>信頼度の低い一致</value>
   </data>
@@ -812,6 +875,9 @@
   </data>
   <data name="ConfigNoFilePreview" xml:space="preserve">
     <value>読み込んだファイルのプレビューは利用できません。</value>
+  </data>
+  <data name="ConfigNoKeyRequired" xml:space="preserve">
+    <value>キー不要</value>
   </data>
   <data name="ConfigNoMatch" xml:space="preserve">
     <value>どのプロバイダーにも一致する項目が見つかりません</value>
@@ -906,11 +972,11 @@
   <data name="ConfigProviderLicense" xml:space="preserve">
     <value>{0} のライセンス、{1}</value>
   </data>
-  <data name="ConfigProviderReady" xml:space="preserve">
-    <value>{0} は構成なしで利用できます</value>
-  </data>
   <data name="ConfigProviderSaved" xml:space="preserve">
     <value>{0} を保存しました。</value>
+  </data>
+  <data name="ConfigProviderStatusName" xml:space="preserve">
+    <value>{0}: {1}</value>
   </data>
   <data name="ConfigProviderUnreachable" xml:space="preserve">
     <value>プロバイダーに接続できませんでした</value>
@@ -1041,11 +1107,17 @@
   <data name="ConfigTokenAudio" xml:space="preserve">
     <value>オーディオ チャンネル形式</value>
   </data>
+  <data name="ConfigTokenAudioCodec" xml:space="preserve">
+    <value>オーディオ コーデック (例: DTS)</value>
+  </data>
   <data name="ConfigTokenBitDepth" xml:space="preserve">
     <value>ビデオのビット深度</value>
   </data>
   <data name="ConfigTokenCertification" xml:space="preserve">
     <value>年齢区分</value>
+  </data>
+  <data name="ConfigTokenChannels" xml:space="preserve">
+    <value>オーディオ チャンネル (例: 5.1)</value>
   </data>
   <data name="ConfigTokenCombined" xml:space="preserve">
     <value>結合形式 S01E01</value>
@@ -1058,6 +1130,9 @@
   </data>
   <data name="ConfigTokenDovi" xml:space="preserve">
     <value>Dolby Vision フラグ</value>
+  </data>
+  <data name="ConfigTokenEdition" xml:space="preserve">
+    <value>ファイル名に含まれるエディション (例: Director's Cut)</value>
   </data>
   <data name="ConfigTokenEpisode" xml:space="preserve">
     <value>エピソード番号</value>
@@ -1103,6 +1178,12 @@
   </data>
   <data name="ConfigTokenTitle" xml:space="preserve">
     <value>タイトル (エピソードまたは映画)</value>
+  </data>
+  <data name="ConfigTokenVideoCodec" xml:space="preserve">
+    <value>ビデオ コーデック (例: HEVC)</value>
+  </data>
+  <data name="ConfigTokenVideoFormat" xml:space="preserve">
+    <value>走査線数によるビデオ形式 (例: 2160p)</value>
   </data>
   <data name="ConfigTokenYear" xml:space="preserve">
     <value>年</value>
@@ -1512,6 +1593,42 @@
   <data name="ExpressionEditorDialogUsePattern.Content" xml:space="preserve">
     <value>パターンを使用</value>
   </data>
+  <data name="FailureAccessDenied" xml:space="preserve">
+    <value>ファイルまたはフォルダーへのアクセスが Windows によって拒否されました。アクセス許可を確認してもう一度お試しください。</value>
+  </data>
+  <data name="FailureDifferentVolumes" xml:space="preserve">
+    <value>異なるドライブのファイルを同時にその場で名前変更することはできません。設定で出力フォルダーを選択するか、ドライブごとに名前を変更してください。</value>
+  </data>
+  <data name="FailureDiskFull" xml:space="preserve">
+    <value>ディスクがいっぱいです。空き容量を増やしてもう一度お試しください。</value>
+  </data>
+  <data name="FailureFileInUse" xml:space="preserve">
+    <value>ファイルが別のアプリで使用されています。閉じてからもう一度お試しください。</value>
+  </data>
+  <data name="FailureFileOperation" xml:space="preserve">
+    <value>ファイル操作を完了できませんでした。詳細はログに記録されています。</value>
+  </data>
+  <data name="FailureNotFound" xml:space="preserve">
+    <value>ファイルまたはフォルダーが見つかりません。ファイルを読み込み直してもう一度お試しください。</value>
+  </data>
+  <data name="FailureOutputInvalid" xml:space="preserve">
+    <value>出力フォルダー「{0}」は有効なパスではありません。設定またはプリセットで別のフォルダーを選択してください。</value>
+  </data>
+  <data name="FailureOutputIsFile" xml:space="preserve">
+    <value>出力フォルダー「{0}」はファイルです。設定またはプリセットでフォルダーを選択してください。</value>
+  </data>
+  <data name="FailurePathTooLong" xml:space="preserve">
+    <value>ファイル パスが長すぎます。短い名前またはフォルダーを選択してください。</value>
+  </data>
+  <data name="FailureServiceStatus" xml:space="preserve">
+    <value>オンライン サービスからエラー (HTTP {0}) が返されました。後でもう一度お試しください。</value>
+  </data>
+  <data name="FailureServiceUnavailable" xml:space="preserve">
+    <value>オンライン サービスに接続できませんでした。接続を確認してもう一度お試しください。</value>
+  </data>
+  <data name="FailureUnexpected" xml:space="preserve">
+    <value>予期しない問題が発生しました。詳細はログに記録されています。</value>
+  </data>
   <data name="FilterPanelFileListView.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>絞り込んだファイルの一覧</value>
   </data>
@@ -1716,6 +1833,9 @@
   <data name="HomeAddingFiles" xml:space="preserve">
     <value>ドロップしたファイルを追加中...</value>
   </data>
+  <data name="HomeAlignmentDropHere" xml:space="preserve">
+    <value>ここに移動</value>
+  </data>
   <data name="HomeApplied" xml:space="preserve">
     <value>完了しました。適用 {0} 件、失敗 {1} 件。</value>
   </data>
@@ -1724,6 +1844,66 @@
   </data>
   <data name="HomeApplyButton" xml:space="preserve">
     <value>適用 ({0})</value>
+  </data>
+  <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
+    <value>ファイルは移動されましたが、一部の空の元フォルダーを削除できませんでした: {0}</value>
+  </data>
+  <data name="HomeEpisodePaired" xml:space="preserve">
+    <value>{0} を {1} に割り当てました。適用する前に、変更された行をもう一度確認してください。</value>
+  </data>
+  <data name="HomeEpisodeRemoved" xml:space="preserve">
+    <value>{0} をリストから削除しました。</value>
+  </data>
+  <data name="HomeEpisodeWithoutFile" xml:space="preserve">
+    <value>{0} を移動しました。割り当てられたファイルはありません。</value>
+  </data>
+  <data name="HomeFileWithoutEpisode" xml:space="preserve">
+    <value>{0} を移動しました。割り当てられたエピソードはありません。</value>
+  </data>
+  <data name="HomePageMoveEpisodeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>この側を別の行にドラッグするか、Alt+↑ または Alt+↓ を押します</value>
+  </data>
+  <data name="HomePageMoveEpisodeButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>この側を別の行にドラッグするか、Alt+↑ または Alt+↓ を押します</value>
+  </data>
+  <data name="HomePageMoveEpisodeDownItem.Text" xml:space="preserve">
+    <value>エピソードを下に移動</value>
+  </data>
+  <data name="HomePageMoveEpisodeDownItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>エピソードを下に移動</value>
+  </data>
+  <data name="HomePageMoveEpisodeUpItem.Text" xml:space="preserve">
+    <value>エピソードを上に移動</value>
+  </data>
+  <data name="HomePageMoveEpisodeUpItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>エピソードを上に移動</value>
+  </data>
+  <data name="HomePageMoveSourceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>この側を別の行にドラッグするか、Alt+↑ または Alt+↓ を押します</value>
+  </data>
+  <data name="HomePageMoveSourceButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>この側を別の行にドラッグするか、Alt+↑ または Alt+↓ を押します</value>
+  </data>
+  <data name="HomePageMoveSourceDownItem.Text" xml:space="preserve">
+    <value>ファイルを下に移動</value>
+  </data>
+  <data name="HomePageMoveSourceDownItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ファイルを下に移動</value>
+  </data>
+  <data name="HomePageMoveSourceUpItem.Text" xml:space="preserve">
+    <value>ファイルを上に移動</value>
+  </data>
+  <data name="HomePageMoveSourceUpItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ファイルを上に移動</value>
+  </data>
+  <data name="HomePageResolveConflictButton.Content" xml:space="preserve">
+    <value>解決</value>
+  </data>
+  <data name="HomePageResolveConflictButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>解決: この競合を解決するその他の方法</value>
+  </data>
+  <data name="HomePageResolveConflictButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>この競合を解決するその他の方法</value>
   </data>
   <data name="HomeScopeReadyMoveOne" xml:space="preserve">
     <value>移動準備完了 1 件</value>
@@ -2232,14 +2412,14 @@
   <data name="HomePageAutoMatchOnDropMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ファイルがドロップされたら自動的に照合</value>
   </data>
-  <data name="HomePageAutoNumberConflictButton.Content" xml:space="preserve">
+  <data name="HomePageAutoNumberConflictMenuItem.Text" xml:space="preserve">
     <value>自動採番</value>
   </data>
-  <data name="HomePageAutoNumberConflictButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="HomePageAutoNumberConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>この競合グループに自動採番</value>
   </data>
-  <data name="HomePageAutoNumberConflictButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>この競合グループに自動採番</value>
+  <data name="HomePageAutoNumberConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>自動採番</value>
   </data>
   <data name="HomePageBatchConflictAskMenuItem.Text" xml:space="preserve">
     <value>確認する</value>
@@ -2271,14 +2451,14 @@
   <data name="HomePageCancelBatchButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>現在のファイル操作をキャンセル</value>
   </data>
-  <data name="HomePageChooseConflictFolderButton.Content" xml:space="preserve">
+  <data name="HomePageChooseConflictFolderMenuItem.Text" xml:space="preserve">
     <value>フォルダーを選択</value>
   </data>
-  <data name="HomePageChooseConflictFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="HomePageChooseConflictFolderMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>この保存先のフォルダーを選択</value>
   </data>
-  <data name="HomePageChooseConflictFolderButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>この保存先のフォルダーを選択</value>
+  <data name="HomePageChooseConflictFolderMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>フォルダーを選択</value>
   </data>
   <data name="HomePageChooseMatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>候補を選択</value>
@@ -2427,12 +2607,6 @@
   <data name="HomePagePageFileMatching.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ファイルの照合</value>
   </data>
-  <data name="HomePagePairedArrow.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>次に</value>
-  </data>
-  <data name="HomePagePairedHeaderArrow.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>次に</value>
-  </data>
   <data name="HomePagePairedReviewBorder.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>元のファイルと照合結果の比較。ここにファイルやフォルダーをドロップするか、「ファイルを追加」を使います。</value>
   </data>
@@ -2508,14 +2682,14 @@
   <data name="HomePageRenameActionSymlinkMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>シンボリック リンク: シンボリック リンクを作成</value>
   </data>
-  <data name="HomePageReplaceConflictButton.Content" xml:space="preserve">
+  <data name="HomePageReplaceConflictMenuItem.Text" xml:space="preserve">
     <value>置換</value>
   </data>
-  <data name="HomePageReplaceConflictButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="HomePageReplaceConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>確認後にチェック済みの既存ファイルを置換</value>
   </data>
-  <data name="HomePageReplaceConflictButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>確認後にチェック済みの既存ファイルを置換</value>
+  <data name="HomePageReplaceConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>置換</value>
   </data>
   <data name="HomePageRevealReviewRowMenuItem.Text" xml:space="preserve">
     <value>エクスプローラーで表示</value>
@@ -2769,9 +2943,6 @@
   <data name="HomeResendEpisodes" xml:space="preserve">
     <value>ファイル操作が変更されました。エピソードを再送して最新のプレビューを作成してください。</value>
   </data>
-  <data name="HomeResolutionUnavailable" xml:space="preserve">
-    <value>解像度不明</value>
-  </data>
   <data name="HomeResolveAffectedHint" xml:space="preserve">
     <value>該当する行の問題を解決し、「照合」を選択して新しいプランを作成してください。</value>
   </data>
@@ -2874,9 +3045,6 @@
   <data name="HomeSeriesChoiceApplied" xml:space="preserve">
     <value>選択したシリーズを一致する {0} 件のファイルに反映しました。適用前に更新された各グループを確認してください。</value>
   </data>
-  <data name="HomeSizeUnavailable" xml:space="preserve">
-    <value>サイズ不明</value>
-  </data>
   <data name="HomeSkip" xml:space="preserve">
     <value>スキップ</value>
   </data>
@@ -2888,6 +3056,12 @@
   </data>
   <data name="HomeSourceConflict" xml:space="preserve">
     <value>保存先が別の元ファイルと競合しています: {0}</value>
+  </data>
+  <data name="HomeSuggestFilename" xml:space="preserve">
+    <value>使用可能な名前を提案</value>
+  </data>
+  <data name="HomeSuggestFilenameHint" xml:space="preserve">
+    <value>次に空いている番号付きの名前を入力します。［更新］を選ぶまで何も変更されません。</value>
   </data>
   <data name="HomeSupportedActionHint" xml:space="preserve">
     <value>サポートされているファイル操作を選択してください。</value>
@@ -2969,6 +3143,12 @@
   </data>
   <data name="HomeWaitingForSelection" xml:space="preserve">
     <value>{0} の照合結果の選択を待機中...</value>
+  </data>
+  <data name="HomeWaitingHint" xml:space="preserve">
+    <value>開いているダイアログで照合結果を選択するか、キャンセルして後で決めてください。</value>
+  </data>
+  <data name="HomeWaitingTitle" xml:space="preserve">
+    <value>照合結果の選択を待っています…</value>
   </data>
   <data name="HomeWelcomeBYOK" xml:space="preserve">
     <value>TVmaze、Wikidata、AniList、Jikan はキーなしで利用できます。検索範囲を広げるには、設定で独自の API キー（BYOK）を追加してください。</value>
@@ -3213,6 +3393,12 @@
   <data name="LocalImdbIndexControlLocalImdbDownloadButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ローカル IMDb インデックスをダウンロードまたは更新</value>
   </data>
+  <data name="LocalImdbIndexControlLocalImdbIncludeTvToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbIncludeTvToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
+  </data>
   <data name="LocalImdbIndexControlLocalImdbIncludeTvToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>次回のインデックスのダウンロードにテレビシリーズとミニシリーズを含める</value>
   </data>
@@ -3225,11 +3411,23 @@
   <data name="LocalImdbIndexControlLocalImdbIndexProgress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>IMDb タイトルのインデックス作成の進行状況</value>
   </data>
+  <data name="LocalImdbIndexControlLocalImdbKeepButton.Content" xml:space="preserve">
+    <value>更新を続ける</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbKeepButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>更新を続ける</value>
+  </data>
   <data name="LocalImdbIndexControlLocalImdbRemoveButton.Content" xml:space="preserve">
     <value>インデックスを削除</value>
   </data>
   <data name="LocalImdbIndexControlLocalImdbRemoveButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ローカル IMDb インデックスを削除</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbStopButton.Content" xml:space="preserve">
+    <value>更新を停止</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbStopButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>更新を停止</value>
   </data>
   <data name="LocalImdbIndexControlTextBlockIncludeTVSeries.Text" xml:space="preserve">
     <value>テレビシリーズを含める</value>
@@ -3545,6 +3743,12 @@
   </data>
   <data name="MediaInfoInspectorDialogShowRawMediaInfoToggle.Header" xml:space="preserve">
     <value>生のタグ</value>
+  </data>
+  <data name="MediaInfoInspectorDialogShowRawMediaInfoToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="MediaInfoInspectorDialogShowRawMediaInfoToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
   </data>
   <data name="MediaInfoInspectorDialogShowRawMediaInfoToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ffprobe の生のタグを表示</value>
@@ -4676,9 +4880,6 @@
   <data name="ReviewFileReverted" xml:space="preserve">
     <value>{0}: 元に戻しました — {1}</value>
   </data>
-  <data name="ReviewFileSummaryUnavailable" xml:space="preserve">
-    <value>サイズ不明 · 解像度不明</value>
-  </data>
   <data name="ReviewFileWarning" xml:space="preserve">
     <value>{0}、警告: {1}</value>
   </data>
@@ -4775,8 +4976,17 @@
   <data name="ReviewMediaFile" xml:space="preserve">
     <value>メディア ファイル</value>
   </data>
+  <data name="ReviewMoveEpisodeName" xml:space="preserve">
+    <value>エピソード {0} を移動 (割り当て: {1})</value>
+  </data>
+  <data name="ReviewMoveFileHere" xml:space="preserve">
+    <value>このエピソードを使うには、ここにファイルを移動します</value>
+  </data>
   <data name="ReviewMoveInPlace" xml:space="preserve">
     <value>同じフォルダー内で移動</value>
+  </data>
+  <data name="ReviewMoveSourceName" xml:space="preserve">
+    <value>ファイル {0} を移動 (割り当て: {1})</value>
   </data>
   <data name="ReviewMoveToOutput" xml:space="preserve">
     <value>出力フォルダーに移動</value>
@@ -4795,6 +5005,12 @@
   </data>
   <data name="ReviewNoDestination" xml:space="preserve">
     <value>保存先の候補がありません</value>
+  </data>
+  <data name="ReviewNoEpisode" xml:space="preserve">
+    <value>エピソードなし</value>
+  </data>
+  <data name="ReviewNoFile" xml:space="preserve">
+    <value>ファイルなし</value>
   </data>
   <data name="ReviewNoFilesReverted" xml:space="preserve">
     <value>元に戻したファイルはありません。</value>
@@ -4841,11 +5057,23 @@
   <data name="ReviewOnePossibleMatch" xml:space="preserve">
     <value>候補 1 件</value>
   </data>
+  <data name="ReviewOperationCopy" xml:space="preserve">
+    <value>コピー</value>
+  </data>
+  <data name="ReviewOperationHardlink" xml:space="preserve">
+    <value>ハードリンク</value>
+  </data>
   <data name="ReviewOperationMany" xml:space="preserve">
     <value>合計 {0} 件の操作</value>
   </data>
+  <data name="ReviewOperationMove" xml:space="preserve">
+    <value>移動</value>
+  </data>
   <data name="ReviewOperationOne" xml:space="preserve">
     <value>合計 {0} 件の操作</value>
+  </data>
+  <data name="ReviewOperationSymlink" xml:space="preserve">
+    <value>シンボリックリンク</value>
   </data>
   <data name="ReviewOrganizedFile" xml:space="preserve">
     <value>{0}、{1}、整理済み</value>
@@ -4897,6 +5125,9 @@
   </data>
   <data name="ReviewRemoveFile" xml:space="preserve">
     <value>{0} を一覧から削除</value>
+  </data>
+  <data name="ReviewRemovedFolder" xml:space="preserve">
+    <value>空のフォルダー {0} を削除しました。元に戻すと再作成されます。</value>
   </data>
   <data name="ReviewRenamed" xml:space="preserve">
     <value>名前の変更済み</value>
@@ -5212,6 +5443,36 @@
   </data>
   <data name="SettingsPageProvidersGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>プロバイダーの設定</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersCard.Description" xml:space="preserve">
+    <value>移動後に空になったフォルダーを削除します。追加したフォルダー自体は常に残ります。</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersCard.Header" xml:space="preserve">
+    <value>空の元フォルダーを削除</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>移動後に空の元フォルダーを削除</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsCard.Description" xml:space="preserve">
+    <value>隣接する字幕、メタデータ、アートワークの名前を動画と一緒に変更します。</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsCard.Header" xml:space="preserve">
+    <value>字幕、メタデータ、アートワーク</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>関連ファイルの名前を動画と一緒に変更</value>
   </data>
   <data name="SettingsPageSettingsAnimeRenamePattern.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>アニメのエピソードの保存先の式です。{n}、{s00}、{e00}、{s00e00}、{t}、{extension} などを使用できます。</value>
@@ -5572,9 +5833,6 @@
   </data>
   <data name="SettingsPageSettingsUpdateAvailable.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>更新の通知</value>
-  </data>
-  <data name="SettingsPageTextBlockReady.Text" xml:space="preserve">
-    <value>準備完了</value>
   </data>
   <data name="SettingsPageTmdbApiKeyBox.PlaceholderText" xml:space="preserve">
     <value>TMDB API キーを入力</value>

@@ -926,6 +926,46 @@ public sealed class ConflictResolutionSafetyTests
     }
 
     [Theory]
+    [InlineData("Movie.mkv", "Movie (4).mkv")]
+    [InlineData("Movie", "Movie (4).mkv")]
+    [InlineData("Movie.mp4", "Movie (4).mkv")]
+    [InlineData("Vol. 2.mkv", "Vol. 2 (1).mkv")]
+    [InlineData("Free.mkv", null)]
+    [InlineData("Free", null)]
+    [InlineData("", null)]
+    [InlineData("../Movie.mkv", null)]
+    public void SuggestAvailableFileName_AvoidsDiskAndPlan_AndKeepsTheExtension(string typed, string? expected)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_suggest_name_").FullName;
+        try
+        {
+            foreach (var taken in new[] { "Movie.mkv", "Movie.mp4", "Movie (1).mkv", "Movie (3).mkv", "Vol. 2.mkv" })
+                File.WriteAllText(Path.Combine(root, taken), taken);
+            var item = Result("incoming.mkv", "Movie.mkv");
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(), root, RenameAction.Move, [item, Result("other.mkv", "Movie (2).mkv")]);
+
+            ConflictResolutionService.SuggestAvailableFileName(plan, item, typed, root).Should().Be(expected);
+
+            if (expected is null)
+                return;
+            // The suggestion is only a snapshot: a file that appears later must be caught again.
+            DestinationFileNameValidator.Validate(plan, item, expected, root).Should().BeEmpty();
+            File.WriteAllText(Path.Combine(root, expected), "raced");
+            DestinationFileNameValidator.Validate(plan, item, expected, root).Should().Contain("already exists");
+            ConflictResolutionService.SuggestAvailableFileName(plan, item, expected, root)
+                .Should().NotBe(expected).And.EndWith(".mkv");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+
+        FileOrganizationResult Result(string source, string destination) => new(
+            Path.Combine(root, source), Path.Combine(root, destination), 1, MediaType.Movie, [], true);
+    }
+
+    [Theory]
     [InlineData(RenameAction.Copy, "intact")]
     [InlineData(RenameAction.Move, "intact")]
     [InlineData(RenameAction.Copy, "missing-backup")]

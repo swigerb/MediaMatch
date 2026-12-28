@@ -2,9 +2,9 @@
 
 Rename and organize movies, TV episodes and anime on Windows 11. Compare each original filename with its proposed name, fix mismatches and apply only the changes you approve.
 
-[Get Media Match from the Microsoft Store](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) · [GitHub downloads](https://github.com/swigerb/MediaMatch/releases/latest) · [What's new in 1.1.3](docs/releases/windows-1.1.3.md) · [Command line](#command-line)
+[Get Media Match from the Microsoft Store](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) · [GitHub downloads](https://github.com/swigerb/MediaMatch/releases/latest) · [What's new in 1.2.0](docs/releases/windows-1.2.0.md) · [Command line](#command-line)
 
-![Rename review showing original files beside their proposed names](store-submission/listing-imports/1.1.3/MediaMatch-1.1.3-store-listing/screenshots/01-rename-review-light.png)
+![Rename review showing original files beside their proposed names](store-submission/listing-imports/1.2.0/MediaMatch-1.2.0-store-listing/screenshots/01-rename-review-light.png)
 
 ## Downloads
 
@@ -37,7 +37,7 @@ For very large selections, select the containing folder or use smaller batches. 
 
 - **Naming:** Use Plex or Jellyfin presets, preview a custom format such as `{n} ({y})`, or save your own preset.
 - **Review:** Right-click a row to change the match, edit its format or reorder files. Resolve conflicts by editing, skipping, numbering or choosing another folder.
-- **Tools:** Browse episodes, find subtitles, verify checksums, filter files and export lists. Install `ffprobe` for stream details and tokens such as `{resolution}` and `{hdr}`.
+- **Tools:** Browse episodes, find subtitles, verify checksums, filter files and export lists. Install `ffprobe` for stream details and tokens such as `{resolution}`, `{vc}`, `{channels}` and `{hdr}`.
 - **Subtitles:** Add a free [OpenSubtitles](https://www.opensubtitles.com/en/consumers) API key in **Settings**. It allows 100 downloads a day without signing in.
 - **Shortcuts:** Press **F1** for the full list or **Ctrl+Shift+C** to open the command console.
 

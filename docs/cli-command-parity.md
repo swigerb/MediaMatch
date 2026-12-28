@@ -246,6 +246,21 @@ movie/episode directory or preset output folder remains authoritative and
 preserves the generated directory structure. Supplying an explicit root is
 therefore the way to request organization into folders.
 
+Movies, episodes and anime can share one batch even when their output roots
+differ. Every item keeps its own root and pattern, must stay inside that root,
+and the whole batch is one plan that rolls back and undoes together. When only
+one of the roots is configured, the other media type stays beside its source.
+
+`rename` adds adjacent subtitles, `.nfo`/`.xml` metadata and artwork to their
+video. A name counts as a companion when it equals the video's name or adds
+only language, subtitle-flag or artwork qualifiers, such as `.en.forced`,
+`.pt-BR.sdh` or `-poster`. `--companions false` adds none; companions passed as
+explicit paths still follow their video. `--remove-empty-folders` removes
+folders that a completed move left empty, only below the folders passed as
+paths and never those folders themselves, nonempty folders or links. Both
+default to the shared `rename_companions` and `remove_empty_folders` settings,
+are stored in a saved plan and can't be combined with `--plan`.
+
 Media Match checks each companion's own destination. For example, if
 `Movie.mkv` already exists but `Movie.en.srt` doesn't, only the video reports
 an occupied path. The GUI blocks the pair until you resolve the conflict.

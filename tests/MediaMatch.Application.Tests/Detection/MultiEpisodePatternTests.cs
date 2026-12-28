@@ -129,6 +129,50 @@ public sealed class MultiEpisodePatternTests
         info.SeasonEpisode.EndEpisode.Should().Be(2);
     }
 
+    // ── Three or more listed episodes ────────────────────────────
+    [Theory]
+    [InlineData("Show.S01E01E02E03.mkv", 1, 3)]
+    [InlineData("Show.S01E01-E02-E03.mkv", 1, 3)]
+    [InlineData("Show.S01E04-E09.mkv", 4, 9)]
+    public void Parse_ConsecutiveList_CoversEveryEpisode(string fileName, int first, int last)
+    {
+        var match = _parser.ParseSeasonEpisode(fileName)!;
+
+        match.Episode.Should().Be(first);
+        match.EndEpisode.Should().Be(last);
+        match.HasInvalidRange.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("Show.S01E01E03.mkv")]
+    [InlineData("Show.S01E05-E02.mkv")]
+    [InlineData("Show.S01E10-S02E01.mkv")]
+    [InlineData("Show.S01E01-S02E05.mkv")]
+    [InlineData("Show.1x05-1x02.mkv")]
+    public void Parse_GapReversedOrCrossSeasonRange_IsInvalid(string fileName)
+    {
+        _parser.ParseSeasonEpisode(fileName)!.HasInvalidRange.Should().BeTrue();
+    }
+
+    // ── Edition ──────────────────────────────────────────────────
+    [Theory]
+    [InlineData("Blade.Runner.1982.Final.Cut.1080p.BluRay.mkv", "Final Cut")]
+    [InlineData("Alien (1979) Directors Cut.mkv", "Director's Cut")]
+    [InlineData("Alien (1979) {edition-Director's Cut}.mkv", "Director's Cut")]
+    [InlineData("Movie.2012.EXTENDED.REPACK.2160p-GROUP.mkv", "Extended")]
+    [InlineData("Movie.2012.Collectors.Edition-GROUP.mkv", "Collector's Edition")]
+    [InlineData("Show.S01E01.UNRATED.720p.mkv", "Unrated")]
+    [InlineData("Movie.2012.1080p.IMAX.mkv", "IMAX")]
+    [InlineData("Movie.2012.1080p.mkv", null)]
+    [InlineData("Extended.Family.2012.1080p.mkv", null)]
+    [InlineData("Show.S01E05.The.Extended.Family.1080p.mkv", null)]
+    [InlineData("Show.S01E05.Special.1080p.mkv", null)]
+    [InlineData("Unrated.mkv", null)]
+    public void ParseEdition_OnlyReturnsAnEditionTheNameStates(string fileName, string? expected)
+    {
+        ReleaseInfoParser.ParseEdition(fileName).Should().Be(expected);
+    }
+
     // ── Quality still detected with multi-episode ────────────────
     [Fact]
     public void Parse_MultiEpisodeWithQuality_BothDetected()

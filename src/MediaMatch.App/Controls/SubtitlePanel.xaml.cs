@@ -15,8 +15,10 @@ public sealed partial class SubtitlePanel : UserControl
     {
         ViewModel = new SubtitlePanelViewModel();
         InitializeComponent();
+        // Settings is another page, so a key saved there takes effect here on the way back.
         Loaded += (_, _) =>
         {
+            ViewModel.RefreshProviderAvailability();
             foreach (var observer in _liveRegionObservers)
                 observer.Attach();
         };

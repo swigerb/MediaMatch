@@ -2068,27 +2068,32 @@ public sealed class ProductionEntrypointTests
             .GetProperty("newPath").GetString().Should()
             .Be(Path.Combine(explicitOutput, "OVERRIDE-Show Result.mkv"));
 
+        var movies = Path.Combine(fixture.Root, "movies");
+        var series = Path.Combine(fixture.Root, "series");
         await fixture.WriteSettingsAsync(new AppSettings
         {
-            OutputFolders = new OutputFolderSettings
+            RenamePatterns = new Core.Configuration.RenameSettings
             {
-                MoviesRoot = Path.Combine(fixture.Root, "movies"),
-                SeriesRoot = Path.Combine(fixture.Root, "series")
-            }
+                MoviePattern = "{n} ({y})",
+                SeriesPattern = "{n}/{s00e00} - {t}"
+            },
+            OutputFolders = new OutputFolderSettings { MoviesRoot = movies, SeriesRoot = series }
         });
-        var mixedRoots = await fixture.RunAsync(
-            "rename",
-            "--path",
-            input,
-            "--dry-run",
-            "--format",
-            "json");
+        var planPath = Path.Combine(fixture.Root, "mixed.json");
+        var saved = await fixture.RunAsync(
+            "rename", "--path", input, "--action", "move", "--save-plan", planPath, "--format", "json");
+        saved.ExitCode.Should().Be(CliExitCodes.Success, saved.StandardOutput + saved.StandardError);
 
-        mixedRoots.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
-        using var mixedDocument = JsonDocument.Parse(mixedRoots.StandardOutput);
-        mixedDocument.RootElement.GetProperty("errors")[0].GetString()
-            .Should().Contain("different output roots")
-            .And.Contain("--output");
+        var applied = await fixture.RunAsync(
+            "rename", "--plan", planPath, "--yes", "--format", "json");
+
+        applied.ExitCode.Should().Be(CliExitCodes.Success, applied.StandardOutput + applied.StandardError);
+        File.Exists(movie).Should().BeFalse();
+        File.Exists(episode).Should().BeFalse();
+        File.Exists(Path.Combine(movies, "Movie Result (2020).mkv")).Should().BeTrue();
+        File.Exists(Path.Combine(movies, "Movie Result (2020).nfo")).Should().BeTrue();
+        File.Exists(Path.Combine(series, "Show Result", "S01E01 - Pilot.mkv")).Should().BeTrue();
+        File.Exists(Path.Combine(series, "Show Result", "S01E01 - Pilot.nfo")).Should().BeTrue();
     }
 
     [Fact]
@@ -2149,6 +2154,37 @@ public sealed class ProductionEntrypointTests
         applied.ExitCode.Should().Be(CliExitCodes.Success, applied.StandardError);
         (await File.ReadAllTextAsync(destination!)).Should().Be("reviewed source");
         File.Exists(movie).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Rename_FileHandlingOptions_OverrideTheSharedSettings()
+    {
+        using var fixture = new CliProcessFixture();
+        await fixture.WriteSettingsAsync(new AppSettings());
+        var incoming = Path.Combine(fixture.Root, "incoming");
+        var output = Path.Combine(fixture.Root, "library");
+        foreach (var name in new[] { "First.Movie.2020", "Second.Movie.2021" })
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(incoming, name)).FullName;
+            await File.WriteAllTextAsync(Path.Combine(folder, name + ".mkv"), name);
+            await File.WriteAllTextAsync(
+                Path.Combine(folder, name + ".nfo"),
+                $"<movie><title>{name[..^5].Replace('.', ' ')}</title><year>{name[^4..]}</year></movie>");
+        }
+
+        var first = await fixture.RunAsync(
+            "rename", "--path", Path.Combine(incoming, "First.Movie.2020"), "--output-root", output,
+            "--pattern", "{n} ({y})", "--companions", "false", "--format", "json");
+        first.ExitCode.Should().Be(CliExitCodes.Success, first.StandardOutput + first.StandardError);
+        File.Exists(Path.Combine(output, "First Movie (2020).mkv")).Should().BeTrue();
+        File.Exists(Path.Combine(output, "First Movie (2020).nfo")).Should().BeFalse();
+
+        var second = await fixture.RunAsync(
+            "rename", "--path", incoming, "--recursive", "--mask", "Second*", "--output-root", output,
+            "--pattern", "{n} ({y})", "--remove-empty-folders", "--format", "json");
+        second.ExitCode.Should().Be(CliExitCodes.Success, second.StandardOutput + second.StandardError);
+        File.Exists(Path.Combine(output, "Second Movie (2021).nfo")).Should().BeTrue();
+        Directory.EnumerateDirectories(incoming).Select(Path.GetFileName).Should().Equal("First.Movie.2020");
     }
 
     [Fact]

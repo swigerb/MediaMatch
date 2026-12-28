@@ -1,11 +1,11 @@
 # Media Match Microsoft Store listing
 
 > [Media Match by MightyB](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) is live
-> at 1.1.2.0. The following listing is for the proposed 1.1.3.0 update, not
+> in the Store. The following listing is for the proposed 1.2.0.0 update, not
 > the current Store version.
 
 The source of truth for the five listings is
-`store-submission/listing-imports/1.1.3/MediaMatch-1.1.3-store-listing/`: one CSV
+`store-submission/listing-imports/1.2.0/MediaMatch-1.2.0-store-listing/`: one CSV
 with `Field,ID,Type (Type),default,en-us,de-de,es-es,fr-fr,ja-jp` columns.
 The listings share ten English UI screenshots under `screenshots/`, each with
 localized captions. In Partner Center add the four new languages, then choose
@@ -26,7 +26,7 @@ claims.
 | Publisher display name | MightyB — confirm against Product identity before the first upload. |
 | Package identity, Store ID, PFN and version | Supplied by the owner as repository variables; see [Submit Media Match to the Microsoft Store](store-submission.md#one-time-setup). Do not infer values. |
 | Short description, description, features, search terms | In the CSV. Plain text, no URLs or HTML. |
-| What's new | The 1.1.3 CSV includes `ReleaseNotes` for the colon naming fix (`Dexter: Resurrection` becomes `Dexter Resurrection`). Confirm it on the installed package before submission. |
+| What's new | The 1.2.0 CSV includes `ReleaseNotes` for the rename cards, the Episodes alignment, multi-episode names, mixed libraries, the new tokens, companion files, available names, the anime fixes and the IMDb index card. Confirm these on the installed package before submission. The screenshots were taken with 1.2.0. |
 | Category | Suggested: Utilities and tools, if available in Partner Center; owner to confirm the exact category and any subcategory. |
 | Languages | English (US), German (Germany), Spanish (Spain), French (France) and Japanese (Japan). Windows selects a supported UI language; English is the fallback. Metadata language is separate. |
 | Windows requirement | Windows 11 x64 or ARM64. The Store manifest declares `Windows.Desktop` minimum `10.0.22000.0`. |
@@ -44,9 +44,9 @@ The ten 1920 × 1080 captures, in listing order, are: Rename review (light),
 Rename review (dark), Test Plan, a destination conflict, a completed batch,
 History revert, the Presets menu, the Filter tool, Settings providers and the
 command console. Two cosmetic quirks of the app are visible and are not edited
-out: the status bar counts include hidden NFO companion rows (for example
-"9 file(s) | 18 matched"), and History labels the mixed TV and movie batch
-"TV series". Re-capture any screenshot whose app text changes before submission.
+out: the status bar's ready count includes NFO companion files (for example
+"9 source files · Ready to Move 18 files"), and History labels the mixed TV and
+movie batch "TV series". Re-capture any screenshot whose app text changes before submission.
 
 ## Restricted capability explanation
 

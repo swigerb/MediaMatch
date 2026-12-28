@@ -1030,7 +1030,10 @@ public sealed class RenamePreviewServiceTests
             {
                 plan.Items.Should().ContainSingle().Which.NewPath.Should().Be(
                     Path.Combine(outputRoot, "Inception (2010).mkv"));
-                plan = RenamePlanDestinationNormalizer.ExpandReviewedUnits(plan, inPlace: true);
+                plan = CompanionPlanBuilder.Expand(
+                    RenamePlanDestinationNormalizer.Normalize(plan, inPlace: true),
+                    includeSubtitles: true,
+                    includeSidecars: true);
                 outputRoot = root;
             }
 

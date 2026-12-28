@@ -7,6 +7,7 @@ using System.Text.Json.Serialization.Metadata;
 using MediaMatch.Core.Observability;
 using MediaMatch.Core.Providers;
 using Microsoft.Extensions.Logging;
+using Polly.Timeout;
 
 namespace MediaMatch.Infrastructure.Http;
 
@@ -34,6 +35,7 @@ public sealed class MediaMatchHttpClient
     private readonly int _rateLimitMax;
     private readonly bool _useInternalTransportPolicies;
     private readonly IProviderFailureDiagnostics? _failureDiagnostics;
+    private readonly IProviderHealthMonitor? _healthMonitor;
     private readonly string _providerName;
     private const int RateLimitWindow = 10;
 
@@ -61,7 +63,8 @@ public sealed class MediaMatchHttpClient
         int rateLimitMax = 38,
         bool useInternalTransportPolicies = true,
         IProviderFailureDiagnostics? failureDiagnostics = null,
-        string providerName = "metadata provider")
+        string providerName = "metadata provider",
+        IProviderHealthMonitor? healthMonitor = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxRetries);
         ArgumentOutOfRangeException.ThrowIfLessThan(rateLimitMax, 1);
@@ -71,6 +74,7 @@ public sealed class MediaMatchHttpClient
         _rateLimitMax = rateLimitMax;
         _useInternalTransportPolicies = useInternalTransportPolicies;
         _failureDiagnostics = failureDiagnostics;
+        _healthMonitor = healthMonitor;
         _providerName = string.IsNullOrWhiteSpace(providerName)
             ? "metadata provider"
             : providerName;
@@ -266,6 +270,8 @@ public sealed class MediaMatchHttpClient
         throwOnRateLimit: throwOnRateLimit);
     }
 
+    // A timeout is a provider failure, not a cancellation: callers catch HttpRequestException and
+    // continue with the next provider, while only the caller's own token cancels the operation.
     private async Task<T?> SendAsync<T>(
         string url,
         Func<HttpRequestMessage> createRequest,
@@ -276,8 +282,41 @@ public sealed class MediaMatchHttpClient
     {
         using var deadline = new CancellationTokenSource(_operationTimeout, _timeProvider);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
-        var token = cancellation.Token;
+        try
+        {
+            return await SendCoreAsync(
+                    url, createRequest, readResponse, cancellation.Token, beforeAttempt, throwOnRateLimit)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (
+            !ct.IsCancellationRequested &&
+            (ex is TimeoutRejectedException or OperationCanceledException { InnerException: TimeoutException } ||
+             ex is OperationCanceledException && deadline.IsCancellationRequested))
+        {
+            _logger.LogWarning(
+                "{Provider} did not respond in time to {Url}",
+                _providerName,
+                SensitiveDataRedactor.RedactUrl(url));
+            RecordUnavailableFailure(statusCode: null);
+            RecordHealth(new ProviderHealth(true, TimedOut: true));
+            var message = $"{_providerName} did not respond in time.";
+            throw new HttpRequestException(message, new TimeoutException(message));
+        }
+        catch (JsonException)
+        {
+            RecordHealth(new ProviderHealth(true));
+            throw;
+        }
+    }
 
+    private async Task<T?> SendCoreAsync<T>(
+        string url,
+        Func<HttpRequestMessage> createRequest,
+        Func<HttpContent, CancellationToken, Task<T?>> readResponse,
+        CancellationToken token,
+        Func<CancellationToken, Task>? beforeAttempt,
+        bool throwOnRateLimit)
+    {
         for (var attempt = 0; ; attempt++)
         {
             token.ThrowIfCancellationRequested();
@@ -312,12 +351,15 @@ public sealed class MediaMatchHttpClient
                     if (throwOnRateLimit)
                         response.EnsureSuccessStatusCode();
                     RecordUnavailableFailure(HttpStatusCode.TooManyRequests);
+                    RecordHealth(new ProviderHealth(true, StatusCode: HttpStatusCode.TooManyRequests));
                     return default;
                 }
                 else
                 {
                     response.EnsureSuccessStatusCode();
-                    return await readResponse(response.Content, token).ConfigureAwait(false);
+                    var result = await readResponse(response.Content, token).ConfigureAwait(false);
+                    RecordHealth(ProviderHealth.Healthy);
+                    return result;
                 }
             }
             catch (HttpRequestException ex) when (attempt < _maxRetries && IsTransient(ex))
@@ -334,6 +376,10 @@ public sealed class MediaMatchHttpClient
             catch (HttpRequestException ex)
             {
                 RecordUnavailableFailure(ex.StatusCode);
+                // An answer that says "no such title" proves that the provider works.
+                RecordHealth(ex.StatusCode == HttpStatusCode.NotFound
+                    ? ProviderHealth.Healthy
+                    : new ProviderHealth(true, StatusCode: ex.StatusCode));
                 throw SensitiveDataRedactor.RedactException(ex);
             }
             await Task.Delay(delay, _timeProvider, token).ConfigureAwait(false);
@@ -384,6 +430,8 @@ public sealed class MediaMatchHttpClient
 
     private void RecordUnavailableFailure(HttpStatusCode? statusCode) =>
         _failureDiagnostics?.RecordUnavailable(_providerName, statusCode);
+
+    private void RecordHealth(ProviderHealth health) => _healthMonitor?.Record(_providerName, health);
 
     private async Task EnforceRateLimitAsync(CancellationToken ct)
     {

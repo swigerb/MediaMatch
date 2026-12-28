@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MediaMatch.App.Services;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
@@ -127,7 +128,7 @@ public partial class MediaInfoInspectorViewModel : ViewModelBase
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to load media info for {File}", filePath);
-            ErrorMessage = UiText.Format("PanelErrorDetail", ex.Message);
+            ErrorMessage = UiText.Format("PanelErrorDetail", FailureText.Describe(ex));
         }
         finally
         {

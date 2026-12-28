@@ -446,7 +446,7 @@ public sealed class CompanionFileWorkflowE2ETests : IDisposable
                 ? StringComparison.OrdinalIgnoreCase
                 : StringComparison.Ordinal);
 
-    private sealed class FailingMoveFileSystem(
+    internal sealed class FailingMoveFileSystem(
         PhysicalFileSystem inner,
         string failedDestination) : IFileSystem
     {

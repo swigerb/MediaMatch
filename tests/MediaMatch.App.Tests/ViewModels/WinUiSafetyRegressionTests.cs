@@ -96,8 +96,9 @@ public sealed class WinUiSafetyRegressionTests
         settings["Margin"].Should().Be("0");
         settings["MinHeight"].Should().Be("0");
         settings["HorizontalContentAlignment"].Should().Be("Stretch");
-        ((string?)row.Attribute("BorderThickness")).Should().Be("0,0,0,1");
-        ((string?)row.Attribute("BorderBrush")).Should().Be("{ThemeResource ControlStrongStrokeColorDefaultBrush}");
+        ((string?)row.Attribute("BorderThickness")).Should().Be("1");
+        ((string?)row.Attribute("BorderBrush")).Should().Be("{ThemeResource CardStrokeColorDefaultBrush}");
+        ((string?)row.Attribute("CornerRadius")).Should().Be("{ThemeResource OverlayCornerRadius}");
         ((string?)row.Attribute("Background")).Should().Be("{ThemeResource CardBackgroundFillColorDefaultBrush}");
         var inclusion = source.Descendants().Single(element => element.Name.LocalName == "CheckBox");
         ((int?)inclusion.Attribute("MinWidth")).Should().Be(32);
@@ -105,18 +106,25 @@ public sealed class WinUiSafetyRegressionTests
         ((int?)inclusion.Attribute("Grid.RowSpan")).Should().Be(2);
         proposal.Descendants().Where(element => element.Name.LocalName == "Button")
             .Select(element => ((int?)element.Attribute("Width"), (int?)element.Attribute("Height")))
-            .Should().HaveCount(3).And.OnlyContain(size => size.Item1 == 32 && size.Item2 == 32);
+            .Should().HaveCount(4).And.OnlyContain(size => size.Item1 == 32 && size.Item2 == 32);
 
         // MinHeight alone missed the measured 88 px pitch: both cards added vertical padding.
-        const double standardContent = 20 + 16; // Body + caption, taller than one 32 DIP input.
-        var chrome = Vertical(row, "Padding") + Vertical(row, "BorderThickness");
-        var sourceHeight = standardContent + Vertical(source, "Padding");
-        var proposalHeight = standardContent + Vertical(proposal, "Padding");
-        var wide = Math.Max((double)row.Attribute("MinHeight")!, chrome + Math.Max(sourceHeight, proposalHeight));
-        var stacked = chrome + sourceHeight + proposalHeight;
+        const double sourceContent = 20 + 16; // Body + caption, taller than one 32 DIP input.
+        const double proposalContent = 20 + 18; // The operation pill's outline adds 2 DIP to the caption.
+        var artwork = Named("PairedArtwork");
+        ((int?)artwork.Attribute("Width"), (int?)artwork.Attribute("Height")).Should().Be((32, 46));
+        ((string?)artwork.Attribute("Margin")).Should().Be(
+            "{x:Bind local:HomePage.ArtworkMargin(ReviewLayout.IsWide), Mode=OneWay}");
+        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should().Contain("new(8, isWide ? 4 : 31, 0, 2);");
+        var chrome = Vertical(row, "Margin") + Vertical(row, "BorderThickness");
+        var sourceHeight = sourceContent + Vertical(source, "Padding");
+        var proposalHeight = proposalContent + Vertical(proposal, "Padding");
+        var wide = Math.Max((double)row.Attribute("MinHeight")!,
+            chrome + Math.Max(4 + 46 + 2, Math.Max(sourceHeight, proposalHeight)));
+        var stacked = chrome + Math.Max(31 + 46 + 2, sourceHeight + proposalHeight);
         wide.Should().BeLessThanOrEqualTo(HomePageLayoutMetrics.CompactReviewRowHeight);
         (8 * Math.Ceiling(wide * 1.5)).Should().BeLessThanOrEqualTo(703);
-        var warning = Math.Max(wide, chrome + proposalHeight + 16);
+        var warning = Math.Max(wide, chrome + proposalHeight + 16); // The artwork absorbs most of this line.
         (7 * Math.Ceiling(wide * 1.5) + Math.Ceiling(warning * 1.5)).Should().BeLessThanOrEqualTo(703,
             "a single-line warning should fit alongside seven clean pairs without clipping");
         (3 * Math.Ceiling(stacked * 1.5)).Should().BeLessThanOrEqualTo(
@@ -614,22 +622,29 @@ public sealed class WinUiSafetyRegressionTests
             .Where(element => element.Name.LocalName is not ("Grid.ColumnDefinitions" or "Grid.RowDefinitions"))
             .ToList();
 
-        conflictButtons.Should().HaveCount(5).And.OnlyContain(element => element.Name.LocalName == "Button");
         conflictButtons.Select(element => (
+                element.Name.LocalName,
                 (string?)element.Attribute("AutomationProperties.AutomationId"),
                 (string?)element.Attribute("Content"),
                 (string?)element.Attribute("Click"),
-                (string?)element.Attribute("Command")))
+                (string?)element.Attribute("AutomationProperties.Name")))
             .Should().Equal(
-                ("EditConflictFileNameButton", "Edit filename", "EditDestinationFileName_Click", null),
-                ("ChooseConflictFolderButton", "Choose folder", "ChooseDestinationFolder_Click", null),
-                ("AutoNumberConflictButton", "Auto-number", "AutoNumberReviewedUnit_Click", null),
-                ("ReplaceConflictButton", "Replace", "ReplaceReviewedUnit_Click", null),
-                ("SkipConflictButton", "Skip", "SkipReviewedUnit_Click", null));
-        conflictButtons.Select(button => (string?)button.Attribute("AutomationProperties.Name"))
-            .Should().Equal("Edit filename for this destination", "Choose folder for this destination",
-                "Auto-number this conflicted unit", "Replace reviewed existing file after confirmation",
-                "Skip this reviewed file and companions");
+                ("Button", "EditConflictFileNameButton", "Edit filename", "EditDestinationFileName_Click", "Edit filename for this destination"),
+                ("Button", "SkipConflictButton", "Skip", "SkipReviewedUnit_Click", "Skip this reviewed file and companions"),
+                ("DropDownButton", "ResolveConflictButton", "Resolve", null, "Resolve: more ways to resolve this conflict"));
+        conflictButtons[2].Descendants().Where(element => element.Name.LocalName == "MenuFlyoutItem")
+            .Select(element => (
+                (string?)element.Attribute("AutomationProperties.AutomationId"),
+                (string?)element.Attribute("Text"),
+                (string?)element.Attribute("Click"),
+                (string?)element.Attribute("Tag"),
+                (string?)element.Attribute("AutomationProperties.HelpText")))
+            .Should().Equal(
+                ("ChooseConflictFolderButton", "Choose folder", "ChooseDestinationFolder_Click", "{x:Bind Key, Mode=OneWay}", "Choose folder for this destination"),
+                ("AutoNumberConflictButton", "Auto-number", "AutoNumberReviewedUnit_Click", "{x:Bind Key, Mode=OneWay}", "Auto-number this conflicted unit"),
+                ("ReplaceConflictButton", "Replace", "ReplaceReviewedUnit_Click", "{x:Bind Key, Mode=OneWay}", "Replace reviewed existing file after confirmation"));
+        ((string?)conflictButtons[2].Attribute("AutomationProperties.HelpText")).Should().Be(
+            "{x:Bind PreviewWarning, Mode=OneWay}", "the compact reason's full path must stay reachable by keyboard");
         conflictButtons.Should().OnlyContain(element =>
             (int?)element.Attribute("MinHeight") >= 32 &&
             element.Attribute("Width") == null &&
@@ -693,7 +708,7 @@ public sealed class WinUiSafetyRegressionTests
             "{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
         ((int?)actions.Attribute("MaxWidth") ?? int.MaxValue).Should().BeGreaterThanOrEqualTo(400);
         ((int?)actions.Attribute("Grid.Column") ?? 0).Should().Be(0);
-        ((int?)actions.Attribute("Grid.ColumnSpan")).Should().Be(3).And.Be(
+        ((int?)actions.Attribute("Grid.ColumnSpan")).Should().Be(2).And.Be(
             pair.Element(ns + "Grid.ColumnDefinitions")!.Elements().Count());
         ((int?)actions.Attribute("Grid.Row")).Should().Be(2, "actions must also clear the stacked destination");
         pair.Element(ns + "Grid.RowDefinitions")!.Elements()
@@ -702,19 +717,15 @@ public sealed class WinUiSafetyRegressionTests
         actions.Element(ns + "Grid.ColumnDefinitions")!.Elements()
             .Select(column => (string?)column.Attribute("Width"))
             .Should().Equal(["*", "*", "*"], "each action needs a bounded share, including Skip");
-        actions.Element(ns + "Grid.RowDefinitions")!.Elements()
-            .Select(row => (string?)row.Attribute("Height")).Should().Equal("Auto", "Auto");
-        var buttons = actions.Elements(ns + "Button").ToList();
-        buttons.Select(button => (
-                (int?)button.Attribute("Grid.Row") ?? 0,
-                (int?)button.Attribute("Grid.Column") ?? 0))
-            .Should().Equal((0, 0), (0, 1), (0, 2), (1, 0), (1, 1));
+        var buttons = actions.Elements().Where(element => element.Name.LocalName.EndsWith("Button")).ToList();
+        buttons.Select(button => (int?)button.Attribute("Grid.Column") ?? 0).Should().Equal(0, 1, 2);
         buttons.Should().OnlyContain(button =>
             button.Attribute("TabIndex") == null && button.Attribute("IsTabStop") == null &&
-            button.Attribute("Visibility") == null,
-            "all five actions must appear in keyboard order when the conflict group is visible");
-        buttons.Select(button => (string?)button.Attribute("IsEnabled")).Should().Equal(
-            null, null, "{x:Bind CanAutoNumberConflict, Mode=OneWay}", "{x:Bind CanReplaceConflict, Mode=OneWay}", null);
+            button.Attribute("Visibility") == null && button.Attribute("IsEnabled") == null,
+            "every action must appear in keyboard order when the conflict group is visible");
+        buttons[2].Descendants().Where(element => element.Name.LocalName == "MenuFlyoutItem")
+            .Select(item => (string?)item.Attribute("IsEnabled")).Should().Equal(
+                null, "{x:Bind CanAutoNumberConflict, Mode=OneWay}", "{x:Bind CanReplaceConflict, Mode=OneWay}");
     }
 
     [Fact]
@@ -724,7 +735,8 @@ public sealed class WinUiSafetyRegressionTests
         var ns = document.Root!.Name.Namespace;
         var x = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
         var actions = GetConflictActions(document);
-        actions.Elements(ns + "Button").Should().HaveCount(5).And.OnlyContain(button =>
+        var buttons = actions.Elements().Where(element => element.Name.LocalName.EndsWith("Button")).ToList();
+        buttons.Should().HaveCount(3).And.OnlyContain(button =>
             (string?)button.Attribute("Style") == "{StaticResource ConflictActionButtonStyle}" &&
             !string.IsNullOrWhiteSpace((string?)button.Attribute("ToolTipService.ToolTip")));
 
@@ -735,7 +747,7 @@ public sealed class WinUiSafetyRegressionTests
             .Descendants(ns + "TextBlock").Single();
         ((string?)label.Attribute("Text")).Should().Be("{Binding}", "the label must display the button's Content");
         ((string?)label.Attribute("TextWrapping")).Should().Be("Wrap", "even long individual words must fit");
-        actions.Elements(ns + "Button").Append(actions).Append(label).Attributes()
+        buttons.Append(actions).Append(label).Attributes()
             .Select(attribute => attribute.Name.LocalName)
             .Concat(setters.Select(setter => (string)setter.Attribute("Property")!))
             .Should().NotIntersectWith(
@@ -745,7 +757,7 @@ public sealed class WinUiSafetyRegressionTests
 
     private static XElement GetConflictActions(XDocument document) =>
         document.Descendants().Single(element =>
-            (string?)element.Attribute("AutomationProperties.AutomationId") == "AutoNumberConflictButton").Parent!;
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "ResolveConflictButton").Parent!;
 
     [Fact]
     public void HomePage_DatasourceIsRadioSelectorAndReviewActionsHaveStableIds()
@@ -891,7 +903,7 @@ public sealed class WinUiSafetyRegressionTests
             "ViewModel.HasCompletedBatch");
         xaml.Should().Contain("Command=\"{x:Bind ViewModel.UndoLastCommand}\"");
         xaml.Should().NotContain("Label=\"Undo last apply\"");
-        xaml.Should().Contain("{StaticResource CompletedStatusBadgeStyle}");
+        xaml.Should().Contain("{StaticResource ReviewStatusBadgeStyle}");
         xaml.Should().Contain("{ThemeResource SystemFillColorSuccessBackgroundBrush}");
         xaml.Should().Contain("{x:Bind DisplayDestinationFileName, Mode=OneWay}");
         xaml.Should().Contain("{x:Bind CurrentFileName, Mode=OneWay}");
@@ -1314,6 +1326,23 @@ public sealed class WinUiSafetyRegressionTests
         console.Should().Contain("image.ImageFailed")
             .And.NotContain("MinWidth = 440");
         xaml.Should().NotContain("TextTrimming=\"CharacterEllipsis\"");
+    }
+
+    [Fact]
+    public void MatchSelection_LargeText_WrapsCardsAndUsesOneScroller()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/MatchSelectionDialog.xaml"));
+        var list = document.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "MatchSuggestionsList");
+        list.Attribute("MaxHeight").Should().BeNull("a 200% card is taller than any fixed nested viewport");
+        ((string?)list.Attribute("ScrollViewer.VerticalScrollMode")).Should().Be("Disabled");
+        list.Descendants().Where(element =>
+                element.Name.LocalName == "TextBlock" && (string?)element.Attribute("Text") != "{x:Bind ConfidenceText, Mode=OneTime}")
+            .Should().OnlyContain(text => (string?)text.Attribute("TextWrapping") == "Wrap");
+        document.Descendants().Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") == "ApplySeriesChoiceToBatch")
+            .Descendants().Single(element => element.Name.LocalName == "TextBlock")
+            .Attribute("TextWrapping")!.Value.Should().Be("Wrap");
     }
 
     [Fact]
@@ -1866,8 +1895,8 @@ public sealed class WinUiSafetyRegressionTests
             "899 DIP is compact and 900 DIP is the wide transition");
 
         narrow.ToString().Should().NotContain(".MinHeight");
-        AssertLayout("PairedReviewHeader", "PairedSourceHeading", "PairedProposalHeading", "PairedHeaderArrow");
-        AssertLayout("PairedReviewRow", "PairedSourceCard", "PairedReviewCard", "PairedArrow");
+        AssertLayout("PairedReviewHeader", "PairedSourceHeading", "PairedProposalHeading");
+        AssertLayout("PairedReviewRow", "PairedSourceCard", "PairedReviewCard");
 
         var reviewList = document.Descendants()
             .Single(element =>
@@ -1898,28 +1927,24 @@ public sealed class WinUiSafetyRegressionTests
             .Should().HaveCountGreaterThanOrEqualTo(2)
             .And.OnlyContain(element => (string?)element.Attribute("MinHeight") == "32");
 
-        void AssertLayout(string gridName, string sourceName, string proposalName, string arrowName)
+        void AssertLayout(string gridName, string sourceName, string proposalName)
         {
             XElement Named(string name) => document.Descendants().Single(element =>
                 (string?)element.Attribute(xamlNamespace + "Name") == name);
             var grid = Named(gridName);
             grid.Descendants(presentationNamespace + "AdaptiveTrigger").Should().BeEmpty();
             grid.Element(presentationNamespace + "Grid.ColumnDefinitions")!.Elements()
-                .Select(column => (string?)column.Attribute("Width")).Should().Equal("*", "Auto", "*");
+                .Select(column => (string?)column.Attribute("Width")).Should().Equal("*", "*");
             grid.Element(presentationNamespace + "Grid.RowDefinitions")!.Elements().Take(2)
                 .Select(row => (string?)row.Attribute("Height")).Should().Equal("Auto", "Auto");
             var source = Named(sourceName);
             var proposal = Named(proposalName);
-            var arrow = Named(arrowName);
-            new[] { source, proposal, arrow }.Should().OnlyContain(element => element.Parent == grid);
+            new[] { source, proposal }.Should().OnlyContain(element => element.Parent == grid);
             ((string?)source.Attribute("Grid.ColumnSpan")).Should().Be("{x:Bind ReviewLayout.CardSpan, Mode=OneWay}");
             ((string?)proposal.Attribute("Grid.ColumnSpan")).Should().Be("{x:Bind ReviewLayout.CardSpan, Mode=OneWay}");
             ((string?)proposal.Attribute("Grid.Column")).Should().Be("{x:Bind ReviewLayout.ProposalColumn, Mode=OneWay}");
             ((string?)proposal.Attribute("Grid.Row")).Should().Be("{x:Bind ReviewLayout.ProposalRow, Mode=OneWay}");
-            ((string?)proposal.Attribute("Margin")).Should().Be("{x:Bind local:HomePage.ProposalIndent(ReviewLayout.IsWide), Mode=OneWay}");
-            ((string?)arrow.Attribute("Grid.Column")).Should().Be("1");
-            ((string?)arrow.Attribute("Visibility")).Should().Be(
-                "{x:Bind ReviewLayout.IsWide, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+            ((string?)proposal.Attribute("Margin")).Should().Be("40,0,0,0", "the artwork, or the checkbox above it, fills the indent");
         }
     }
 
@@ -2238,7 +2263,7 @@ public sealed class WinUiSafetyRegressionTests
         {
             layout.UpdateWidth(width);
             (layout.IsWide, layout.CardSpan, layout.ProposalColumn, layout.ProposalRow).Should().Be(
-                width >= 760 ? (true, 1, 2, 0) : (false, 3, 0, 1), $"window width {width} DIP");
+                width >= 760 ? (true, 1, 1, 0) : (false, 2, 0, 1), $"window width {width} DIP");
         }
         pair.Descendants()
             .Should().Contain(element =>
@@ -2839,6 +2864,11 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)heading.Parent!.Attribute("MaxWidth")).Should().Be("1000");
         ((string?)heading.Parent.Attribute("HorizontalAlignment")).Should()
             .Be("Stretch");
+        settings.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "SettingsScrollViewer")
+            .Elements().Should().ContainSingle()
+            .Which.Name.LocalName.Should().Be(
+                "Grid", "a ScrollViewer misplaces a stretched child whose MaxWidth is below its own width");
 
         var history = XDocument.Parse(Read(
             "src/MediaMatch.App/Pages/HistoryPage.xaml"));
@@ -2852,8 +2882,8 @@ public sealed class WinUiSafetyRegressionTests
             .Elements()
             .ToList();
         historyColumns.Select(column => (string?)column.Attribute("Width"))
-            .Should().Equal(["*", "Auto", "*"], "long operation labels must not squeeze out the folder");
-        directory.Parent.Elements().Single(element => (string?)element.Attribute("Grid.Column") == "2")
+            .Should().Equal(["*", "*"], "long operation labels must not squeeze out the folder");
+        directory.Parent.Elements().Single(element => (string?)element.Attribute("Grid.Column") == "1")
             .Attribute("TextWrapping")!.Value.Should().Be("Wrap");
 
         var filter = XDocument.Parse(Read(
@@ -2937,7 +2967,7 @@ public sealed class WinUiSafetyRegressionTests
         var row = document.Descendants()
             .Single(element =>
                 (string?)element.Attribute(xamlNamespace + "Name") == "PairedReviewRow");
-        foreach (var binding in new[] { "CurrentFileName", "DisplayDestinationFileName", "PreviewWarning", "PreviewNote" })
+        foreach (var binding in new[] { "CurrentFileName", "DisplayDestinationFileName", "CompactPreviewWarning", "PreviewNote" })
         {
             var text = row.Descendants().Single(element =>
                 element.Name.LocalName == "TextBlock" &&
@@ -2959,9 +2989,9 @@ public sealed class WinUiSafetyRegressionTests
             (string?)element.Attribute(xamlNamespace + "Name") == "DestinationFileNameText");
         ((string?)destinationName.Attribute("ToolTipService.ToolTip")).Should().Be("{x:Bind PreviewDestination, Mode=OneWay}");
         ((string?)destinationName.Attribute("AutomationProperties.Name")).Should().Be("{x:Bind DestinationAutomationName, Mode=OneWay}");
-        row.Descendants().Single(element => (string?)element.Attribute("Text") == "{x:Bind PreviewWarning, Mode=OneWay}")
+        row.Descendants().Single(element => (string?)element.Attribute("Text") == "{x:Bind CompactPreviewWarning, Mode=OneWay}")
             .Attribute("Visibility")!.Value.Should().Be("{x:Bind HasPreviewWarning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
-        ((string?)row.Descendants().Single(element => (string?)element.Attribute("Text") == "{x:Bind PreviewWarning, Mode=OneWay}")
+        ((string?)row.Descendants().Single(element => (string?)element.Attribute("Text") == "{x:Bind CompactPreviewWarning, Mode=OneWay}")
             .Attribute("Foreground")).Should().Be("{ThemeResource SystemFillColorCriticalBrush}", "blocking errors keep the error style");
         var notePanel = row.Descendants().Single(element =>
             (string?)element.Attribute(xamlNamespace + "Name") == "PreviewNotePanel");
@@ -2976,17 +3006,31 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)noteText.Attribute("Foreground")).Should().Be("{ThemeResource TextFillColorSecondaryBrush}");
         notePanel.Descendants().Should().NotContain(element =>
             ((string?)element.Attribute("Foreground") ?? string.Empty).Contains("Critical"));
-        row.Descendants().Single(element => (string?)element.Attribute("Text") == "{x:Bind ReviewStatusLabel, Mode=OneWay}" &&
-                element.Attribute("Visibility") is not null)
-            .Attribute("Visibility")!.Value.Should().Be("{x:Bind ShowReviewStatusLabel, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
-        var appliedBadge = row.Descendants().Single(element =>
-            (string?)element.Attribute("Style") == "{StaticResource CompletedStatusBadgeStyle}");
-        appliedBadge.Elements().Single().Attribute("Text")!.Value.Should().Be("{x:Bind ReviewStatusLabel, Mode=OneWay}");
+        foreach (var attribute in new[] { "ToolTipService.ToolTip", "AutomationProperties.Name" })
+            ((string?)row.Descendants().Single(element =>
+                    (string?)element.Attribute("Text") == "{x:Bind CompactPreviewWarning, Mode=OneWay}")
+                .Attribute(attribute)).Should().Be("{x:Bind PreviewWarning, Mode=OneWay}", "the full path stays available");
+        var badge = row.Descendants().Single(element =>
+            (string?)element.Attribute(xamlNamespace + "Name") == "ReviewStatusBadge");
+        badge.Attribute("Visibility").Should().BeNull("every state needs text and an icon, not only a color");
+        ((string?)badge.Attribute("Tag")).Should().Be("{x:Bind ReviewStateGlyph, Mode=OneWay}");
+        badge.Elements().Single().Attribute("Text")!.Value.Should().Be("{x:Bind ReviewStatusLabel, Mode=OneWay}");
+        var rail = row.Elements().Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "PairedReviewRail");
+        new[] { badge, rail }.Should().OnlyContain(element =>
+            (string?)element.Attribute("Tone") == "{x:Bind ReviewTone, Mode=OneWay}");
+        foreach (var key in new[] { "ReviewRailStyle", "ReviewStatusBadgeStyle" })
+            document.Descendants().Single(element => (string?)element.Attribute(xamlNamespace + "Key") == key)
+                .Descendants().Where(element => element.Name.LocalName == "VisualState")
+                .Select(element => (string?)element.Attribute(xamlNamespace + "Name"))
+                .Should().BeEquivalentTo(Enum.GetNames<ProviderStatusTone>(), "a missing state would keep the previous row's color");
+        row.Descendants().Where(element => (string?)element.Attribute("Glyph") == "\uE72A")
+            .Should().ContainSingle("only the operation pill may show a direction")
+            .Which.Ancestors().Should().Contain(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "OperationPill");
         row.Parent!.Name.LocalName.Should().Be("DataTemplate", "keyboard invocation looks at ContentTemplateRoot.ContextFlyout");
         var flyout = row.Element(row.Name.Namespace + "Grid.ContextFlyout");
         flyout.Should().NotBeNull();
-        var menuItems = row.Descendants().Where(element => element.Name.LocalName == "MenuFlyoutItem").ToArray();
-        menuItems.Should().OnlyContain(item => item.Ancestors().Contains(flyout!));
+        var menuItems = flyout!.Descendants().Where(element => element.Name.LocalName == "MenuFlyoutItem").ToArray();
         menuItems.Select(element => (string?)element.Attribute("AutomationProperties.AutomationId"))
             .Should().Equal(
                 "EditMatchRowMenuItem",
@@ -4258,7 +4302,7 @@ public sealed class WinUiSafetyRegressionTests
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
 
-        liveRegions.Should().HaveCount(32);
+        liveRegions.Should().HaveCount(33);
         liveRegions.Select(region =>
                 (string?)region.Attribute(xamlNamespace + "Name"))
             .Should().OnlyContain(name => name != null,
@@ -4624,8 +4668,6 @@ public sealed class WinUiSafetyRegressionTests
                 "decorative artwork fallback with adjacent title and metadata",
             ["MediaMatch.App/Pages/HomePage.xaml|Name=EmptyStateIcon"] =
                 "decorative empty-state icon with adjacent secondary text",
-            ["MediaMatch.App/Pages/HistoryPage.xaml|Text=·"] =
-                "decorative separator, not informational content",
             ["MediaMatch.App.Linux/Dialogs/MatchSelectionDialog.xaml|Glyph=\uE8B9"] =
                 "decorative artwork fallback with adjacent title and metadata",
             ["MediaMatch.App.macOS/Dialogs/MatchSelectionDialog.xaml|Glyph=\uE8B9"] =

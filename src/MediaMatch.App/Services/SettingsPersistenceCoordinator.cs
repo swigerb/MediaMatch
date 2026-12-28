@@ -7,7 +7,8 @@ public enum SettingsPersistenceScope
 {
     Appearance,
     Patterns,
-    OutputFolders
+    OutputFolders,
+    FileHandling
 }
 
 /// <summary>Coordinates preference saves across transient Settings page instances.</summary>
@@ -31,7 +32,7 @@ public sealed class SettingsPersistenceCoordinator
         ArgumentNullException.ThrowIfNull(delayAsync);
         _delayAsync = delayAsync;
         _logger = logger ?? NullLogger<SettingsPersistenceCoordinator>.Instance;
-        _scopes = Enumerable.Range(0, 3)
+        _scopes = Enumerable.Range(0, Enum.GetValues<SettingsPersistenceScope>().Length)
             .Select(_ => new ScopeState())
             .ToArray();
     }

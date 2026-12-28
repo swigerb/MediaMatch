@@ -123,6 +123,12 @@
   <data name="ConfigAdjustedFieldAudioChannelFormat" xml:space="preserve">
     <value>Audio channel format</value>
   </data>
+  <data name="ConfigAdjustedFieldAudioChannels" xml:space="preserve">
+    <value>Audio channels</value>
+  </data>
+  <data name="ConfigAdjustedFieldAudioCodec" xml:space="preserve">
+    <value>Audio codec</value>
+  </data>
   <data name="ConfigAdjustedFieldCastMemberName" xml:space="preserve">
     <value>Cast member name</value>
   </data>
@@ -137,6 +143,9 @@
   </data>
   <data name="ConfigAdjustedFieldDolbyVisionFlag" xml:space="preserve">
     <value>Dolby Vision flag</value>
+  </data>
+  <data name="ConfigAdjustedFieldEdition" xml:space="preserve">
+    <value>Edition</value>
   </data>
   <data name="ConfigAdjustedFieldEpisodeAirDate" xml:space="preserve">
     <value>Episode air date</value>
@@ -192,6 +201,12 @@
   <data name="ConfigAdjustedFieldTMDbID" xml:space="preserve">
     <value>TMDb ID</value>
   </data>
+  <data name="ConfigAdjustedFieldTVDBID" xml:space="preserve">
+    <value>TVDB ID</value>
+  </data>
+  <data name="ConfigAdjustedFieldTVmazeID" xml:space="preserve">
+    <value>TVmaze ID</value>
+  </data>
   <data name="ConfigAdjustedFieldTrackArtist" xml:space="preserve">
     <value>Track artist</value>
   </data>
@@ -203,6 +218,12 @@
   </data>
   <data name="ConfigAdjustedFieldVideoBitDepth" xml:space="preserve">
     <value>Video bit depth</value>
+  </data>
+  <data name="ConfigAdjustedFieldVideoCodec" xml:space="preserve">
+    <value>Video codec</value>
+  </data>
+  <data name="ConfigAdjustedFieldVideoFormat" xml:space="preserve">
+    <value>Video format</value>
   </data>
   <data name="ConfigAdjustedFieldVideoResolution" xml:space="preserve">
     <value>Video resolution</value>
@@ -227,6 +248,9 @@
   </data>
   <data name="ConfigAnime" xml:space="preserve">
     <value>Anime</value>
+  </data>
+  <data name="ConfigAnimeMatching" xml:space="preserve">
+    <value>Anime matching</value>
   </data>
   <data name="ConfigAnimePattern" xml:space="preserve">
     <value>Anime pattern</value>
@@ -447,6 +471,12 @@
   <data name="ConfigFileGone" xml:space="preserve">
     <value>The loaded file is no longer available. Choose it again or use synthetic samples.</value>
   </data>
+  <data name="ConfigFileHandlingFailed" xml:space="preserve">
+    <value>This change couldn't be saved. The previous setting stays active.</value>
+  </data>
+  <data name="ConfigFileHandlingSaved" xml:space="preserve">
+    <value>File handling saved.</value>
+  </data>
   <data name="ConfigFileNotPreviewed" xml:space="preserve">
     <value>The loaded file could not be previewed.</value>
   </data>
@@ -501,14 +531,32 @@
   <data name="ConfigIndexAccessFailed" xml:space="preserve">
     <value>The local IMDb index could not be accessed. Close other MediaMatch windows, check access, and try Repair / Re-download.</value>
   </data>
-  <data name="ConfigIndexCancelled" xml:space="preserve">
-    <value>Index update cancelled. The previous index was preserved.</value>
+  <data name="ConfigIndexCancelPromptInstalled" xml:space="preserve">
+    <value>Stop this update? The index that is already installed stays as it is.</value>
+  </data>
+  <data name="ConfigIndexCancelPromptMissing" xml:space="preserve">
+    <value>Stop this download? No index is installed yet, so nothing will be available for offline lookups.</value>
+  </data>
+  <data name="ConfigIndexCancelledInstalled" xml:space="preserve">
+    <value>Cancelled. {0}</value>
+  </data>
+  <data name="ConfigIndexCancelledMissing" xml:space="preserve">
+    <value>Cancelled. No index is installed.</value>
+  </data>
+  <data name="ConfigIndexCancelling" xml:space="preserve">
+    <value>Cancelling…</value>
   </data>
   <data name="ConfigIndexDamaged" xml:space="preserve">
     <value>The local IMDb index is damaged or uses an unsupported format. Choose Repair / Re-download to replace it, or remove the corrupt index first.</value>
   </data>
   <data name="ConfigIndexDownload" xml:space="preserve">
     <value>Download / Update Index</value>
+  </data>
+  <data name="ConfigIndexPhaseDownloading" xml:space="preserve">
+    <value>Downloading…</value>
+  </data>
+  <data name="ConfigIndexPhaseIndexing" xml:space="preserve">
+    <value>Indexing…</value>
   </data>
   <data name="ConfigIndexPreparing" xml:space="preserve">
     <value>Preparing index download...</value>
@@ -533,6 +581,9 @@
   </data>
   <data name="ConfigIndexUpdateFailed" xml:space="preserve">
     <value>The local IMDb index could not be updated. Check your connection and choose Repair / Re-download to try again. The previous index was preserved.</value>
+  </data>
+  <data name="ConfigIndexUpdateFailedMissing" xml:space="preserve">
+    <value>The local IMDb index could not be downloaded. Check your connection and choose Repair / Re-download to try again. No index is installed.</value>
   </data>
   <data name="ConfigIndexing" xml:space="preserve">
     <value>Indexing titles...</value>
@@ -560,6 +611,9 @@
   </data>
   <data name="ConfigInvalidKey" xml:space="preserve">
     <value>Invalid key</value>
+  </data>
+  <data name="ConfigInvalidKeyNotSaved" xml:space="preserve">
+    <value>Invalid key · not saved</value>
   </data>
   <data name="ConfigInvalidPath" xml:space="preserve">
     <value>Destination path is invalid: {0}</value>
@@ -753,6 +807,15 @@
   <data name="ConfigLocalIndex" xml:space="preserve">
     <value>Local IMDb Index</value>
   </data>
+  <data name="ConfigLookupFailed" xml:space="preserve">
+    <value>Last lookup failed</value>
+  </data>
+  <data name="ConfigLookupFailedHttp" xml:space="preserve">
+    <value>Last lookup failed (HTTP {0})</value>
+  </data>
+  <data name="ConfigLookupTimedOut" xml:space="preserve">
+    <value>Last lookup timed out</value>
+  </data>
   <data name="ConfigLowConfidence" xml:space="preserve">
     <value>Low confidence match</value>
   </data>
@@ -812,6 +875,9 @@
   </data>
   <data name="ConfigNoFilePreview" xml:space="preserve">
     <value>Loaded-file preview is unavailable.</value>
+  </data>
+  <data name="ConfigNoKeyRequired" xml:space="preserve">
+    <value>No key required</value>
   </data>
   <data name="ConfigNoMatch" xml:space="preserve">
     <value>No match found from any provider</value>
@@ -906,11 +972,11 @@
   <data name="ConfigProviderLicense" xml:space="preserve">
     <value>{0} license, {1}</value>
   </data>
-  <data name="ConfigProviderReady" xml:space="preserve">
-    <value>{0} ready without configuration</value>
-  </data>
   <data name="ConfigProviderSaved" xml:space="preserve">
     <value>{0} saved.</value>
+  </data>
+  <data name="ConfigProviderStatusName" xml:space="preserve">
+    <value>{0}: {1}</value>
   </data>
   <data name="ConfigProviderUnreachable" xml:space="preserve">
     <value>Couldn't reach provider</value>
@@ -1041,11 +1107,17 @@
   <data name="ConfigTokenAudio" xml:space="preserve">
     <value>Audio channel format</value>
   </data>
+  <data name="ConfigTokenAudioCodec" xml:space="preserve">
+    <value>Audio codec (e.g., DTS)</value>
+  </data>
   <data name="ConfigTokenBitDepth" xml:space="preserve">
     <value>Video bit depth</value>
   </data>
   <data name="ConfigTokenCertification" xml:space="preserve">
     <value>Content certification</value>
+  </data>
+  <data name="ConfigTokenChannels" xml:space="preserve">
+    <value>Audio channels (e.g., 5.1)</value>
   </data>
   <data name="ConfigTokenCombined" xml:space="preserve">
     <value>Combined S01E01 format</value>
@@ -1058,6 +1130,9 @@
   </data>
   <data name="ConfigTokenDovi" xml:space="preserve">
     <value>Dolby Vision flag</value>
+  </data>
+  <data name="ConfigTokenEdition" xml:space="preserve">
+    <value>Edition in the file name (e.g., Director's Cut)</value>
   </data>
   <data name="ConfigTokenEpisode" xml:space="preserve">
     <value>Episode number</value>
@@ -1103,6 +1178,12 @@
   </data>
   <data name="ConfigTokenTitle" xml:space="preserve">
     <value>Title (episode or movie)</value>
+  </data>
+  <data name="ConfigTokenVideoCodec" xml:space="preserve">
+    <value>Video codec (e.g., HEVC)</value>
+  </data>
+  <data name="ConfigTokenVideoFormat" xml:space="preserve">
+    <value>Video format by lines (e.g., 2160p)</value>
   </data>
   <data name="ConfigTokenYear" xml:space="preserve">
     <value>Year</value>
@@ -1512,6 +1593,42 @@
   <data name="ExpressionEditorDialogUsePattern.Content" xml:space="preserve">
     <value>Use pattern</value>
   </data>
+  <data name="FailureAccessDenied" xml:space="preserve">
+    <value>Windows denied access to a file or folder. Check its permissions and try again.</value>
+  </data>
+  <data name="FailureDifferentVolumes" xml:space="preserve">
+    <value>Files on different drives can’t be renamed in place together. Choose an output folder in Settings, or rename the files of each drive separately.</value>
+  </data>
+  <data name="FailureDiskFull" xml:space="preserve">
+    <value>The disk is full. Free some space and try again.</value>
+  </data>
+  <data name="FailureFileInUse" xml:space="preserve">
+    <value>A file is in use by another app. Close it and try again.</value>
+  </data>
+  <data name="FailureFileOperation" xml:space="preserve">
+    <value>A file operation could not be completed. The log has the details.</value>
+  </data>
+  <data name="FailureNotFound" xml:space="preserve">
+    <value>A file or folder no longer exists. Reload the files and try again.</value>
+  </data>
+  <data name="FailureOutputInvalid" xml:space="preserve">
+    <value>The output folder “{0}” is not a valid path. Choose another folder in Settings or in the preset.</value>
+  </data>
+  <data name="FailureOutputIsFile" xml:space="preserve">
+    <value>The output folder “{0}” is a file. Choose a folder in Settings or in the preset.</value>
+  </data>
+  <data name="FailurePathTooLong" xml:space="preserve">
+    <value>A file path is too long. Choose a shorter name or folder.</value>
+  </data>
+  <data name="FailureServiceStatus" xml:space="preserve">
+    <value>The online service answered with an error (HTTP {0}). Try again later.</value>
+  </data>
+  <data name="FailureServiceUnavailable" xml:space="preserve">
+    <value>The online service could not be reached. Check your connection and try again.</value>
+  </data>
+  <data name="FailureUnexpected" xml:space="preserve">
+    <value>Something unexpected went wrong. The log has the details.</value>
+  </data>
   <data name="FilterPanelFileListView.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Filtered file list</value>
   </data>
@@ -1716,6 +1833,9 @@
   <data name="HomeAddingFiles" xml:space="preserve">
     <value>Adding dropped files...</value>
   </data>
+  <data name="HomeAlignmentDropHere" xml:space="preserve">
+    <value>Move here</value>
+  </data>
   <data name="HomeApplied" xml:space="preserve">
     <value>Done — {0} applied, {1} failed.</value>
   </data>
@@ -1724,6 +1844,66 @@
   </data>
   <data name="HomeApplyButton" xml:space="preserve">
     <value>Apply ({0})</value>
+  </data>
+  <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
+    <value>Your files were moved, but some empty source folders couldn't be removed: {0}</value>
+  </data>
+  <data name="HomeEpisodePaired" xml:space="preserve">
+    <value>{0} is now paired with {1}. Check the changed rows again before you apply.</value>
+  </data>
+  <data name="HomeEpisodeRemoved" xml:space="preserve">
+    <value>Removed {0} from the list.</value>
+  </data>
+  <data name="HomeEpisodeWithoutFile" xml:space="preserve">
+    <value>{0} moved. No file is paired with it.</value>
+  </data>
+  <data name="HomeFileWithoutEpisode" xml:space="preserve">
+    <value>{0} moved. No episode is paired with it.</value>
+  </data>
+  <data name="HomePageMoveEpisodeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Drag this side to another row, or press Alt+Up or Alt+Down</value>
+  </data>
+  <data name="HomePageMoveEpisodeButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Drag this side to another row, or press Alt+Up or Alt+Down</value>
+  </data>
+  <data name="HomePageMoveEpisodeDownItem.Text" xml:space="preserve">
+    <value>Move episode down</value>
+  </data>
+  <data name="HomePageMoveEpisodeDownItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Move episode down</value>
+  </data>
+  <data name="HomePageMoveEpisodeUpItem.Text" xml:space="preserve">
+    <value>Move episode up</value>
+  </data>
+  <data name="HomePageMoveEpisodeUpItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Move episode up</value>
+  </data>
+  <data name="HomePageMoveSourceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Drag this side to another row, or press Alt+Up or Alt+Down</value>
+  </data>
+  <data name="HomePageMoveSourceButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Drag this side to another row, or press Alt+Up or Alt+Down</value>
+  </data>
+  <data name="HomePageMoveSourceDownItem.Text" xml:space="preserve">
+    <value>Move file down</value>
+  </data>
+  <data name="HomePageMoveSourceDownItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Move file down</value>
+  </data>
+  <data name="HomePageMoveSourceUpItem.Text" xml:space="preserve">
+    <value>Move file up</value>
+  </data>
+  <data name="HomePageMoveSourceUpItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Move file up</value>
+  </data>
+  <data name="HomePageResolveConflictButton.Content" xml:space="preserve">
+    <value>Resolve</value>
+  </data>
+  <data name="HomePageResolveConflictButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Resolve: more ways to resolve this conflict</value>
+  </data>
+  <data name="HomePageResolveConflictButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>More ways to resolve this conflict</value>
   </data>
   <data name="HomeScopeReadyMoveOne" xml:space="preserve">
     <value>Ready to Move 1 file</value>
@@ -2232,14 +2412,14 @@
   <data name="HomePageAutoMatchOnDropMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Auto-match after a successful new drop</value>
   </data>
-  <data name="HomePageAutoNumberConflictButton.Content" xml:space="preserve">
+  <data name="HomePageAutoNumberConflictMenuItem.Text" xml:space="preserve">
     <value>Auto-number</value>
   </data>
-  <data name="HomePageAutoNumberConflictButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="HomePageAutoNumberConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Auto-number this conflicted unit</value>
   </data>
-  <data name="HomePageAutoNumberConflictButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Auto-number this conflicted unit</value>
+  <data name="HomePageAutoNumberConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Auto-number</value>
   </data>
   <data name="HomePageBatchConflictAskMenuItem.Text" xml:space="preserve">
     <value>Ask</value>
@@ -2271,14 +2451,14 @@
   <data name="HomePageCancelBatchButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Cancel current file operation</value>
   </data>
-  <data name="HomePageChooseConflictFolderButton.Content" xml:space="preserve">
+  <data name="HomePageChooseConflictFolderMenuItem.Text" xml:space="preserve">
     <value>Choose folder</value>
   </data>
-  <data name="HomePageChooseConflictFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="HomePageChooseConflictFolderMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Choose folder for this destination</value>
   </data>
-  <data name="HomePageChooseConflictFolderButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Choose folder for this destination</value>
+  <data name="HomePageChooseConflictFolderMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Choose folder</value>
   </data>
   <data name="HomePageChooseMatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Choose match</value>
@@ -2427,12 +2607,6 @@
   <data name="HomePagePageFileMatching.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>File Matching</value>
   </data>
-  <data name="HomePagePairedArrow.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Then</value>
-  </data>
-  <data name="HomePagePairedHeaderArrow.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Then</value>
-  </data>
   <data name="HomePagePairedReviewBorder.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Paired source and matched files. Drop files or folders here, or use Add files.</value>
   </data>
@@ -2508,14 +2682,14 @@
   <data name="HomePageRenameActionSymlinkMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Symlink: create symbolic links</value>
   </data>
-  <data name="HomePageReplaceConflictButton.Content" xml:space="preserve">
+  <data name="HomePageReplaceConflictMenuItem.Text" xml:space="preserve">
     <value>Replace</value>
   </data>
-  <data name="HomePageReplaceConflictButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="HomePageReplaceConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Replace reviewed existing file after confirmation</value>
   </data>
-  <data name="HomePageReplaceConflictButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Replace reviewed existing file after confirmation</value>
+  <data name="HomePageReplaceConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Replace</value>
   </data>
   <data name="HomePageRevealReviewRowMenuItem.Text" xml:space="preserve">
     <value>Reveal in File Explorer</value>
@@ -2769,9 +2943,6 @@
   <data name="HomeResendEpisodes" xml:space="preserve">
     <value>File action changed. Send the episodes again to create a current preview.</value>
   </data>
-  <data name="HomeResolutionUnavailable" xml:space="preserve">
-    <value>Resolution unavailable</value>
-  </data>
   <data name="HomeResolveAffectedHint" xml:space="preserve">
     <value>Resolve the affected review rows, then Choose Match to create a new plan.</value>
   </data>
@@ -2874,9 +3045,6 @@
   <data name="HomeSeriesChoiceApplied" xml:space="preserve">
     <value>Applied this series choice to {0} matching files. Review every updated unit before applying.</value>
   </data>
-  <data name="HomeSizeUnavailable" xml:space="preserve">
-    <value>Size unavailable</value>
-  </data>
   <data name="HomeSkip" xml:space="preserve">
     <value>Skip</value>
   </data>
@@ -2888,6 +3056,12 @@
   </data>
   <data name="HomeSourceConflict" xml:space="preserve">
     <value>Destination conflicts with another source: {0}</value>
+  </data>
+  <data name="HomeSuggestFilename" xml:space="preserve">
+    <value>Suggest available name</value>
+  </data>
+  <data name="HomeSuggestFilenameHint" xml:space="preserve">
+    <value>Fills in the next free numbered name. Nothing changes until you choose Update.</value>
   </data>
   <data name="HomeSupportedActionHint" xml:space="preserve">
     <value>Choose a supported file action.</value>
@@ -2969,6 +3143,12 @@
   </data>
   <data name="HomeWaitingForSelection" xml:space="preserve">
     <value>Waiting for match selection for {0}...</value>
+  </data>
+  <data name="HomeWaitingHint" xml:space="preserve">
+    <value>Choose a match in the open dialog, or cancel to decide later.</value>
+  </data>
+  <data name="HomeWaitingTitle" xml:space="preserve">
+    <value>Waiting for your match selection…</value>
   </data>
   <data name="HomeWelcomeBYOK" xml:space="preserve">
     <value>TVmaze, Wikidata, AniList, and Jikan work without keys. Optionally add your own (BYOK) API keys in Settings for expanded coverage.</value>
@@ -3213,6 +3393,12 @@
   <data name="LocalImdbIndexControlLocalImdbDownloadButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Download or update local IMDb index</value>
   </data>
+  <data name="LocalImdbIndexControlLocalImdbIncludeTvToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbIncludeTvToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
   <data name="LocalImdbIndexControlLocalImdbIncludeTvToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Include TV series and miniseries when the index is next downloaded</value>
   </data>
@@ -3225,11 +3411,23 @@
   <data name="LocalImdbIndexControlLocalImdbIndexProgress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>IMDb title index progress</value>
   </data>
+  <data name="LocalImdbIndexControlLocalImdbKeepButton.Content" xml:space="preserve">
+    <value>Keep updating</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbKeepButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Keep updating</value>
+  </data>
   <data name="LocalImdbIndexControlLocalImdbRemoveButton.Content" xml:space="preserve">
     <value>Remove Index</value>
   </data>
   <data name="LocalImdbIndexControlLocalImdbRemoveButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Remove local IMDb index</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbStopButton.Content" xml:space="preserve">
+    <value>Stop update</value>
+  </data>
+  <data name="LocalImdbIndexControlLocalImdbStopButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Stop update</value>
   </data>
   <data name="LocalImdbIndexControlTextBlockIncludeTVSeries.Text" xml:space="preserve">
     <value>Include TV series</value>
@@ -3545,6 +3743,12 @@
   </data>
   <data name="MediaInfoInspectorDialogShowRawMediaInfoToggle.Header" xml:space="preserve">
     <value>Raw tags</value>
+  </data>
+  <data name="MediaInfoInspectorDialogShowRawMediaInfoToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="MediaInfoInspectorDialogShowRawMediaInfoToggle.OnContent" xml:space="preserve">
+    <value>On</value>
   </data>
   <data name="MediaInfoInspectorDialogShowRawMediaInfoToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Show raw ffprobe tags</value>
@@ -4676,9 +4880,6 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="ReviewFileReverted" xml:space="preserve">
     <value>{0}: Reverted — {1}</value>
   </data>
-  <data name="ReviewFileSummaryUnavailable" xml:space="preserve">
-    <value>Size unavailable · Resolution unavailable</value>
-  </data>
   <data name="ReviewFileWarning" xml:space="preserve">
     <value>{0}, warning: {1}</value>
   </data>
@@ -4775,8 +4976,17 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="ReviewMediaFile" xml:space="preserve">
     <value>Media file</value>
   </data>
+  <data name="ReviewMoveEpisodeName" xml:space="preserve">
+    <value>Move episode {0}, paired with {1}</value>
+  </data>
+  <data name="ReviewMoveFileHere" xml:space="preserve">
+    <value>Move a file here to use this episode</value>
+  </data>
   <data name="ReviewMoveInPlace" xml:space="preserve">
     <value>In-place move</value>
+  </data>
+  <data name="ReviewMoveSourceName" xml:space="preserve">
+    <value>Move file {0}, paired with {1}</value>
   </data>
   <data name="ReviewMoveToOutput" xml:space="preserve">
     <value>Move to output folder</value>
@@ -4795,6 +5005,12 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="ReviewNoDestination" xml:space="preserve">
     <value>No proposed destination</value>
+  </data>
+  <data name="ReviewNoEpisode" xml:space="preserve">
+    <value>no episode</value>
+  </data>
+  <data name="ReviewNoFile" xml:space="preserve">
+    <value>No file</value>
   </data>
   <data name="ReviewNoFilesReverted" xml:space="preserve">
     <value>No files were reverted.</value>
@@ -4841,11 +5057,23 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="ReviewOnePossibleMatch" xml:space="preserve">
     <value>1 possible match</value>
   </data>
+  <data name="ReviewOperationCopy" xml:space="preserve">
+    <value>Copy</value>
+  </data>
+  <data name="ReviewOperationHardlink" xml:space="preserve">
+    <value>Hardlink</value>
+  </data>
   <data name="ReviewOperationMany" xml:space="preserve">
     <value>{0} total operations</value>
   </data>
+  <data name="ReviewOperationMove" xml:space="preserve">
+    <value>Move</value>
+  </data>
   <data name="ReviewOperationOne" xml:space="preserve">
     <value>{0} total operation</value>
+  </data>
+  <data name="ReviewOperationSymlink" xml:space="preserve">
+    <value>Symlink</value>
   </data>
   <data name="ReviewOrganizedFile" xml:space="preserve">
     <value>{0}, {1}, already organized</value>
@@ -4897,6 +5125,9 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="ReviewRemoveFile" xml:space="preserve">
     <value>Remove {0} from the list</value>
+  </data>
+  <data name="ReviewRemovedFolder" xml:space="preserve">
+    <value>Removed empty folder {0}. Reverting recreates it.</value>
   </data>
   <data name="ReviewRenamed" xml:space="preserve">
     <value>Renamed</value>
@@ -5212,6 +5443,36 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageProvidersGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Provider settings</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersCard.Description" xml:space="preserve">
+    <value>After a move, remove folders it left empty. The folders you added always stay.</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersCard.Header" xml:space="preserve">
+    <value>Remove empty source folders</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="SettingsPageRemoveEmptyFoldersToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Remove empty source folders after a move</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsCard.Description" xml:space="preserve">
+    <value>Rename adjacent subtitles, metadata and artwork with their video.</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsCard.Header" xml:space="preserve">
+    <value>Subtitles, metadata and artwork</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="SettingsPageRenameCompanionsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Rename companion files with their video</value>
   </data>
   <data name="SettingsPageSettingsAnimeRenamePattern.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Expression for anime episode destinations. Supported tokens include {n}, {s00}, {e00}, {s00e00}, {t}, and {extension}.</value>
@@ -5572,9 +5833,6 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageSettingsUpdateAvailable.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Update available notification</value>
-  </data>
-  <data name="SettingsPageTextBlockReady.Text" xml:space="preserve">
-    <value>Ready</value>
   </data>
   <data name="SettingsPageTmdbApiKeyBox.PlaceholderText" xml:space="preserve">
     <value>Enter TMDB API key</value>

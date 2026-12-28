@@ -760,6 +760,11 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         new("{ext}", UiText.Get("ConfigTokenExt"), "Common"),
         new("{extension}", UiText.Get("ConfigTokenExtension"), "Common"),
         new("{fn}", UiText.Get("ConfigTokenFile"), "Common"),
+        new("{edition}", UiText.Get("ConfigTokenEdition"), "Common"),
+        new("{tmdbid}", UiText.Format("ConfigTokenId", "TMDb"), "Common"),
+        new("{imdbid}", UiText.Format("ConfigTokenId", "IMDb"), "Common"),
+        new("{tvdbid}", UiText.Format("ConfigTokenId", "TVDB"), "Common"),
+        new("{tvmazeid}", UiText.Format("ConfigTokenId", "TVmaze"), "Common"),
 
         // Series
         new("{s}", UiText.Get("ConfigTokenSeason"), "Series"),
@@ -787,6 +792,10 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         new("{dovi}", UiText.Get("ConfigTokenDovi"), "Technical"),
         new("{acf}", UiText.Get("ConfigTokenAudio"), "Technical"),
         new("{bitdepth}", UiText.Get("ConfigTokenBitDepth"), "Technical"),
+        new("{vf}", UiText.Get("ConfigTokenVideoFormat"), "Technical"),
+        new("{vc}", UiText.Get("ConfigTokenVideoCodec"), "Technical"),
+        new("{ac}", UiText.Get("ConfigTokenAudioCodec"), "Technical"),
+        new("{channels}", UiText.Get("ConfigTokenChannels"), "Technical"),
     ];
 
     private static bool IsExtensionToken(string token) =>

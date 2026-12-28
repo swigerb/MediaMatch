@@ -247,18 +247,40 @@ public sealed class ReviewedPlanServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task LoadAsync_UnsupportedSchema_RefusesPlan()
+    public async Task LoadAsync_ItemRootChangedAfterSave_RefusesPlan()
     {
+        var plan = CreatePlan();
+        plan = plan with
+        {
+            OutputRoot = Path.Combine(_directory, "other"),
+            Items = [plan.Items[0] with { OutputRoot = plan.OutputRoot }]
+        };
         var planPath = GetPlanPath();
-        await _sut.SaveAsync(CreatePlan(), planPath);
+        await _sut.SaveAsync(plan, planPath);
+        (await _sut.LoadAsync(planPath)).Should().BeEquivalentTo(plan);
         var document = JsonNode.Parse(await File.ReadAllTextAsync(planPath))!.AsObject();
-        document["schemaVersion"] = 3;
+        document["items"]![0]!["result"]!["outputRoot"] = _directory;
         await File.WriteAllTextAsync(planPath, document.ToJsonString());
 
         var act = () => _sut.LoadAsync(planPath);
 
         await act.Should().ThrowAsync<ReviewedPlanValidationException>()
-            .WithMessage("*schema version 3*");
+            .WithMessage("*changed after the plan was saved*");
+    }
+
+    [Fact]
+    public async Task LoadAsync_UnsupportedSchema_RefusesPlan()
+    {
+        var planPath = GetPlanPath();
+        await _sut.SaveAsync(CreatePlan(), planPath);
+        var document = JsonNode.Parse(await File.ReadAllTextAsync(planPath))!.AsObject();
+        document["schemaVersion"] = 4;
+        await File.WriteAllTextAsync(planPath, document.ToJsonString());
+
+        var act = () => _sut.LoadAsync(planPath);
+
+        await act.Should().ThrowAsync<ReviewedPlanValidationException>()
+            .WithMessage("*schema version 4*");
     }
 
     [Theory]

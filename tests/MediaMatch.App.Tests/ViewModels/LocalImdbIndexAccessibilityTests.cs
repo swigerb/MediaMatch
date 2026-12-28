@@ -154,6 +154,21 @@ public sealed class LocalImdbIndexAccessibilityTests
     }
 
     [Fact]
+    public void LongLocalizedActions_WrapInTheCardAndInDialogs()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Controls/LocalImdbIndexControl.xaml"));
+        document.Descendants().Where(element => element.Name.LocalName == "Button")
+            .Should().HaveCount(5)
+            .And.OnlyContain(button =>
+                (string?)button.Attribute("ContentTemplate") == "{StaticResource WrappingButtonContentTemplate}");
+        Read("src/MediaMatch.App/App.xaml").Should()
+            .Contain("<DataTemplate x:Key=\"WrappingButtonContentTemplate\">");
+        Read("src/MediaMatch.App/Services/DialogService.cs").Should()
+            .Contain("dialog.Opened += WrapActions;")
+            .And.Contain("\"PrimaryButton\" or \"SecondaryButton\" or \"CloseButton\"");
+    }
+
+    [Fact]
     public void LocalImdbIndexCancel_HandsFocusToDownloadBeforeItCollapses()
     {
         var document = XDocument.Parse(

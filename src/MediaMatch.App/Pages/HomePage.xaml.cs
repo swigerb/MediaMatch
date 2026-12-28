@@ -15,6 +15,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
@@ -41,6 +42,7 @@ public sealed partial class HomePage : Page
     private readonly List<KeyboardAccelerator> _presetAccelerators = [];
     private readonly PageFocusReturn _focusReturn;
     private PageFocusReturn.Request? _pendingUndoFocus;
+    private (PairedReviewItemViewModel Pair, AlignmentSide Side)? _alignmentDrag;
 
     public HomePage()
     {
@@ -149,7 +151,29 @@ public sealed partial class HomePage : Page
     }
 
     // Align the stacked proposal with the filename after the 32 DIP checkbox and 8 DIP gap.
-    public static Thickness ProposalIndent(bool isWide) => new(isWide ? 0 : 40, 0, 0, 0);
+    /// <summary>Places artwork beside the proposal, or below the checkbox's glyph when the pair is stacked.</summary>
+    public static Thickness ArtworkMargin(bool isWide) => new(8, isWide ? 4 : 31, 0, 2);
+
+    private const int MaximumCachedArtwork = 200;
+    private static readonly Dictionary<string, ImageSource> _artwork = new(StringComparer.Ordinal);
+
+    /// <summary>Reuses one decoded poster per address, so a row update never reloads or flickers it.</summary>
+    public static ImageSource? ArtworkSource(string? artworkUrl)
+    {
+        if (!ThumbnailUriPolicy.TryCreateHttpUri(artworkUrl, out var uri))
+            return null;
+        if (_artwork.TryGetValue(artworkUrl!, out var cached))
+            return cached;
+
+        if (_artwork.Count >= MaximumCachedArtwork)
+            _artwork.Clear();
+        return _artwork[artworkUrl!] = new BitmapImage
+        {
+            DecodePixelType = DecodePixelType.Logical,
+            DecodePixelHeight = 46,
+            UriSource = uri
+        };
+    }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -714,6 +738,8 @@ public sealed partial class HomePage : Page
         RenamePanel.Visibility = _activeMode == "rename" ? Visibility.Visible : Visibility.Collapsed;
         EpisodesPanel.Visibility = _activeMode == "episodes" ? Visibility.Visible : Visibility.Collapsed;
         SubtitlesPanel.Visibility = _activeMode == "subtitles" ? Visibility.Visible : Visibility.Collapsed;
+        if (_activeMode == "subtitles")
+            SubtitlesPanel.ViewModel.RefreshProviderAvailability();
         SfvPanel.Visibility = _activeMode == "checksums" ? Visibility.Visible : Visibility.Collapsed;
         FilterPanel.Visibility = _activeMode == "filter" ? Visibility.Visible : Visibility.Collapsed;
         ListPanel.Visibility = _activeMode == "list" ? Visibility.Visible : Visibility.Collapsed;
@@ -1035,7 +1061,7 @@ public sealed partial class HomePage : Page
 
     private async void ChooseDestinationFolder_Click(object sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: PairedReviewItemViewModel pair } &&
+        if (TryGetReviewPair(sender, out var pair) &&
             pair.Review is { } row &&
             ViewModel.ChooseDestinationFolderCommand.CanExecute(row))
         {
@@ -1057,7 +1083,7 @@ public sealed partial class HomePage : Page
 
     private async void AutoNumberReviewedUnit_Click(object sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: PairedReviewItemViewModel pair } &&
+        if (TryGetReviewPair(sender, out var pair) &&
             pair.Review is { } row &&
             ViewModel.AutoNumberReviewedUnitCommand.CanExecute(row))
         {
@@ -1068,7 +1094,7 @@ public sealed partial class HomePage : Page
 
     private async void ReplaceReviewedUnit_Click(object sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: PairedReviewItemViewModel pair } &&
+        if (TryGetReviewPair(sender, out var pair) &&
             pair.Review is { } row &&
             ViewModel.ReplaceReviewedUnitCommand.CanExecute(row))
         {
@@ -1602,6 +1628,13 @@ public sealed partial class HomePage : Page
         }
 
         args.Handled = true;
+        if (sender.Key is VirtualKey.Up or VirtualKey.Down && FindFocusedSide(pair) is { } side)
+        {
+            _ = MoveAlignedAsync(
+                pair, ViewModel.GetAlignedNeighbour(pair, sender.Key == VirtualKey.Up ? -1 : 1), side);
+            return;
+        }
+
         _ = sender.Key switch
         {
             VirtualKey.Up => RunRowActionAsync(pair, pair.Source, ViewModel.MoveReviewRowUpCommand),
@@ -1609,6 +1642,118 @@ public sealed partial class HomePage : Page
             VirtualKey.F2 => RunRowActionAsync(pair, pair.Review, ViewModel.EditReviewDestinationCommand),
             _ => Task.CompletedTask
         };
+    }
+
+    // After a handoff from Episodes, focus inside a card selects the side that Alt+Up and Alt+Down move.
+    private AlignmentSide? FindFocusedSide(PairedReviewItemViewModel pair)
+    {
+        if (!ViewModel.IsAligned) return null;
+        for (var element = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+             element is not null and not ListViewItem;
+             element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is Grid { Tag: "source" })
+                return pair.CanMoveSource ? AlignmentSide.Source : null;
+            if (element is Grid { Tag: "review" })
+                return pair.CanMoveEpisode ? AlignmentSide.Episode : null;
+        }
+
+        // A row without a file has only its episode to move.
+        return pair.IsEpisodeWithoutFile ? AlignmentSide.Episode : null;
+    }
+
+    private void AlignmentMenu_Opening(object? sender, object e)
+    {
+        if (sender is not MenuFlyout { Target: FrameworkElement { DataContext: PairedReviewItemViewModel pair } } menu)
+            return;
+        foreach (var item in menu.Items.OfType<MenuFlyoutItem>())
+        {
+            var id = AutomationProperties.GetAutomationId(item);
+            item.IsEnabled = ViewModel.CanMoveAligned(
+                pair,
+                ViewModel.GetAlignedNeighbour(pair, id.EndsWith("UpMenuItem", StringComparison.Ordinal) ? -1 : 1),
+                id.StartsWith("MoveSource", StringComparison.Ordinal) ? AlignmentSide.Source : AlignmentSide.Episode);
+        }
+    }
+
+    private void MoveSourceUp_Click(object sender, RoutedEventArgs e) => MoveSide(sender, -1, AlignmentSide.Source);
+
+    private void MoveSourceDown_Click(object sender, RoutedEventArgs e) => MoveSide(sender, 1, AlignmentSide.Source);
+
+    private void MoveEpisodeUp_Click(object sender, RoutedEventArgs e) => MoveSide(sender, -1, AlignmentSide.Episode);
+
+    private void MoveEpisodeDown_Click(object sender, RoutedEventArgs e) => MoveSide(sender, 1, AlignmentSide.Episode);
+
+    private void MoveSide(object sender, int offset, AlignmentSide side)
+    {
+        if (TryGetReviewPair(sender, out var pair))
+            _ = MoveAlignedAsync(pair, ViewModel.GetAlignedNeighbour(pair, offset), side);
+    }
+
+    private async Task MoveAlignedAsync(
+        PairedReviewItemViewModel pair,
+        PairedReviewItemViewModel? destination,
+        AlignmentSide side)
+    {
+        if (destination is null || !ViewModel.CanMoveAligned(pair, destination, side))
+        {
+            ViewModel.StatusMessage = ViewModel.ShellIsBusy
+                ? UiText.Get("HomeWaitAndRetry")
+                : UiText.Format("HomeRowActionUnavailable", pair.IsEpisodeWithoutFile
+                    ? pair.DisplayDestinationFileName
+                    : pair.CurrentFileName);
+            return;
+        }
+
+        // The rows are rebuilt around the move, so keep focus in the list until the row is known.
+        if (PairedReviewList.ContainerFromItem(pair) is ListViewItem container)
+            container.Focus(FocusState.Programmatic);
+        var key = await ViewModel.MoveAlignedAsync(pair, destination, side) ?? pair.Key;
+        FocusRowByKey(key, side == AlignmentSide.Source ? "MoveSourceButton" : "MoveEpisodeButton");
+    }
+
+    private void AlignmentCard_DragStarting(UIElement sender, DragStartingEventArgs args)
+    {
+        if (sender is not FrameworkElement { DataContext: PairedReviewItemViewModel pair, Tag: string tag } ||
+            !ViewModel.IsAligned || ViewModel.ShellIsBusy)
+        {
+            args.Cancel = true;
+            return;
+        }
+
+        _alignmentDrag = (pair, tag == "source" ? AlignmentSide.Source : AlignmentSide.Episode);
+        // The private format keeps other apps and the add-files drop target from accepting this drag.
+        args.Data.SetData("MediaMatch.AlignmentSide", tag);
+        args.Data.RequestedOperation = DataPackageOperation.Move;
+        args.AllowedOperations = DataPackageOperation.Move;
+    }
+
+    private void AlignmentCard_DropCompleted(UIElement sender, DropCompletedEventArgs args) => _alignmentDrag = null;
+
+    // File drops keep bubbling to the list, which adds them.
+    private void PairedReviewRow_DragOver(object sender, DragEventArgs e)
+    {
+        if (_alignmentDrag is not { } drag) return;
+        e.Handled = true;
+        var canMove = sender is FrameworkElement { DataContext: PairedReviewItemViewModel destination } &&
+            ViewModel.CanMoveAligned(drag.Pair, destination, drag.Side);
+        e.AcceptedOperation = canMove ? DataPackageOperation.Move : DataPackageOperation.None;
+        e.DragUIOverride.IsCaptionVisible = canMove;
+        if (canMove)
+            e.DragUIOverride.Caption = UiText.Get("HomeAlignmentDropHere");
+    }
+
+    private void PairedReviewRow_Drop(object sender, DragEventArgs e)
+    {
+        if (_alignmentDrag is not { } drag) return;
+        e.Handled = true;
+        _alignmentDrag = null;
+        if (sender is FrameworkElement { DataContext: PairedReviewItemViewModel destination } &&
+            ViewModel.CanMoveAligned(drag.Pair, destination, drag.Side))
+        {
+            e.AcceptedOperation = DataPackageOperation.Move;
+            _ = MoveAlignedAsync(drag.Pair, destination, drag.Side);
+        }
     }
 
     private PairedReviewItemViewModel? FindFocusedPair()
@@ -1649,7 +1794,7 @@ public sealed partial class HomePage : Page
         FocusRowByKey(key);
     }
 
-    private void FocusRowByKey(string key)
+    private void FocusRowByKey(string key, string? controlId = null)
     {
         if (!DispatcherQueue.TryEnqueue(() =>
             {
@@ -1668,7 +1813,12 @@ public sealed partial class HomePage : Page
                     PairedReviewList.UpdateLayout();
                     if (PairedReviewList.ContainerFromItem(row) is ListViewItem item &&
                         ReferenceEquals(item.Content, row) &&
-                        item.Focus(FocusState.Programmatic))
+                        (controlId is not null &&
+                         FindDescendant<Control>(
+                             item,
+                             element => AutomationProperties.GetAutomationId(element) == controlId) is { } control &&
+                         control.Focus(FocusState.Keyboard) ||
+                         item.Focus(FocusState.Programmatic)))
                     {
                         return;
                     }

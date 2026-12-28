@@ -178,8 +178,7 @@ public sealed partial class AniListMetadataProvider :
             return candidates.AsReadOnly();
         }
         catch (Exception ex) when (
-            ex is not OperationCanceledException &&
-            ex is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+            ex is HttpRequestException or System.Text.Json.JsonException)
         {
             _logger.LogWarning(ex, "AniList search failed for {Query}", query.Title);
             return [];
@@ -612,7 +611,12 @@ public sealed partial class AniListMetadataProvider :
         public string? Title { get; set; }
     }
 
-    [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
+    // GraphQL names are case-sensitive. "Query" instead of "query" is an HTTP 400, and a null ID is
+    // a filter of its own, so unset variables must be left out.
+    [JsonSourceGenerationOptions(
+        PropertyNameCaseInsensitive = true,
+        PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonSerializable(typeof(AniListSearchRequest))]
     [JsonSerializable(typeof(AniListDetailRequest))]
     [JsonSerializable(typeof(AniListResponse))]

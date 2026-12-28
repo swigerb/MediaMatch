@@ -47,6 +47,15 @@ internal static class ExpressionTokenDisplayNames
         ["dovi"] = "Dolby Vision flag",
         ["acf"] = "Audio channel format",
         ["bitdepth"] = "Video bit depth",
+        ["tmdbid"] = "TMDb ID",
+        ["imdbid"] = "IMDb ID",
+        ["tvdbid"] = "TVDB ID",
+        ["tvmazeid"] = "TVmaze ID",
+        ["vf"] = "Video format",
+        ["vc"] = "Video codec",
+        ["ac"] = "Audio codec",
+        ["channels"] = "Audio channels",
+        ["edition"] = "Edition",
     };
 
     /// <summary>Gets every name <see cref="Resolve"/> can return, including <see cref="Fallback"/>.</summary>

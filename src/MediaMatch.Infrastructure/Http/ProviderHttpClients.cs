@@ -71,7 +71,9 @@ public static class ProviderHttpClients
                         MaxRetryAttempts = configuration.MaxRetries,
                         UseJitter = true,
                         ShouldRetryAfterHeader = true,
+                        // A provider that stays silent twice won't answer the next attempts either.
                         ShouldHandle = args => ValueTask.FromResult(
+                            !(args.Outcome.Exception is TimeoutRejectedException && args.AttemptNumber > 0) &&
                             IsRetryable(
                                 provider,
                                 args.Context.GetRequestMessage()?.Method,
@@ -147,7 +149,8 @@ public static class ProviderHttpClients
             TimeSpan.FromSeconds(Math.Min(30, configuration.TimeoutSeconds)),
             useInternalTransportPolicies: false,
             failureDiagnostics: services.GetService<IProviderFailureDiagnostics>(),
-            providerName: provider);
+            providerName: provider,
+            healthMonitor: services.GetService<IProviderHealthMonitor>());
     }
 
     /// <summary>Returns the versioned User-Agent used for provider requests.</summary>

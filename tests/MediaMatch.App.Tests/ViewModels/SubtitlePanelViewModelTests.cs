@@ -235,6 +235,24 @@ public sealed class SubtitlePanelViewModelTests
     }
 
     [Fact]
+    public void RefreshProviderAvailability_KeySaved_RemovesTheMissingKeyNotice()
+    {
+        var hasKey = false;
+        var provider = new Mock<ISubtitleProvider>();
+        provider.SetupGet(service => service.IsAvailable).Returns(() => hasKey);
+        var vm = new SubtitlePanelViewModel(
+            provider.Object,
+            NullLogger<SubtitlePanelViewModel>.Instance);
+
+        vm.RefreshProviderAvailability();
+        vm.NeedsLogin.Should().BeTrue("the guidance must not wait for a failed search");
+
+        hasKey = true;
+        vm.RefreshProviderAvailability();
+        vm.NeedsLogin.Should().BeFalse();
+    }
+
+    [Fact]
     public void OpenSettings_WhenRequested_NavigatesToSettings()
     {
         var navigation = new Mock<App.Services.INavigationService>();

@@ -33,7 +33,7 @@ public static class DestinationFileNameValidator
                 out var destination,
                 out var error) ||
             !DestinationPathSafety.TryValidateDestination(
-                plan.OutputRoot,
+                plan.RootFor(item),
                 destination,
                 out error))
         {

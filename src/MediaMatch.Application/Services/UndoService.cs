@@ -114,7 +114,12 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                         DisplacedSha256 =
                             input.DisplacedSha256 ?? journal[duplicate].DisplacedSha256,
                         CreatedContentSha256 =
-                            input.CreatedContentSha256 ?? journal[duplicate].CreatedContentSha256
+                            input.CreatedContentSha256 ?? journal[duplicate].CreatedContentSha256,
+                        CreatedDirectories =
+                            input.CreatedDirectories ?? journal[duplicate].CreatedDirectories,
+                        RemovedDirectories =
+                            input.RemovedDirectories ?? journal[duplicate].RemovedDirectories,
+                        UnitId = input.UnitId == Guid.Empty ? journal[duplicate].UnitId : input.UnitId
                     };
                 }
                 else
@@ -198,6 +203,19 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                     : [.. createdDirectories]
             },
             ct);
+
+    /// <inheritdoc />
+    public Task RecordRemovedDirectoriesAsync(
+        Guid entryId,
+        IReadOnlyList<string> removedDirectories,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(removedDirectories);
+        return UpdateEntryAsync(
+            entryId,
+            entry => entry with { RemovedDirectories = [.. removedDirectories] },
+            ct);
+    }
 
     /// <inheritdoc />
     public Task MarkFailedAsync(

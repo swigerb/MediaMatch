@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Expressions;
 using MediaMatch.Application.Matching;
@@ -5,6 +6,7 @@ using MediaMatch.Application.Pipeline;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
 
@@ -14,7 +16,7 @@ namespace MediaMatch.Application.Services;
 /// Generates a preview of rename operations without modifying the file system.
 /// Uses the Scriban expression engine and matching pipeline.
 /// </summary>
-public sealed class RenamePreviewService :
+public sealed partial class RenamePreviewService :
     IRenamePreviewService,
     IMatchSelectionPreviewService,
     IDatasourceRenamePreviewService,
@@ -547,8 +549,23 @@ public sealed class RenamePreviewService :
     }
 
     private static bool RequiresTechnicalProbe(string expression) =>
-        new[] { "resolution", "hdr", "dovi", "acf", "bitdepth" }
-            .Any(token => expression.Contains(token, StringComparison.OrdinalIgnoreCase));
+        TechnicalTokenRegex().IsMatch(expression);
+
+    // Whole tokens inside braces only: {track} must not probe because it contains "ac".
+    [GeneratedRegex(
+        @"\{[^{}]*\b(?:resolution|hdr|dovi|acf|bitdepth|vf|vc|ac|channels)\b[^{}]*\}",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TechnicalTokenRegex();
+
+    // A provider's own ID belongs to that provider's service and never to another one.
+    private static ExternalIds? GetProviderIds(string? providerKey, string? nativeId) =>
+        providerKey?.ToLowerInvariant() switch
+        {
+            "tmdb" => ExternalIds.Create(ExternalIdType.Tmdb, nativeId),
+            "tvdb" => ExternalIds.Create(ExternalIdType.Tvdb, nativeId),
+            "tvmaze" => ExternalIds.Create(ExternalIdType.TvMaze, nativeId),
+            _ => null
+        };
 
     private static IMediaBindings CreateBindings(
         MatchResult matchResult,
@@ -566,14 +583,20 @@ public sealed class RenamePreviewService :
                 matchResult.SeriesInfo,
                 filePath,
                 parsedOriginalFileNameStem: parsedFileNameStem,
-                endEpisode: matchResult.EndEpisode ?? matchResult.Episode.EndEpisode);
+                endEpisode: matchResult.EndEpisode ?? matchResult.Episode.EndEpisode,
+                providerIds: GetProviderIds(
+                    matchResult.ProviderKey,
+                    matchResult.SeriesInfo?.Id ?? matchResult.Episode.SeriesId));
 
         if (matchResult.Movie is not null)
             return MediaBindings.ForMovie(
                 matchResult.Movie,
                 matchResult.MovieInfo,
                 filePath,
-                parsedOriginalFileNameStem: parsedFileNameStem);
+                parsedOriginalFileNameStem: parsedFileNameStem,
+                providerIds: GetProviderIds(
+                    matchResult.ProviderKey,
+                    matchResult.Movie.ProviderId));
 
         // Fallback: minimal bindings
         return MediaBindings.ForMovie(

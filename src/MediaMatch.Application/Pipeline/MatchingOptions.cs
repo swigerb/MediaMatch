@@ -46,12 +46,16 @@ public sealed record MatchingOptions
     public EpisodeSeriesContext? EpisodeSeriesContext { get; init; }
 }
 
-/// <summary>Preloaded episode metadata supplied by an explicit UI review.</summary>
+/// <summary>
+/// Preloaded episode metadata supplied by an explicit UI review. An assigned episode wins over
+/// the episode that the file name describes.
+/// </summary>
 public sealed record EpisodeSeriesContext(
     string ProviderName,
     SearchResult Series,
     SeriesInfo SeriesInfo,
-    IReadOnlyList<Episode> Episodes);
+    IReadOnlyList<Episode> Episodes,
+    Episode? AssignedEpisode = null);
 
 /// <summary>Matches files through one coherent operation-options contract.</summary>
 public interface IOptionsMatchingPipeline

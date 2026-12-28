@@ -38,6 +38,15 @@ public sealed partial class HistoryEntryViewModel : ObservableObject
     public string ConfirmationAccessibleName =>
         RestoresReplacement ? $"{AccessibleName} {ReplacementNote}" : AccessibleName;
 
+    /// <summary>Gets the identity shared by a video and its companion files.</summary>
+    internal Guid UnitId { get; }
+
+    /// <summary>Gets the note about empty source folders that the move removed, one per line.</summary>
+    public string RemovedFoldersNote { get; }
+
+    /// <summary>Gets whether the move removed empty source folders.</summary>
+    public bool HasRemovedFolders => RemovedFoldersNote.Length > 0;
+
     /// <summary>Gets the original file name.</summary>
     public string OriginalFileName { get; }
 
@@ -92,6 +101,12 @@ public sealed partial class HistoryEntryViewModel : ObservableObject
         };
         RevertEffect = operation.RevertEffect;
         RestoresReplacement = entry.DisplacedPath is not null;
+        UnitId = entry.UnitId;
+        RemovedFoldersNote = IsReverted
+            ? string.Empty
+            : string.Join(
+                Environment.NewLine,
+                (entry.RemovedDirectories ?? []).Select(folder => UiText.Format("ReviewRemovedFolder", folder)));
         OriginalFileName = Path.GetFileName(entry.OriginalPath);
         NewFileName = Path.GetFileName(entry.NewPath);
         Directory = GetSharedDirectory(entry.OriginalPath, entry.NewPath);

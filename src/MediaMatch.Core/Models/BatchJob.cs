@@ -20,6 +20,9 @@ public sealed class BatchJob
     /// <summary>Gets or sets the number of files that failed to process.</summary>
     public int FailedCount { get; set; }
 
+    /// <summary>Gets or sets the empty source folders that could not be removed after the move.</summary>
+    public IReadOnlyList<string> FoldersNotRemoved { get; set; } = [];
+
     /// <summary>Gets or sets the path of the file currently being processed.</summary>
     public string? CurrentFile { get; set; }
 

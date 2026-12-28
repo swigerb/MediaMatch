@@ -332,6 +332,7 @@
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -400,7 +401,6 @@
                                         ColumnSpacing="8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock
@@ -414,16 +414,21 @@
                                             TextTrimming="CharacterEllipsis" />
                                         <TextBlock
                                             Grid.Column="1"
-                                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                            Style="{StaticResource CaptionTextBlockStyle}"
-                                            Text="·" />
-                                        <TextBlock
-                                            Grid.Column="2"
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                             Style="{StaticResource CaptionTextBlockStyle}"
                                             TextWrapping="Wrap"
                                             Text="{x:Bind StatusWithMediaType, Mode=OneTime}" />
                                     </Grid>
+
+                                    <TextBlock
+                                        Visibility="{x:Bind HasRemovedFolders, Mode=OneTime}"
+                                        Grid.Row="2"
+                                        Grid.Column="1"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        Text="{x:Bind RemovedFoldersNote, Mode=OneTime}"
+                                        TextWrapping="Wrap"
+                                        AutomationProperties.AutomationId="HistoryEntryRemovedFolders" />
 
                                     <Button
                                         x:Uid="HistoryPageRevealHistoryEntryButton"

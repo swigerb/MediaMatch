@@ -258,8 +258,9 @@ public sealed class MatchingPipeline :
         }
 
         var fileIdentity = releaseInfo.SeasonEpisode;
+        var assignedEpisode = options.EpisodeSeriesContext?.AssignedEpisode;
         if (mediaType is not (MediaType.TvSeries or MediaType.Anime) ||
-            (fileIdentity is null && !episodeHint.HasIdentity))
+            (assignedEpisode is null && fileIdentity is null && !episodeHint.HasIdentity))
         {
             return MatchResult.NoMatch(mediaType);
         }
@@ -283,17 +284,19 @@ public sealed class MatchingPipeline :
         if (selectedSeries is null)
             return MatchResult.NoMatch(mediaType);
 
-        var selectedEpisode = fileIdentity is not null
+        var selectedEpisode = assignedEpisode ?? (fileIdentity is not null
             ? MetadataProviderChain.FindEpisodeRange(
                 fileIdentity,
                 selectedSeries.Episodes)
-            : episodeHint.Match(selectedSeries.Episodes);
+            : episodeHint.Match(selectedSeries.Episodes));
         if (selectedEpisode is null)
             return MatchResult.NoMatch(mediaType);
 
         if (string.IsNullOrWhiteSpace(selectedEpisode.SeriesId))
             selectedEpisode = selectedEpisode with { SeriesId = selectedSeries.Series.StableId };
-        var endEpisode = fileIdentity?.EndEpisode ?? selectedEpisode.EndEpisode;
+        var endEpisode = assignedEpisode is null
+            ? fileIdentity?.EndEpisode ?? selectedEpisode.EndEpisode
+            : assignedEpisode.EndEpisode;
         var mergedSeriesIds = (selectedSeries.Series.ExternalIds ?? ExternalIds.Empty)
             .Merge(selectedSeries.Info.ExternalIds)
             .Ids;

@@ -47,6 +47,74 @@ public static class ConflictResolutionService
             $"No auto-numbered destination is available for {Path.GetFileName(item.NewPath)}.");
     }
 
+    /// <summary>
+    /// Suggests a free name for an edited destination whose name, or a companion's matching name, is
+    /// already taken on disk or in the plan. Uses the same numbering as Auto-number and keeps the
+    /// proposed extension. Returns null when nothing collides or no valid name can be formed.
+    /// </summary>
+    public static string? SuggestAvailableFileName(
+        FileOrganizationPlan plan,
+        FileOrganizationResult item,
+        string fileName,
+        string folder)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(item);
+        if (string.IsNullOrWhiteSpace(fileName) ||
+            string.IsNullOrWhiteSpace(item.NewPath) ||
+            !DestinationPathSafety.TryCreateDestination(folder, fileName, out var destination, out _) ||
+            !DestinationPathSafety.TryValidateDestination(plan.RootFor(item), destination, out _))
+        {
+            return null;
+        }
+
+        var extension = Path.GetExtension(item.NewPath);
+        var stem = extension.Length > 0 && fileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase)
+            ? fileName[..^extension.Length]
+            : MediaFileDiscovery.IsSupportedVideo(fileName)
+                ? Path.GetFileNameWithoutExtension(fileName)
+                : fileName;
+        var proposedStem = Path.GetFileNameWithoutExtension(item.NewPath);
+        var unit = (item.UnitId == Guid.Empty
+                ? [item]
+                : plan.Items.Where(candidate =>
+                    candidate.UnitId == item.UnitId && !string.IsNullOrWhiteSpace(candidate.NewPath)))
+            .Select(member =>
+            {
+                // Companions follow the edited name under their own suffix.
+                var name = Path.GetFileName(member.NewPath!);
+                return ReferenceEquals(member, item)
+                    ? member with { NewPath = Path.Combine(folder, stem + extension) }
+                    : name.StartsWith(proposedStem, StringComparison.OrdinalIgnoreCase)
+                        ? member with { NewPath = Path.Combine(GetDestinationFolder(member), stem + name[proposedStem.Length..]) }
+                        : member;
+            })
+            .ToList();
+        var edited = unit.Single(member => PathComparer.Equals(member.OriginalPath, item.OriginalPath));
+        string suggestion;
+        if (unit.Any(member => IsTaken(plan, unit, member)))
+            suggestion = Path.GetFileName(FindAutoNumberedUnitPaths(plan, unit, edited)[item.OriginalPath]);
+        else if (IsTaken(plan, unit, edited with { NewPath = destination }))
+            suggestion = stem + extension;
+        else
+            return null;
+
+        return DestinationFileNameValidator.Validate(plan, item, suggestion, folder).Length == 0
+            ? suggestion
+            : null;
+    }
+
+    private static bool IsTaken(
+        FileOrganizationPlan plan,
+        IReadOnlyList<FileOrganizationResult> unit,
+        FileOrganizationResult member) =>
+        (File.Exists(member.NewPath) || Directory.Exists(member.NewPath)) &&
+            !DestinationPathSafety.PathsReferToSameLocation(member.OriginalPath, member.NewPath!) ||
+        plan.Items.Any(other =>
+            !string.IsNullOrWhiteSpace(other.NewPath) &&
+            !unit.Any(own => PathComparer.Equals(own.OriginalPath, other.OriginalPath)) &&
+            DestinationPathSafety.PathsReferToSameLocation(other.NewPath, member.NewPath!));
+
     /// <summary>Finds one shared auto-number for every item in a companion unit.</summary>
     public static IReadOnlyDictionary<string, string> FindAutoNumberedUnitPaths(
         FileOrganizationPlan plan,
