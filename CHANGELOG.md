@@ -12,7 +12,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.2.1](docs/releases/windows-1.2.1.md)
 
 - Add **Open in Media Match** to the File Explorer right-click menu for the GitHub downloads, under **Show more options**. It takes any mix of files and folders, as the Store edition does. The installer adds it and uninstalling removes it. In the portable ZIP, turn it on with **File Explorer menu** in **Settings**. The same switch turns it off, and later installers keep that choice.
-- Repair the Plex and Jellyfin library refresh in the CLI (`rename --apply plex-refresh,jellyfin-refresh`). It signs in to Jellyfin 12, which refuses the older method. A refresh that the server refuses, can't complete or doesn't answer is now reported as failed, with the reason. Each run sends one refresh after the last file instead of one per file. If no Plex library is set, every library is refreshed.
 
 ## [1.2.0](docs/releases/windows-1.2.0.md)
 

@@ -29,7 +29,7 @@ jobs:
               $env:RELEASE_TAG -cne $env:RELEASE_TAG.Trim()) {
             throw 'release_tag must be a strict label-less stable SemVer tag.'
           }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: refs/tags/${{ inputs.release_tag }}
           persist-credentials: false
@@ -44,7 +44,7 @@ jobs:
             throw "Release '$env:RELEASE_TAG' must exist, be published, and not be a prerelease."
           }
       - name: Setup .NET for version verification
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           global-json-file: global.json
       - name: Resolve release tag commit and check project version
@@ -71,11 +71,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: refs/tags/${{ inputs.release_tag }}
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: cli-distribution
           path: distribution
@@ -113,19 +113,19 @@ jobs:
             echo "::error::Set HOMEBREW_TAP_DEPLOY_KEY to a write deploy key for swigerb/homebrew-tap."
             exit 1
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: refs/tags/${{ inputs.release_tag }}
           persist-credentials: false
           sparse-checkout: scripts/release
           path: release
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: swigerb/homebrew-tap
           ref: main
           ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           path: tap
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: cli-distribution
           path: distribution
