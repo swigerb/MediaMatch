@@ -81,9 +81,10 @@ Describe 'pack-windows package validation' {
                 New-Item -Path (Join-Path $script:Payload "$language/Microsoft.ui.xaml.dll.mui") `
                     -ItemType File -Force | Out-Null
             }
-            foreach ($name in 'coreclr.dll', 'Microsoft.Windows.ApplicationModel.Resources.dll',
+            # Not $name: it would replace the test case's $Name.
+            foreach ($file in 'coreclr.dll', 'Microsoft.Windows.ApplicationModel.Resources.dll',
                 'de/System.CommandLine.resources.dll') {
-                New-Item -Path (Join-Path $script:Payload $name) -ItemType File -Force | Out-Null
+                New-Item -Path (Join-Path $script:Payload $file) -ItemType File -Force | Out-Null
             }
         }
 
