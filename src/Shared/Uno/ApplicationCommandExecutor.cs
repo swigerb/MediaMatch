@@ -65,6 +65,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private readonly IReleaseFeed? _releaseFeed;
     private readonly IExpressionEngine? _expressionEngine;
     private readonly ISubtitleDownloadService? _subtitleDownloads;
+    private readonly IHelperToolRunner? _helperTools;
 
     public ApplicationCommandExecutor(
         IMediaAnalysisService analysisService,
@@ -95,7 +96,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         MediaMatchPaths? paths = null,
         IReleaseFeed? releaseFeed = null,
         IExpressionEngine? expressionEngine = null,
-        ISubtitleDownloadService? subtitleDownloads = null)
+        ISubtitleDownloadService? subtitleDownloads = null,
+        IHelperToolRunner? helperTools = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
@@ -127,6 +129,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         _releaseFeed = releaseFeed;
         _expressionEngine = expressionEngine;
         _subtitleDownloads = subtitleDownloads;
+        _helperTools = helperTools;
     }
 
     public async Task<CommandExecutionResult> ExecuteAsync(
@@ -865,6 +868,12 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         CancellationToken ct)
     {
         var normalized = ConsoleConfigurationKeys.Normalize(request.Key);
+        if (_helperTools is not null)
+        {
+            await CommandConfigurationKeys
+                .CheckHelperToolAsync(normalized, request.Value, _helperTools, ct)
+                .ConfigureAwait(false);
+        }
         await _settingsRepository
             .UpdateAsync(
                 settings => ConsoleConfigurationKeys.Set(settings, normalized, request.Value),

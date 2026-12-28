@@ -483,6 +483,21 @@
   <data name="ConfigFileHandlingFailed" xml:space="preserve">
     <value>Diese Änderung konnte nicht gespeichert werden. Die vorherige Einstellung bleibt aktiv.</value>
   </data>
+  <data name="ConfigHelperToolChoiceMissing" xml:space="preserve">
+    <value>Die ausgewählte Datei kann nicht verwendet werden. Wählen Sie eine andere aus oder leeren Sie das Feld, um das Tool automatisch zu suchen.</value>
+  </data>
+  <data name="ConfigHelperToolInUse" xml:space="preserve">
+    <value>In Verwendung: {0}</value>
+  </data>
+  <data name="ConfigHelperToolInvalid" xml:space="preserve">
+    <value>Diese Datei ist kein funktionierendes {0}. Die vorherige Einstellung bleibt aktiv.</value>
+  </data>
+  <data name="ConfigHelperToolNotFound" xml:space="preserve">
+    <value>Nicht gefunden. Installieren Sie FFmpeg oder wählen Sie die Datei aus.</value>
+  </data>
+  <data name="ConfigHelperToolSaved" xml:space="preserve">
+    <value>Speicherort von {0} gespeichert.</value>
+  </data>
   <data name="ConfigFileHandlingSaved" xml:space="preserve">
     <value>Dateiverarbeitung gespeichert.</value>
   </data>
@@ -4045,7 +4060,7 @@
     <value>{0} fehlgeschlagen</value>
   </data>
   <data name="PanelFfprobeMissing" xml:space="preserve">
-    <value>ffprobe wurde nicht gefunden. Installieren Sie FFmpeg und stellen Sie sicher, dass ffprobe über die Systemvariable PATH erreichbar ist.
+    <value>ffprobe wurde nicht gefunden. Installieren Sie FFmpeg oder wählen Sie ffprobe in den Einstellungen unter „Hilfsprogramme“ aus.
 
 Download: https://ffmpeg.org/download.html</value>
   </data>
@@ -5467,6 +5482,57 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageProvidersGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Anbietereinstellungen</value>
+  </data>
+  <data name="SettingsPageHelperToolsBrowseFfmpeg.Content" xml:space="preserve">
+    <value>Durchsuchen…</value>
+  </data>
+  <data name="SettingsPageHelperToolsBrowseFfmpeg.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ffmpeg auswählen</value>
+  </data>
+  <data name="SettingsPageHelperToolsBrowseFfprobe.Content" xml:space="preserve">
+    <value>Durchsuchen…</value>
+  </data>
+  <data name="SettingsPageHelperToolsBrowseFfprobe.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ffprobe auswählen</value>
+  </data>
+  <data name="SettingsPageHelperToolsClearFfmpeg.Content" xml:space="preserve">
+    <value>Leeren</value>
+  </data>
+  <data name="SettingsPageHelperToolsClearFfmpeg.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ffmpeg automatisch suchen</value>
+  </data>
+  <data name="SettingsPageHelperToolsClearFfprobe.Content" xml:space="preserve">
+    <value>Leeren</value>
+  </data>
+  <data name="SettingsPageHelperToolsClearFfprobe.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ffprobe automatisch suchen</value>
+  </data>
+  <data name="SettingsPageHelperToolsFfmpegCard.Header" xml:space="preserve">
+    <value>Miniaturansichten (ffmpeg)</value>
+  </data>
+  <data name="SettingsPageHelperToolsFfmpegPath.PlaceholderText" xml:space="preserve">
+    <value>Automatisch gesucht</value>
+  </data>
+  <data name="SettingsPageHelperToolsFfmpegPath.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ausgewählter Speicherort von ffmpeg</value>
+  </data>
+  <data name="SettingsPageHelperToolsFfprobeCard.Header" xml:space="preserve">
+    <value>Streamdetails (ffprobe)</value>
+  </data>
+  <data name="SettingsPageHelperToolsFfprobePath.PlaceholderText" xml:space="preserve">
+    <value>Automatisch gesucht</value>
+  </data>
+  <data name="SettingsPageHelperToolsFfprobePath.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ausgewählter Speicherort von ffprobe</value>
+  </data>
+  <data name="SettingsPageHelperToolsGroup.Description" xml:space="preserve">
+    <value>FFmpeg-Programme, die Streamdetails lesen und Miniaturansichten erstellen.</value>
+  </data>
+  <data name="SettingsPageHelperToolsGroup.Header" xml:space="preserve">
+    <value>Hilfsprogramme</value>
+  </data>
+  <data name="SettingsPageHelperToolsGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Einstellungen für Hilfsprogramme</value>
   </data>
   <data name="SettingsPageRemoveEmptyFoldersCard.Description" xml:space="preserve">
     <value>Nach dem Verschieben Ordner entfernen, die dadurch leer sind. Von Ihnen hinzugefügte Ordner bleiben immer erhalten.</value>

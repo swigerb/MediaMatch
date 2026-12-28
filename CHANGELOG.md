@@ -5,6 +5,11 @@ All notable changes to MediaMatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.3.0
+
+- Choose which `ffprobe` and `ffmpeg` Media Match uses with **Helper tools** in **Settings**, or with `config set ffprobe_path` and `config set ffmpeg_path`. The file is checked before it is saved. Without a choice, Media Match looks in the folders on your PATH and then in the standard install folders.
+- A damaged video can no longer hold up a preview. `ffprobe` is stopped after 30 seconds, or as soon as you cancel, and the file is still matched by its name.
+
 ## [1.2.1](docs/releases/windows-1.2.1.md)
 
 - Add **Open in Media Match** to the File Explorer right-click menu for the GitHub downloads, under **Show more options**. It takes any mix of files and folders, as the Store edition does. The installer adds it and uninstalling removes it. In the portable ZIP, turn it on with **File Explorer menu** in **Settings**. The same switch turns it off, and later installers keep that choice.

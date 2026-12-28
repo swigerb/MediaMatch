@@ -4,6 +4,7 @@ using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Infrastructure.Actions;
+using MediaMatch.Infrastructure.Platform;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Moq.Protected;
@@ -240,31 +241,58 @@ public sealed class JellyfinRefreshActionTests
 
 public sealed class CustomScriptActionTests
 {
+    private static CustomScriptAction Create(string scriptPath) =>
+        new(scriptPath, new HelperToolLocator(), new HelperToolRunner());
+
+    [Fact]
+    public async Task ExecuteAsync_Script_ReceivesTheFileName()
+    {
+        var folder = Directory.CreateTempSubdirectory("mediamatch_script_").FullName;
+        try
+        {
+            var output = Path.Combine(folder, "it's done.txt");
+            var script = Path.Combine(folder, "my script.ps1");
+            await File.WriteAllTextAsync(script, OperatingSystem.IsWindows()
+                ? "[IO.File]::WriteAllText((Join-Path $PSScriptRoot \"it's done.txt\"), $env:MEDIAMATCH_FILE)"
+                : "printf %s \"$MEDIAMATCH_FILE\" > \"$(dirname \"$0\")/it's done.txt\"");
+            var file = Path.Combine(folder, "Movie 'a' $b.mkv");
+
+            await Create(script).ExecuteAsync(new FileOrganizationResult(
+                file, file, 0.9f, MediaType.Movie, Array.Empty<string>(), true));
+
+            (await File.ReadAllTextAsync(output)).Should().Be(file);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Fact]
     public void Name_ShouldBeCustomScript()
     {
-        var action = new CustomScriptAction("nonexistent.ps1");
+        var action = Create("nonexistent.ps1");
         action.Name.Should().Be("custom-script");
     }
 
     [Fact]
     public void IsAvailable_ScriptNotExists_ReturnsFalse()
     {
-        var action = new CustomScriptAction(@"C:\nonexistent\path\script.ps1");
+        var action = Create(@"C:\nonexistent\path\script.ps1");
         action.IsAvailable.Should().BeFalse();
     }
 
     [Fact]
     public void IsAvailable_EmptyPath_ReturnsFalse()
     {
-        var action = new CustomScriptAction("");
+        var action = Create("");
         action.IsAvailable.Should().BeFalse();
     }
 
     [Fact]
     public async Task ExecuteAsync_WhenUnavailable_DoesNotThrow()
     {
-        var action = new CustomScriptAction(@"C:\nonexistent\script.ps1");
+        var action = Create(@"C:\nonexistent\script.ps1");
         var result = new FileOrganizationResult(
             @"C:\test.mkv", @"C:\output\test.mkv",
             0.9f, MediaType.Movie, Array.Empty<string>(), true);
