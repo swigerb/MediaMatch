@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Settings** labels AniList and Jikan as anime providers and shows **No key required** for the free providers. If a provider's last lookup failed, its row says so until a lookup works again. A rejected key that isn't saved shows one status, **Invalid key · not saved**.
 - The local IMDb index card says what it is doing, from **Downloading** and **Indexing** to the installed title count or **Cancelled**. **Cancel** first asks in the card and says whether an installed index is kept. Long actions, such as accepting the IMDb terms, wrap at large text sizes instead of being cut off.
 - Failures in the app are explained in your language, without command-line options. **Subtitles** asks for the OpenSubtitles key as soon as you open it, links to the setting and removes the notice once a key is saved.
+- **History** no longer shows a stray dot before each result.
 - While **Review match** is open, the Rename page says it is waiting for your selection instead of **Working**. The dialog's cards and options wrap at large text sizes, and everything scrolls as one list.
 
 ## [1.1.3](docs/releases/windows-1.1.3.md)

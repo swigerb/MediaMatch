@@ -2864,6 +2864,11 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)heading.Parent!.Attribute("MaxWidth")).Should().Be("1000");
         ((string?)heading.Parent.Attribute("HorizontalAlignment")).Should()
             .Be("Stretch");
+        settings.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "SettingsScrollViewer")
+            .Elements().Should().ContainSingle()
+            .Which.Name.LocalName.Should().Be(
+                "Grid", "a ScrollViewer misplaces a stretched child whose MaxWidth is below its own width");
 
         var history = XDocument.Parse(Read(
             "src/MediaMatch.App/Pages/HistoryPage.xaml"));
@@ -2877,8 +2882,8 @@ public sealed class WinUiSafetyRegressionTests
             .Elements()
             .ToList();
         historyColumns.Select(column => (string?)column.Attribute("Width"))
-            .Should().Equal(["*", "Auto", "*"], "long operation labels must not squeeze out the folder");
-        directory.Parent.Elements().Single(element => (string?)element.Attribute("Grid.Column") == "2")
+            .Should().Equal(["*", "*"], "long operation labels must not squeeze out the folder");
+        directory.Parent.Elements().Single(element => (string?)element.Attribute("Grid.Column") == "1")
             .Attribute("TextWrapping")!.Value.Should().Be("Wrap");
 
         var filter = XDocument.Parse(Read(
@@ -4663,8 +4668,6 @@ public sealed class WinUiSafetyRegressionTests
                 "decorative artwork fallback with adjacent title and metadata",
             ["MediaMatch.App/Pages/HomePage.xaml|Name=EmptyStateIcon"] =
                 "decorative empty-state icon with adjacent secondary text",
-            ["MediaMatch.App/Pages/HistoryPage.xaml|Text=·"] =
-                "decorative separator, not informational content",
             ["MediaMatch.App.Linux/Dialogs/MatchSelectionDialog.xaml|Glyph=\uE8B9"] =
                 "decorative artwork fallback with adjacent title and metadata",
             ["MediaMatch.App.macOS/Dialogs/MatchSelectionDialog.xaml|Glyph=\uE8B9"] =

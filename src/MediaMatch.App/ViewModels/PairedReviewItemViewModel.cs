@@ -115,6 +115,8 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
         SourceMatchStatus.Matched => UiText.Format("ReviewMatched", _source.SourceMatchConfidence),
         SourceMatchStatus.AlreadyOrganized => UiText.Get("ReviewAlreadyOrganized"),
         SourceMatchStatus.NoMatch => UiText.Get("ReviewNeedsReview"),
+        // A companion that its video brought along has no source row of its own.
+        null when _review is { } companion => companion.ReviewStatusLabel,
         _ => UiText.Get("ReviewAwaitingMatch")
     });
 
