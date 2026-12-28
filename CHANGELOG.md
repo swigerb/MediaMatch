@@ -5,6 +5,10 @@ All notable changes to MediaMatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+- Find subtitles made for your exact video file. **Subtitles** and `mediamatch subtitle` first look the video up by its OpenSubtitles file hash, then search by name as before. Exact matches come first and are marked in the app, in the CLI table and as `exactMatch` in JSON. Files that are very small, locked, unreadable or stored only online are searched by name alone. Searching uses none of your daily downloads.
+
 ## [1.2.1](docs/releases/windows-1.2.1.md)
 
 - Add **Open in Media Match** to the File Explorer right-click menu for the GitHub downloads, under **Show more options**. It takes any mix of files and folders, as the Store edition does. The installer adds it and uninstalling removes it. In the portable ZIP, turn it on with **File Explorer menu** in **Settings**. The same switch turns it off, and later installers keep that choice.

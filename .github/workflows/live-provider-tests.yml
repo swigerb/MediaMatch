@@ -11,6 +11,8 @@ on:
       - 'src/MediaMatch.Infrastructure/Http/**'
       - 'src/MediaMatch.Commands/SubtitleDownloadCommandHandler.cs'
       - 'src/MediaMatch.Application/Services/SubtitleDownloadService.cs'
+      - 'src/MediaMatch.Application/Services/SubtitleSearch.cs'
+      - 'src/MediaMatch.Application/Services/OpenSubtitlesHash.cs'
       - 'tests/MediaMatch.Infrastructure.Tests/Providers/CredentialedProviderLiveTests.cs'
       - '.github/workflows/live-provider-tests.yml'
 
