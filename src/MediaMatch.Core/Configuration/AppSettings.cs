@@ -70,6 +70,9 @@ public sealed class AppSettings
     /// <summary>Jellyfin media server settings for post-processing.</summary>
     public JellyfinSettings Jellyfin { get; set; } = new();
 
+    /// <summary>Refresh the saved media servers after each rename in the desktop app.</summary>
+    public bool RefreshMediaServersAfterRename { get; set; }
+
     /// <summary>Performance tuning for file scanning and metadata resolution.</summary>
     public PerformanceSettings Performance { get; set; } = new();
 

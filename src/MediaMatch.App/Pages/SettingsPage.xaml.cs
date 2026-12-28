@@ -61,6 +61,8 @@ public sealed partial class SettingsPage : Page
 
             AnnounceProviderTestResult(e.PropertyName);
         };
+        AnnounceServerTestResult(ViewModel.Plex, PlexServerTestResult);
+        AnnounceServerTestResult(ViewModel.Jellyfin, JellyfinServerTestResult);
         UpdateLoadState();
     }
 
@@ -180,6 +182,15 @@ public sealed partial class SettingsPage : Page
         };
         LiveRegionAnnouncer.Raise(region, text);
     }
+
+    private static void AnnounceServerTestResult(
+        MediaServerConnectionViewModel server,
+        TextBlock region) =>
+        server.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MediaServerConnectionViewModel.TestStatus))
+                LiveRegionAnnouncer.Raise(region, server.TestStatus);
+        };
 
     private async void EditMoviePattern_Click(object sender, RoutedEventArgs e) =>
         await EditPatternAsync(

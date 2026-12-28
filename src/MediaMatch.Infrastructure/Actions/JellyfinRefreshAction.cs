@@ -1,4 +1,3 @@
-using System.Net.Http.Headers;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
@@ -14,13 +13,16 @@ public sealed class JellyfinRefreshAction : IBatchPostProcessAction
 {
     private readonly HttpClient _http;
     private readonly JellyfinSettings _settings;
+    private readonly ILiveProviderConfiguration? _liveConfiguration;
     private readonly ILogger<JellyfinRefreshAction> _logger;
 
     /// <inheritdoc />
     public string Name => "jellyfin-refresh";
 
     /// <inheritdoc />
-    public bool IsAvailable => !string.IsNullOrWhiteSpace(_settings.Url) && !string.IsNullOrWhiteSpace(_settings.ApiKey);
+    public bool IsAvailable => IsConfigured(Settings);
+
+    private JellyfinSettings Settings => _liveConfiguration?.Current.Jellyfin ?? _settings;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="JellyfinRefreshAction"/> class.
@@ -28,8 +30,14 @@ public sealed class JellyfinRefreshAction : IBatchPostProcessAction
     /// <param name="http">The HTTP client for sending refresh requests.</param>
     /// <param name="settings">Jellyfin connection settings.</param>
     /// <param name="logger">Optional logger for diagnostics.</param>
-    public JellyfinRefreshAction(HttpClient http, JellyfinSettings settings, ILogger<JellyfinRefreshAction>? logger = null)
+    /// <param name="liveConfiguration">Supplies the current settings instead of <paramref name="settings"/>.</param>
+    public JellyfinRefreshAction(
+        HttpClient http,
+        JellyfinSettings settings,
+        ILogger<JellyfinRefreshAction>? logger = null,
+        ILiveProviderConfiguration? liveConfiguration = null)
     {
+        _liveConfiguration = liveConfiguration;
         _http = http;
         _settings = settings;
         _logger = logger ?? NullLogger<JellyfinRefreshAction>.Instance;
@@ -44,22 +52,19 @@ public sealed class JellyfinRefreshAction : IBatchPostProcessAction
         IReadOnlyList<FileOrganizationResult> results,
         CancellationToken ct = default)
     {
-        if (!IsAvailable)
+        var settings = Settings;
+        if (!IsConfigured(settings))
         {
             _logger.LogWarning("Jellyfin refresh skipped — URL or API key not configured");
             return;
         }
 
-        using var request = new HttpRequestMessage(
-            HttpMethod.Post,
-            MediaServerRequest.BuildUri("Jellyfin", _settings.Url, "/Library/Refresh"));
-
-        // Jellyfin 12 turns off X-Emby-Authorization and the other older sign-in headers by default.
-        request.Headers.Authorization = new AuthenticationHeaderValue(
-            "MediaBrowser",
-            $"Token=\"{Uri.EscapeDataString(_settings.ApiKey.Trim())}\"");
-
+        using var request = MediaServerRequest.CreateJellyfin(
+            HttpMethod.Post, settings.Url, "/Library/Refresh", settings.ApiKey);
         var status = await MediaServerRequest.SendAsync(_http, request, "Jellyfin", ct).ConfigureAwait(false);
         _logger.LogInformation("Jellyfin library refresh accepted: {Status}", status);
     }
+
+    private static bool IsConfigured(JellyfinSettings settings) =>
+        !string.IsNullOrWhiteSpace(settings.Url) && !string.IsNullOrWhiteSpace(settings.ApiKey);
 }

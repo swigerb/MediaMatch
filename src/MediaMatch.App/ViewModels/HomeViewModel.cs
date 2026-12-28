@@ -376,6 +376,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private readonly IBatchOperationService? _batchService;
     private readonly IUndoService? _undoService;
     private readonly IRenameAuditLog? _auditLog;
+    private readonly IMediaServerRefresher? _mediaServerRefresher;
     private readonly IMatchingPipeline? _matchingPipeline;
     private readonly IRenamePreviewService? _previewService;
     private readonly ISettingsRepository? _settingsRepository;
@@ -1421,7 +1422,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         IChecksumService? checksumService = null,
         IMediaInfoService? mediaInfoService = null,
         Func<int, Task<bool>>? confirmReplace = null,
-        IRenameAuditLog? auditLog = null
+        IRenameAuditLog? auditLog = null,
+        IMediaServerRefresher? mediaServerRefresher = null
 #if !MEDIAMATH_TESTS
         , IDialogService? dialogService = null
 #endif
@@ -1430,6 +1432,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _batchService = batchService;
         _undoService = undoService;
         _auditLog = auditLog;
+        _mediaServerRefresher = mediaServerRefresher;
         _matchingPipeline = matchingPipeline;
         _settingsRepository = settingsRepository;
         _navigationService = navigationService;
@@ -4155,14 +4158,60 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 #endif
 
     [RelayCommand(CanExecute = nameof(CanApplyRenames))]
-    private Task RenameAsync() =>
-        ExecuteApprovedPlanAsync(testPlan: false);
+    private async Task RenameAsync()
+    {
+        var applied = new List<FileOrganizationResult>();
+        await ExecuteApprovedPlanAsync(testPlan: false, applied);
+
+        // A server can take a while to answer, so the next rename doesn't wait for it.
+        if (applied.Count > 0)
+            LibraryRefresh = RefreshLibrariesAsync(applied);
+    }
+
+    /// <summary>Gets the library refresh that follows the last rename.</summary>
+    internal Task LibraryRefresh { get; private set; } = Task.CompletedTask;
+
+    private async Task RefreshLibrariesAsync(IReadOnlyList<FileOrganizationResult> applied)
+    {
+        if (_mediaServerRefresher is null)
+            return;
+
+        var renameStatus = StatusMessage;
+        string message;
+        bool succeeded;
+        try
+        {
+            var outcomes = await _mediaServerRefresher.RefreshAsync(applied);
+            if (outcomes.Count == 0)
+                return;
+
+            succeeded = outcomes.All(outcome => outcome.Success);
+            message = MediaServerText.DescribeRefresh(outcomes);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Library refresh after a rename failed");
+            succeeded = false;
+            message = UiText.Format("HomeLibraryRefreshFailed", FailureText.Describe(ex));
+        }
+
+        // Don't replace the status of whatever the user did in the meantime.
+        var isLatest = _operation is null && StatusMessage == renameStatus;
+        if (isLatest)
+            StatusMessage = $"{renameStatus} {message}";
+        if (!succeeded)
+            _notificationService?.ShowWarning(message);
+        else if (isLatest)
+            _notificationService?.ShowSuccess(message);
+    }
 
     [RelayCommand(CanExecute = nameof(CanApplyRenames))]
     private Task TestPlanAsync() =>
         ExecuteApprovedPlanAsync(testPlan: true);
 
-    private async Task ExecuteApprovedPlanAsync(bool testPlan)
+    private async Task ExecuteApprovedPlanAsync(
+        bool testPlan,
+        List<FileOrganizationResult>? applied = null)
     {
         if (!CanStart || !CanApplyRenames || _review is not { } review) return;
 
@@ -4344,6 +4393,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
             if (canTrustCompletedItems && successfulResults.Count > 0)
             {
+                var completedPaths = successfulResults.Select(file => file.FilePath).ToHashSet(comparer);
+                applied?.AddRange(approvedPlan.Items.Where(item => completedPaths.Contains(item.OriginalPath)));
                 var firstCompleted = approvedPlan.Items.FirstOrDefault(item =>
                     PathsReferToSameLocation(item.OriginalPath, successfulResults[0].FilePath));
                 SetCompletedBatch(

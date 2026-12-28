@@ -37,6 +37,11 @@ internal static class WorkflowServiceRegistration
             new RenameAuditLog(sp.GetRequiredService<MediaMatchPaths>().SettingsDirectory));
         services.AddSingleton<MetadataProviderChain>();
         services.AddSingleton<MusicDetector>();
+        services.AddSingleton<IMediaServerRefresher>(sp => new MediaServerRefresher(
+            sp.GetRequiredService<ISettingsRepository>(),
+            (IInvocationSettingsContext)sp.GetRequiredService<IMetadataRequestContext>(),
+            sp.GetServices<IPostProcessAction>(),
+            sp.GetRequiredService<ILogger<PostProcessPipeline>>()));
         services.AddSingleton<ISubtitleDownloadService, SubtitleDownloadService>();
         services.AddSingleton<IMediaInfoService, MediaInfoService>();
         services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();
@@ -62,7 +67,8 @@ internal static class WorkflowServiceRegistration
             navigationService: sp.GetService<INavigationService>(),
             checksumService: sp.GetRequiredService<IChecksumService>(),
             mediaInfoService: sp.GetRequiredService<IMediaInfoService>(),
-            auditLog: sp.GetRequiredService<IRenameAuditLog>()
+            auditLog: sp.GetRequiredService<IRenameAuditLog>(),
+            mediaServerRefresher: sp.GetRequiredService<IMediaServerRefresher>()
 #if !MEDIAMATH_TESTS
             , dialogService: sp.GetRequiredService<IDialogService>()
 #endif
