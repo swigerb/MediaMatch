@@ -4,12 +4,6 @@ namespace MediaMatch.Application.Services;
 
 public static class RenamePlanDestinationNormalizer
 {
-    public static FileOrganizationPlan ExpandReviewedUnits(FileOrganizationPlan plan, bool inPlace) =>
-        CompanionPlanBuilder.Expand(
-            Normalize(plan, inPlace),
-            includeSubtitles: true,
-            includeSidecars: true);
-
     public static FileOrganizationPlan Normalize(
         FileOrganizationPlan plan,
         bool inPlace)
@@ -79,9 +73,11 @@ public static class RenamePlanDestinationNormalizer
                 var parent = Path.GetDirectoryName(common);
                 if (string.IsNullOrEmpty(parent))
                 {
-                    throw new InvalidOperationException(
+                    throw new RenameTargetException(
+                        RenameTargetProblem.DifferentVolumes,
                         "In-place rename cannot combine files from different volumes. " +
-                        "Process each volume separately.");
+                        "Process each volume separately.",
+                        folder);
                 }
 
                 common = Path.TrimEndingDirectorySeparator(parent);

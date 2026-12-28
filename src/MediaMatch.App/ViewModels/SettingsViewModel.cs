@@ -71,6 +71,9 @@ public partial class SettingsViewModel : ViewModelBase
     private int _patternSaveVersion;
     private int _patternInputVersion;
     private int _outputFolderSaveVersion;
+    private int _fileHandlingSaveVersion;
+    private readonly IProviderHealthMonitor? _providerHealth;
+    private Action<Action>? _dispatchProviderHealth;
     private int _tmdbTestVersion;
     private int _omdbTestVersion;
     private int _tvdbTestVersion;
@@ -91,6 +94,8 @@ public partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasTmdbApiKey));
         OnPropertyChanged(nameof(TmdbStatus));
         OnPropertyChanged(nameof(TmdbStatusTone));
+        OnPropertyChanged(nameof(TmdbTestPill));
+        OnPropertyChanged(nameof(ShowsTmdbStatus));
         TmdbTestStatus = string.Empty;
     }
 
@@ -107,6 +112,8 @@ public partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasOmdbApiKey));
         OnPropertyChanged(nameof(OmdbStatus));
         OnPropertyChanged(nameof(OmdbStatusTone));
+        OnPropertyChanged(nameof(OmdbTestPill));
+        OnPropertyChanged(nameof(ShowsOmdbStatus));
         OmdbTestStatus = string.Empty;
     }
 
@@ -123,6 +130,8 @@ public partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasTvdbApiKey));
         OnPropertyChanged(nameof(TvdbStatus));
         OnPropertyChanged(nameof(TvdbStatusTone));
+        OnPropertyChanged(nameof(TvdbTestPill));
+        OnPropertyChanged(nameof(ShowsTvdbStatus));
         TvdbTestStatus = string.Empty;
     }
 
@@ -138,6 +147,8 @@ public partial class SettingsViewModel : ViewModelBase
         TvdbTestValidationStatus = null;
         OnPropertyChanged(nameof(TvdbStatus));
         OnPropertyChanged(nameof(TvdbStatusTone));
+        OnPropertyChanged(nameof(TvdbTestPill));
+        OnPropertyChanged(nameof(ShowsTvdbStatus));
         TvdbTestStatus = string.Empty;
     }
 
@@ -154,6 +165,8 @@ public partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasOpenSubtitlesApiKey));
         OnPropertyChanged(nameof(OpenSubtitlesStatus));
         OnPropertyChanged(nameof(OpenSubtitlesStatusTone));
+        OnPropertyChanged(nameof(OpenSubtitlesTestPill));
+        OnPropertyChanged(nameof(ShowsOpenSubtitlesStatus));
         OpenSubtitlesTestStatus = string.Empty;
     }
 
@@ -179,6 +192,14 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>Gets or sets the output folder for renamed TV series.</summary>
     [ObservableProperty]
     public partial string SeriesOutputFolder { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets whether subtitles, metadata and artwork are renamed with their video.</summary>
+    [ObservableProperty]
+    public partial bool RenameCompanionFiles { get; set; } = true;
+
+    /// <summary>Gets or sets whether a Move removes source folders that it left empty.</summary>
+    [ObservableProperty]
+    public partial bool RemoveEmptySourceFolders { get; set; }
 
     /// <summary>Gets or sets the live rename preview text.</summary>
     [ObservableProperty]
@@ -315,6 +336,16 @@ public partial class SettingsViewModel : ViewModelBase
             OpenSubtitlesTestValidationStatus,
             OpenSubtitlesTestStatus);
 
+    // The key pill steps aside while the test pill says that the typed key is invalid and not saved.
+    public bool ShowsTmdbStatus => !IsRejectedInput(TmdbStatusTone, TmdbTestTone);
+    public string TmdbTestPill => GetTestPill(TmdbStatusTone, TmdbTestTone, TmdbTestStatus);
+    public bool ShowsOmdbStatus => !IsRejectedInput(OmdbStatusTone, OmdbTestTone);
+    public string OmdbTestPill => GetTestPill(OmdbStatusTone, OmdbTestTone, OmdbTestStatus);
+    public bool ShowsTvdbStatus => !IsRejectedInput(TvdbStatusTone, TvdbTestTone);
+    public string TvdbTestPill => GetTestPill(TvdbStatusTone, TvdbTestTone, TvdbTestStatus);
+    public bool ShowsOpenSubtitlesStatus => !IsRejectedInput(OpenSubtitlesStatusTone, OpenSubtitlesTestTone);
+    public string OpenSubtitlesTestPill => GetTestPill(OpenSubtitlesStatusTone, OpenSubtitlesTestTone, OpenSubtitlesTestStatus);
+
     public bool CanClearTmdbApiKey =>
         CanClearProviderCredential(TmdbApiKey, _savedDraft?.TmdbApiKey);
     public bool CanClearOmdbApiKey =>
@@ -331,38 +362,38 @@ public partial class SettingsViewModel : ViewModelBase
     public IReadOnlyList<ProviderReadySettings> BuiltInProviders { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TmdbTestTone))]
+    [NotifyPropertyChangedFor(nameof(TmdbTestTone), nameof(TmdbTestPill), nameof(ShowsTmdbStatus))]
     public partial string TmdbTestStatus { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OmdbTestTone))]
+    [NotifyPropertyChangedFor(nameof(OmdbTestTone), nameof(OmdbTestPill), nameof(ShowsOmdbStatus))]
     public partial string OmdbTestStatus { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TvdbTestTone))]
+    [NotifyPropertyChangedFor(nameof(TvdbTestTone), nameof(TvdbTestPill), nameof(ShowsTvdbStatus))]
     public partial string TvdbTestStatus { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OpenSubtitlesTestTone))]
+    [NotifyPropertyChangedFor(nameof(OpenSubtitlesTestTone), nameof(OpenSubtitlesTestPill), nameof(ShowsOpenSubtitlesStatus))]
     public partial string OpenSubtitlesTestStatus { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TmdbTestTone))]
+    [NotifyPropertyChangedFor(nameof(TmdbTestTone), nameof(TmdbTestPill), nameof(ShowsTmdbStatus))]
     public partial ProviderKeyValidationStatus? TmdbTestValidationStatus
         { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OmdbTestTone))]
+    [NotifyPropertyChangedFor(nameof(OmdbTestTone), nameof(OmdbTestPill), nameof(ShowsOmdbStatus))]
     public partial ProviderKeyValidationStatus? OmdbTestValidationStatus
         { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TvdbTestTone))]
+    [NotifyPropertyChangedFor(nameof(TvdbTestTone), nameof(TvdbTestPill), nameof(ShowsTvdbStatus))]
     public partial ProviderKeyValidationStatus? TvdbTestValidationStatus
         { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OpenSubtitlesTestTone))]
+    [NotifyPropertyChangedFor(nameof(OpenSubtitlesTestTone), nameof(OpenSubtitlesTestPill), nameof(ShowsOpenSubtitlesStatus))]
     public partial ProviderKeyValidationStatus?
         OpenSubtitlesTestValidationStatus { get; set; }
 
@@ -505,6 +536,12 @@ public partial class SettingsViewModel : ViewModelBase
         QueueOutputFolderPersistence();
     }
 
+    partial void OnRenameCompanionFilesChanged(bool value) =>
+        QueueFileHandlingPersistence();
+
+    partial void OnRemoveEmptySourceFoldersChanged(bool value) =>
+        QueueFileHandlingPersistence();
+
     partial void OnSelectedThemeIndexChanged(int value)
     {
         ApplyTheme((ThemeMode)value);
@@ -551,8 +588,10 @@ public partial class SettingsViewModel : ViewModelBase
         INavigationService? navigationService = null,
         IProviderKeyValidator? providerKeyValidator = null,
         IMediaProviderRegistry? providerRegistry = null,
-        SettingsPersistenceCoordinator? settingsPersistenceCoordinator = null)
+        SettingsPersistenceCoordinator? settingsPersistenceCoordinator = null,
+        IProviderHealthMonitor? providerHealth = null)
     {
+        _providerHealth = providerHealth;
         _settingsRepository = settingsRepository;
         _memoryCache = memoryCache;
         _updateCheckService = updateCheckService;
@@ -567,6 +606,36 @@ public partial class SettingsViewModel : ViewModelBase
         RefreshCredentialRecoveryNotice();
         UpdateRenamePreview();
     }
+
+    /// <summary>Shows provider failures and recoveries until <see cref="StopProviderHealthUpdates"/>.</summary>
+    /// <param name="dispatch">Runs an update on the UI thread; lookups finish on other threads.</param>
+    public void StartProviderHealthUpdates(Action<Action> dispatch)
+    {
+        ArgumentNullException.ThrowIfNull(dispatch);
+        if (_providerHealth is null) return;
+        StopProviderHealthUpdates();
+        _dispatchProviderHealth = dispatch;
+        _providerHealth.Changed += OnProviderHealthChanged;
+        foreach (var provider in BuiltInProviders)
+            provider.Health = _providerHealth.Get(provider.Id);
+    }
+
+    /// <summary>Stops following provider health, so the app-wide monitor does not keep this page alive.</summary>
+    public void StopProviderHealthUpdates()
+    {
+        _dispatchProviderHealth = null;
+        _providerHealth?.Changed -= OnProviderHealthChanged;
+    }
+
+    private void OnProviderHealthChanged(string providerId) => _dispatchProviderHealth?.Invoke(() =>
+    {
+        if (_dispatchProviderHealth is not null &&
+            BuiltInProviders.FirstOrDefault(provider =>
+                provider.Id.Equals(providerId, StringComparison.OrdinalIgnoreCase)) is { } row)
+        {
+            row.Health = _providerHealth!.Get(providerId);
+        }
+    });
 
     /// <summary>
     /// Loads settings from disk into the ViewModel properties.
@@ -597,6 +666,8 @@ public partial class SettingsViewModel : ViewModelBase
 
             MovieOutputFolder = settings.OutputFolders.MoviesRoot;
             SeriesOutputFolder = settings.OutputFolders.SeriesRoot;
+            RenameCompanionFiles = settings.RenameCompanionFiles;
+            RemoveEmptySourceFolders = settings.RemoveEmptySourceFolders;
 
             SelectedThemeIndex = (int)settings.ThemeMode;
             SelectedFontScaleIndex = (int)settings.FontScale;
@@ -1304,6 +1375,42 @@ public partial class SettingsViewModel : ViewModelBase
             SetStatus(UiText.Get("ConfigPatternsSaved"), SettingsStatusSeverity.Success);
     }
 
+    private void QueueFileHandlingPersistence()
+    {
+        if (IsLoading || !HasLoadedSettings)
+            return;
+
+        var version = ++_fileHandlingSaveVersion;
+        var companions = RenameCompanionFiles;
+        var removeEmptyFolders = RemoveEmptySourceFolders;
+        _ = _settingsPersistenceCoordinator.ScheduleAsync(
+            SettingsPersistenceScope.FileHandling,
+            InstantApplyDelay,
+            async () =>
+            {
+                if (version != Volatile.Read(ref _fileHandlingSaveVersion))
+                    return;
+
+                try
+                {
+                    await _settingsRepository.UpdateAsync(settings =>
+                    {
+                        settings.RenameCompanionFiles = companions;
+                        settings.RemoveEmptySourceFolders = removeEmptyFolders;
+                    });
+                }
+                catch (Exception)
+                {
+                    if (version == Volatile.Read(ref _fileHandlingSaveVersion))
+                        SetStatus(UiText.Get("ConfigFileHandlingFailed"), SettingsStatusSeverity.Error);
+                    return;
+                }
+
+                if (version == Volatile.Read(ref _fileHandlingSaveVersion))
+                    SetStatus(UiText.Get("ConfigFileHandlingSaved"), SettingsStatusSeverity.Success);
+            });
+    }
+
     private void QueueOutputFolderPersistence()
     {
         if (IsLoading ||
@@ -1373,12 +1480,20 @@ public partial class SettingsViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(TmdbStatus));
         OnPropertyChanged(nameof(TmdbStatusTone));
+        OnPropertyChanged(nameof(TmdbTestPill));
+        OnPropertyChanged(nameof(ShowsTmdbStatus));
         OnPropertyChanged(nameof(OmdbStatus));
         OnPropertyChanged(nameof(OmdbStatusTone));
+        OnPropertyChanged(nameof(OmdbTestPill));
+        OnPropertyChanged(nameof(ShowsOmdbStatus));
         OnPropertyChanged(nameof(TvdbStatus));
         OnPropertyChanged(nameof(TvdbStatusTone));
+        OnPropertyChanged(nameof(TvdbTestPill));
+        OnPropertyChanged(nameof(ShowsTvdbStatus));
         OnPropertyChanged(nameof(OpenSubtitlesStatus));
         OnPropertyChanged(nameof(OpenSubtitlesStatusTone));
+        OnPropertyChanged(nameof(OpenSubtitlesTestPill));
+        OnPropertyChanged(nameof(ShowsOpenSubtitlesStatus));
         OnPropertyChanged(nameof(CanClearTmdbApiKey));
         OnPropertyChanged(nameof(CanClearOmdbApiKey));
         OnPropertyChanged(nameof(CanClearTvdbApiKey));
@@ -1528,10 +1643,17 @@ public partial class SettingsViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Gets the test pill text. A rejected key that was never saved is described by one pill.</summary>
+    private static string GetTestPill(ProviderStatusTone keyTone, ProviderStatusTone testTone, string testStatus) =>
+        IsRejectedInput(keyTone, testTone) ? UiText.Get("ConfigInvalidKeyNotSaved") : testStatus;
+
+    private static bool IsRejectedInput(ProviderStatusTone keyTone, ProviderStatusTone testTone) =>
+        keyTone == ProviderStatusTone.Attention && testTone == ProviderStatusTone.Critical;
+
     private static string GetProviderStatus(ProviderStatusTone tone) =>
         tone switch
         {
-            ProviderStatusTone.Critical => UiText.Get("ConfigInvalidKey"),
+            ProviderStatusTone.Critical => UiText.Get("ConfigInvalidKeyNotSaved"),
             ProviderStatusTone.Success => UiText.Get("ConfigConfigured"),
             ProviderStatusTone.Attention => UiText.Get("ConfigUnsaved"),
             _ => UiText.Get("ConfigOptional")
@@ -1672,8 +1794,8 @@ public partial class SettingsViewModel : ViewModelBase
         {
             return new ProviderReadySettings[]
             {
-                new("tvmaze", "TVmaze", UiText.Get("ConfigTvMatching"), "SettingsTvmazeReady", UiText.Format("ConfigProviderReady", "TVmaze"), true),
-                new("wikidata", "Wikidata", UiText.Get("ConfigMovieMatching"), "SettingsWikidataReady", UiText.Format("ConfigProviderReady", "Wikidata"), true)
+                new("tvmaze", "TVmaze", UiText.Get("ConfigTvMatching"), "SettingsTvmazeReady"),
+                new("wikidata", "Wikidata", UiText.Get("ConfigMovieMatching"), "SettingsWikidataReady")
             };
         }
 
@@ -1695,11 +1817,10 @@ public partial class SettingsViewModel : ViewModelBase
                         UiText.Get("ConfigMetadata"),
                     var kinds when (kinds & MediaKinds.Movie) != 0 =>
                         UiText.Get("ConfigMovieMatching"),
+                    MediaKinds.Anime => UiText.Get("ConfigAnimeMatching"),
                     _ => UiText.Get("ConfigTvMatching")
                 },
-                $"Settings{new string(provider.Id.Where(char.IsLetterOrDigit).ToArray())}Ready",
-                UiText.Format("ConfigProviderReady", provider.DisplayName),
-                provider.IsConfigured))
+                $"Settings{new string(provider.Id.Where(char.IsLetterOrDigit).ToArray())}Ready"))
             .OrderBy(provider => provider.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
@@ -1933,28 +2054,32 @@ internal static class TitleBarThemeRefresh
 }
 
 /// <summary>Read-only settings row for a provider that requires no API key.</summary>
-public sealed class ProviderReadySettings
+public sealed partial class ProviderReadySettings(
+    string id,
+    string displayName,
+    string description,
+    string automationId) : ObservableObject
 {
-    public ProviderReadySettings(
-        string id,
-        string displayName,
-        string description,
-        string automationId,
-        string automationName,
-        bool isReady)
-    {
-        Id = id;
-        DisplayName = displayName;
-        Description = description;
-        AutomationId = automationId;
-        AutomationName = automationName;
-        IsReady = isReady;
-    }
+    public string Id { get; } = id;
+    public string DisplayName { get; } = displayName;
+    public string Description { get; } = description;
+    public string AutomationId { get; } = automationId;
 
-    public string Id { get; }
-    public string DisplayName { get; }
-    public string Description { get; }
-    public string AutomationId { get; }
-    public string AutomationName { get; }
-    public bool IsReady { get; }
+    /// <summary>Gets or sets the outcome of this provider's last lookup.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Status), nameof(StatusTone), nameof(AutomationName))]
+    public partial ProviderHealth Health { get; set; } = ProviderHealth.Healthy;
+
+    /// <summary>Gets the failure of the last lookup, or that no key is needed.</summary>
+    public string Status => Health switch
+    {
+        { IsFailed: false } => UiText.Get("ConfigNoKeyRequired"),
+        { TimedOut: true } => UiText.Get("ConfigLookupTimedOut"),
+        { StatusCode: { } code } => UiText.Format("ConfigLookupFailedHttp", (int)code),
+        _ => UiText.Get("ConfigLookupFailed")
+    };
+
+    public ProviderStatusTone StatusTone => Health.IsFailed ? ProviderStatusTone.Caution : ProviderStatusTone.Neutral;
+
+    public string AutomationName => UiText.Format("ConfigProviderStatusName", DisplayName, Status);
 }

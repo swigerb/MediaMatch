@@ -285,6 +285,110 @@ public sealed class LocalImdbIndexViewModelTests
         fixture.ViewModel.IndexText.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void CancelDownload_EitherPhase_AsksFirstAndDescribesTheInstalledIndex(bool installed, bool indexing)
+    {
+        var status = installed
+            ? new LocalImdbIndexStatus(true, 25, DateTimeOffset.UtcNow, 4096, false, false, 1)
+            : new LocalImdbIndexStatus(false, 0, null, 0, false, false);
+        var fixture = CreateFixture(status);
+        var viewModel = fixture.ViewModel;
+        viewModel.ConfirmTermsAsync = () => Task.FromResult(true);
+        var phases = new List<string>();
+        fixture.Index.Setup(service => service.UpdateAsync(
+                It.IsAny<LocalImdbIndexOptions>(),
+                true,
+                It.IsAny<IProgress<LocalImdbIndexProgress>?>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(async (
+                LocalImdbIndexOptions _,
+                bool _,
+                IProgress<LocalImdbIndexProgress>? progress,
+                CancellationToken ct) =>
+            {
+                progress!.Report(new("Downloading", 500, 1_000, "Downloading..."));
+                await Task.Yield();
+                phases.Add(viewModel.CardStatusText);
+                if (indexing)
+                {
+                    progress.Report(new("Downloading", 1_000, 1_000, "Downloading..."));
+                    await Task.Yield();
+                    phases.Add(viewModel.CardStatusText);
+                }
+
+                viewModel.CancelDownload();
+                viewModel.IsConfirmingCancel.Should().BeTrue();
+                ct.IsCancellationRequested.Should().BeFalse("asking must not stop the update");
+                viewModel.CancelPromptText.Should().Contain(installed ? "already installed stays" : "No index is installed");
+                viewModel.KeepDownloading();
+                viewModel.IsConfirmingCancel.Should().BeFalse();
+                viewModel.ConfirmCancel();
+                ct.IsCancellationRequested.Should().BeFalse("only an open question can be confirmed");
+
+                viewModel.CancelDownload();
+                viewModel.ConfirmCancel();
+                phases.Add(viewModel.CardStatusText);
+                ct.ThrowIfCancellationRequested();
+                return status;
+            });
+
+        var context = new PumpingSynchronizationContext();
+        context.Run(viewModel.LoadAsync);
+        context.Run(viewModel.DownloadIndexAsync);
+
+        phases.Should().Equal(indexing
+            ? ["Downloading…", "Indexing…", "Cancelling…"]
+            : ["Downloading…", "Cancelling…"]);
+        viewModel.CardStatusText.Should().StartWith("Cancelled. ")
+            .And.Contain(installed ? "Installed: 25 titles" : "No index is installed.");
+        viewModel.IsInstalled.Should().Be(installed);
+        viewModel.HasError.Should().BeFalse();
+        viewModel.IsBusy.Should().BeFalse();
+        viewModel.IsConfirmingCancel.Should().BeFalse();
+        fixture.Repository.Verify(
+            service => service.UpdateAsync(It.IsAny<Action<AppSettings>>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Theory]
+    [InlineData(true, "The previous index was preserved.")]
+    [InlineData(false, "No index is installed.")]
+    public async Task DownloadIndexAsync_FailsThenRetrySucceeds_ReplacesTheErrorWithTheInstalledCount(
+        bool installed,
+        string expected)
+    {
+        var before = installed
+            ? new LocalImdbIndexStatus(true, 25, DateTimeOffset.UtcNow, 4096, false, false, 1)
+            : new LocalImdbIndexStatus(false, 0, null, 0, false, false);
+        var after = new LocalImdbIndexStatus(true, 30, DateTimeOffset.UtcNow, 4096, false, false, 1);
+        var fixture = CreateFixture(before, before, after);
+        fixture.Index.SetupSequence(service => service.UpdateAsync(
+                It.IsAny<LocalImdbIndexOptions>(),
+                true,
+                It.IsAny<IProgress<LocalImdbIndexProgress>?>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("offline"))
+            .ReturnsAsync(after);
+        fixture.ViewModel.ConfirmTermsAsync = () => Task.FromResult(true);
+        await fixture.ViewModel.LoadAsync();
+
+        await fixture.ViewModel.DownloadIndexAsync();
+
+        fixture.ViewModel.HasError.Should().BeTrue();
+        fixture.ViewModel.ErrorText.Should().Contain(expected);
+        fixture.ViewModel.CardStatusText.Should().Contain(installed ? "25 titles" : "Not installed");
+        fixture.ViewModel.IsUpdating.Should().BeFalse();
+
+        await fixture.ViewModel.DownloadIndexAsync();
+
+        fixture.ViewModel.HasError.Should().BeFalse();
+        fixture.ViewModel.CardStatusText.Should().Contain("30 titles");
+    }
+
     [Fact]
     public void AllOperations_AsynchronousFakes_RaisePropertyChangesOnUiThread()
     {

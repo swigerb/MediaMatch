@@ -22,6 +22,8 @@ namespace MediaMatch.Core.Models;
 /// <param name="DisplacedPath">The durable path holding content displaced by an approved replacement.</param>
 /// <param name="DisplacedSha256">The expected SHA-256 of the displaced content.</param>
 /// <param name="CreatedContentSha256">The expected SHA-256 of the replacement artifact.</param>
+/// <param name="UnitId">The unit that a video shares with its companion files, if any.</param>
+/// <param name="RemovedDirectories">Empty source folders removed after the move; undo recreates them.</param>
 public sealed record UndoEntry(
     string OriginalPath,
     string NewPath,
@@ -39,4 +41,6 @@ public sealed record UndoEntry(
     IReadOnlyList<string>? CreatedDirectories = null,
     string? DisplacedPath = null,
     string? DisplacedSha256 = null,
-    string? CreatedContentSha256 = null);
+    string? CreatedContentSha256 = null,
+    Guid UnitId = default,
+    IReadOnlyList<string>? RemovedDirectories = null);

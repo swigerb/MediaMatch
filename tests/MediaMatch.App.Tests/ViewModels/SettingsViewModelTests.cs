@@ -782,9 +782,88 @@ public sealed class SettingsViewModelTests
         viewModel.TmdbTestTone.Should().Be(ProviderStatusTone.Success);
 
         viewModel.TmdbApiKey = "bad key!";
-        viewModel.TmdbStatus.Should().Be("Invalid key");
+        viewModel.TmdbStatus.Should().Be("Invalid key · not saved");
         viewModel.TmdbStatusTone.Should().Be(ProviderStatusTone.Critical);
         viewModel.TmdbTestTone.Should().Be(ProviderStatusTone.None);
+    }
+
+    [Fact]
+    public async Task ProviderStatus_RejectedUnsavedKey_ShowsOnePill()
+    {
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
+        var validator = new Mock<IProviderKeyValidator>();
+        validator.Setup(service => service.ValidateAsync(
+                It.IsAny<string>(), "typed-key", It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProviderKeyValidationResult(ProviderKeyValidationStatus.InvalidKey, "Invalid key"));
+        var viewModel = new SettingsViewModel(repository.Object, providerKeyValidator: validator.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+        var changed = new HashSet<string?>();
+        viewModel.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        viewModel.TmdbApiKey = "typed-key";
+        viewModel.ShowsTmdbStatus.Should().BeTrue();
+        changed.Clear();
+        await viewModel.TestTmdbApiKeyCommand.ExecuteAsync(null);
+
+        viewModel.ShowsTmdbStatus.Should().BeFalse("two pills would repeat one problem");
+        viewModel.TmdbTestPill.Should().Be("Invalid key · not saved");
+        viewModel.TmdbTestTone.Should().Be(ProviderStatusTone.Critical);
+        changed.Should().Contain([nameof(viewModel.ShowsTmdbStatus), nameof(viewModel.TmdbTestPill)]);
+
+        viewModel.TmdbApiKey = "other-key";
+        viewModel.ShowsTmdbStatus.Should().BeTrue();
+        viewModel.TmdbTestPill.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void BuiltInProviders_AnimeOnlyProvider_SaysAnimeMatchingAndNoKeyRequired()
+    {
+        var registry = new Mock<IMediaProviderRegistry>();
+        registry.SetupGet(r => r.Providers).Returns(
+        [
+            CreateProvider("anilist", "AniList", ProviderAuthMode.Keyless, MediaKinds.Anime),
+            CreateProvider("tvmaze", "TVmaze", ProviderAuthMode.Keyless, MediaKinds.TvEpisode)
+        ]);
+
+        var viewModel = new SettingsViewModel(Mock.Of<ISettingsRepository>(), providerRegistry: registry.Object);
+
+        viewModel.BuiltInProviders.Select(row => row.Description).Should().Equal("Anime matching", "TV show matching");
+        viewModel.BuiltInProviders.Should().OnlyContain(row =>
+            row.Status == "No key required" && row.StatusTone == ProviderStatusTone.Neutral);
+    }
+
+    [Fact]
+    public void ProviderHealth_FailureAndRecovery_UpdateTheRowOnlyWhileThePageIsOpen()
+    {
+        var registry = new Mock<IMediaProviderRegistry>();
+        registry.SetupGet(r => r.Providers).Returns(
+            [CreateProvider("anilist", "AniList", ProviderAuthMode.Keyless, MediaKinds.Anime)]);
+        var health = new MediaMatch.Infrastructure.Providers.ProviderHealthMonitor();
+        health.Record("anilist", new ProviderHealth(true, StatusCode: System.Net.HttpStatusCode.BadRequest));
+        var viewModel = new SettingsViewModel(
+            Mock.Of<ISettingsRepository>(), providerRegistry: registry.Object, providerHealth: health);
+        var row = viewModel.BuiltInProviders.Single();
+        var queued = new Queue<Action>();
+
+        viewModel.StartProviderHealthUpdates(queued.Enqueue);
+        row.Status.Should().Be("Last lookup failed (HTTP 400)", "earlier failures show when the page opens");
+        row.StatusTone.Should().Be(ProviderStatusTone.Caution);
+        row.AutomationName.Should().Be("AniList: Last lookup failed (HTTP 400)");
+
+        health.Record("anilist", new ProviderHealth(true, TimedOut: true));
+        row.Status.Should().Be("Last lookup failed (HTTP 400)", "updates wait for the UI thread");
+        queued.Dequeue()();
+        row.Status.Should().Be("Last lookup timed out");
+
+        health.Record("anilist", ProviderHealth.Healthy);
+        queued.Dequeue()();
+        row.Status.Should().Be("No key required");
+
+        viewModel.StopProviderHealthUpdates();
+        health.Record("anilist", new ProviderHealth(true));
+        queued.Should().BeEmpty();
+        row.Status.Should().Be("No key required");
     }
 
     [Fact]

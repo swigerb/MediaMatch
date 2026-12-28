@@ -497,6 +497,8 @@ internal sealed class CliCommandExecutor(
             IgnorePatterns = request.IgnorePatterns,
             Lowercase = request.Lowercase,
             Scene = request.Scene,
+            IncludeCompanions = request.IncludeCompanions,
+            RemoveEmptyFolders = request.RemoveEmptyFolders,
             Quiet = request.Output.Quiet,
             Batch = request.Output.Batch,
             NoGuess = request.NoGuess,

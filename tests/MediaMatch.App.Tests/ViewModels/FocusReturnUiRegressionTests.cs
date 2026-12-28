@@ -77,8 +77,8 @@ public sealed class FocusReturnUiRegressionTests
         row.Descendants()
             .Where(element => FocusReturnPolicy.IsReviewFallback(
                 conflict, (string?)element.Attribute("AutomationProperties.AutomationId")))
-            .Select(element => (string?)element.Attribute("Click"))
-            .Should().Equal("EditDestinationFileName_Click", "ChooseDestinationFolder_Click");
+            .Select(element => (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .Should().Equal("EditConflictFileNameButton", "ResolveConflictButton");
     }
 
     [Fact]

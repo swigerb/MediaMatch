@@ -20,11 +20,11 @@ public sealed class RenamePlanDestinationNormalizerTests
             WorkingDirectory: root));
 
         plan.Targets[file].OutputRoot.Should().Be(Path.Combine(root, "show", "Season 1"));
-        plan.RequireSingleDestination().Should().Be((Path.Combine(root, "show"), true));
+        plan.CreateDestinations().OutputRoot.Should().Be(Path.Combine(root, "show"));
     }
 
     [Fact]
-    public void Plan_MixedMediaAndCompanions_PreservesPerFilePatternsButRequiresOneAuthorizedRoot()
+    public void Plan_MixedMediaAndCompanions_RoutesEachFileToItsOwnPatternAndRoot()
     {
         var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         var movie = Path.Combine(root, "Example.2020.mkv");
@@ -42,12 +42,17 @@ public sealed class RenamePlanDestinationNormalizerTests
         plan.Targets[subtitle].Should().Be(plan.Targets[movie]);
         plan.Targets[movie].OutputRoot.Should().Be(Path.Combine(root, "movies"));
         plan.Targets[episode].OutputRoot.Should().Be(Path.Combine(root, "series"));
-        plan.Invoking(p => p.RequireSingleDestination()).Should().Throw<InvalidOperationException>();
+        var destinations = plan.CreateDestinations();
+        destinations.OutputRoot.Should().Be(Path.Combine(root, "movies"));
+        destinations.Resolve(Result(subtitle, "x")).OutputRoot.Should().BeNull();
+        destinations.Resolve(Result(episode, "x")).OutputRoot.Should().Be(Path.Combine(root, "series"));
         var partial = planner.Plan(settings, files, options with { MovieOutputRoot = "series" });
-        partial.Invoking(p => p.RequireSingleDestination()).Should().Throw<InvalidOperationException>();
+        partial.CreateDestinations().OutputRoot.Should().Be(Path.Combine(root, "series"));
+        partial.CreateDestinations().Resolve(Result(episode, "x")).OutputRoot.Should().BeNull();
 
         var combined = planner.Plan(settings, files, options with { OutputRoot = "library" });
-        combined.RequireSingleDestination().Should().Be((Path.Combine(root, "library"), false));
+        combined.CreateDestinations().OutputRoot.Should().Be(Path.Combine(root, "library"));
+        combined.CreateDestinations().Resolve(Result(episode, "x")).OutputRoot.Should().BeNull();
         combined.Targets[movie].Pattern.Should().Be("film");
         combined.Targets[episode].Pattern.Should().Be("tv");
     }

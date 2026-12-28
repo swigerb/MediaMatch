@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MediaMatch.App.Services;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
@@ -540,7 +541,7 @@ public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvi
                 return;
 
             _logger.LogWarning(ex, "Failed to analyze {File}", filePath);
-            StatusMessage = UiText.Format("PanelAnalysisError", ex.Message);
+            StatusMessage = UiText.Format("PanelAnalysisError", FailureText.Describe(ex));
             RefreshSelectedDetails();
         }
         finally

@@ -18,6 +18,7 @@ using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 #if !MEDIAMATH_TESTS
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
@@ -242,8 +243,13 @@ public static class HomeWorkflowState
         bool hasExplicitSourceSelection = false,
         int alreadyOrganizedCount = 0,
         int matchChoiceCount = 0,
-        string? applyScopeSummary = null)
+        string? applyScopeSummary = null,
+        bool isAwaitingMatchSelection = false)
     {
+        // The open dialog owns the next step, so the page behind it must not claim to be working.
+        if (isAwaitingMatchSelection)
+            return (UiText.Get("HomeWaitingTitle"), UiText.Get("HomeWaitingHint"));
+
         if (isProcessing)
             return (UiText.Get("HomeWorkingTitle"), UiText.Get("HomeWorkingHint"));
 
@@ -413,6 +419,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private PresetDefinitionSettings? _selectedPreset;
     private Guid? _completedBatchId;
     private string _completedOutputRoot = string.Empty;
+
+    /// <summary>Folders the person added. Cleanup stays below them and never removes them.</summary>
+    private readonly HashSet<string> _sourceFolders =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     private int _completedItemCount;
 
     private enum Work { Preview, Episodes, Conflict, Handoff, Scan, Drop, Batch, Undo }
@@ -613,6 +623,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             LastCancelledMatchPath = null;
         if (previous?.Kind == Work.Conflict)
             BatchProgress.IsRunning = false;
+        SetMatchPrompt(null);
         IsProcessing = true;
         if (previous?.IsPreview == true && !operation.IsPreview)
             NotifyInputAvailabilityChanged(); // Ownership changed without a busy edge.
@@ -652,7 +663,11 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 captured == (row.FilePath, row.IsSelected));
     }
 
-    private sealed record Review(PreviewInput Input, PreviewConfiguration Configuration, FileOrganizationPlan Plan);
+    private sealed record Review(
+        PreviewInput Input,
+        PreviewConfiguration Configuration,
+        FileOrganizationPlan Plan,
+        EpisodeAlignment? Alignment = null);
 
     private bool HasCurrentReview =>
         _review is { } review &&
@@ -893,6 +908,22 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// <summary>Gets or sets a value indicating whether a batch operation is in progress.</summary>
     [ObservableProperty]
     public partial bool IsProcessing { get; set; }
+
+    /// <summary>Gets whether an open Review match dialog owns the next step.</summary>
+    public bool IsAwaitingMatchSelection => _matchPrompt is not null;
+
+    private object? _matchPrompt;
+
+    private void SetMatchPrompt(object? prompt)
+    {
+        if (ReferenceEquals(_matchPrompt, prompt))
+            return;
+        _matchPrompt = prompt;
+        OnPropertyChanged(nameof(IsAwaitingMatchSelection));
+        OnPropertyChanged(nameof(WorkflowStepTitle));
+        OnPropertyChanged(nameof(CompactWorkflowTitle));
+        OnPropertyChanged(nameof(WorkflowGuidance));
+    }
 
     /// <summary>Gets or sets a value indicating whether the folder scan is in progress.</summary>
     [ObservableProperty]
@@ -1309,7 +1340,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         CanMatchFiles,
         _hasExplicitSourceSelection && OriginalFiles.Any(file => !file.IsSelected),
         MatchedFiles.Count(file => file.IsAlreadyOrganized),
-        MatchChoiceCount).Title;
+        MatchChoiceCount,
+        isAwaitingMatchSelection: IsAwaitingMatchSelection).Title;
 
     /// <summary>Gets inline guidance for the next workflow action.</summary>
     public string WorkflowGuidance => HomeWorkflowState.GetGuidance(
@@ -1327,7 +1359,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             _hasExplicitSourceSelection && OriginalFiles.Any(file => !file.IsSelected),
         alreadyOrganizedCount: MatchedFiles.Count(file => file.IsAlreadyOrganized),
         matchChoiceCount: MatchChoiceCount,
-        applyScopeSummary: HasReviewRows ? ApplyScopeSummary : null).Message;
+        applyScopeSummary: HasReviewRows ? ApplyScopeSummary : null,
+        isAwaitingMatchSelection: IsAwaitingMatchSelection).Message;
 
     /// <summary>Gets severity derived from the same state used by guidance and Apply.</summary>
     public HomeWorkflowSeverity WorkflowSeverity => HomeWorkflowState.GetSeverity(
@@ -1751,8 +1784,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to scan folder {Folder}", folder.Path);
-            StatusMessage = UiText.Format("HomeScanError", ex.Message);
-            _notificationService?.ShowError(UiText.Format("HomeScanFailed", ex.Message));
+            StatusMessage = UiText.Format("HomeScanError", FailureText.Describe(ex));
+            _notificationService?.ShowError(UiText.Format("HomeScanFailed", FailureText.Describe(ex)));
         }
         finally
         {
@@ -1769,6 +1802,12 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         var pair = PairedReviewRows.FirstOrDefault(row => row.Key == rowKey);
         if (pair is null) return;
         using var transition = new Transition(this);
+        if (pair.IsEpisodeWithoutFile)
+        {
+            RemoveUnpairedEpisode(pair);
+            return;
+        }
+
         RevokePreview();
         InvalidateApprovedPlan(preserveCompletedApplication: HasCompletedBatch);
         if (pair.Source is { } source)
@@ -2048,7 +2087,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 else
                 {
                     throw new NotSupportedException(
-                        UiText.Format("HomeUnsupportedDatasource", input.Datasource));
+                        UiText.Format("HomeUnsupportedDatasource", input.Datasource)).Localized();
                 }
 
                 ct.ThrowIfCancellationRequested();
@@ -2059,14 +2098,15 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 Guid.NewGuid(),
                 configuration.OutputRoot,
                 input.Action,
-                planItems);
+                planItems,
+                configuration.RemoveEmptyFolders ? _sourceFolders.ToArray() : null);
             if (handoff is null)
                 plan = await ReviewAmbiguousMatchesAsync(plan, configuration, ct);
             ct.ThrowIfCancellationRequested();
             plan = CompanionPlanBuilder.Expand(
                 plan,
-                includeSubtitles: true,
-                includeSidecars: true);
+                configuration.IncludeCompanions,
+                configuration.IncludeCompanions);
             plan = ValidatePlanSafety(plan).Plan;
 
             // Await resumes on the caller's UI context. Posting individual rows would
@@ -2078,12 +2118,13 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 (CompanionFileMatcher.FindOwningPrimary(item.OriginalPath, filePaths) is not { } primary ||
                  !requested.Contains(primary))))
             {
-                throw new InvalidOperationException(UiText.Get("HomeUnrequestedSource"));
+                throw new InvalidOperationException(UiText.Get("HomeUnrequestedSource")).Localized();
             }
 
             RefreshPreviewRows(plan, resetPaths: null, ct);
             if (!operation.IsCurrent || !input.Matches(this)) return null;
-            _review = new Review(input, configuration, plan);
+            _review = new Review(input, configuration, plan, CreateAlignment(handoff, plan));
+            SyncAlignment();
             var previewCount = MatchedCount;
             var alreadyOrganizedCount = plan.Items.Count(item =>
                 FileOrganizationNoOp.IsSameFileDestination(item, plan.Action) ||
@@ -2155,14 +2196,17 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             _discardPendingRows = true;
             _logger.LogError(ex, "Matching failed");
             StatusMessage = handoff is null
-                ? UiText.Format("HomeMatchError", ex.Message)
-                : UiText.Format("HomeEpisodePreviewError", ex.Message);
+                ? UiText.Format("HomeMatchError", FailureText.Describe(ex))
+                : UiText.Format("HomeEpisodePreviewError", FailureText.Describe(ex));
             _notificationService?.ShowError(StatusMessage);
         }
         return null;
     }
 
-    private static MatchingOptions CreatePreviewOptions(string datasource, EpisodesRenameHandoffEventArgs? handoff)
+    private static MatchingOptions CreatePreviewOptions(
+        string datasource,
+        EpisodesRenameHandoffEventArgs? handoff,
+        Episode? assignedEpisode = null)
     {
         if (handoff is null)
         {
@@ -2189,7 +2233,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 handoff.ProviderName,
                 handoff.Series,
                 handoff.SeriesInfo,
-                handoff.Episodes)) { DeferCompanionExpansion = true };
+                handoff.Episodes,
+                assignedEpisode)) { DeferCompanionExpansion = true };
     }
 
     private static bool IsEpisodeHandoffCompatible(
@@ -2453,6 +2498,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         var sourceLabel = pair?.HasDuplicateSourceName == true ? filePath : Path.GetFileName(filePath);
         var prompt = UiText.Format("HomeWaitingForSelection", sourceLabel);
         StatusMessage = prompt;
+        var matchPrompt = new object();
+        SetMatchPrompt(matchPrompt);
         try
         {
             ct.ThrowIfCancellationRequested();
@@ -2507,6 +2554,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         }
         finally
         {
+            // A replacement operation may already show its own prompt.
+            if (ReferenceEquals(_matchPrompt, matchPrompt))
+                SetMatchPrompt(null);
             if (!ct.IsCancellationRequested && ReferenceEquals(StatusMessage, prompt))
                 StatusMessage = previousStatus;
         }
@@ -2556,7 +2606,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         try
         {
             StatusMessage = UiText.Format("HomeRematching", fileName);
-            var options = CreatePreviewOptions(review.Input.Datasource, handoff: null);
+            var options = CreateRematchOptions(review, primary.OriginalPath);
             var outputRoot = review.Configuration.RootFor(primary.OriginalPath);
             var paths = new List<string> { primary.OriginalPath };
             FileOrganizationPlan rematch;
@@ -2578,16 +2628,17 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             else
             {
                 throw new NotSupportedException(
-                    UiText.Format("HomeUnsupportedDatasource", review.Input.Datasource));
+                    UiText.Format("HomeUnsupportedDatasource", review.Input.Datasource)).Localized();
             }
 
             if (!operation.IsCurrent || !ReferenceEquals(_review, review) || !HasCurrentReview) return;
             using var transition = new Transition(this);
             var replacement = rematch.Items.FirstOrDefault(item =>
                 PathsReferToSameLocation(item.OriginalPath, primary.OriginalPath)) ??
-                throw new InvalidOperationException(UiText.Get("HomeRematchSourceMissing"));
+                throw new InvalidOperationException(UiText.Get("HomeRematchSourceMissing")).Localized();
             replacement = review.Configuration.ResolveDestination(replacement);
-            var (updatedPlan, resetPaths) = CompanionPlanBuilder.ReplaceReviewedUnit(review.Plan, primary, replacement);
+            var (updatedPlan, resetPaths) = CompanionPlanBuilder.ReplaceReviewedUnit(
+                review.Plan, primary, replacement, review.Configuration.IncludeCompanions);
             var validated = ValidatePlanSafety(updatedPlan);
             _review = review with { Plan = validated.Plan };
             RefreshPreviewRows(validated.Plan, resetPaths);
@@ -2611,7 +2662,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Row rematch failed for {FilePath}", primary.OriginalPath);
-            StatusMessage = UiText.Format("HomeRematchFailed", fileName, ex.Message);
+            StatusMessage = UiText.Format("HomeRematchFailed", fileName, FailureText.Describe(ex));
             _notificationService?.ShowError(StatusMessage);
         }
     }
@@ -3262,19 +3313,22 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             var (updatedPlan, resetPaths) = CompanionPlanBuilder.ReplaceReviewedUnit(
                 review.Plan,
                 primary,
-                exactPreview);
+                exactPreview,
+                review.Configuration.IncludeCompanions);
             var allResetPaths = new HashSet<string>(
                 resetPaths,
                 OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             foreach (var (target, propagated) in propagatedPreviews)
             {
-                var targetReplacement = CompanionPlanBuilder.ReplaceReviewedUnit(updatedPlan, target, propagated);
+                var targetReplacement = CompanionPlanBuilder.ReplaceReviewedUnit(
+                    updatedPlan, target, propagated, review.Configuration.IncludeCompanions);
                 updatedPlan = targetReplacement.Plan;
                 allResetPaths.UnionWith(targetReplacement.ResetPaths);
             }
 
             var validated = ValidatePlanSafety(updatedPlan);
-            _review = review with { Plan = validated.Plan };
+            // A match chosen by hand is no longer one of the episodes sent from the Episodes panel.
+            _review = review with { Plan = validated.Plan, Alignment = null };
             RefreshPreviewRows(validated.Plan, allResetPaths);
             if (!operation.IsCurrent) return;
             StatusMessage =
@@ -3296,7 +3350,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 ex,
                 "Provider ID recovery failed for {FilePath}",
                 primary.OriginalPath);
-            StatusMessage = UiText.Format("HomeIdPreviewFailed", ex.Message);
+            StatusMessage = UiText.Format("HomeIdPreviewFailed", FailureText.Describe(ex));
             _notificationService?.ShowError(StatusMessage);
         }
     }
@@ -3535,7 +3589,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private async Task<string> BuildFileSummaryAsync(string? path)
     {
         if (string.IsNullOrWhiteSpace(path))
-            return $"{UiText.Get("HomeSizeUnavailable")} · {UiText.Get("HomeResolutionUnavailable")}";
+            return string.Empty;
 
         string? size;
         try
@@ -3557,7 +3611,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             size = null;
         }
 
-        var resolution = UiText.Get("HomeResolutionUnavailable");
+        string? resolution = null;
         if (_mediaInfoService is not null && size is not null)
         {
             try
@@ -3584,7 +3638,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             }
         }
 
-        return $"{size ?? UiText.Get("HomeSizeUnavailable")} · {resolution}";
+        // Unknown details are left out instead of filling the card with placeholders.
+        return string.Join(" · ", new[] { size, resolution }.Where(value => value is not null));
     }
 
     /// <summary>
@@ -3633,7 +3688,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         var (updatedPlan, resetPaths) = CompanionPlanBuilder.ReplaceReviewedUnit(
             review.Plan,
             primary,
-            replacement);
+            replacement,
+            review.Configuration.IncludeCompanions);
         var validated = ValidatePlanSafety(updatedPlan);
         _review = review with { Plan = validated.Plan };
         RefreshPreviewRows(validated.Plan, resetPaths);
@@ -3677,6 +3733,18 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             fileName,
             folder ?? row.PreviewDestinationFolder));
     }
+
+    /// <summary>
+    /// Finds a free name for a colliding edit under the Auto-number rules, or null when the name
+    /// is free or cannot be made valid. Nothing changes until the edit is confirmed and revalidated.
+    /// </summary>
+    public string? SuggestAvailableDestinationFileName(FileItemViewModel row, string fileName) =>
+        _review is { } review &&
+        TryResolveRecoveryTarget(row, out var primary) &&
+        PathsReferToSameLocation(primary.OriginalPath, row.FilePath)
+            ? ConflictResolutionService.SuggestAvailableFileName(
+                review.Plan, primary, fileName, row.PreviewDestinationFolder)
+            : null;
 
     internal static string DisplayWarning(string warning)
     {
@@ -3830,7 +3898,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 errors[item.OriginalPath] =
                     $"Reviewed replacement destination is missing or lacks safety evidence: {item.NewPath}";
             else if (!TryValidateDestination(
-                plan.OutputRoot,
+                plan.RootFor(item),
                 item.NewPath!,
                 out var error))
                 errors[item.OriginalPath] = error;
@@ -4276,9 +4344,11 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
             if (canTrustCompletedItems && successfulResults.Count > 0)
             {
+                var firstCompleted = approvedPlan.Items.FirstOrDefault(item =>
+                    PathsReferToSameLocation(item.OriginalPath, successfulResults[0].FilePath));
                 SetCompletedBatch(
                     approvedPlan.Id,
-                    approvedPlan.OutputRoot,
+                    firstCompleted is null ? approvedPlan.OutputRoot : approvedPlan.RootFor(firstCompleted),
                     successfulResults.Count,
                     _undoService is not null);
                 PreserveSourceSelectionIntent();
@@ -4322,6 +4392,11 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 job.FailedCount == 0 &&
                 job.Files.All(file => file.Status == BatchFileStatus.Skipped))
                 _notificationService?.ShowInfo(UiText.Get("HomeNothingToApply"));
+            else if (job.Status == BatchStatus.Completed && job.FoldersNotRemoved.Count > 0)
+            {
+                StatusMessage = UiText.Format("HomeEmptyFoldersNotRemoved", string.Join(", ", job.FoldersNotRemoved));
+                _notificationService?.ShowWarning(StatusMessage);
+            }
             else if (job.Status == BatchStatus.Completed && job.FailedCount == 0)
                 _notificationService?.ShowSuccess(UiText.Format("HomeBatchComplete", job.CompletedCount));
             else if (job.Status == BatchStatus.Completed && job.FailedCount > 0)
@@ -4336,7 +4411,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             failedApplication = true;
             MarkPlanRowsFailed(approvedPlan, []);
             _logger.LogError(ex, "Batch {Action} failed", approvedPlan.Action);
-            StatusMessage = testPlan ? UiText.Format("HomeTestError", ex.Message) : UiText.Format("HomeRenameError", ex.Message);
+            StatusMessage = testPlan ? UiText.Format("HomeTestError", FailureText.Describe(ex)) : UiText.Format("HomeRenameError", FailureText.Describe(ex));
             _notificationService?.ShowError(StatusMessage);
         }
         finally
@@ -4457,7 +4532,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         {
             if (!CanStart || _completedBatchId != completedBatchId) return;
             _logger.LogError(ex, "Undo failed");
-            StatusMessage = UiText.Format("HomeUndoError", ex.Message);
+            StatusMessage = UiText.Format("HomeUndoError", FailureText.Describe(ex));
             CanUndo = false;
             return;
         }
@@ -4504,7 +4579,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         catch (Exception ex)
         {
             _logger.LogError(ex, "Revert failed");
-            StatusMessage = UiText.Format("HomeRevertError", ex.Message);
+            StatusMessage = UiText.Format("HomeRevertError", FailureText.Describe(ex));
         }
         finally
         {
@@ -4529,13 +4604,13 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 : await OpenFolderAsync(outputRoot);
 #endif
             if (!opened)
-                throw new IOException(UiText.Get("HomeCannotOpenOutput"));
+                throw new IOException(UiText.Get("HomeCannotOpenOutput")).Localized();
             StatusMessage = UiText.Format("HomeOpenedOutput", outputRoot);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to open completed output folder {OutputRoot}", outputRoot);
-            StatusMessage = UiText.Format("HomeOpenFolderError", ex.Message);
+            StatusMessage = UiText.Format("HomeOpenFolderError", FailureText.Describe(ex));
             _notificationService?.ShowError(StatusMessage);
         }
     }
@@ -4588,7 +4663,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         catch (Exception ex)
         {
             _logger.LogError(ex, "Refresh failed");
-            StatusMessage = UiText.Format("HomeRefreshError", ex.Message);
+            StatusMessage = UiText.Format("HomeRefreshError", FailureText.Describe(ex));
         }
         finally
         {
@@ -4641,10 +4716,22 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         AssociateImportedReviewRows(reviews, comparer, OriginalFiles);
         var pairedRowIds = new HashSet<Guid>();
         var desired = new List<(string Key, FileItemViewModel? Source, FileItemViewModel? Review)>();
+        var slots = GetAlignmentSlots();
+        var nextSlot = 0;
+        var targets = new Dictionary<string, EpisodeTarget>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var source in OriginalFiles)
         {
             var key = source.RowKey;
+            var slot = slots.FindIndex(nextSlot, item => ReferenceEquals(item.Source, source));
+            if (slot >= 0)
+            {
+                AddEpisodesWithoutFile(slot);
+                nextSlot = slot + 1;
+                if (slots[slot].Target is { } target)
+                    targets[key] = target;
+            }
+
             pairedRowIds.Add(source.RowId);
             desired.Add((
                 key,
@@ -4652,6 +4739,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 reviews.GetValueOrDefault(source.RowId)));
         }
 
+        AddEpisodesWithoutFile(slots.Count);
         foreach (var review in MatchedFiles)
         {
             if (pairedRowIds.Add(review.RowId))
@@ -4674,6 +4762,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 paired.Update(item.Source, item.Review);
             }
 
+            paired.SetAlignment(
+                targets.GetValueOrDefault(item.Key),
+                item.Source is not null && slots.Exists(slot => ReferenceEquals(slot.Source, item.Source)));
+
             if (index < PairedReviewRows.Count && ReferenceEquals(PairedReviewRows[index], paired))
                 continue;
             var currentIndex = PairedReviewRows.IndexOf(paired);
@@ -4688,6 +4780,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             var removed = PairedReviewRows[^1];
             PairedReviewRows.RemoveAt(PairedReviewRows.Count - 1);
             removed.Update(null, null);
+            removed.SetAlignment(null, canMoveSource: false);
         }
 
         // Re-evaluate surviving pairs too: adding/removing a namesake changes their labels.
@@ -4699,6 +4792,18 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         foreach (var pair in PairedReviewRows)
             pair.HasDuplicateSourceName = duplicateNames.Contains(pair.CurrentFileName);
         SyncVisiblePairedReviewRows();
+
+        void AddEpisodesWithoutFile(int end)
+        {
+            for (; nextSlot < end; nextSlot++)
+            {
+                if (slots[nextSlot] is { Source: null, Target: { } target })
+                {
+                    desired.Add((target.Key, null, null));
+                    targets[target.Key] = target;
+                }
+            }
+        }
     }
 
     private static void AssociateImportedReviewRows(
@@ -4919,6 +5024,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 return false;
             }
 
+            _sourceFolders.UnionWith(scanRoots.Where(Directory.Exists));
             var selectedFolder = scanRoots.FirstOrDefault(Directory.Exists);
             if (selectedFolder is not null)
             {
@@ -5018,6 +5124,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private async Task ScanFolderAsync(string folderPath)
     {
+        _sourceFolders.Add(Path.GetFullPath(folderPath));
         var options = ProductionWorkflowSettings.CreateFilterOptions(
             folderPath,
             SelectedPreset,
@@ -5048,35 +5155,62 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         bool ApplySeriesChoice);
 
     private sealed record PreviewConfiguration(
-        IReadOnlyDictionary<string, string> Patterns, string OutputRoot, bool InPlace)
+        IReadOnlyDictionary<string, string> Patterns, RenameDestinations Destinations,
+        bool IncludeCompanions, bool RemoveEmptyFolders)
     {
-        public string RootFor(string path) => InPlace ? SourceFolder(path) : OutputRoot;
+        public string OutputRoot => Destinations.OutputRoot;
 
-        public FileOrganizationResult ResolveDestination(FileOrganizationResult preview) =>
-            InPlace
-                ? RenamePlanDestinationNormalizer.NormalizeInPlace(OutputRoot, preview)
-                : preview;
+        // Files that joined the review after its plan was made keep their own destination.
+        private IReadOnlyDictionary<string, PreviewConfiguration> Added { get; init; } =
+            new Dictionary<string, PreviewConfiguration>();
+
+        public string RootFor(string path) => Added.TryGetValue(path, out var own)
+            ? own.OutputRoot
+            : Destinations.RootFor(path);
+
+        public FileOrganizationResult ResolveDestination(FileOrganizationResult preview)
+        {
+            if (!Added.TryGetValue(preview.OriginalPath, out var own))
+                return Destinations.Resolve(preview);
+            var resolved = own.ResolveDestination(preview);
+            var root = resolved.OutputRoot ?? own.OutputRoot;
+            return resolved with { OutputRoot = root == OutputRoot ? null : root };
+        }
+
+        public PreviewConfiguration With(string path, PreviewConfiguration own)
+        {
+            var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+            return this with
+            {
+                Patterns = new Dictionary<string, string>(Patterns, comparer) { [path] = own.Patterns[path] },
+                Added = new Dictionary<string, PreviewConfiguration>(Added, comparer) { [path] = own }
+            };
+        }
     }
 
     private static string SourceFolder(string path) =>
         Path.GetDirectoryName(Path.GetFullPath(path))
-            ?? throw new InvalidOperationException(UiText.Format("HomeCannotDetermineFolder", path));
+            ?? throw new InvalidOperationException(UiText.Format("HomeCannotDetermineFolder", path)).Localized();
 
     private async Task<PreviewConfiguration> GetPreviewConfigurationAsync(
         IReadOnlyList<string> filePaths,
         PresetDefinitionSettings? preset,
-        CancellationToken ct)
+        CancellationToken ct,
+        MediaType? mediaType = null)
     {
         var settings = _settingsRepository is null
             ? new AppSettings()
             : await _settingsRepository.LoadAsync();
         ct.ThrowIfCancellationRequested();
-        var plan = _workflowSettings.Plan(settings, filePaths, new(preset));
-        var (root, inPlace) = plan.RequireSingleDestination();
+        var plan = _workflowSettings.Plan(settings, filePaths, new(preset, mediaType));
         var patterns = plan.Targets.ToDictionary(
             pair => pair.Key, pair => pair.Value.Pattern,
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        return new PreviewConfiguration(patterns, root, inPlace);
+        return new PreviewConfiguration(
+            patterns,
+            plan.CreateDestinations(),
+            settings.RenameCompanionFiles,
+            settings.RemoveEmptySourceFolders);
     }
     private void UpdateStatusMessage()
     {
@@ -5251,8 +5385,31 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         AutomationProperties.GetDescribedBy(textBox).Add(validation);
         var content = new StackPanel { Spacing = 8 };
+        string? suggestion = null;
+        var suggest = new Button
+        {
+            Content = new TextBlock
+            {
+                Text = UiText.Get("HomeSuggestFilename"),
+                TextWrapping = TextWrapping.Wrap
+            },
+            Visibility = Visibility.Collapsed
+        };
+        AutomationProperties.SetName(suggest, UiText.Get("HomeSuggestFilename"));
+        AutomationProperties.SetHelpText(suggest, UiText.Get("HomeSuggestFilenameHint"));
+        AutomationProperties.SetAutomationId(suggest, "SuggestAvailableNameButton");
+        ToolTipService.SetToolTip(suggest, UiText.Get("HomeSuggestFilenameHint"));
+        suggest.Click += (_, _) =>
+        {
+            if (suggestion is not { } name)
+                return;
+            textBox.Text = name;
+            textBox.Select(0, Path.GetFileNameWithoutExtension(name).Length);
+            textBox.Focus(FocusState.Programmatic);
+        };
         content.Children.Add(textBox);
         content.Children.Add(validation);
+        content.Children.Add(suggest);
         var dialog = new ContentDialog
         {
             Title = UiText.Get("HomeEditDestinationTitle"),
@@ -5271,11 +5428,15 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             dialog.IsPrimaryButtonEnabled = false;
             await Task.Delay(100, current.Token);
             var text = textBox.Text;
-            var message = await Task.Run(
-                () => GetDestinationFileNameValidationError(row, text),
+            var (message, available) = await Task.Run(
+                () => (GetDestinationFileNameValidationError(row, text),
+                    SuggestAvailableDestinationFileName(row, text)),
                 current.Token);
             if (current.IsCancellationRequested)
                 return;
+
+            suggestion = available;
+            suggest.Visibility = available is null ? Visibility.Collapsed : Visibility.Visible;
 
             var changed = !string.Equals(
                 validation.Message,
@@ -5508,6 +5669,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private void NotifyReviewStateChanged()
     {
+        SyncAlignment();
         SyncVisiblePairedReviewRows();
         NotifyApplyScopeChanged();
         OnPropertyChanged(nameof(HasDestinationConflicts));
@@ -5713,7 +5875,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to manage presets");
-            _notificationService?.ShowError(UiText.Format("HomePresetsError", ex.Message));
+            _notificationService?.ShowError(UiText.Format("HomePresetsError", FailureText.Describe(ex)));
         }
     }
 #endif

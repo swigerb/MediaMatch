@@ -20,6 +20,12 @@ public interface IUndoJournalService
         DateTime? destinationCreationTimeUtc = null,
         IReadOnlyList<string>? createdDirectories = null);
 
+    /// <summary>Records the empty source folders that were removed after a committed move.</summary>
+    Task RecordRemovedDirectoriesAsync(
+        Guid entryId,
+        IReadOnlyList<string> removedDirectories,
+        CancellationToken ct = default);
+
     /// <summary>Marks a pending entry as failed without removing its audit record.</summary>
     Task MarkFailedAsync(
         Guid entryId,

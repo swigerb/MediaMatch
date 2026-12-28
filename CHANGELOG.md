@@ -5,7 +5,22 @@ All notable changes to MediaMatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## [1.2.0](docs/releases/windows-1.2.0.md)
+
+- Name files that hold several episodes with the full range and every title, such as `S01E01-E03 - Pilot & Cat's in the Bag & ...`. A file whose episodes aren't one consecutive range in a season stays unmatched instead of being named as a single episode.
+- Add the pattern tokens `{tmdbid}`, `{imdbid}`, `{tvdbid}`, `{tvmazeid}`, `{vf}`, `{vc}`, `{ac}`, `{channels}` and `{edition}` to the app and the CLI. An ID that the provider didn't supply is left out together with its label, so `[tvdbid-{tvdbid}]` never leaves an empty tag.
+- Rename movies, TV episodes and anime together when they have different library folders. Each file goes to its own folder with its own pattern, in one reviewed plan that is applied and undone as a whole, in the app and the CLI. Before, a mixed batch was refused.
+- Rename subtitles, metadata and artwork only with the video they really belong to. `Movie.en.forced.srt` and `Movie-poster.jpg` still follow `Movie.mkv`, but `Movie.Returns.srt` no longer does, and a file that could belong to two videos stays where it is. Checking a video in **History** also checks its companion files, so they are reverted together.
+- Turn companion files off with **Subtitles, metadata and artwork** in **Settings**, `--companions false` or `config set rename_companions false`. Companion files that you add yourself still follow their video.
+- Optionally remove source folders that a move leaves empty. It's off by default: turn on **Remove empty source folders** in **Settings**, or use `--remove-empty-folders` or `config set remove_empty_folders true`. The folders you added, folders that still hold anything and linked folders always stay. **History** lists the removed folders, and undo recreates them.
+- When a name you edit is already taken, **Suggest available name** fills in the next free numbered name. Nothing is applied until you choose **Update**.
+- See each rename as one card: the poster or media type, the source file, the new name, the active action and a status with its own icon and color. A conflict shows a short reason with **Edit filename** and **Skip** first and the other choices under **Resolve**. Unknown file sizes and resolutions are left out.
+- After you send episodes to **Rename**, move files and episodes independently: drag either side of a card, use its move button, or press Alt+Up or Alt+Down. Episodes without a file and files without an episode stay visible, and every changed pair is previewed again and must be checked again.
+- Fix anime lookups with AniList, which rejected every request (HTTP 400). A provider that doesn't answer in time now counts as failed, so the match goes on with the next provider instead of stopping.
+- **Settings** labels AniList and Jikan as anime providers and shows **No key required** for the free providers. If a provider's last lookup failed, its row says so until a lookup works again. A rejected key that isn't saved shows one status, **Invalid key · not saved**.
+- The local IMDb index card says what it is doing, from **Downloading** and **Indexing** to the installed title count or **Cancelled**. **Cancel** first asks in the card and says whether an installed index is kept. Long actions, such as accepting the IMDb terms, wrap at large text sizes instead of being cut off.
+- Failures in the app are explained in your language, without command-line options. **Subtitles** asks for the OpenSubtitles key as soon as you open it, links to the setting and removes the notice once a key is saved.
+- While **Review match** is open, the Rename page says it is waiting for your selection instead of **Working**. The dialog's cards and options wrap at large text sizes, and everything scrolls as one list.
 
 ## [1.1.3](docs/releases/windows-1.1.3.md)
 

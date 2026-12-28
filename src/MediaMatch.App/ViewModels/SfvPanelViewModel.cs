@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MediaMatch.App.Services;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -279,7 +280,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
         try
         {
             if (!File.Exists(manifestPath))
-                throw new FileNotFoundException(UiText.Get("PanelManifestMissing"), manifestPath);
+                throw new FileNotFoundException(UiText.Get("PanelManifestMissing"), manifestPath).Localized();
 
             var (algorithmIndex, expectedHashLength) = Path.GetExtension(manifestPath).ToLowerInvariant() switch
             {
@@ -288,11 +289,11 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
                 ".sha1" => (2, 40),
                 ".sha256" => (3, 64),
                 ".sha512" => (4, 128),
-                _ => throw new InvalidDataException(UiText.Get("PanelManifestExtension"))
+                _ => throw new InvalidDataException(UiText.Get("PanelManifestExtension")).Localized()
             };
 
             var root = Path.GetDirectoryName(Path.GetFullPath(manifestPath))
-                ?? throw new InvalidDataException(UiText.Get("PanelManifestDirectory"));
+                ?? throw new InvalidDataException(UiText.Get("PanelManifestDirectory")).Localized();
             var parsedFiles = new List<SfvFileItemViewModel>();
 
             foreach (var line in File.ReadLines(manifestPath))
@@ -308,7 +309,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
                     expected.Any(character => !char.IsAsciiHexDigit(character)) ||
                     string.IsNullOrWhiteSpace(relativeName))
                 {
-                    throw new InvalidDataException(UiText.Format("PanelInvalidChecksumEntry", trimmed));
+                    throw new InvalidDataException(UiText.Format("PanelInvalidChecksumEntry", trimmed)).Localized();
                 }
 
                 var fullPath = Path.GetFullPath(Path.Combine(root, relativeName));
@@ -319,7 +320,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
                             : StringComparison.Ordinal))
                 {
                     throw new InvalidDataException(
-                        UiText.Format("PanelManifestPathOutsideDirectory", relativeName));
+                        UiText.Format("PanelManifestPathOutsideDirectory", relativeName)).Localized();
                 }
 
                 var file = new FileInfo(fullPath);
@@ -342,7 +343,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
         }
         catch (Exception ex) when (IsManifestLoadFailure(ex))
         {
-            StatusMessage = UiText.Format("PanelManifestLoadError", ex.Message);
+            StatusMessage = UiText.Format("PanelManifestLoadError", FailureText.Describe(ex));
             TotalProgressText = StatusMessage;
             _logger.LogWarning(
                 ex,
@@ -540,7 +541,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
     {
         var separator = line.LastIndexOf(' ');
         if (separator <= 0)
-            throw new InvalidDataException(UiText.Format("PanelInvalidSfvEntry", line));
+            throw new InvalidDataException(UiText.Format("PanelInvalidSfvEntry", line)).Localized();
 
         return (line[(separator + 1)..], line[..separator].Trim());
     }
@@ -549,7 +550,7 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
     {
         var separator = line.IndexOfAny([' ', '\t']);
         if (separator <= 0)
-            throw new InvalidDataException(UiText.Format("PanelInvalidChecksumEntry", line));
+            throw new InvalidDataException(UiText.Format("PanelInvalidChecksumEntry", line)).Localized();
 
         return (line[..separator], line[(separator + 1)..].Trim().TrimStart('*'));
     }

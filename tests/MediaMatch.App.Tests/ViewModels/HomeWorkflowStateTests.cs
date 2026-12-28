@@ -52,6 +52,23 @@ public sealed class HomeWorkflowStateTests
             isActionAvailable).Should().Be(expected);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GetGuidance_WhileReviewMatchIsOpen_SaysWhoOwnsTheNextStep(bool isAwaiting)
+    {
+        var guidance = HomeWorkflowState.GetGuidance(
+            fileCount: 1,
+            matchedCount: 0,
+            selectedReviewedFileCount: 0,
+            isProcessing: true,
+            hasApprovedPlan: false,
+            isActionAvailable: true,
+            isAwaitingMatchSelection: isAwaiting);
+
+        guidance.Title.Should().Be(isAwaiting ? "Waiting for your match selection…" : "Working");
+    }
+
     [Fact]
     public void GetGuidance_WithNoSelectedRows_ExplainsHowToEnableApply()
     {

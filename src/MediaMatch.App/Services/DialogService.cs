@@ -42,7 +42,42 @@ public sealed class DialogService : IDialogService
         if (!new AccessibilitySettings().HighContrast)
             dialog.RequestedTheme = rootElement.ActualTheme;
 
-        return await dialog.ShowAsync();
+        dialog.Opened += WrapActions;
+        try
+        {
+            return await dialog.ShowAsync();
+        }
+        finally
+        {
+            dialog.Opened -= WrapActions;
+        }
+    }
+
+    // ContentDialog lays its actions out in equal columns and clips labels that don't fit, which
+    // cuts off German and French actions at 200% text size. A local template survives the style
+    // that the default-button visual state applies.
+    private static void WrapActions(ContentDialog dialog, ContentDialogOpenedEventArgs args)
+    {
+        if (!Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue(
+                "WrappingButtonContentTemplate", out var resource) ||
+            resource is not DataTemplate template)
+        {
+            return;
+        }
+
+        var pending = new Queue<DependencyObject>();
+        pending.Enqueue(dialog);
+        while (pending.TryDequeue(out var element))
+        {
+            if (element is Button { Name: "PrimaryButton" or "SecondaryButton" or "CloseButton" } action)
+            {
+                action.ContentTemplate = template;
+                continue;
+            }
+
+            for (var index = 0; index < VisualTreeHelper.GetChildrenCount(element); index++)
+                pending.Enqueue(VisualTreeHelper.GetChild(element, index));
+        }
     }
 
     private static void SetAutomationProperties(ContentDialog dialog)

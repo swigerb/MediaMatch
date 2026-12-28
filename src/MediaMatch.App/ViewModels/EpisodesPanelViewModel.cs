@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MediaMatch.App.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
@@ -464,7 +465,7 @@ public partial class EpisodesPanelViewModel
         catch (Exception ex)
         {
             _logger.LogError(ex, "Episode search failed for {Query}", query);
-            StatusMessage = UiText.Format("PanelSearchError", ex.Message);
+            StatusMessage = UiText.Format("PanelSearchError", FailureText.Describe(ex));
         }
         finally
         {
@@ -506,7 +507,7 @@ public partial class EpisodesPanelViewModel
                 ex,
                 "Episode load failed for {SeriesName}",
                 candidate.Title);
-            StatusMessage = UiText.Format("PanelEpisodeError", ex.Message);
+            StatusMessage = UiText.Format("PanelEpisodeError", FailureText.Describe(ex));
         }
         finally
         {

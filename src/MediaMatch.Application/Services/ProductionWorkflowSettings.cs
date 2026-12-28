@@ -38,8 +38,7 @@ public sealed class ProductionWorkflowSettings : IRenameRequestPlanner
                 !string.IsNullOrWhiteSpace(format) ? format : null,
                 options.Preset, type);
             var root = options.OutputRoot ?? (movie ? options.MovieOutputRoot : options.EpisodeOutputRoot);
-            var explicitOutput = !string.IsNullOrWhiteSpace(root);
-            if (!explicitOutput)
+            if (string.IsNullOrWhiteSpace(root))
                 root = options.Preset?.OutputFolder;
             if (string.IsNullOrWhiteSpace(root) && options.Preset?.InPlace != true)
                 root = movie ? settings.OutputFolders.MoviesRoot : settings.OutputFolders.SeriesRoot;
@@ -49,15 +48,25 @@ public sealed class ProductionWorkflowSettings : IRenameRequestPlanner
             {
                 var output = inPlace
                     ? Path.GetDirectoryName(Path.GetFullPath(file, directory))
-                        ?? throw new InvalidOperationException($"Cannot determine the source folder for {file}.")
+                        ?? throw new RenameTargetException(
+                            RenameTargetProblem.NoSourceFolder,
+                            $"Cannot determine the source folder for {file}.",
+                            file)
                     : Path.GetFullPath(root!, directory);
                 if (!inPlace && File.Exists(output))
-                    throw new InvalidOperationException($"Output path is a file: {output}");
-                targets[file] = new RenameTarget(type, pattern, Path.TrimEndingDirectorySeparator(output), inPlace, explicitOutput);
+                {
+                    throw new RenameTargetException(
+                        RenameTargetProblem.OutputIsFile, $"Output path is a file: {output}", output);
+                }
+                targets[file] = new RenameTarget(type, pattern, Path.TrimEndingDirectorySeparator(output), inPlace);
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
             {
-                throw new InvalidOperationException($"Output root is invalid: {ex.Message}", ex);
+                throw new RenameTargetException(
+                    RenameTargetProblem.InvalidOutput,
+                    $"Output root is invalid: {ex.Message}",
+                    inPlace ? file : root,
+                    ex);
             }
         }
 
