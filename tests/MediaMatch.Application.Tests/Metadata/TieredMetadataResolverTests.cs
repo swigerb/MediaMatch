@@ -690,6 +690,33 @@ public sealed class TieredMetadataResolverTests
     }
 
     [Fact]
+    public async Task ResolveAsync_ValidEpisodeSidecar_CallsNoProvider()
+    {
+        var local = new RecordingLocal(
+            episode: new Episode(
+                "Example",
+                1,
+                2,
+                "Second",
+                ExternalIds: ExternalIds.Create(ExternalIdType.Tvdb, "81189")));
+        var calls = new List<string>();
+        var online = new RecordingProvider(
+            "tvmaze",
+            MediaKinds.TvEpisode,
+            ProviderAuthMode.Keyless,
+            calls);
+        var resolver = CreateResolver([online], new RecordingCache(), [local]);
+
+        var result = await resolver.ResolveAsync(
+            new MediaSearchQuery("Example", MediaKinds.TvEpisode, Season: 1, Episode: 2),
+            new MetadataResolutionOptions(FilePath: @"C:\media\Example.S01E02.mkv"));
+
+        result.Tier.Should().Be(MetadataResolutionTier.Sidecar);
+        result.Candidates.Should().ContainSingle().Which.ExternalIds.TvdbId.Should().Be("81189");
+        calls.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task ResolveAsync_MismatchedSidecarEpisode_DoesNotAcceptStaleIdentity()
     {
         var local = new RecordingLocal(
@@ -1225,8 +1252,11 @@ public sealed class TieredMetadataResolverTests
         public Task<MediaCandidate?> LookupByExternalIdAsync(
             ExternalIdType idType,
             string externalId,
-            CancellationToken ct = default) =>
-            Task.FromResult<MediaCandidate?>(null);
+            CancellationToken ct = default)
+        {
+            calls.Add($"{Id}:lookup");
+            return Task.FromResult<MediaCandidate?>(null);
+        }
     }
 
     private sealed class FixedMovieProvider(

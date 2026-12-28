@@ -46,7 +46,13 @@ public sealed partial class EpisodesPanel : UserControl
 
     public static ImageSource? CreateImageSource(string? thumbnailUrl) =>
         ThumbnailUriPolicy.TryCreateHttpUri(thumbnailUrl, out var thumbnailUri)
-            ? new BitmapImage(thumbnailUri!)
+            ? new BitmapImage
+            {
+                // A 2:3 poster this high fills the 72 x 96 frame.
+                DecodePixelType = DecodePixelType.Logical,
+                DecodePixelHeight = 108,
+                UriSource = thumbnailUri
+            }
             : null;
 
     private async void LoadEpisodes_Click(object sender, RoutedEventArgs e)
