@@ -78,6 +78,39 @@ public sealed class OpenSubtitlesProviderTests
     }
 
     [Fact]
+    public async Task SearchByHashAsync_ReturnsAndMarksOnlyExactMatches()
+    {
+        const string json = """
+            {
+                "data": [
+                    {"attributes": {"release": "Other", "language": "en", "moviehash_match": false,
+                        "files": [{"file_id": 41, "file_name": "other.srt"}]}},
+                    {"attributes": {"release": "Exact", "language": "en", "moviehash_match": true,
+                        "files": [{"file_id": 42, "file_name": "exact.srt"}]}},
+                    {"attributes": {"release": "Unmarked", "language": "en",
+                        "files": [{"file_id": 43, "file_name": "unmarked.srt"}]}}
+                ]
+            }
+            """;
+        var handler = CreateVerifiableMockHandler(HttpStatusCode.OK, json);
+        var provider = CreateProvider(handler.Object);
+
+        var results = await provider.SearchByHashAsync("8e245d9679d31e12", 12_909_756, "en");
+
+        results.Should().ContainSingle();
+        results[0].Name.Should().Be("Exact");
+        results[0].DownloadUrl.Should().Be("42");
+        results[0].IsExactMatch.Should().BeTrue();
+        handler.Protected().Verify("SendAsync", Times.Once(),
+            ItExpr.Is<HttpRequestMessage>(request =>
+                request.Method == HttpMethod.Get &&
+                request.RequestUri!.AbsolutePath == "/api/v1/subtitles" &&
+                request.RequestUri.Query ==
+                    "?moviehash=8e245d9679d31e12&moviehash_match=only&languages=en"),
+            ItExpr.IsAny<CancellationToken>());
+    }
+
+    [Fact]
     public void IsConfigured_WithApiKey_ReturnsTrue()
     {
         var handler = CreateVerifiableMockHandler(HttpStatusCode.OK, "{}");
