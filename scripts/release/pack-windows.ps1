@@ -170,9 +170,11 @@ function Assert-NoLeftoverFrameworkFiles {
         [string]$Directory
     )
 
+    $root = (Get-Item -LiteralPath $Directory).FullName
     $leftovers = @(Get-ChildItem -LiteralPath $Directory -File -Recurse | Where-Object {
         $_.Name -match '^(?:createdump\.exe|mscordaccore.*\.dll|mscordbi\.dll|Microsoft\.DiaSymReader\.Native\..+\.dll)$' -or
-        ($_.Name -match '\.(?:mui|resources\.dll)$' -and $_.Directory.Name -notmatch '^(?:en|de|es|fr|ja)(?:-|$)')
+        ($_.Directory.FullName -ne $root -and $_.Name -match '\.(?:mui|resources\.dll)$' -and
+            $_.Directory.Name -notmatch '^(?:en|de|es|fr|ja)(?:-|$)')
     })
     if ($leftovers.Count -ne 0) {
         throw "Published payload contains debugging files or languages the app does not offer: $(
