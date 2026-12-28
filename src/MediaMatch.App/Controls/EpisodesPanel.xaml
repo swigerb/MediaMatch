@@ -356,11 +356,11 @@
                         <DataTemplate x:DataType="vm:MissingEpisodesItem">
                             <StackPanel Padding="0,8" Spacing="4">
                                 <TextBlock
-                                    Text="{x:Bind Title}"
+                                    Text="{x:Bind Title, Mode=OneTime}"
                                     Style="{ThemeResource BodyStrongTextBlockStyle}"
                                     TextWrapping="Wrap" />
                                 <TextBlock
-                                    Text="{x:Bind Detail}"
+                                    Text="{x:Bind Detail, Mode=OneTime}"
                                     Style="{ThemeResource BodyTextBlockStyle}"
                                     TextWrapping="Wrap" />
                             </StackPanel>
