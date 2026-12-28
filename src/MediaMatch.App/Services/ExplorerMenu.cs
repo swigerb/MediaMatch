@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
+using MediaMatch.Core.Paths;
 using Microsoft.Win32;
 
 namespace MediaMatch.App.Services;
@@ -36,9 +37,7 @@ internal sealed partial class ExplorerMenu(
     public static ExplorerMenu ForCurrentApp() => new(
         Environment.ProcessPath ?? throw new InvalidOperationException("The app path is unknown."),
         Path.Combine(AppContext.BaseDirectory, DllName),
-        // Outside the install directory: File Explorer keeps the DLL loaded, which would block updates and uninstall.
-        Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MediaMatch.ExplorerMenu"));
+        MediaMatchPaths.ExplorerMenuDirectory);
 
     public bool IsAvailable => File.Exists(sourceDll);
 
