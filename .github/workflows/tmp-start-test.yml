@@ -42,3 +42,4 @@ jobs:
         if: failure()
         shell: pwsh
         run: Get-ChildItem "$env:RUNNER_TEMP\start" -Recurse -Filter *.log -ErrorAction SilentlyContinue | Select-Object -Last 2 | Get-Content -Tail 60
+# rerun
