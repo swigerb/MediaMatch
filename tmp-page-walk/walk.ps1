@@ -8,7 +8,10 @@ $p = Start-Process "$Dir\MediaMatch.App.exe" -ArgumentList (@('--explorer') + ($
 $win = $null
 1..60 | ForEach-Object { if (-not $win) { Start-Sleep -Milliseconds 500; $p.Refresh(); if ($p.MainWindowHandle -ne 0) { $win = $A::FromHandle($p.MainWindowHandle) } } }
 Start-Sleep 3
-function Find($id) { $win.FindFirst($T::Descendants, [Windows.Automation.PropertyCondition]::new($A::AutomationIdProperty, $id)) }
+function Find($id) {
+  if ($id -like 'name:*') { $all = $win.FindAll($T::Descendants, [Windows.Automation.PropertyCondition]::new($A::NameProperty, $id.Substring(5))) ; return $all | Where-Object { $_.GetSupportedPatterns().Count } | Select-Object -First 1 }
+  $win.FindFirst($T::Descendants, [Windows.Automation.PropertyCondition]::new($A::AutomationIdProperty, $id))
+}
 function Dialogs { @($win.FindAll($T::Descendants, [Windows.Automation.PropertyCondition]::new($A::ClassNameProperty, 'ContentDialog')) | ForEach-Object { $_.Current.Name }) }
 function Shot($n) { $r = $win.Current.BoundingRectangle; $b = [Drawing.Bitmap]::new([int]$r.Width, [int]$r.Height); $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen([int]$r.X, [int]$r.Y, 0, 0, $b.Size); $b.Save("$Work\shots\$n.png"); $g.Dispose() }
 function Act($id) {
@@ -39,15 +42,15 @@ function Esc { if (@(Dialogs).Count) { $null = Act 'CloseButton'; if (@(Dialogs)
 Step rename $null PairedReviewList
 Step more MoreButton; Step mediainfo MediaInfoInspectorButton; Esc
 Step more2 MoreButton; Step editformat EditFormatButton; Esc
+Step match MatchPreviewButton; Start-Sleep 12; Step matched $null
 Step choosematch ChooseMatchButton MatchRecoveryDialog; Esc
 Step providerid MatchByProviderIdButton; Esc
 Step presetsmenu HomeRenamePresets
 $menu = @($win.FindAll($T::Descendants, [Windows.Automation.PropertyCondition]::new($A::ControlTypeProperty, [Windows.Automation.ControlType]::MenuItem)) | ForEach-Object { "$($_.Current.AutomationId)=$($_.Current.Name)" }); "WALK   menu: $($menu -join '; ')"
-$manage = ($menu | Where-Object { $_ -match 'anage|dit' } | Select-Object -First 1)
-if ($manage) { Step presetmanager ($manage -split '=')[0] PresetList; Step preseteditor AddPresetButton PresetName; Step presetexpression EditPresetExpression ExpressionEditorHelpText; Esc; Esc; Esc }
-foreach ($page in 'Episodes', 'Subtitles', 'Tools', 'Checksums', 'Filter', 'List', 'History', 'About') { Step $page "MainNavigation$page" }
+Step presetmanager "name:Edit Presets$([char]0x2026)" PresetList; Step preseteditor AddPresetButton PresetName; Step presetexpression EditPresetExpression; Esc; Esc; Esc
+foreach ($page in 'Episodes', 'Subtitles', 'Tools', 'Checksums', 'Tools', 'Filter', 'Tools', 'List', 'History', 'About') { Step $page "MainNavigation$page" }
 Step datasources AboutDataSourcesExpander
-Step settings SettingsItem SettingsHeading
+Step settings name:Settings SettingsHeading
 foreach ($g in 'Appearance', 'Providers', 'Patterns', 'OutputFolders', 'Maintenance') { Step "settings-$g" "Settings${g}Group" }
 Step expression EditMovieExpression ExpressionEditorHelpText; Esc
 Step log LogViewerButton; Esc
