@@ -1473,6 +1473,24 @@
   <data name="EpisodesPanelFindEpisodesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Rechercher des épisodes</value>
   </data>
+  <data name="EpisodesPanelFindMissingEpisodesButton.Content" xml:space="preserve">
+    <value>Rechercher les épisodes manquants...</value>
+  </data>
+  <data name="EpisodesPanelFindMissingEpisodesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Rechercher les épisodes manquants dans un dossier</value>
+  </data>
+  <data name="EpisodesPanelFindMissingEpisodesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Choisissez un dossier pour lister les épisodes déjà diffusés qui manquent à ses séries.</value>
+  </data>
+  <data name="EpisodesPanelIncludeSpecials.Content" xml:space="preserve">
+    <value>Inclure les épisodes spéciaux</value>
+  </data>
+  <data name="EpisodesPanelIncludeSpecials.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Inclure les épisodes spéciaux manquants</value>
+  </data>
+  <data name="EpisodesPanelMissingEpisodesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Épisodes manquants</value>
+  </data>
   <data name="EpisodesPanelScrollViewerEpisodeSelectorControls.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Commandes de sélection des épisodes</value>
   </data>
@@ -4321,6 +4339,54 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   </data>
   <data name="PanelMusic" xml:space="preserve">
     <value>Musique</value>
+  </data>
+  <data name="PanelMissingChecking" xml:space="preserve">
+    <value>Vérification de {0} ({1} sur {2})...</value>
+  </data>
+  <data name="PanelMissingDatasource" xml:space="preserve">
+    <value>{0} ne permet pas de rechercher les épisodes manquants. Choisissez TheMovieDB, TheTVDB ou TVmaze.</value>
+  </data>
+  <data name="PanelMissingDvdOrder" xml:space="preserve">
+    <value>Seul TheTVDB propose l’ordre DVD. Choisissez TheTVDB ou un autre ordre.</value>
+  </data>
+  <data name="PanelMissingError" xml:space="preserve">
+    <value>Impossible de rechercher les épisodes manquants : {0}</value>
+  </data>
+  <data name="PanelMissingFound" xml:space="preserve">
+    <value>Épisodes manquants : {0}. Séries comparées : {1} sur {2}.</value>
+  </data>
+  <data name="PanelMissingMismatch" xml:space="preserve">
+    <value>Non comparée : aucun fichier ne correspond à la liste des épisodes. Essayez un autre ordre.</value>
+  </data>
+  <data name="PanelMissingNoList" xml:space="preserve">
+    <value>Non comparée : {0} n’a pas de liste d’épisodes dans cet ordre.</value>
+  </data>
+  <data name="PanelMissingNone" xml:space="preserve">
+    <value>Aucun épisode manquant. Séries comparées : {0}.</value>
+  </data>
+  <data name="PanelMissingNoShows" xml:space="preserve">
+    <value>Aucun épisode de série trouvé dans ce dossier.</value>
+  </data>
+  <data name="PanelMissingReading" xml:space="preserve">
+    <value>Lecture du dossier...</value>
+  </data>
+  <data name="PanelMissingSameName" xml:space="preserve">
+    <value>Plusieurs séries portent ce nom, il peut donc s’agir de la mauvaise. Ajoutez l’année au nom du dossier.</value>
+  </data>
+  <data name="PanelMissingTitle" xml:space="preserve">
+    <value>Épisodes manquants</value>
+  </data>
+  <data name="PanelMissingUnavailable" xml:space="preserve">
+    <value>Non comparée : {0} n’a pas répondu. Réessayez dans quelques minutes.</value>
+  </data>
+  <data name="PanelMissingUnknownShow" xml:space="preserve">
+    <value>Non comparée : {0} n’a aucune série de ce nom.</value>
+  </data>
+  <data name="PanelMissingUnmatched" xml:space="preserve">
+    <value>Fichiers ne correspondant à aucun épisode : {0}. Certains manques peuvent être faux. Essayez un autre ordre.</value>
+  </data>
+  <data name="PanelMissingWholeSeason" xml:space="preserve">
+    <value>Toute la saison manque. Épisodes : {0}.</value>
   </data>
   <data name="PanelNo" xml:space="preserve">
     <value>Non</value>

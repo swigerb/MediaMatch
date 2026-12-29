@@ -29,6 +29,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IMediaProviderRegistry, Metadata.MediaProviderRegistry>();
         services.AddSingleton<IProviderCatalog>(sp => sp.GetRequiredService<IMediaProviderRegistry>());
         services.AddSingleton<Metadata.TieredMetadataResolver>();
+        services.AddSingleton<MissingEpisodes.IMissingEpisodesService, MissingEpisodes.MissingEpisodesService>();
         services.AddTransient<Metadata.AboutAttributionModel>();
 
         return services;

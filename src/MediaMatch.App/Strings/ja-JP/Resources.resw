@@ -1473,6 +1473,24 @@
   <data name="EpisodesPanelFindEpisodesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>エピソードを検索</value>
   </data>
+  <data name="EpisodesPanelFindMissingEpisodesButton.Content" xml:space="preserve">
+    <value>不足しているエピソードを検索...</value>
+  </data>
+  <data name="EpisodesPanelFindMissingEpisodesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>フォルダー内の不足しているエピソードを検索</value>
+  </data>
+  <data name="EpisodesPanelFindMissingEpisodesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>フォルダーを選択して、放送済みで不足しているエピソードを一覧表示します。</value>
+  </data>
+  <data name="EpisodesPanelIncludeSpecials.Content" xml:space="preserve">
+    <value>スペシャルを含める</value>
+  </data>
+  <data name="EpisodesPanelIncludeSpecials.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>不足しているスペシャルを含める</value>
+  </data>
+  <data name="EpisodesPanelMissingEpisodesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>不足しているエピソード</value>
+  </data>
   <data name="EpisodesPanelScrollViewerEpisodeSelectorControls.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>エピソードの選択操作</value>
   </data>
@@ -4321,6 +4339,54 @@
   </data>
   <data name="PanelMusic" xml:space="preserve">
     <value>音楽</value>
+  </data>
+  <data name="PanelMissingChecking" xml:space="preserve">
+    <value>{0} を確認しています ({1}/{2})...</value>
+  </data>
+  <data name="PanelMissingDatasource" xml:space="preserve">
+    <value>{0} では不足しているエピソードを検索できません。TheMovieDB、TheTVDB、TVmaze のいずれかを選択してください。</value>
+  </data>
+  <data name="PanelMissingDvdOrder" xml:space="preserve">
+    <value>DVD の順序は TheTVDB でのみ使用できます。TheTVDB または別の順序を選択してください。</value>
+  </data>
+  <data name="PanelMissingError" xml:space="preserve">
+    <value>不足しているエピソードを確認できませんでした: {0}</value>
+  </data>
+  <data name="PanelMissingFound" xml:space="preserve">
+    <value>不足しているエピソード: {0}。比較した番組: {1}/{2}。</value>
+  </data>
+  <data name="PanelMissingMismatch" xml:space="preserve">
+    <value>比較していません: エピソード一覧に一致するファイルがありません。別の順序をお試しください。</value>
+  </data>
+  <data name="PanelMissingNoList" xml:space="preserve">
+    <value>比較していません: {0} にはこの順序のエピソード一覧がありません。</value>
+  </data>
+  <data name="PanelMissingNone" xml:space="preserve">
+    <value>不足しているエピソードはありません。比較した番組: {0}。</value>
+  </data>
+  <data name="PanelMissingNoShows" xml:space="preserve">
+    <value>このフォルダーにテレビ番組のエピソードは見つかりませんでした。</value>
+  </data>
+  <data name="PanelMissingReading" xml:space="preserve">
+    <value>フォルダーを読み込んでいます...</value>
+  </data>
+  <data name="PanelMissingSameName" xml:space="preserve">
+    <value>同じ名前の番組が複数あるため、別の番組の可能性があります。フォルダー名に年を追加してください。</value>
+  </data>
+  <data name="PanelMissingTitle" xml:space="preserve">
+    <value>不足しているエピソード</value>
+  </data>
+  <data name="PanelMissingUnavailable" xml:space="preserve">
+    <value>比較していません: {0} から応答がありません。数分後にもう一度お試しください。</value>
+  </data>
+  <data name="PanelMissingUnknownShow" xml:space="preserve">
+    <value>比較していません: {0} にこの名前の番組はありません。</value>
+  </data>
+  <data name="PanelMissingUnmatched" xml:space="preserve">
+    <value>どのエピソードにも一致しないファイル: {0}。一部の結果が正しくない可能性があります。別の順序をお試しください。</value>
+  </data>
+  <data name="PanelMissingWholeSeason" xml:space="preserve">
+    <value>シーズン全体が不足しています。エピソード数: {0}。</value>
   </data>
   <data name="PanelNo" xml:space="preserve">
     <value>いいえ</value>

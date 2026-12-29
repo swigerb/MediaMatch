@@ -81,6 +81,18 @@ public sealed record LookupRequest(
         },
         Output);
 
+/// <summary>Lists the episodes that a library lacks. Read-only.</summary>
+public sealed record MissingEpisodesCommandRequest(
+    IReadOnlyList<string> Paths,
+    string? Provider,
+    string? SeriesId,
+    string Order,
+    bool IncludeSpecials,
+    string? Destination,
+    string ExportFormat,
+    CommandOutputOptions Output)
+    : CommandRequest("missing", Output);
+
 public sealed record InfoRequest(
     CommandOutputOptions Output)
     : CommandRequest("info", Output);
