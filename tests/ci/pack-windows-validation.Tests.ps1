@@ -18,6 +18,7 @@ Describe 'pack-windows package validation' {
 
         $functionNames = @(
             'Get-VelopackChannel',
+            'Assert-NoUnusedWindowsAppSdkFiles',
             'Assert-VelopackPackageChannel',
             'Write-ReleaseProvenance'
         )
@@ -49,6 +50,27 @@ Describe 'pack-windows package validation' {
         if (Test-Path -LiteralPath $script:PackagePath) {
             Remove-Item -LiteralPath $script:PackagePath -Force
         }
+    }
+
+    It 'rejects <Name>' -ForEach @(
+        @{ Name = 'DirectML.dll' }
+        @{ Name = 'onnxruntime.dll' }
+        @{ Name = 'Microsoft.Windows.AI.dll' }
+        @{ Name = 'Microsoft.Windows.Search.Projection.dll' }
+        @{ Name = 'Microsoft.Windows.Widgets.dll' }
+    ) {
+        New-Item -Path (Join-Path $TestDrive "payload/$Name") -ItemType File -Force | Out-Null
+        { Assert-NoUnusedWindowsAppSdkFiles -Directory (Join-Path $TestDrive 'payload') } |
+            Should -Throw "*$Name*"
+    }
+
+    It 'accepts the Windows App SDK files that the app uses' {
+        foreach ($name in 'Microsoft.ui.xaml.dll', 'Microsoft.Windows.SDK.NET.dll',
+            'Microsoft.Windows.ApplicationModel.Resources.dll', 'Microsoft.WindowsAppRuntime.dll') {
+            New-Item -Path (Join-Path $TestDrive "used/$name") -ItemType File -Force | Out-Null
+        }
+        { Assert-NoUnusedWindowsAppSdkFiles -Directory (Join-Path $TestDrive 'used') } |
+            Should -Not -Throw
     }
 
     It 'accepts the expected package-only sq.version channel' {

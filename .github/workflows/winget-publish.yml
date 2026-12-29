@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Published stable release tag to receive the four CLI archives, installer and checksums
+        description: Published stable release tag whose CLI files go to Homebrew and WinGet
         required: true
         type: string
 
@@ -58,50 +58,55 @@ jobs:
           "SHA=$tagSha" >> $env:GITHUB_OUTPUT
           "VERSION=$version" >> $env:GITHUB_OUTPUT
 
-  packages:
+  metadata:
     needs: validate
-    uses: ./.github/workflows/cli-packages.yml
-    with:
-      commit: ${{ needs.validate.outputs.commit }}
-      release_version: ${{ needs.validate.outputs.version }}
-
-  publish:
-    needs: [validate, packages]
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
+      attestations: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: refs/tags/${{ inputs.release_tag }}
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: cli-distribution
-          path: distribution
-      - name: Recheck tag, stable release and hashes before attaching CLI assets
-        shell: bash
-        working-directory: distribution/assets
+      - name: Verify every published file and regenerate the package-manager metadata
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           RELEASE_TAG_SHA: ${{ needs.validate.outputs.commit }}
+          VERSION: ${{ needs.validate.outputs.version }}
         run: |
-          test "$(git rev-parse HEAD)" = "$RELEASE_TAG_SHA"
-          test "$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false
-          sha256sum --check --strict SHA256SUMS
-          existing="$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')"
-          for file in MediaMatch-CLI-*.zip MediaMatch-CLI-*.tar.gz install.sh SHA256SUMS; do
-            if grep -Fxq "$file" <<< "$existing"; then
-              echo "::error::Release already contains $file; refusing to overwrite CLI assets."
-              exit 1
-            fi
-          done
-          gh release upload "$RELEASE_TAG" MediaMatch-CLI-*.zip MediaMatch-CLI-*.tar.gz install.sh
-          gh release upload "$RELEASE_TAG" SHA256SUMS
+          $published = Join-Path $env:RUNNER_TEMP 'published'
+          gh release download $env:RELEASE_TAG -R $env:GITHUB_REPOSITORY -D $published
+          if ($LASTEXITCODE) { throw 'Cannot download the published release.' }
+          ./scripts/release/Assert-BuildAttestation.ps1 -Directory $published `
+            -Repository $env:GITHUB_REPOSITORY -SourceSha $env:RELEASE_TAG_SHA
+          $archives = Join-Path $env:RUNNER_TEMP 'archives'
+          New-Item -ItemType Directory $archives | Out-Null
+          Copy-Item (Join-Path $published 'MediaMatch-CLI-*') $archives
+          ./scripts/release/New-CliDistribution.ps1 -Archives $archives -Destination distribution -Version $env:VERSION
+          foreach ($file in 'install.sh', 'SHA256SUMS') {
+            if ((Get-FileHash "distribution/assets/$file").Hash -cne (Get-FileHash (Join-Path $published $file)).Hash) {
+              throw "The tag does not regenerate the published $file."
+            }
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cli-distribution
+          path: distribution/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: winget-manifests
+          path: distribution/winget-manifests/
+          if-no-files-found: error
+          retention-days: 90
 
   homebrew-tap:
-    needs: [validate, publish]
+    needs: [validate, metadata]
     runs-on: ubuntu-latest
     steps:
       - name: Require the tap deploy key
@@ -151,7 +156,7 @@ jobs:
           "Published mediamatch $env:VERSION to swigerb/tap."
 
   verify:
-    needs: [publish, homebrew-tap]
+    needs: homebrew-tap
     uses: ./.github/workflows/cli-release-verify.yml
     with:
       release_tag: ${{ inputs.release_tag }}
