@@ -56,6 +56,10 @@ public sealed partial class MainWindow : Window
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        // WinUI's TitleBar throws if its template is applied while the window is minimized, because the
+        // window then reports a negative width for the caption buttons. That ended the app when Windows
+        // started it minimized, or when someone minimized it before the first layout. So apply it now.
+        AppTitleBar.ApplyTemplate();
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon("Assets/AppIcon.ico");
         ApplyMinimumWindowSize();

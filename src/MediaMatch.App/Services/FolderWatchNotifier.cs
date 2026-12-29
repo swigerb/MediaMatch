@@ -25,7 +25,7 @@ internal sealed class FolderWatchNotifier(Action opened, ILogger logger) : IDisp
             {
                 // The handler has to be there first; otherwise a click starts another copy of the app.
                 manager.NotificationInvoked += OnInvoked;
-                manager.Register();
+                Register(manager);
                 _registered = true;
             }
 
@@ -51,6 +51,23 @@ internal sealed class FolderWatchNotifier(Action opened, ILogger logger) : IDisp
         {
             logger.LogWarning(ex, "Could not unregister Windows notifications");
         }
+    }
+
+    private void Register(AppNotificationManager manager)
+    {
+#if !MEDIAMATCH_STORE
+        // Without a package, Windows would list the app under the name of its program file.
+        try
+        {
+            manager.Register("Media Match", new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "StoreLogo.png")));
+            return;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not give Windows the name for notifications");
+        }
+#endif
+        manager.Register();
     }
 
     private void OnInvoked(AppNotificationManager sender, AppNotificationActivatedEventArgs args) => opened();
