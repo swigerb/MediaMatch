@@ -126,9 +126,19 @@ public partial class App : Microsoft.UI.Xaml.Application
         StartFolderWatch();
     }
 
+    // Windows starts the app with this argument when someone clicks a notification while it is closed. For the
+    // Store edition it is in Package.appxmanifest; otherwise the Windows App SDK registers it.
+    private static bool IsOpenedByNotification() =>
+        Environment.GetCommandLineArgs().Skip(1).Any(argument =>
+            argument.StartsWith("----AppNotificationActivated", StringComparison.Ordinal));
+
     private static bool IsStartedByWindows()
     {
 #if MEDIAMATCH_STORE
+        // After a click on a notification, GetActivatedEventArgs ends the app unless it has registered for
+        // notifications. The app does that later, and such a start is never the one at sign-in.
+        if (IsOpenedByNotification())
+            return false;
         try
         {
             return Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs().Kind ==
@@ -150,6 +160,9 @@ public partial class App : Microsoft.UI.Xaml.Application
         _folderWatchNotifier = new FolderWatchNotifier(
             () => MainWindow.DispatcherQueue.TryEnqueue(MainWindow.BringToFront),
             GetService<ILogger<FolderWatchNotifier>>());
+        // Windows waits for the app to take the click that opened it, even if this window won't watch.
+        if (IsOpenedByNotification())
+            _folderWatchNotifier.Listen();
         MainWindow.WatchedFiles.Follow(update => MainWindow.DispatcherQueue.TryEnqueue(() => update()));
         // A low priority lets the window finish first.
         watch.WatchingStarted += () => MainWindow.DispatcherQueue.TryEnqueue(
