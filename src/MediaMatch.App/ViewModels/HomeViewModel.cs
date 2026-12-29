@@ -3389,7 +3389,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 configuration = configuration.With(
                     primary.OriginalPath,
                     await GetPreviewConfigurationAsync(
-                        [primary.OriginalPath], review.Input.Preset, ct, selectedType).ConfigureAwait(true));
+                        new[] { primary.OriginalPath }, review.Input.Preset, ct, selectedType).ConfigureAwait(true));
                 pattern = configuration.Patterns[primary.OriginalPath];
             }
 
