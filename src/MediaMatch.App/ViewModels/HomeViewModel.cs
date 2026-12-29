@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Text.RegularExpressions;
+using System.Threading.Channels;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Application.Detection;
@@ -2059,11 +2060,37 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             ct.ThrowIfCancellationRequested();
             var options = CreatePreviewOptions(input.Datasource, handoff);
             var planItems = new List<FileOrganizationResult>();
-            foreach (var group in filePaths.GroupBy(
-                         path => (Pattern: configuration.Patterns[path], OutputRoot: configuration.RootFor(path))))
+            var groups = filePaths
+                .GroupBy(path => (Pattern: configuration.Patterns[path], OutputRoot: configuration.RootFor(path)))
+                .ToArray();
+            var operationPreview = _previewService as IOptionsRenamePreviewService;
+            // A handoff already has its episodes, so it needs no lookups that could make rows wait.
+            var livePlans = operationPreview is not null && handoff is null
+                ? await PreviewWithLiveRowsAsync(
+                    groups.SelectMany(group => group).ToArray(),
+                    batch => PreviewBatch.PreviewGroupsAsync(
+                        groups,
+                        (group, token) => operationPreview.PreviewPlanAsync(
+                            group.ToList(),
+                            group.Key.Pattern,
+                            group.Key.OutputRoot,
+                            input.Action,
+                            options with { PreviewBatch = batch },
+                            token),
+                        ct),
+                    configuration,
+                    operation,
+                    input)
+                : null;
+            for (var index = 0; index < groups.Length; index++)
             {
+                var group = groups[index];
                 FileOrganizationPlan groupPlan;
-                if (_previewService is IOptionsRenamePreviewService operationPreview)
+                if (livePlans is not null)
+                {
+                    groupPlan = livePlans[index];
+                }
+                else if (operationPreview is not null)
                 {
                     groupPlan = await operationPreview.PreviewPlanAsync(
                         group.ToList(),
@@ -2210,6 +2237,74 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             _notificationService?.ShowError(StatusMessage);
         }
         return null;
+    }
+
+    /// <summary>
+    /// Shows each file's match as soon as it is ready. The rows can't be checked or applied until the
+    /// caller installs the review, after the conflict checks of the whole batch. Every update runs here,
+    /// on the caller's UI context, so a row can't outlive the operation that owns it.
+    /// </summary>
+    private async Task<IReadOnlyList<FileOrganizationPlan>> PreviewWithLiveRowsAsync(
+        IReadOnlyList<string> orderedPaths,
+        Func<PreviewBatch, Task<IReadOnlyList<FileOrganizationPlan>>> startPreview,
+        PreviewConfiguration configuration,
+        Operation operation,
+        PreviewInput input)
+    {
+        var arrivals = Channel.CreateUnbounded<FileOrganizationResult>();
+        var preview = startPreview(new PreviewBatch(new ChannelProgress(arrivals.Writer)));
+        _ = preview.ContinueWith(
+            _ => arrivals.Writer.TryComplete(),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var order = new Dictionary<string, int>(comparer);
+        foreach (var path in orderedPaths)
+            order.TryAdd(path, order.Count);
+
+        while (!preview.IsCompleted && await arrivals.Reader.WaitToReadAsync())
+        {
+            ShowArrivals();
+            // Pages with many quick matches stay responsive when rows arrive in groups.
+            await Task.WhenAny(preview, Task.Delay(LiveRowInterval));
+        }
+
+        ShowArrivals();
+        return await preview;
+
+        void ShowArrivals()
+        {
+            using var transition = new Transition(this);
+            while (arrivals.Reader.TryRead(out var arrived))
+            {
+                // A companion gets its row from its video, once the plan is complete.
+                if (!operation.IsCurrent || !input.Matches(this) ||
+                    !order.TryGetValue(arrived.OriginalPath, out var position) ||
+                    MatchedFiles.Any(row => comparer.Equals(row.FilePath, arrived.OriginalPath)) ||
+                    CompanionFileMatcher.FindOwningPrimary(arrived.OriginalPath, orderedPaths) is { } owner &&
+                    !comparer.Equals(owner, arrived.OriginalPath))
+                {
+                    continue;
+                }
+
+                var index = MatchedFiles.Count;
+                while (index > 0 && order.GetValueOrDefault(MatchedFiles[index - 1].FilePath) > position)
+                    index--;
+                MatchedFiles.Insert(index, FileItemViewModel.FromPreview(
+                    configuration.ResolveDestination(arrived),
+                    OriginalFiles.FirstOrDefault(file => comparer.Equals(file.FilePath, arrived.OriginalPath)),
+                    action: input.Action));
+            }
+        }
+    }
+
+    private static readonly TimeSpan LiveRowInterval = TimeSpan.FromMilliseconds(100);
+
+    private sealed class ChannelProgress(ChannelWriter<FileOrganizationResult> writer)
+        : IProgress<FileOrganizationResult>
+    {
+        public void Report(FileOrganizationResult value) => writer.TryWrite(value);
     }
 
     private static MatchingOptions CreatePreviewOptions(
@@ -3483,7 +3578,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             if (initialSelection is not null)
                 desired.IsSelected = initialSelection.Contains(desired.FilePath) &&
                     (desired.UnitId == Guid.Empty ||
-                     !MatchedFiles.Any(row => row.UnitId == desired.UnitId && !row.IsSelected));
+                     !MatchedFiles.Any(row => row.UnitId == desired.UnitId && row != desired && !row.IsSelected));
             if (index < MatchedFiles.Count &&
                 ReferenceEquals(MatchedFiles[index], desired))
             {

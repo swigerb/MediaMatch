@@ -9,6 +9,16 @@ An operation has one shared budget:
 - `Retry-After` supports delta-seconds and HTTP-date values. Each delay is clamped to the lesser of 30 seconds and the remaining operation budget.
 - Caller cancellation is linked to the operation deadline and applies immediately while waiting to throttle, backing off, sending, or reading the response.
 
+## Several files at once
+
+A preview matches up to four files at the same time. `PreviewBatch` owns that limit, also when files with different naming patterns or destinations need separate preview calls.
+
+- Each file sends one request at a time, so at most four requests of a preview wait for or use a provider.
+- Rate limits belong to the provider and are shared by all files. TVmaze, Wikidata, AniList, Jikan and AniDB keep their own limits, so matching with them takes about as long as one file at a time. TMDb is limited to 35 requests per second, below its limit of about 40.
+- Time in a provider's queue counts toward the operation deadline. The deadline for the providers with tight limits includes extra time for it.
+- Files that need the same answer share one request through `MetadataCache`.
+- Cancelling stops files that have not started. Results keep the order of the files.
+
 ## Providers that are down
 
 `ProviderOutageTracker` is shared by every provider client, so files matched one after another or at the same time use the same state. It tracks each provider host separately.

@@ -42,6 +42,21 @@ public sealed class ProviderRateLimiterTests
     }
 
     [Fact]
+    public void TmdbLimiter_RollingSecond_StaysUnderFortyRequests()
+    {
+        var time = new FakeTimeProvider();
+        using var registry = new ProviderRateLimiterRegistry(time);
+        var limiter = registry.Get(ProviderHttpClientNames.Tmdb).Single();
+
+        var acquired = Enumerable.Range(0, 100)
+            .Count(_ => limiter.AttemptAcquire().IsAcquired);
+        time.Advance(TimeSpan.FromSeconds(1));
+
+        acquired.Should().Be(35);
+        limiter.AttemptAcquire().IsAcquired.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task WikidataLimiter_ConcurrentRequests_NeverExceedsTwo()
     {
         var time = new FakeTimeProvider();
