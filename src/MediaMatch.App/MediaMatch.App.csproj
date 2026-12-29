@@ -204,7 +204,8 @@
   <PropertyGroup>
     <!-- WinUI and CsWinRT rely on reflection and metadata that trimming can disrupt. -->
     <PublishTrimmed>False</PublishTrimmed>
-    <PublishReadyToRun>True</PublishReadyToRun>
+    <!-- Only for the packages: ordinary builds also run publish steps, but their restore lacks the compiler. -->
+    <PublishReadyToRun Condition="'$(MediaMatchVelopack)' == 'true' or '$(MediaMatchStore)' == 'true'">True</PublishReadyToRun>
   </PropertyGroup>
   <!-- Precompiling the Windows bindings alone would add about 9 MB. -->
   <ItemGroup>
