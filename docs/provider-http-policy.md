@@ -27,6 +27,7 @@ A preview matches up to four files at the same time. `PreviewBatch` owns that li
 |---|---|
 | Metadata (JSON and XML), including AI and music services | 32 MB |
 | One subtitle file | 10 MB |
+| One poster or background | 25 MB |
 | IMDb data file, compressed (about 200 MB today) | 1 GB |
 | IMDb data file, decompressed (about 1 GB today) | 5 GB, and 1 MB for one title |
 

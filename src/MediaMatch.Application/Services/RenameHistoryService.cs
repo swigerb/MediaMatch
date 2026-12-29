@@ -168,7 +168,7 @@ public sealed class RenameHistoryService : IRenameHistoryService
                 .Append(entry.SessionId.ToString("D")).Append(',')
                 .Append(entry.EntryId.ToString("D")).Append(',')
                 .Append(entry.Timestamp.ToString("O", CultureInfo.InvariantCulture)).Append(',')
-                .Append(entry.Action.ToString().ToLowerInvariant()).Append(',')
+                .Append(entry.GetActionName().ToLowerInvariant()).Append(',')
                 .Append(entry.State.ToString().ToLowerInvariant()).Append(',')
                 .Append(entry.MediaType.ToString().ToLowerInvariant()).Append(',')
                 .Append(Escape(entry.OriginalPath)).Append(',')

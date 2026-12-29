@@ -813,6 +813,12 @@
   <data name="ConfigLargeCaption" xml:space="preserve">
     <value>Grande — taille de base de 16 px</value>
   </data>
+  <data name="ConfigLibraryRefreshOff" xml:space="preserve">
+    <value>Les bibliothèques ne sont pas actualisées après un renommage.</value>
+  </data>
+  <data name="ConfigLibraryRefreshOn" xml:space="preserve">
+    <value>Les bibliothèques sont actualisées après chaque renommage.</value>
+  </data>
   <data name="ConfigLicense" xml:space="preserve">
     <value>Licence MIT</value>
   </data>
@@ -1070,6 +1076,9 @@
   </data>
   <data name="ConfigSeriesPattern" xml:space="preserve">
     <value>Modèle de série</value>
+  </data>
+  <data name="ConfigServerAddressInvalid" xml:space="preserve">
+    <value>Adresse non valide · non enregistrée</value>
   </data>
   <data name="ConfigSetupSource" xml:space="preserve">
     <value>{0} (configurer la clé dans les paramètres)</value>
@@ -1884,6 +1893,12 @@
   <data name="HomeFileWithoutEpisode" xml:space="preserve">
     <value>{0} a été déplacé. Aucun épisode ne lui est associé.</value>
   </data>
+  <data name="HomeLibraryRefreshFailed" xml:space="preserve">
+    <value>Les fichiers ont été renommés, mais une bibliothèque n’a pas été actualisée. {0}</value>
+  </data>
+  <data name="HomeLibraryRefreshStarted" xml:space="preserve">
+    <value>Actualisation de la bibliothèque lancée : {0}.</value>
+  </data>
   <data name="HomePageMoveEpisodeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Faites glisser ce côté vers une autre ligne, ou appuyez sur Alt+Haut ou Alt+Bas</value>
   </data>
@@ -2033,6 +2048,12 @@
   </data>
   <data name="HomeAskPolicy" xml:space="preserve">
     <value>Demander est la règle par défaut qui empêche l’écrasement. Les choix des lignes n’ont pas été modifiés.</value>
+  </data>
+  <data name="HomeSavedFilesWarning" xml:space="preserve">
+    <value>Certains fichiers NFO, affiches ou arrière-plans n’ont pas pu être enregistrés. Vérifiez votre clé d’API TMDB et votre connexion.</value>
+  </data>
+  <data name="HomeSavingFiles" xml:space="preserve">
+    <value>Enregistrement des fichiers à côté des vidéos…</value>
   </data>
   <data name="HomeAuditWarning" xml:space="preserve">
     <value>Impossible d’écrire dans le journal d’audit du renommage. Vérifiez les autorisations du dossier.</value>
@@ -3789,6 +3810,39 @@
   <data name="MediaInfoInspectorDialogTextBlockNoMediaFileSelected.Text" xml:space="preserve">
     <value>Aucun fichier multimédia sélectionné</value>
   </data>
+  <data name="MediaServerConnected" xml:space="preserve">
+    <value>Connecté</value>
+  </data>
+  <data name="MediaServerError" xml:space="preserve">
+    <value>{0} a répondu par une erreur (HTTP {1}).</value>
+  </data>
+  <data name="MediaServerInsecureConnection" xml:space="preserve">
+    <value>Impossible d’établir une connexion sécurisée avec {0}. Vérifiez que ce PC approuve son certificat.</value>
+  </data>
+  <data name="MediaServerInvalidAddress" xml:space="preserve">
+    <value>L’adresse de {0} n’est pas valide. Saisissez une adresse comme http://192.168.1.20:8096.</value>
+  </data>
+  <data name="MediaServerInvalidCredential" xml:space="preserve">
+    <value>Le jeton ou la clé d’API de {0} contient des caractères non autorisés.</value>
+  </data>
+  <data name="MediaServerNotFound" xml:space="preserve">
+    <value>{0} est introuvable à cette adresse, ou la bibliothèque n’existe plus.</value>
+  </data>
+  <data name="MediaServerRedirected" xml:space="preserve">
+    <value>{0} redirige vers {1}. Saisissez plutôt cette adresse.</value>
+  </data>
+  <data name="MediaServerSignInRefused" xml:space="preserve">
+    <value>{0} a refusé la connexion. Vérifiez le jeton ou la clé d’API.</value>
+  </data>
+  <data name="MediaServerTimedOut" xml:space="preserve">
+    <value>{0} n’a pas répondu à temps.</value>
+  </data>
+  <data name="MediaServerUnexpectedAnswer" xml:space="preserve">
+    <value>Le serveur à cette adresse n’est pas {0}. Vérifiez l’adresse et le port.</value>
+  </data>
+  <data name="MediaServerUnreachable" xml:space="preserve">
+    <value>Impossible de joindre {0}. Vérifiez l’adresse et que le serveur est en marche.</value>
+  </data>
   <data name="PanelAbsolute" xml:space="preserve">
     <value>Numérotation absolue</value>
   </data>
@@ -5183,6 +5237,9 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="ReviewCopied" xml:space="preserve">
     <value>Copié</value>
   </data>
+  <data name="ReviewAdded" xml:space="preserve">
+    <value>Ajouté</value>
+  </data>
   <data name="ReviewHardlinked" xml:space="preserve">
     <value>Lien physique créé</value>
   </data>
@@ -5206,6 +5263,9 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   </data>
   <data name="ReviewUndoCopy" xml:space="preserve">
     <value>Supprime les copies sans modifier les fichiers d’origine.</value>
+  </data>
+  <data name="ReviewUndoAdded" xml:space="preserve">
+    <value>Supprime les fichiers ajoutés sans modifier les vidéos.</value>
   </data>
   <data name="ReviewUndoHardlink" xml:space="preserve">
     <value>Supprime uniquement les nouveaux liens physiques. Les fichiers d’origine restent en place.</value>
@@ -5432,6 +5492,18 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="ReviewWithSourceFolder" xml:space="preserve">
     <value>{0} · Dossier source : {1}</value>
   </data>
+  <data name="SettingsPageClearJellyfinServer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Effacer la connexion à Jellyfin</value>
+  </data>
+  <data name="SettingsPageClearJellyfinServer.Content" xml:space="preserve">
+    <value>Effacer</value>
+  </data>
+  <data name="SettingsPageClearPlexServer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Effacer la connexion à Plex</value>
+  </data>
+  <data name="SettingsPageClearPlexServer.Content" xml:space="preserve">
+    <value>Effacer</value>
+  </data>
   <data name="SettingsPageEditAnimeExpression.Content" xml:space="preserve">
     <value>Modifier l’expression…</value>
   </data>
@@ -5465,6 +5537,30 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SettingsPageExplorerMenuToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Afficher Ouvrir dans Media Match dans l’Explorateur de fichiers</value>
   </data>
+  <data name="SettingsPageJellyfinAddressBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Adresse du serveur Jellyfin</value>
+  </data>
+  <data name="SettingsPageJellyfinAddressBox.PlaceholderText" xml:space="preserve">
+    <value>http://192.168.1.20:8096</value>
+  </data>
+  <data name="SettingsPageJellyfinApiKeyBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Clé d’API Jellyfin</value>
+  </data>
+  <data name="SettingsPageJellyfinApiKeyBox.PlaceholderText" xml:space="preserve">
+    <value>Saisissez la clé d’API Jellyfin</value>
+  </data>
+  <data name="SettingsPageJellyfinServerDescription.Text" xml:space="preserve">
+    <value>Saisissez l’adresse du serveur et une clé d’API. Créez-la dans le tableau de bord Jellyfin, sous Clés API.</value>
+  </data>
+  <data name="SettingsPageMediaServersGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Paramètres des serveurs multimédias</value>
+  </data>
+  <data name="SettingsPageMediaServersGroup.Description" xml:space="preserve">
+    <value>Connectez Plex ou Jellyfin pour actualiser sa bibliothèque après un renommage.</value>
+  </data>
+  <data name="SettingsPageMediaServersGroup.Header" xml:space="preserve">
+    <value>Serveurs multimédias</value>
+  </data>
   <data name="SettingsPageOmdbApiKeyBox.PlaceholderText" xml:space="preserve">
     <value>Saisissez la clé d’API OMDb</value>
   </data>
@@ -5483,6 +5579,27 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SettingsPageOpenSubtitlesKey.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Clé d’API OpenSubtitles</value>
   </data>
+  <data name="SettingsPagePlexAddressBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Adresse du serveur Plex</value>
+  </data>
+  <data name="SettingsPagePlexAddressBox.PlaceholderText" xml:space="preserve">
+    <value>http://192.168.1.20:32400</value>
+  </data>
+  <data name="SettingsPagePlexServerDescription.Text" xml:space="preserve">
+    <value>Saisissez l’adresse du serveur et un jeton Plex.</value>
+  </data>
+  <data name="SettingsPagePlexTokenBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Jeton Plex</value>
+  </data>
+  <data name="SettingsPagePlexTokenBox.PlaceholderText" xml:space="preserve">
+    <value>Saisissez le jeton Plex</value>
+  </data>
+  <data name="SettingsPagePlexTokenLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ouvrir l’article de Plex sur la recherche d’un jeton</value>
+  </data>
+  <data name="SettingsPagePlexTokenLink.Content" xml:space="preserve">
+    <value>Trouver le jeton ↗</value>
+  </data>
   <data name="SettingsPageProvidersGroup.Description" xml:space="preserve">
     <value>Les fournisseurs gratuits ne nécessitent aucune configuration. Les clés d’API sont conservées à part des autres paramètres.</value>
   </data>
@@ -5491,6 +5608,21 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageProvidersGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Paramètres des fournisseurs</value>
+  </data>
+  <data name="SettingsPageRefreshLibrariesCard.Description" xml:space="preserve">
+    <value>Après chaque renommage, chaque serveur enregistré ci-dessus analyse sa bibliothèque une fois.</value>
+  </data>
+  <data name="SettingsPageRefreshLibrariesCard.Header" xml:space="preserve">
+    <value>Actualiser après un renommage</value>
+  </data>
+  <data name="SettingsPageRefreshLibrariesToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Actualiser les bibliothèques des serveurs multimédias après un renommage</value>
+  </data>
+  <data name="SettingsPageRefreshLibrariesToggle.OffContent" xml:space="preserve">
+    <value>Désactivé</value>
+  </data>
+  <data name="SettingsPageRefreshLibrariesToggle.OnContent" xml:space="preserve">
+    <value>Activé</value>
   </data>
   <data name="SettingsPageHelperToolsBrowseFfmpeg.Content" xml:space="preserve">
     <value>Parcourir…</value>
@@ -5543,6 +5675,51 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SettingsPageHelperToolsGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Paramètres des outils auxiliaires</value>
   </data>
+  <data name="SettingsPageSaveNfoFilesCard.Description" xml:space="preserve">
+    <value>Après un renommage, enregistre un fichier NFO avec le titre, le résumé et les identifiants pour Kodi et Jellyfin. Les fichiers existants sont toujours conservés.</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesCard.Header" xml:space="preserve">
+    <value>Enregistrer les fichiers NFO</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.OffContent" xml:space="preserve">
+    <value>Désactivé</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.OnContent" xml:space="preserve">
+    <value>Activé</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Enregistrer les fichiers NFO à côté des vidéos</value>
+  </data>
+  <data name="SettingsPageSavePostersCard.Description" xml:space="preserve">
+    <value>Après un renommage, enregistre une affiche pour Plex, Jellyfin et Kodi. Nécessite votre clé d’API TMDB. Les images existantes sont toujours conservées.</value>
+  </data>
+  <data name="SettingsPageSavePostersCard.Header" xml:space="preserve">
+    <value>Enregistrer les affiches</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.OffContent" xml:space="preserve">
+    <value>Désactivé</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.OnContent" xml:space="preserve">
+    <value>Activé</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Enregistrer les affiches à côté des vidéos</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsCard.Description" xml:space="preserve">
+    <value>Après un renommage, enregistre un arrière-plan pour Plex, Jellyfin et Kodi. Nécessite votre clé d’API TMDB. Les images existantes sont toujours conservées.</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsCard.Header" xml:space="preserve">
+    <value>Enregistrer les arrière-plans</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.OffContent" xml:space="preserve">
+    <value>Désactivé</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.OnContent" xml:space="preserve">
+    <value>Activé</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Enregistrer les arrière-plans à côté des vidéos</value>
+  </data>
   <data name="SettingsPageRemoveEmptyFoldersCard.Description" xml:space="preserve">
     <value>Après un déplacement, supprimer les dossiers devenus vides. Les dossiers que vous avez ajoutés sont toujours conservés.</value>
   </data>
@@ -5572,6 +5749,18 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageRenameCompanionsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Renommer les fichiers associés avec leur vidéo</value>
+  </data>
+  <data name="SettingsPageSaveJellyfinServer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Enregistrer la connexion à Jellyfin</value>
+  </data>
+  <data name="SettingsPageSaveJellyfinServer.Content" xml:space="preserve">
+    <value>Enregistrer</value>
+  </data>
+  <data name="SettingsPageSavePlexServer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Enregistrer la connexion à Plex</value>
+  </data>
+  <data name="SettingsPageSavePlexServer.Content" xml:space="preserve">
+    <value>Enregistrer</value>
   </data>
   <data name="SettingsPageSettingsAnimeRenamePattern.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Expression de destination des épisodes d’anime. Variables disponibles : {n}, {s00}, {e00}, {s00e00}, {t} et {extension}, entre autres.</value>
@@ -5932,6 +6121,18 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageSettingsUpdateAvailable.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Notification de mise à jour disponible</value>
+  </data>
+  <data name="SettingsPageTestJellyfinServer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Tester la connexion à Jellyfin</value>
+  </data>
+  <data name="SettingsPageTestJellyfinServer.Content" xml:space="preserve">
+    <value>Tester</value>
+  </data>
+  <data name="SettingsPageTestPlexServer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Tester la connexion à Plex</value>
+  </data>
+  <data name="SettingsPageTestPlexServer.Content" xml:space="preserve">
+    <value>Tester</value>
   </data>
   <data name="SettingsPageTmdbApiKeyBox.PlaceholderText" xml:space="preserve">
     <value>Saisissez la clé d’API TMDB</value>

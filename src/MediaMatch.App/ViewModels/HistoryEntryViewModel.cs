@@ -41,6 +41,9 @@ public sealed partial class HistoryEntryViewModel : ObservableObject
     /// <summary>Gets the identity shared by a video and its companion files.</summary>
     internal Guid UnitId { get; }
 
+    /// <summary>Gets whether this file was added beside the video at <see cref="OriginalPath"/>.</summary>
+    internal bool IsAddedFile { get; }
+
     /// <summary>Gets the note about empty source folders that the move removed, one per line.</summary>
     public string RemovedFoldersNote { get; }
 
@@ -86,7 +89,7 @@ public sealed partial class HistoryEntryViewModel : ObservableObject
         EntryId = entry.EntryId;
         OriginalPath = entry.OriginalPath;
         NewPath = entry.NewPath;
-        var operation = AppliedOperation.From(entry.Action, OriginalPath, NewPath);
+        var operation = AppliedOperation.From(entry);
         IsReverted = entry.State == UndoEntryState.Undone;
         IsNotApplied = entry.State == UndoEntryState.RolledBack ||
             entry.State == UndoEntryState.Failed && IsVerifiedNotApplied(entry.StateReason);
@@ -102,6 +105,7 @@ public sealed partial class HistoryEntryViewModel : ObservableObject
         RevertEffect = operation.RevertEffect;
         RestoresReplacement = entry.DisplacedPath is not null;
         UnitId = entry.UnitId;
+        IsAddedFile = entry.IsAddedFile;
         RemovedFoldersNote = IsReverted
             ? string.Empty
             : string.Join(

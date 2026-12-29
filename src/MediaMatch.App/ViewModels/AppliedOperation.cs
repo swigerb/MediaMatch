@@ -1,9 +1,14 @@
 using MediaMatch.Core.Enums;
+using MediaMatch.Core.Models;
 
 namespace MediaMatch.App.ViewModels;
 
 internal readonly record struct AppliedOperation(string Label, string? RevertEffect)
 {
+    public static AppliedOperation From(UndoEntry entry) => entry.IsAddedFile
+        ? new(UiText.Get("ReviewAdded"), UiText.Get("ReviewUndoAdded"))
+        : From(entry.Action, entry.OriginalPath, entry.NewPath);
+
     public static AppliedOperation From(RenameAction? action, string originalPath, string targetPath) =>
         action switch
         {

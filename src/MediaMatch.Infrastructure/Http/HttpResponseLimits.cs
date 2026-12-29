@@ -11,6 +11,9 @@ public static class HttpResponseLimits
     /// <summary>The limit for one subtitle file.</summary>
     public const long Subtitle = 10 * Megabyte;
 
+    /// <summary>The limit for one poster or background.</summary>
+    public const long Picture = 25 * Megabyte;
+
     /// <summary>The limit for the compressed IMDb data file, which is about 200 MB.</summary>
     public const long ImdbDownload = 1024 * Megabyte;
 
