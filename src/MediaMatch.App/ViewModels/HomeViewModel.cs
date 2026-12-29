@@ -2060,7 +2060,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             var groups = filePaths
                 .GroupBy(path => (Pattern: configuration.Patterns[path], OutputRoot: configuration.RootFor(path)))
                 .ToArray();
-            var livePlans = _previewService is IOptionsRenamePreviewService operationPreview
+            var operationPreview = _previewService as IOptionsRenamePreviewService;
+            // A handoff already has its episodes, so it needs no lookups that could make rows wait.
+            var livePlans = operationPreview is not null && handoff is null
                 ? await PreviewWithLiveRowsAsync(
                     groups.SelectMany(group => group).ToArray(),
                     batch => PreviewBatch.PreviewGroupsAsync(
@@ -2084,6 +2086,16 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 if (livePlans is not null)
                 {
                     groupPlan = livePlans[index];
+                }
+                else if (operationPreview is not null)
+                {
+                    groupPlan = await operationPreview.PreviewPlanAsync(
+                        group.ToList(),
+                        group.Key.Pattern,
+                        group.Key.OutputRoot,
+                        input.Action,
+                        options,
+                        ct);
                 }
                 else if (options.Datasource is null)
                 {
