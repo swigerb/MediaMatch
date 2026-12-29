@@ -15,7 +15,7 @@ signed build record that `gh attestation verify <file> --repo swigerb/MediaMatch
 | --- | --- |
 | `MediaMatch-<version>.msixupload` | The package to upload in Partner Center (bundle plus both symbol packages). |
 | `MediaMatch-<version>.msixbundle` | The same bundle without symbols, for installed validation. |
-| `MediaMatch-1.2.0-store-listing.zip` | The listing folder: one CSV and the PNG screenshots. Unzip it before importing. |
+| `MediaMatch-1.3.0-store-listing.zip` | The listing folder: one CSV and the PNG screenshots. Unzip it before importing. |
 | `store-build-evidence.json`, `qualification.json` | Source commit, run, identity and SHA-256 of every file. |
 | `SHA256SUMS.store.txt` | Checksums of everything above. |
 
@@ -42,8 +42,15 @@ straight from a checkout.
    stops on a mismatch, so a mistyped value cannot produce an uploadable package.
 
    ```powershell
-   gh workflow run store-package.yml --repo swigerb/MediaMatch --ref main -f store_version=1.2.0.0
+   gh workflow run store-package.yml --repo swigerb/MediaMatch --ref main -f store_version=1.3.0.0
    ```
+
+## Before you submit
+
+1. Set the effective date in [`site/privacy.html`](../../site/privacy.html) (search for `RELEASE DATE`)
+   before `dev` goes to `main`, and check the published page afterwards.
+2. Run the Windows App Certification Kit on the exact package that will be uploaded, and review the
+   report. Do this for every Store submission.
 
 ## Submit
 
@@ -54,7 +61,7 @@ straight from a checkout.
    The first submission used `1.0.0.0`; never overwrite it with a diagnostic build.
 4. **Store listings:** keep English (United States) and add German (Germany), Spanish (Spain),
    French (France) and Japanese (Japan). Confirm the language columns match the export.
-   Choose **Import listings > Import folder** and select the unzipped `MediaMatch-1.2.0-store-listing`
+   Choose **Import listings > Import folder** and select the unzipped `MediaMatch-1.3.0-store-listing`
    folder. Check each description, ten shared English screenshots and translated captions before saving.
 5. **Properties:** category **Utilities & tools** (no subcategory needed). Select **Yes** for access
    to personal information: paths can contain names and online lookup providers see the IP address.
@@ -63,12 +70,16 @@ straight from a checkout.
    support contact `https://github.com/swigerb/MediaMatch/issues`. System requirements: Windows 11,
    x64 or ARM64; leave hardware minimums at their defaults. Do not tick "tested to meet accessibility
    guidelines" (no independent accessibility sign-off exists for 1.0).
+   From 1.3.0, tick the declaration that the product uses live generative AI, because of the optional
+   AI suggestions ([Store Policy 11.16](https://learn.microsoft.com/windows/apps/publish/store-policies)).
 6. **Pricing and availability:** Free, all markets, public and discoverable, "Publish as soon as it
    passes certification". No free trial, sale or in-app purchases.
 7. **Age ratings:** choose the app (not game) questionnaire and answer from what the app does. It has
    no chat, user-to-user content, ads, purchases, gambling, web browser or location sharing; it reads
    and renames local files and looks up film and TV metadata (titles, episode names, posters) from
    public providers. These answers normally produce the lowest rating (IARC 3+, ESRB Everyone).
+   If the questionnaire asks about generative AI, answer yes: the optional AI suggestions return a title
+   that a metadata provider must confirm before the app shows it.
 8. **Submission options:** paste the restricted-capability explanation and the reviewer notes from
    [the listing guide](store-listing.md), then submit for certification.
 
