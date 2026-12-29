@@ -181,8 +181,10 @@ public sealed class MediaMatchHttpClient
     /// <summary>
     /// Sends a GET request and buffers the response body into an owned stream.
     /// </summary>
+    /// <param name="maxBytes">The largest accepted body, from <see cref="HttpResponseLimits"/>.</param>
     public Task<Stream?> GetStreamAsync(
         string url,
+        long maxBytes,
         CancellationToken ct = default,
         bool throwOnRateLimit = false) =>
         SendAsync(
@@ -190,7 +192,8 @@ public sealed class MediaMatchHttpClient
             () => new HttpRequestMessage(HttpMethod.Get, url),
             ReadStreamAsync,
             ct,
-            throwOnRateLimit: throwOnRateLimit);
+            throwOnRateLimit: throwOnRateLimit,
+            maxBytes: maxBytes);
 
     /// <summary>
     /// Sends a POST request with a JSON body and deserialises the response.
@@ -282,14 +285,15 @@ public sealed class MediaMatchHttpClient
         Func<HttpContent, CancellationToken, Task<T?>> readResponse,
         CancellationToken ct,
         Func<CancellationToken, Task>? beforeAttempt = null,
-        bool throwOnRateLimit = false)
+        bool throwOnRateLimit = false,
+        long maxBytes = HttpResponseLimits.Metadata)
     {
         using var deadline = new CancellationTokenSource(_operationTimeout, _timeProvider);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         try
         {
             return await SendCoreAsync(
-                    url, createRequest, readResponse, ct, cancellation.Token, beforeAttempt, throwOnRateLimit)
+                    url, createRequest, readResponse, ct, cancellation.Token, beforeAttempt, throwOnRateLimit, maxBytes)
                 .ConfigureAwait(false);
         }
         catch (Exception ex) when (
@@ -321,7 +325,8 @@ public sealed class MediaMatchHttpClient
         CancellationToken callerToken,
         CancellationToken token,
         Func<CancellationToken, Task>? beforeAttempt,
-        bool throwOnRateLimit)
+        bool throwOnRateLimit,
+        long maxBytes)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -336,7 +341,9 @@ public sealed class MediaMatchHttpClient
             {
                 using var request = createRequest();
                 request.Options.Set(ProviderOutageHandler.CallerToken, callerToken);
-                using var response = await _http.SendAsync(request, token).ConfigureAwait(false);
+                using var response = await _http
+                    .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token)
+                    .ConfigureAwait(false);
 
                 if (response.StatusCode == HttpStatusCode.TooManyRequests && attempt < _maxRetries)
                 {
@@ -365,6 +372,7 @@ public sealed class MediaMatchHttpClient
                 else
                 {
                     response.EnsureSuccessStatusCode();
+                    await BufferAsync(response.Content, maxBytes, token).ConfigureAwait(false);
                     var result = await readResponse(response.Content, token).ConfigureAwait(false);
                     RecordHealth(ProviderHealth.Healthy);
                     return result;
@@ -374,6 +382,18 @@ public sealed class MediaMatchHttpClient
             {
                 RecordSkip();
                 throw;
+            }
+            catch (HttpRequestException ex) when (HttpResponseLimits.IsExceeded(ex))
+            {
+                _logger.LogWarning(
+                    "{Provider} sent a reply that is larger than {MaxBytes} bytes for {Url}; it was not read further.",
+                    _providerName,
+                    maxBytes,
+                    SensitiveDataRedactor.RedactUrl(url));
+                var displayName = ProviderHttpClientNames.GetDisplayName(_providerName);
+                _failureDiagnostics?.RecordReplyTooLarge(displayName);
+                RecordHealth(new ProviderHealth(true));
+                throw HttpResponseLimits.CreateException(displayName, maxBytes);
             }
             catch (HttpRequestException ex) when (attempt < _maxRetries && IsTransient(ex))
             {
@@ -397,6 +417,20 @@ public sealed class MediaMatchHttpClient
                 throw SensitiveDataRedactor.RedactException(ex);
             }
             await Task.Delay(delay, _timeProvider, token).ConfigureAwait(false);
+        }
+    }
+
+    // Stops at the limit whether or not the reply states its length.
+    private static async Task BufferAsync(HttpContent content, long maxBytes, CancellationToken token)
+    {
+        try
+        {
+            await content.LoadIntoBufferAsync(maxBytes, token).ConfigureAwait(false);
+        }
+        catch (HttpRequestException) when (token.IsCancellationRequested)
+        {
+            // Cancelling can surface as a broken connection.
+            throw new OperationCanceledException(token);
         }
     }
 

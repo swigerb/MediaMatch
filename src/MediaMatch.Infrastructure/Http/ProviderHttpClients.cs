@@ -24,6 +24,9 @@ public static class ProviderHttpClients
         ApiConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
+        // Covers every factory client that lets HttpClient buffer the reply. Streamed downloads set their own limit.
+        services.ConfigureHttpClientDefaults(builder => builder.ConfigureHttpClient(
+            client => client.MaxResponseContentBufferSize = HttpResponseLimits.Metadata));
         services.AddSingleton<ProviderRateLimiterRegistry>();
         services.TryAddSingleton(sp => new ProviderOutageTracker(
             sp.GetService<TimeProvider>(),
@@ -211,8 +214,11 @@ public static class ProviderHttpClients
             return false;
         }
 
-        if (response?.Headers.Contains(QueueOverflowHeader) == true)
+        if (response?.Headers.Contains(QueueOverflowHeader) == true ||
+            HttpResponseLimits.IsExceeded(exception))
+        {
             return false;
+        }
 
         var statusCode = response is null ? 0 : (int)response.StatusCode;
         return statusCode is >= 500 and <= 599 ||

@@ -4379,6 +4379,9 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="PanelProviderDailyLimit" xml:space="preserve">
     <value>Limite quotidienne de téléchargements {0} atteinte. Réessayez après sa réinitialisation.</value>
   </data>
+  <data name="PanelProviderReplyTooLarge" xml:space="preserve">
+    <value>{0} a envoyé plus de données que prévu. La réponse n’a donc pas été utilisée.</value>
+  </data>
   <data name="PanelDownloadsRemaining" xml:space="preserve">
     <value>Téléchargements restants sur {0} : {1}.</value>
   </data>
