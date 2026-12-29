@@ -202,10 +202,15 @@
 
   <!-- Publish Properties -->
   <PropertyGroup>
-    <!-- WinUI and CsWinRT rely on reflection and metadata that trimming and R2R can disrupt. -->
-    <PublishReadyToRun>False</PublishReadyToRun>
+    <!-- WinUI and CsWinRT rely on reflection and metadata that trimming can disrupt. -->
     <PublishTrimmed>False</PublishTrimmed>
+    <!-- Only for the packages: ordinary builds also run publish steps, but their restore lacks the compiler. -->
+    <PublishReadyToRun Condition="'$(MediaMatchVelopack)' == 'true' or '$(MediaMatchStore)' == 'true'">True</PublishReadyToRun>
   </PropertyGroup>
+  <!-- Precompiling the Windows bindings alone would add about 9 MB. -->
+  <ItemGroup>
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
+  </ItemGroup>
 
   <!-- The Store package and the Velopack build use different COM classes, so their DLLs have different names
        and can't be mixed up in a shared intermediate directory. -->

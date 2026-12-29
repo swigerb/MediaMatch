@@ -62,7 +62,9 @@ fails if they return, or if the text for an offered language is missing. When yo
 `Strings`, also add it to `MediaMatch.App.csproj` and to `Assert-NoLeftoverFrameworkFiles` in
 `pack-windows.ps1`.
 
-The Velopack route disables trimming and ReadyToRun for WinUI/CsWinRT runtime compatibility. It does
+The app is published with ReadyToRun (precompiled code) for a faster start, except for
+`Microsoft.Windows.SDK.NET.dll`, which would add about 9 MB. Trimming stays off for WinUI/CsWinRT
+runtime compatibility. The Velopack route does
 not remove or modify the MSIX manifest; the existing MSIX route remains the default. The installer
 is unsigned and may trigger a Windows SmartScreen warning. Do not install certificates or bypass
 that warning.

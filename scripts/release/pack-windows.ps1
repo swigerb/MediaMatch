@@ -283,6 +283,7 @@ Invoke-Checked -Path $DotNetPath -Arguments @(
     $ProjectPath,
     '--runtime',
     $RuntimeIdentifier,
+    '-p:MediaMatchVelopack=true',
     '--source',
     $NuGetSource
 )
