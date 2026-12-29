@@ -18,6 +18,7 @@ Describe 'pack-windows package validation' {
 
         $functionNames = @(
             'Get-VelopackChannel',
+            'Assert-NoLeftoverFrameworkFiles',
             'Assert-NoUnusedWindowsAppSdkFiles',
             'Assert-VelopackPackageChannel',
             'Write-ReleaseProvenance'
@@ -71,6 +72,43 @@ Describe 'pack-windows package validation' {
         }
         { Assert-NoUnusedWindowsAppSdkFiles -Directory (Join-Path $TestDrive 'used') } |
             Should -Not -Throw
+    }
+
+    Context 'framework leftovers' {
+        BeforeEach {
+            $script:Payload = Join-Path $TestDrive ([guid]::NewGuid())
+            foreach ($language in 'en-us', 'de-DE', 'es-ES', 'es-MX', 'fr-FR', 'ja-JP') {
+                New-Item -Path (Join-Path $script:Payload "$language/Microsoft.ui.xaml.dll.mui") `
+                    -ItemType File -Force | Out-Null
+            }
+            # Not $name: it would replace the test case's $Name.
+            foreach ($file in 'coreclr.dll', 'Microsoft.Windows.ApplicationModel.Resources.dll',
+                'de/System.CommandLine.resources.dll') {
+                New-Item -Path (Join-Path $script:Payload $file) -ItemType File -Force | Out-Null
+            }
+        }
+
+        It 'accepts the offered languages and the .NET runtime' {
+            { Assert-NoLeftoverFrameworkFiles -Directory $script:Payload } | Should -Not -Throw
+        }
+
+        It 'rejects <Name>' -ForEach @(
+            @{ Name = 'createdump.exe' }
+            @{ Name = 'mscordaccore.dll' }
+            @{ Name = 'mscordaccore_amd64_amd64_11.0.126.57004.dll' }
+            @{ Name = 'mscordbi.dll' }
+            @{ Name = 'Microsoft.DiaSymReader.Native.arm64.dll' }
+            @{ Name = 'fil-PH/Microsoft.ui.xaml.dll.mui' }
+            @{ Name = 'zh-Hans/System.CommandLine.resources.dll' }
+        ) {
+            New-Item -Path (Join-Path $script:Payload $Name) -ItemType File -Force | Out-Null
+            { Assert-NoLeftoverFrameworkFiles -Directory $script:Payload } | Should -Throw "*$Name*"
+        }
+
+        It 'requires the interface text of every offered language' {
+            Remove-Item -LiteralPath (Join-Path $script:Payload 'ja-JP') -Recurse
+            { Assert-NoLeftoverFrameworkFiles -Directory $script:Payload } | Should -Throw '*ja-JP*'
+        }
     }
 
     It 'accepts the expected package-only sq.version channel' {
