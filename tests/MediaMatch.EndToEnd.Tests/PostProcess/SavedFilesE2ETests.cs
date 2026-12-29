@@ -215,7 +215,19 @@ public sealed class SavedFilesE2ETests : IDisposable
 
         var outcomes = await SaveAsync(video, "poster");
 
-        outcomes.Should().Equal(new PostProcessActionOutcome("poster", false));
+        outcomes.Should().ContainSingle(outcome => !outcome.Success && outcome.Reason!.Contains("isn't a picture"));
+        Files().Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task DownloadOverTheLimit_SavesNothing()
+    {
+        _tmdb.Picture = Jpeg + new string('x', (int)HttpResponseLimits.Picture);
+        var video = await RenameAsync("Heat & Dust (1983)/Heat & Dust (1983).mkv", Movie());
+
+        var outcomes = await SaveAsync(video, "poster");
+
+        outcomes.Should().ContainSingle(outcome => outcome.ActionName == "poster" && !outcome.Success);
         Files().Should().ContainSingle();
     }
 

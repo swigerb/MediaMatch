@@ -104,7 +104,7 @@ public sealed class ArtworkSaveAction : IPostProcessAction
                 ct)
             .ConfigureAwait(false);
         if (outcome is AddedFileOutcome.NotCreated)
-            throw new InvalidDataException($"The downloaded {Name} isn't a picture.");
+            throw new PostProcessActionException($"TMDB sent something that isn't a picture, so no {Name} was saved.");
         if (outcome is AddedFileOutcome.Added)
             _logger.LogInformation("Saved {Name}: {Path}", Name, destination);
     }
@@ -136,7 +136,8 @@ public sealed class ArtworkSaveAction : IPostProcessAction
 
     private async Task<bool> DownloadAsync(string url, string path, CancellationToken ct)
     {
-        await using var content = await _http.GetStreamAsync(url, ct).ConfigureAwait(false);
+        await using var content = await _http
+            .GetStreamAsync(url, HttpResponseLimits.Picture, ct).ConfigureAwait(false);
         if (content is null)
             return false;
 
