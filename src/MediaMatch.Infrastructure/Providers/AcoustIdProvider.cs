@@ -24,7 +24,7 @@ public sealed partial class AcoustIdProvider : IMusicProvider, IProviderCapabili
     /// Media Match's own AcoustID application key, from https://acoustid.org/new-application. It identifies the
     /// application and isn't a secret. Sound lookups stay off while it is empty, unless the user saved a key.
     /// </summary>
-    internal const string BuiltInApplicationKey = "";
+    internal const string BuiltInApplicationKey = "ncQFe9dvJw";
 
     private const string LookupUrl = "https://api.acoustid.org/v2/lookup";
 
