@@ -47,7 +47,7 @@ For very large selections, select the containing folder or use smaller batches. 
 
 - **Naming:** Use Plex or Jellyfin presets, preview a custom format such as `{n} ({y})`, or save your own preset.
 - **Review:** Right-click a row to change the match, edit its format or reorder files. Resolve conflicts by editing, skipping, numbering or choosing another folder.
-- **Tools:** Browse episodes, find subtitles, verify checksums, filter files and export lists. Install `ffprobe` for stream details and tokens such as `{resolution}`, `{vc}`, `{channels}` and `{hdr}`.
+- **Tools:** Browse episodes, find subtitles, verify checksums, filter files and export lists. Install FFmpeg for stream details and tokens such as `{resolution}`, `{vc}`, `{channels}` and `{hdr}`. Media Match finds it on your PATH, or you can choose the files under **Helper tools** in **Settings**.
 - **Subtitles:** Add a free [OpenSubtitles](https://www.opensubtitles.com/en/consumers) API key in **Settings**. It allows 100 downloads a day without signing in. Subtitles made for your exact video file are listed first and marked.
 - **Media servers:** Connect Plex or Jellyfin in **Settings** and turn on **Refresh after rename** to update the library after each rename.
 - **Shortcuts:** Press **F1** for the full list or **Ctrl+Shift+C** to open the command console.

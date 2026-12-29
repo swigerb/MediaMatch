@@ -1,4 +1,5 @@
 using MediaMatch.Core.Enums;
+using MediaMatch.Core.Services;
 
 namespace MediaMatch.Core.Configuration;
 
@@ -60,6 +61,9 @@ public sealed class AppSettings
 
     /// <summary>Default rename pattern for music files.</summary>
     public string MusicRenamePattern { get; set; } = RenameSettings.DefaultMusicPattern;
+
+    /// <summary>Locations of the helper tools that the user chose.</summary>
+    public HelperToolSettings HelperTools { get; set; } = new();
 
     /// <summary>Post-processing actions to run after successful renames.</summary>
     public List<PostProcessActionSettings> PostProcessActions { get; set; } = [];
@@ -267,6 +271,35 @@ public sealed class OutputFolderSettings
 
     /// <summary>Gets or sets the root output folder for organized TV series files.</summary>
     public string SeriesRoot { get; set; } = string.Empty;
+}
+
+/// <summary>Full paths of helper tools chosen by the user. An empty path means the tool is found automatically.</summary>
+public sealed class HelperToolSettings
+{
+    /// <summary>Gets or sets the full path of ffprobe.</summary>
+    public string FfprobePath { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the full path of ffmpeg.</summary>
+    public string FfmpegPath { get; set; } = string.Empty;
+
+    /// <summary>Gets the chosen path of a tool.</summary>
+    public string GetPath(HelperTool tool) => tool switch
+    {
+        HelperTool.Ffprobe => FfprobePath,
+        HelperTool.Ffmpeg => FfmpegPath,
+        _ => string.Empty
+    };
+
+    /// <summary>Sets the chosen path of a tool.</summary>
+    public void SetPath(HelperTool tool, string path)
+    {
+        switch (tool)
+        {
+            case HelperTool.Ffprobe: FfprobePath = path; break;
+            case HelperTool.Ffmpeg: FfmpegPath = path; break;
+            default: throw new ArgumentOutOfRangeException(nameof(tool));
+        }
+    }
 }
 
 /// <summary>Configuration for a post-processing action.</summary>

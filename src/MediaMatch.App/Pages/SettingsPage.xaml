@@ -1074,6 +1074,90 @@
                     </toolkit:SettingsCard>
 
                     <toolkit:SettingsExpander
+                        x:Uid="SettingsPageHelperToolsGroup"
+                        Description="FFmpeg programs that read stream details and create thumbnails."
+                        Header="Helper tools"
+                        IsExpanded="True"
+                        AutomationProperties.AutomationId="SettingsHelperToolsGroup"
+                        AutomationProperties.Name="Helper tool settings">
+                        <toolkit:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xEC7A;" />
+                        </toolkit:SettingsExpander.HeaderIcon>
+                        <toolkit:SettingsExpander.Items>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageHelperToolsFfprobeCard"
+                                Header="Stream details (ffprobe)"
+                                Description="{x:Bind ViewModel.FfprobeStatus, Mode=OneWay}"
+                                IsClickEnabled="False">
+                                <Grid MinWidth="320" MaxWidth="520" ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        x:Uid="SettingsPageHelperToolsFfprobePath"
+                                        IsReadOnly="True"
+                                        PlaceholderText="Found automatically"
+                                        Text="{x:Bind ViewModel.FfprobePath, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="SettingsFfprobePath"
+                                        AutomationProperties.Name="Chosen ffprobe location" />
+                                    <Button
+                                        x:Uid="SettingsPageHelperToolsBrowseFfprobe"
+                                        Grid.Column="1"
+                                        Command="{x:Bind ViewModel.BrowseFfprobeCommand}"
+                                        Content="Browse…"
+                                        AutomationProperties.AutomationId="SettingsBrowseFfprobe"
+                                        AutomationProperties.Name="Browse for ffprobe" />
+                                    <Button
+                                        x:Uid="SettingsPageHelperToolsClearFfprobe"
+                                        Grid.Column="2"
+                                        Command="{x:Bind ViewModel.ClearFfprobeCommand}"
+                                        Content="Clear"
+                                        IsEnabled="{x:Bind ViewModel.HasFfprobePath, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="SettingsClearFfprobe"
+                                        AutomationProperties.Name="Find ffprobe automatically" />
+                                </Grid>
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageHelperToolsFfmpegCard"
+                                Header="Thumbnails (ffmpeg)"
+                                Description="{x:Bind ViewModel.FfmpegStatus, Mode=OneWay}"
+                                IsClickEnabled="False">
+                                <Grid MinWidth="320" MaxWidth="520" ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        x:Uid="SettingsPageHelperToolsFfmpegPath"
+                                        IsReadOnly="True"
+                                        PlaceholderText="Found automatically"
+                                        Text="{x:Bind ViewModel.FfmpegPath, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="SettingsFfmpegPath"
+                                        AutomationProperties.Name="Chosen ffmpeg location" />
+                                    <Button
+                                        x:Uid="SettingsPageHelperToolsBrowseFfmpeg"
+                                        Grid.Column="1"
+                                        Command="{x:Bind ViewModel.BrowseFfmpegCommand}"
+                                        Content="Browse…"
+                                        AutomationProperties.AutomationId="SettingsBrowseFfmpeg"
+                                        AutomationProperties.Name="Browse for ffmpeg" />
+                                    <Button
+                                        x:Uid="SettingsPageHelperToolsClearFfmpeg"
+                                        Grid.Column="2"
+                                        Command="{x:Bind ViewModel.ClearFfmpegCommand}"
+                                        Content="Clear"
+                                        IsEnabled="{x:Bind ViewModel.HasFfmpegPath, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="SettingsClearFfmpeg"
+                                        AutomationProperties.Name="Find ffmpeg automatically" />
+                                </Grid>
+                            </toolkit:SettingsCard>
+                        </toolkit:SettingsExpander.Items>
+                    </toolkit:SettingsExpander>
+
+                    <toolkit:SettingsExpander
                         x:Uid="SettingsPageSettingsMaintenanceGroup"
                         Description="Cache and application updates."
                         Header="Maintenance"

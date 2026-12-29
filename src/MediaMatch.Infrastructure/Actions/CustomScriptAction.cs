@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
@@ -12,7 +11,11 @@ namespace MediaMatch.Infrastructure.Actions;
 /// </summary>
 public sealed class CustomScriptAction : IPostProcessAction
 {
+    private static readonly TimeSpan ScriptTimeout = TimeSpan.FromMinutes(30);
+
     private readonly string _scriptPath;
+    private readonly IHelperToolLocator _tools;
+    private readonly IHelperToolRunner _runner;
     private readonly ILogger<CustomScriptAction> _logger;
 
     /// <inheritdoc />
@@ -25,9 +28,17 @@ public sealed class CustomScriptAction : IPostProcessAction
     /// Initializes a new instance of the <see cref="CustomScriptAction"/> class.
     /// </summary>
     /// <param name="scriptPath">The absolute path to the script file to execute.</param>
+    /// <param name="tools">Finds the script shell.</param>
+    /// <param name="runner">Starts the script shell.</param>
     /// <param name="logger">Optional logger for diagnostics.</param>
-    public CustomScriptAction(string scriptPath, ILogger<CustomScriptAction>? logger = null)
+    public CustomScriptAction(
+        string scriptPath,
+        IHelperToolLocator tools,
+        IHelperToolRunner runner,
+        ILogger<CustomScriptAction>? logger = null)
     {
+        _tools = tools;
+        _runner = runner;
         _scriptPath = scriptPath;
         _logger = logger ?? NullLogger<CustomScriptAction>.Instance;
     }
@@ -41,56 +52,47 @@ public sealed class CustomScriptAction : IPostProcessAction
             return;
         }
 
-        var filePath = result.NewPath ?? result.OriginalPath;
-        var isWindows = OperatingSystem.IsWindows();
-
-        var psi = new ProcessStartInfo
+        if (_tools.Find(HelperTool.ScriptShell) is not { } shell)
         {
-            FileName = isWindows ? "powershell.exe" : "/bin/bash",
-            Arguments = isWindows
-                ? $"-NoProfile -ExecutionPolicy Bypass -File \"{_scriptPath}\""
-                : $"\"{_scriptPath}\"",
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-
-        // Set environment variables for the script
-        psi.EnvironmentVariables["MEDIAMATCH_FILE"] = filePath;
-        psi.EnvironmentVariables["MEDIAMATCH_TYPE"] = result.MediaType.ToString();
-        psi.EnvironmentVariables["MEDIAMATCH_TITLE"] = Path.GetFileNameWithoutExtension(filePath);
-        psi.EnvironmentVariables["MEDIAMATCH_ORIGINAL"] = result.OriginalPath;
-        psi.EnvironmentVariables["MEDIAMATCH_SUCCESS"] = result.Success.ToString();
-
-        try
-        {
-            using var process = new Process { StartInfo = psi };
-            process.Start();
-
-            // Start drain tasks before WaitForExit so a full stdout or stderr pipe cannot deadlock the script.
-            var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
-            var stderrTask = process.StandardError.ReadToEndAsync(ct);
-
-            await process.WaitForExitAsync(ct).ConfigureAwait(false);
-
-            var stdout = await stdoutTask.ConfigureAwait(false);
-            var stderr = await stderrTask.ConfigureAwait(false);
-
-            if (process.ExitCode == 0)
-            {
-                _logger.LogInformation("Custom script completed for {File}", filePath);
-                if (!string.IsNullOrWhiteSpace(stdout))
-                    _logger.LogDebug("Script output: {Output}", stdout.Trim());
-            }
-            else
-            {
-                _logger.LogWarning("Custom script exited with code {Code}: {Error}", process.ExitCode, stderr.Trim());
-            }
+            _logger.LogWarning("Custom script skipped — no script shell found");
+            return;
         }
-        catch (Exception ex)
+
+        var filePath = Path.GetFullPath(result.NewPath ?? result.OriginalPath);
+        var scriptPath = Path.GetFullPath(_scriptPath);
+        var run = await _runner.RunAsync(
+            new HelperToolRequest(
+                shell,
+                OperatingSystem.IsWindows()
+                    ? ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath]
+                    : [scriptPath],
+                ScriptTimeout)
+            {
+                Environment = new Dictionary<string, string>
+                {
+                    ["MEDIAMATCH_FILE"] = filePath,
+                    ["MEDIAMATCH_TYPE"] = result.MediaType.ToString(),
+                    ["MEDIAMATCH_TITLE"] = Path.GetFileNameWithoutExtension(filePath),
+                    ["MEDIAMATCH_ORIGINAL"] = Path.GetFullPath(result.OriginalPath),
+                    ["MEDIAMATCH_SUCCESS"] = result.Success.ToString()
+                }
+            },
+            ct).ConfigureAwait(false);
+
+        if (run.Outcome is HelperToolOutcome.Exited && run.ExitCode == 0)
         {
-            _logger.LogWarning(ex, "Custom script execution failed for {File}", filePath);
+            _logger.LogInformation("Custom script completed for {File}", filePath);
+            if (!string.IsNullOrWhiteSpace(run.Output))
+                _logger.LogDebug("Script output: {Output}", run.Output.Trim());
+        }
+        else
+        {
+            _logger.LogWarning(
+                "Custom script failed for {File} ({Outcome}, exit code {Code}): {Error}",
+                filePath,
+                run.Outcome,
+                run.ExitCode,
+                run.Error.Trim());
         }
     }
 }
