@@ -183,6 +183,13 @@ are plaintext input, although display and errors redact values; do not commit
 credential-bearing configuration files. API keys written with `config set`
 still use the shared encrypted store.
 
+`ffprobe_path` and `ffmpeg_path` hold the full paths of helper tools on this
+computer. Save them with `config set`, which first checks that the program
+works, or in **Settings**. A configuration file can't contain them. An empty
+value, or a selected configuration file, finds the tool automatically: first in
+the absolute folders on `PATH`, then in the standard install folders. A saved
+location that no longer works counts as a missing tool.
+
 Relative configuration paths and output roots resolve against the command's
 invocation directory, not the selected configuration file's directory.
 Response files, including nested `@file` includes, also resolve against the

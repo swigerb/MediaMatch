@@ -425,6 +425,10 @@ public static class ServiceCollectionExtensions
         // Platform detection
         services.AddSingleton<IPlatformService, PlatformService>();
 
+        // Helper tools (ffprobe, ffmpeg and scripts)
+        services.AddSingleton<IHelperToolLocator>(_ => new HelperToolLocator(settings.HelperTools));
+        services.AddSingleton<IHelperToolRunner, HelperToolRunner>();
+
         return services;
     }
 

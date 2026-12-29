@@ -108,9 +108,12 @@ public class MediaMatchPaths
             defaultDirectory);
     }
 
+    // Without DoNotVerify the result is empty, and so relative, until the folder has been created.
     private static string GetDefaultSettingsDirectory() =>
         Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(
+                Environment.SpecialFolder.LocalApplicationData,
+                Environment.SpecialFolderOption.DoNotVerify),
             "MediaMatch");
 
     private static string ResolveDirectory(string? configured, string defaultDirectory) =>
