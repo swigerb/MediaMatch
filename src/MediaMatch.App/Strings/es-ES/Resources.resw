@@ -531,6 +531,9 @@
   <data name="ConfigImdbTerms" xml:space="preserve">
     <value>¿Usar el conjunto de datos local de IMDb?</value>
   </data>
+  <data name="ConfigInAppUpdates" xml:space="preserve">
+    <value>Busca una versión más reciente en GitHub Releases. No se descarga ni se instala nada hasta que lo elijas.</value>
+  </data>
   <data name="ConfigInPlace" xml:space="preserve">
     <value>en la misma carpeta</value>
   </data>
@@ -1250,6 +1253,39 @@
   </data>
   <data name="ConfigUnsupportedUpdates" xml:space="preserve">
     <value>Esta versión no admite la búsqueda de actualizaciones.</value>
+  </data>
+  <data name="ConfigUpdateBusy" xml:space="preserve">
+    <value>Espera a que termine la tarea actual y después reinicia.</value>
+  </data>
+  <data name="ConfigUpdateCancel" xml:space="preserve">
+    <value>Cancelar descarga</value>
+  </data>
+  <data name="ConfigUpdateCancelled" xml:space="preserve">
+    <value>Se canceló la descarga. Tu versión no ha cambiado.</value>
+  </data>
+  <data name="ConfigUpdateDownloading" xml:space="preserve">
+    <value>Descargando la versión {0}. Puedes seguir trabajando.</value>
+  </data>
+  <data name="ConfigUpdateFailed" xml:space="preserve">
+    <value>No se pudo descargar la actualización. Tu versión no ha cambiado.</value>
+  </data>
+  <data name="ConfigUpdateNow" xml:space="preserve">
+    <value>Actualizar ahora</value>
+  </data>
+  <data name="ConfigUpdateOffer" xml:space="preserve">
+    <value>La versión {0} está disponible. Media Match descarga solo lo que ha cambiado siempre que puede.</value>
+  </data>
+  <data name="ConfigUpdateOtherWindows" xml:space="preserve">
+    <value>Cierra las demás ventanas de Media Match y después reinicia.</value>
+  </data>
+  <data name="ConfigUpdateReady" xml:space="preserve">
+    <value>La versión {0} está lista. Media Match se cerrará, la instalará y se abrirá de nuevo.</value>
+  </data>
+  <data name="ConfigUpdateRestart" xml:space="preserve">
+    <value>Reiniciar ahora</value>
+  </data>
+  <data name="ConfigUpdateRestartFailed" xml:space="preserve">
+    <value>No se pudo iniciar la actualización. Tu versión no ha cambiado.</value>
   </data>
   <data name="ConfigUpToDate" xml:space="preserve">
     <value>Ya tienes la última versión.</value>
@@ -5881,6 +5917,9 @@ Descarga: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageTvdbApiKeyBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Clave de API de TVDB</value>
+  </data>
+  <data name="SettingsPageUpdateProgress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Progreso de la descarga de la actualización</value>
   </data>
   <data name="SfvPanelCancelChecksumButton.Text" xml:space="preserve">
     <value>Cancelar</value>

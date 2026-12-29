@@ -1521,6 +1521,128 @@ public sealed class SettingsViewModelTests
             .Be("Unavailable in portable/preview build");
         viewModel.CheckForUpdatesCommand.CanExecute(null).Should().BeFalse();
     }
+
+    [Fact]
+    public async Task InstallUpdate_DownloadsAndThenAsksBeforeRestarting()
+    {
+        var updater = new FakeUpdater();
+        var viewModel = await CreateWithUpdateAsync(updater);
+        viewModel.UpdateActionText.Should().Be("Update now");
+        viewModel.UpdateMessage.Should().Contain("1.3.1");
+
+        var download = viewModel.InstallUpdateCommand.ExecuteAsync(null);
+        updater.Report(AppUpdateState.Downloading, 40);
+        viewModel.UpdateActionText.Should().Be("Cancel download");
+        viewModel.UpdateProgress.Should().Be(40);
+        viewModel.CanDismissUpdate.Should().BeFalse();
+
+        updater.Report(AppUpdateState.Ready);
+        updater.Download.SetResult();
+        await download;
+        viewModel.UpdateActionText.Should().Be("Restart now");
+        updater.Restarts.Should().Be(0);
+
+        await viewModel.InstallUpdateCommand.ExecuteAsync(null);
+        updater.Restarts.Should().Be(1);
+        viewModel.StatusMessage.Should().Be("Wait until the current task has finished, and then restart.");
+    }
+
+    [Fact]
+    public async Task InstallUpdate_SecondPress_CancelsTheDownload()
+    {
+        var updater = new FakeUpdater();
+        var viewModel = await CreateWithUpdateAsync(updater);
+        var download = viewModel.InstallUpdateCommand.ExecuteAsync(null);
+        updater.Report(AppUpdateState.Downloading);
+
+        await viewModel.InstallUpdateCommand.ExecuteAsync(null);
+        await download;
+
+        viewModel.UpdateActionText.Should().Be("Update now");
+        viewModel.UpdateMessage.Should().StartWith("Version 1.3.1 is available.");
+        viewModel.StatusMessage.Should().Contain("cancelled");
+    }
+
+    [Fact]
+    public async Task InstallUpdate_Failure_PointsToTheManualDownload()
+    {
+        var updater = new FakeUpdater();
+        var viewModel = await CreateWithUpdateAsync(updater);
+        updater.Download.SetException(new HttpRequestException("connection lost"));
+
+        await viewModel.InstallUpdateCommand.ExecuteAsync(null);
+
+        viewModel.IsUpdateAvailable.Should().BeTrue();
+        viewModel.UpdateMessage.Should().Contain("1.3.1").And.Contain("GitHub Releases");
+        viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
+    }
+
+    [Fact]
+    public void StartAppUpdateProgress_ReopenedPage_ShowsTheRunningDownload()
+    {
+        var updater = new FakeUpdater();
+        updater.Report(AppUpdateState.Downloading, 60);
+        var viewModel = new SettingsViewModel(Mock.Of<ISettingsRepository>(), appUpdater: updater);
+
+        viewModel.StartAppUpdateProgress(update => update());
+
+        viewModel.IsUpdateAvailable.Should().BeTrue();
+        viewModel.UpdateProgress.Should().Be(60);
+        viewModel.StopAppUpdateProgress();
+        updater.HasListeners.Should().BeFalse();
+    }
+
+    private static async Task<SettingsViewModel> CreateWithUpdateAsync(IAppUpdater updater)
+    {
+        var updates = new Mock<IUpdateCheckService>();
+        updates.SetupGet(service => service.SupportsUpdateChecks).Returns(true);
+        updates.Setup(service => service.CheckForUpdatesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UpdateCheckResult(UpdateCheckStatus.UpdateAvailable, "1.3.1"));
+        var viewModel = new SettingsViewModel(
+            Mock.Of<ISettingsRepository>(), updateCheckService: updates.Object, appUpdater: updater);
+        viewModel.StartAppUpdateProgress(update => update());
+        await viewModel.CheckForUpdatesCommand.ExecuteAsync(null);
+        return viewModel;
+    }
+
+    private sealed class FakeUpdater : IAppUpdater
+    {
+        public TaskCompletionSource Download { get; } = new();
+
+        public int Restarts { get; private set; }
+
+        public bool HasListeners => Changed is not null;
+
+        public bool IsSupported => true;
+
+        public AppUpdateState State { get; private set; }
+
+        public string? Version => State == AppUpdateState.None ? null : "1.3.1";
+
+        public int Progress { get; private set; }
+
+        public event Action? Changed;
+
+        public void Report(AppUpdateState state, int progress = 0)
+        {
+            (State, Progress) = (state, progress);
+            Changed?.Invoke();
+        }
+
+        public Task DownloadAsync() => Download.Task;
+
+        public void CancelDownload()
+        {
+            Report(AppUpdateState.None);
+            Download.SetCanceled();
+        }
+
+        public Task<AppRestartResult> RestartAsync()
+        {
+            Restarts++;
+            return Task.FromResult(AppRestartResult.Busy);
+        }
+    }
 #endif
 
     [Fact]

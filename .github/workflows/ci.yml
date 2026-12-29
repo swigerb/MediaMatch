@@ -158,6 +158,21 @@ jobs:
           $setup = Get-ChildItem "$env:RUNNER_TEMP\dependency-validation-matrix\package\release" -File -Filter '*-Setup.exe'
           .\scripts\validation\Test-ExplorerMenu.ps1 -SetupPath $setup.FullName -DisposableProfileAcknowledged
 
+      - name: Update an older version from inside the app
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $oldApp = Join-Path $env:RUNNER_TEMP 'older-app'
+          $kit = Join-Path $env:RUNNER_TEMP 'update-test'
+          dotnet build src/MediaMatch.App -c Release -r win-x64 -p:Platform=x64 -p:MediaMatchVelopack=true `
+            -p:Version=1.0.0 -o $oldApp
+          .\scripts\validation\New-InAppUpdateTest.ps1 `
+            -ReleaseDirectory "$env:RUNNER_TEMP\dependency-validation-matrix\package\release" `
+            -OldAssembly (Join-Path $oldApp 'MediaMatch.App.dll') `
+            -VpkPath (Join-Path $HOME '.dotnet\tools\vpk.exe') `
+            -Destination $kit
+          & (Join-Path $kit 'Test-InAppUpdate.ps1')
+
       - name: Add dependency validation summary
         if: always()
         shell: pwsh

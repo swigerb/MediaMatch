@@ -18,7 +18,8 @@ For the next release, review the separate local `rename-audit.jsonl` files
 (filenames, not full paths; not removed by clearing undo history). In direct
 builds only, choosing **Check for updates** in Settings contacts GitHub's public
 Releases API, which receives the client's IP address and user agent. The request
-contains no library data. The Store app does not register that update service.
+contains no library data. **Update now** then downloads the release files from
+GitHub. The Store app does not contain either service.
 
 The effective date and the contact route (the public issue tracker) are the
 owner's decisions. The policy deliberately states no retention period, no

@@ -89,6 +89,13 @@ internal sealed partial class ExplorerMenu(
             Enable();
     }
 
+    /// <summary>Refreshes the menu after an update. A portable copy has one only if it was turned on in its settings.</summary>
+    public void OnUpdated(bool isPortable)
+    {
+        if (!isPortable || OwnsRegistration())
+            OnInstalledOrUpdated();
+    }
+
     /// <summary>Removes the menu, unless another copy of the app has taken it over.</summary>
     public void OnUninstalling()
     {

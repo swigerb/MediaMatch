@@ -11,8 +11,8 @@ Rename and organize movies, TV episodes and anime on Windows 11. Compare each or
 | Windows 11 edition | Install and update | File Explorer menu |
 |---|---|---|
 | [Microsoft Store](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) | Official version by MightyB. The Store manages installation and updates. | Included |
-| GitHub installer | Download the **x64** or **ARM64** `Setup.exe` from [Releases](https://github.com/swigerb/MediaMatch/releases/latest). Run the new installer to update. | Included, under **Show more options** |
-| Portable ZIP | Extract the matching `Portable.zip` to a new folder and run `Media Match.exe`. | Turn it on in **Settings**, under **Show more options** |
+| GitHub installer | Download the **x64** or **ARM64** `Setup.exe` from [Releases](https://github.com/swigerb/MediaMatch/releases/latest). To update, use **Update now** in **Settings**, or run the new installer. | Included, under **Show more options** |
+| Portable ZIP | Extract the matching `Portable.zip` to a new folder that you can change, and run `Media Match.exe`. To update, use **Update now** in **Settings**. | Turn it on in **Settings**, under **Show more options** |
 
 GitHub downloads are **unsigned**. In PowerShell, run `Get-FileHash .\FILENAME` and compare the result with `SHA256SUMS.txt` (x64) or `SHA256SUMS.win-arm64.txt` (ARM64) from the same release. If the hashes differ, don't run the file.
 
@@ -23,6 +23,20 @@ gh attestation verify .\FILENAME --repo swigerb/MediaMatch
 ```
 
 Don't use a GitHub installer to update a Store installation.
+
+### Update the GitHub version
+
+From version 1.3.0, choose **Check for updates** in **Settings**, then **Update now** and **Restart now**. Media Match downloads only what changed when it can, and the full version otherwise. Nothing is downloaded or installed until you choose it. Your settings, history and keys stay, and a failed or cancelled update leaves your version as it was. The first update of a portable ZIP is always a full download.
+
+Versions before 1.3.0 don't have **Update now**, so install 1.3.0 yourself once.
+
+What the app checks before it installs an update:
+
+- It downloads over HTTPS from this repository's GitHub releases.
+- The SHA-256 of each download must match the release's update list.
+- Every file of a version built from a small download must match the file list in that release.
+
+What it doesn't check: the updates have no publisher signature, because GitHub downloads are unsigned, and the app doesn't check the signed build record. To check a build record yourself, download the files and use the command above.
 
 Media Match follows your Windows display language: English, German, Spanish, French or Japanese. Other languages fall back to English.
 

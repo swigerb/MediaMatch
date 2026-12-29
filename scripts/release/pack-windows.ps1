@@ -7,7 +7,9 @@ param(
     [string]$SourceSha,
     [string]$ArtifactRoot,
     [ValidateSet('win-x64', 'win-arm64')]
-    [string]$RuntimeIdentifier = 'win-x64'
+    [string]$RuntimeIdentifier = 'win-x64',
+    # The full package of the previous release. With it, the output also has a small update from that version.
+    [string]$PreviousPackage
 )
 
 Set-StrictMode -Version Latest
@@ -374,6 +376,14 @@ foreach ($sourceFile in $thirdPartyLicenseFiles) {
 Assert-NoForbiddenImdbData -Directory $PublishDirectory
 Assert-NoUnusedWindowsAppSdkFiles -Directory $PublishDirectory
 
+$hasSmallUpdate = -not [string]::IsNullOrWhiteSpace($PreviousPackage)
+if ($hasSmallUpdate) {
+    # vpk builds a small update from the older package in its output directory.
+    $updaterPath = Join-Path (Split-Path -Parent $VpkPath) (
+        ".store\vpk\$vpkVersionText\vpk\$vpkVersionText\vendor\update.exe")
+    $basePackage = (Copy-Item -LiteralPath $PreviousPackage -Destination $OutputDirectory -PassThru).FullName
+}
+
 Invoke-Checked -Path $VpkPath -Arguments @(
     'pack',
     '--packId',
@@ -405,6 +415,15 @@ Invoke-Checked -Path $VpkPath -Arguments @(
     '--outputDir',
     $OutputDirectory
 )
+
+if ($hasSmallUpdate) {
+    & (Join-Path $PSScriptRoot 'Complete-SmallUpdate.ps1') `
+        -UpdaterPath $updaterPath `
+        -OutputDirectory $OutputDirectory `
+        -BasePackage $basePackage `
+        -Version $projectVersion `
+        -Channel $channel
+}
 
 $fullPackage = @(Get-ChildItem -LiteralPath $OutputDirectory -File -Filter '*-full.nupkg')
 if ($fullPackage.Count -ne 1) {
@@ -694,6 +713,9 @@ if ($portableFiles.Count -ne 1) {
 
 Copy-Item -LiteralPath $setupFiles[0].FullName -Destination $ReleaseDirectory
 Copy-Item -LiteralPath $fullPackage[0].FullName -Destination $ReleaseDirectory
+if ($hasSmallUpdate) {
+    Copy-Item -Path (Join-Path $OutputDirectory '*-delta.nupkg') -Destination $ReleaseDirectory
+}
 Copy-Item -LiteralPath $portableFiles[0].FullName -Destination $ReleaseDirectory
 foreach ($manifestFile in $manifestFiles) {
     Copy-Item -LiteralPath $manifestFile.FullName -Destination $ReleaseDirectory

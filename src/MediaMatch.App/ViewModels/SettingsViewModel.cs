@@ -59,6 +59,9 @@ public partial class SettingsViewModel : ViewModelBase
     private readonly IMemoryCache? _memoryCache;
     private readonly MetadataCache? _metadataCache;
     private readonly IUpdateCheckService? _updateCheckService;
+    private readonly IAppUpdater? _appUpdater;
+    private Action<Action>? _dispatchAppUpdate;
+    private string? _availableVersion;
     private readonly ILiveSettingsService? _liveSettingsService;
     private readonly INavigationService? _navigationService;
     private readonly IProviderKeyValidator? _providerKeyValidator;
@@ -430,7 +433,9 @@ public partial class SettingsViewModel : ViewModelBase
 
     /// <summary>Gets the reason update checks are unavailable.</summary>
     public string UpdateAvailabilityText =>
-        CanCheckForUpdates
+        _appUpdater?.IsSupported == true
+            ? UiText.Get("ConfigInAppUpdates")
+            : CanCheckForUpdates
             ? UiText.Get("ConfigManualUpdates")
             : UiText.Get("ConfigPortableUpdates");
 #endif
@@ -461,6 +466,26 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>Gets or sets the update message to display.</summary>
     [ObservableProperty]
     public partial string UpdateMessage { get; set; } = string.Empty;
+
+    /// <summary>Gets whether this copy can install the update itself.</summary>
+    public bool CanInstallUpdate => _appUpdater?.IsSupported == true;
+
+    /// <summary>Gets whether an update is being downloaded.</summary>
+    public bool IsUpdateDownloading => _appUpdater?.State == AppUpdateState.Downloading;
+
+    /// <summary>Gets whether the update notification can be dismissed.</summary>
+    public bool CanDismissUpdate => !IsUpdateDownloading;
+
+    /// <summary>Gets the download progress, from 0 to 100.</summary>
+    public double UpdateProgress => _appUpdater?.Progress ?? 0;
+
+    /// <summary>Gets what the update button does next.</summary>
+    public string UpdateActionText => UiText.Get(_appUpdater?.State switch
+    {
+        AppUpdateState.Downloading => "ConfigUpdateCancel",
+        AppUpdateState.Ready => "ConfigUpdateRestart",
+        _ => "ConfigUpdateNow"
+    });
 
     /// <summary>Selected theme mode index: 0=System, 1=Light, 2=Dark.</summary>
     [ObservableProperty]
@@ -616,6 +641,7 @@ public partial class SettingsViewModel : ViewModelBase
     /// <param name="settingsPersistenceCoordinator">
     /// Coordinates pending preference saves across transient Settings pages.
     /// </param>
+    /// <param name="appUpdater">Downloads and installs updates; the Store edition has none.</param>
     /// <param name="explorerMenu">Registers the File Explorer menu; the Store edition has none.</param>
     public SettingsViewModel(
         ISettingsRepository settingsRepository,
@@ -629,8 +655,10 @@ public partial class SettingsViewModel : ViewModelBase
         IMediaProviderRegistry? providerRegistry = null,
         SettingsPersistenceCoordinator? settingsPersistenceCoordinator = null,
         IProviderHealthMonitor? providerHealth = null,
-        IExplorerMenu? explorerMenu = null)
+        IExplorerMenu? explorerMenu = null,
+        IAppUpdater? appUpdater = null)
     {
+        _appUpdater = appUpdater;
         _providerHealth = providerHealth;
         _explorerMenu = explorerMenu;
         _settingsRepository = settingsRepository;
@@ -678,6 +706,50 @@ public partial class SettingsViewModel : ViewModelBase
             row.Health = _providerHealth!.Get(providerId);
         }
     });
+
+    /// <summary>Shows a running or finished update download until <see cref="StopAppUpdateProgress"/>.</summary>
+    /// <param name="dispatch">Runs a change on the UI thread; the download reports from other threads.</param>
+    public void StartAppUpdateProgress(Action<Action> dispatch)
+    {
+        ArgumentNullException.ThrowIfNull(dispatch);
+        if (_appUpdater is null) return;
+        StopAppUpdateProgress();
+        _dispatchAppUpdate = dispatch;
+        _appUpdater.Changed += OnAppUpdateChanged;
+        ShowAppUpdate();
+    }
+
+    /// <summary>Stops following the download, so the app-wide updater does not keep this page alive.</summary>
+    public void StopAppUpdateProgress()
+    {
+        _dispatchAppUpdate = null;
+        _appUpdater?.Changed -= OnAppUpdateChanged;
+    }
+
+    private void OnAppUpdateChanged() => _dispatchAppUpdate?.Invoke(() =>
+    {
+        if (_dispatchAppUpdate is not null)
+            ShowAppUpdate();
+    });
+
+    private void ShowAppUpdate()
+    {
+        var state = _appUpdater?.State ?? AppUpdateState.None;
+        _availableVersion = _appUpdater?.Version ?? _availableVersion;
+        IsUpdateAvailable |= state != AppUpdateState.None;
+        if (IsUpdateAvailable)
+            UpdateMessage = UiText.Format(state switch
+            {
+                AppUpdateState.Downloading => "ConfigUpdateDownloading",
+                AppUpdateState.Ready => "ConfigUpdateReady",
+                _ => "ConfigUpdateOffer"
+            }, _availableVersion ?? UiText.Get("ConfigUnknown"));
+
+        OnPropertyChanged(nameof(IsUpdateDownloading));
+        OnPropertyChanged(nameof(CanDismissUpdate));
+        OnPropertyChanged(nameof(UpdateProgress));
+        OnPropertyChanged(nameof(UpdateActionText));
+    }
 
     /// <summary>
     /// Loads settings from disk into the ViewModel properties.
@@ -1050,17 +1122,25 @@ public partial class SettingsViewModel : ViewModelBase
             return;
         }
 
-        IsUpdateAvailable = false;
-        UpdateMessage = string.Empty;
+        if (!IsUpdateDownloading)
+        {
+            IsUpdateAvailable = false;
+            UpdateMessage = string.Empty;
+        }
+
         try
         {
             var result = await _updateCheckService.CheckForUpdatesAsync();
-            IsUpdateAvailable = result.Status == UpdateCheckStatus.UpdateAvailable;
+            IsUpdateAvailable = result.Status == UpdateCheckStatus.UpdateAvailable || IsUpdateDownloading;
 
             if (result.Status == UpdateCheckStatus.UpdateAvailable)
             {
                 var version = result.LatestVersion ?? UiText.Get("ConfigUnknown");
-                UpdateMessage = UiText.Format("ConfigUpdateDownload", version);
+                _availableVersion = version;
+                UpdateMessage = UiText.Format(CanInstallUpdate ? "ConfigUpdateOffer" : "ConfigUpdateDownload", version);
+                // A download that runs or is ready has more to say than the offer.
+                if (_appUpdater?.State == AppUpdateState.Downloading || _appUpdater?.Version == version)
+                    ShowAppUpdate();
                 SetStatus(UiText.Format("ConfigUpdateVersion", version), Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
             }
             else if (result.Status == UpdateCheckStatus.UpToDate)
@@ -1069,7 +1149,6 @@ public partial class SettingsViewModel : ViewModelBase
             }
             else
             {
-                UpdateMessage = string.Empty;
                 var message = result.Status == UpdateCheckStatus.Unsupported
                     ? UiText.Get("ConfigUnsupportedUpdates")
                     : UiText.Get("ConfigUpdateUndetermined");
@@ -1082,6 +1161,62 @@ public partial class SettingsViewModel : ViewModelBase
         }
     }
 #endif
+
+    /// <summary>Downloads the update, cancels the download, or restarts into the finished update.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task InstallUpdateAsync()
+    {
+        if (_appUpdater is not { IsSupported: true } updater)
+            return;
+
+        switch (updater.State)
+        {
+            case AppUpdateState.Downloading:
+                updater.CancelDownload();
+                break;
+            case AppUpdateState.Ready:
+                await RestartToUpdateAsync(updater);
+                break;
+            default:
+                await DownloadUpdateAsync(updater);
+                break;
+        }
+    }
+
+    private async Task DownloadUpdateAsync(IAppUpdater updater)
+    {
+        try
+        {
+            await updater.DownloadAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            SetStatus(UiText.Get("ConfigUpdateCancelled"));
+        }
+        catch (Exception)
+        {
+            // The updater logged the reason. The running version is unchanged.
+            UpdateMessage = UiText.Format(
+                "ConfigUpdateDownload", _availableVersion ?? UiText.Get("ConfigUnknown"));
+            SetStatus(UiText.Get("ConfigUpdateFailed"), SettingsStatusSeverity.Error);
+        }
+    }
+
+    private async Task RestartToUpdateAsync(IAppUpdater updater)
+    {
+        try
+        {
+            var result = await updater.RestartAsync();
+            if (result != AppRestartResult.Restarting)
+                SetStatus(
+                    UiText.Get(result == AppRestartResult.Busy ? "ConfigUpdateBusy" : "ConfigUpdateOtherWindows"),
+                    SettingsStatusSeverity.Warning);
+        }
+        catch (Exception)
+        {
+            SetStatus(UiText.Get("ConfigUpdateRestartFailed"), SettingsStatusSeverity.Error);
+        }
+    }
 
     [RelayCommand]
     private void ClearMovieOutputFolder() => MovieOutputFolder = string.Empty;

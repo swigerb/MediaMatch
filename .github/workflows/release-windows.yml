@@ -236,6 +236,17 @@ jobs:
             throw "Installed vpk $installed does not equal $env:VPK_VERSION."
           }
 
+      - name: Download the packages that small updates start from
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          .\scripts\release\Get-PreviousWindowsPackages.ps1 `
+            -Repository $env:GITHUB_REPOSITORY `
+            -Version $env:RELEASE_VERSION `
+            -Destination (Join-Path $env:RUNNER_TEMP 'windows-release\previous')
+
       - name: Pack unsigned Windows release candidates
         shell: pwsh
         env:
@@ -248,6 +259,7 @@ jobs:
           $x64Root = Join-Path $env:RUNNER_TEMP 'windows-release\x64'
           $arm64Root = Join-Path $env:RUNNER_TEMP 'windows-release\arm64'
           $releaseDirectory = Join-Path $env:RUNNER_TEMP 'windows-release\release'
+          $previous = Join-Path $env:RUNNER_TEMP 'windows-release\previous\*'
           .\scripts\release\pack-windows.ps1 `
             -DotNetPath (Get-Command dotnet).Source `
             -VpkPath (Join-Path $HOME '.dotnet\tools\vpk.exe') `
@@ -255,7 +267,8 @@ jobs:
             -Version $env:RELEASE_VERSION `
             -SourceSha $env:RELEASE_SOURCE_SHA `
             -RuntimeIdentifier 'win-x64' `
-            -ArtifactRoot $x64Root
+            -ArtifactRoot $x64Root `
+            -PreviousPackage (Get-Item $previous -Include '*-win-x64-full.nupkg')
           .\scripts\release\pack-windows.ps1 `
             -DotNetPath (Get-Command dotnet).Source `
             -VpkPath (Join-Path $HOME '.dotnet\tools\vpk.exe') `
@@ -263,7 +276,8 @@ jobs:
             -Version $env:RELEASE_VERSION `
             -SourceSha $env:RELEASE_SOURCE_SHA `
             -RuntimeIdentifier 'win-arm64' `
-            -ArtifactRoot $arm64Root
+            -ArtifactRoot $arm64Root `
+            -PreviousPackage (Get-Item $previous -Include '*-win-arm64-full.nupkg')
 
           New-Item -ItemType Directory -Force -Path $releaseDirectory | Out-Null
           foreach ($architectureRoot in @($x64Root, $arm64Root)) {
