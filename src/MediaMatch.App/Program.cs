@@ -24,7 +24,11 @@ internal static class Program
         VelopackApp.Build()
             .OnAfterInstallFastCallback(_ => TryUpdateExplorerMenu(menu => menu.OnInstalledOrUpdated()))
             .OnAfterUpdateFastCallback(_ => TryUpdateExplorerMenu(menu => menu.OnUpdated(VelopackStartup.IsPortable)))
-            .OnBeforeUninstallFastCallback(_ => TryUpdateExplorerMenu(menu => menu.OnUninstalling()))
+            .OnBeforeUninstallFastCallback(_ =>
+            {
+                TryUpdateExplorerMenu(menu => menu.OnUninstalling());
+                TryRemoveStartup();
+            })
             // A second window could otherwise install a downloaded update and end the first one.
             .SetAutoApplyOnStartup(false)
             .Run();
@@ -44,6 +48,20 @@ internal static class Program
         catch (Exception)
         {
             // The menu is optional: never fail an install or uninstall over it. Settings shows its real state.
+        }
+    }
+#endif
+
+#if !MEDIAMATCH_STORE
+    private static void TryRemoveStartup()
+    {
+        try
+        {
+            RunKeyStartup.ForCurrentApp().Remove();
+        }
+        catch (Exception)
+        {
+            // Windows ignores an entry whose program is gone, so an uninstall must not fail over it.
         }
     }
 #endif

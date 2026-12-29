@@ -9,8 +9,8 @@ Run the default Windows 11 x64 Velopack packaging route from PowerShell at the r
 The script restores through `https://packagefeedproxy.microsoft.io/nuget/v3/index.json`, publishes
 an unpackaged self-contained WinUI payload and selects the Velopack channel from the shared
 `<Version>` property in `Directory.Build.props`. Versions with a prerelease label use
-`win-x64-preview`; label-less stable versions use `win-x64`. The `1.2.0` identity
-therefore uses `artifacts\1.2.0\publish\win-x64`, `artifacts\1.2.0\velopack`, and stable
+`win-x64-preview`; label-less stable versions use `win-x64`. The `1.3.0` identity
+therefore uses `artifacts\1.3.0\publish\win-x64`, `artifacts\1.3.0\velopack`, and stable
 `win-x64` artifact names when a package is built.
 
 Pass `-RuntimeIdentifier win-arm64` to produce the separate native ARM64 channel
@@ -165,7 +165,8 @@ label-less stable version must be prepared separately and dispatched with `prere
 version with a prerelease label.
 
 1. Prepare the stable version and its `docs\releases\windows-<Version>.md` notes in the held
-   release lane. Explain the unsigned SmartScreen warning. Builds from 1.3.0
+   release lane. Set the effective date on `site/privacy.html` (search for `RELEASE DATE`) before `dev`
+   goes to `main`, because that merge publishes the page. Explain the unsigned SmartScreen warning. Builds from 1.3.0
    update themselves on request; older ones need the installer.
 2. Dispatch the Windows candidate workflow for the exact source SHA with `create_draft=true` and
    `prerelease=false`. The workflow creates a private draft containing both the unchanged
@@ -178,7 +179,7 @@ version with a prerelease label.
    D-Q5 (stable `win-x64` channel), and D-Q7 (unsigned installer) decisions.
 5. Before publishing, verify that the draft target still matches the approved integrated source.
    The maintainer publishes the verified draft by hand only after all required gates pass, for
-   example `gh release edit v1.2.0 --draft=false --latest`. Wait for a green workflow run first: a
+   example `gh release edit v1.3.0 --draft=false --latest`. Wait for a green workflow run first: a
    published release can't receive missing files. To include the Store or NAS packages, dispatch
    `store-package.yml` or `nas-build.yml` with `release_tag` from the same `main` commit while the
    release is still a draft. `winget-publish.yml` remains a separate explicit dispatch after
@@ -221,7 +222,7 @@ gh variable set MEDIAMATCH_STORE_DISPLAY_NAME           --body '<Package/Propert
 gh variable set MEDIAMATCH_STORE_PUBLISHER_DISPLAY_NAME --body '<Package/Properties/PublisherDisplayName>'
 gh variable set MEDIAMATCH_STORE_PACKAGE_FAMILY_NAME    --body '<Package family name>'
 gh variable set MEDIAMATCH_STORE_ID                     --body '<12-character Store ID>'
-gh workflow run store-package.yml --repo swigerb/MediaMatch --ref main -f store_version=1.2.0.0
+gh workflow run store-package.yml --repo swigerb/MediaMatch --ref main -f store_version=1.3.0.0
 ```
 
 `pack-store-bundle.ps1` recomputes the package family name from the supplied name and publisher and

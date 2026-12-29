@@ -33,6 +33,9 @@ public sealed class AppSettings
     /// <summary>Files that the desktop app saves beside renamed videos.</summary>
     public SavedFileSettings SavedFiles { get; set; } = new();
 
+    /// <summary>The folder that is watched for new files.</summary>
+    public FolderWatchSettings FolderWatch { get; set; } = new();
+
     /// <summary>Theme mode preference: System (default), Light, or Dark.</summary>
     public ThemeMode ThemeMode { get; set; } = ThemeMode.System;
 

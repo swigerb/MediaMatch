@@ -947,6 +947,7 @@ public sealed class ProductionWorkflowWiringTests
                 .BeOfType<ApplicationCommandExecutor>();
             provider.GetRequiredService<MediaMatchCommandLine>().Should().NotBeNull();
             provider.GetRequiredService<SettingsViewModel>().Should().NotBeNull();
+            provider.GetRequiredService<WatchedFilesViewModel>().Should().NotBeNull();
             provider.GetRequiredService<SfvPanelViewModel>().Should().NotBeNull();
             provider.GetRequiredService<EpisodesPanelViewModel>().Should().NotBeNull();
             provider.GetRequiredService<SubtitlePanelViewModel>().Should().NotBeNull();

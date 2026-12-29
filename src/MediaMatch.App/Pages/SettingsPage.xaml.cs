@@ -18,6 +18,7 @@ public sealed partial class SettingsPage : Page
     public MediaServerConnectionViewModel Plex => ViewModel.Plex;
     public MediaServerConnectionViewModel Jellyfin => ViewModel.Jellyfin;
     public AiServiceViewModel AiService => ViewModel.AiService;
+    public FolderWatchViewModel FolderWatch => ViewModel.FolderWatch;
 
     private readonly Button _retryLoadSettingsButton;
     private readonly PageFocusReturn _providerFocus;
@@ -30,12 +31,14 @@ public sealed partial class SettingsPage : Page
         Loaded += (_, _) =>
         {
             ViewModel.StartProviderHealthUpdates(update => DispatcherQueue.TryEnqueue(() => update()));
+            FolderWatch.Follow(update => DispatcherQueue.TryEnqueue(() => update()));
             ViewModel.StartAppUpdateProgress(update => DispatcherQueue.TryEnqueue(() => update()));
         };
         Unloaded += (_, _) =>
         {
             _providerFocus.Cancel();
             ViewModel.StopProviderHealthUpdates();
+            FolderWatch.StopFollowing();
             ViewModel.StopAppUpdateProgress();
         };
         _retryLoadSettingsButton = new Button
