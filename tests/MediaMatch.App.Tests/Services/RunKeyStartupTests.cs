@@ -57,6 +57,8 @@ public sealed class RunKeyStartupTests
             .Should().Contain("\"MediaMatchStartup\"");
 
         var server = Single(extensions, "ExeServer");
+        server.ElementsAfterSelf().Should().ContainSingle(
+            element => element.Name.LocalName == "SurrogateServer", "MakeAppx refuses the other order");
         server.Attribute("Arguments")!.Value.Should().Be("----AppNotificationActivated:");
         Single(server, "Class").Attribute("Id")!.Value.Should().Be(
             Single(extensions, "ToastNotificationActivation").Attribute("ToastActivatorCLSID")!.Value);
