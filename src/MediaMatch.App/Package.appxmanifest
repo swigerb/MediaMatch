@@ -47,14 +47,14 @@
       <Extensions>
         <com:Extension Category="windows.comServer">
           <com:ComServer>
-            <com:SurrogateServer DisplayName="Media Match">
-              <com:Class Id="37d90f5c-1d56-499f-bd26-a0fc155d986a"
-                         Path="MediaMatch.ExplorerCommand.dll" ThreadingModel="STA" />
-            </com:SurrogateServer>
             <com:ExeServer Executable="MediaMatch.App.exe" DisplayName="Media Match"
                            Arguments="----AppNotificationActivated:">
               <com:Class Id="4b04fb10-9c49-4dc3-a4ac-a514157f5db8" />
             </com:ExeServer>
+            <com:SurrogateServer DisplayName="Media Match">
+              <com:Class Id="37d90f5c-1d56-499f-bd26-a0fc155d986a"
+                         Path="MediaMatch.ExplorerCommand.dll" ThreadingModel="STA" />
+            </com:SurrogateServer>
           </com:ComServer>
         </com:Extension>
         <!-- Windows notifications about the watched folder. -->
