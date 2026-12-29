@@ -5,7 +5,7 @@ using Microsoft.Windows.AppNotifications.Builder;
 namespace MediaMatch.App.Services;
 
 /// <summary>
-/// Shows Windows notifications for the watched folder. Registration waits until the first one, so that
+/// Shows Windows notifications for the watched folder. Registration waits until this window watches, so that
 /// Windows doesn't list the app under notifications for people who don't watch a folder.
 /// </summary>
 /// <param name="opened">Runs on a background thread when the user clicks a notification.</param>
@@ -14,23 +14,39 @@ internal sealed class FolderWatchNotifier(Action opened, ILogger logger) : IDisp
     private const string Tag = "folder-watch";
     private bool _registered;
 
-    public void Show(string message)
+    /// <summary>
+    /// Takes the clicks on notifications, also on those from an earlier run. Without this, a click on one of
+    /// them starts another copy of the app.
+    /// </summary>
+    public void Listen()
     {
+        if (_registered)
+            return;
         try
         {
             if (!AppNotificationManager.IsSupported())
                 return;
             var manager = AppNotificationManager.Default;
-            if (!_registered)
-            {
-                // The handler has to be there first; otherwise a click starts another copy of the app.
-                manager.NotificationInvoked += OnInvoked;
-                Register(manager);
-                _registered = true;
-            }
+            // The handler has to be there first; otherwise a click still starts another copy.
+            manager.NotificationInvoked += OnInvoked;
+            Register(manager);
+            _registered = true;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not register for Windows notifications");
+        }
+    }
 
+    public void Show(string message)
+    {
+        Listen();
+        if (!_registered)
+            return;
+        try
+        {
             // The tag makes a new notification replace the last one instead of piling up.
-            manager.Show(new AppNotificationBuilder().AddText(message).SetTag(Tag).BuildNotification());
+            AppNotificationManager.Default.Show(new AppNotificationBuilder().AddText(message).SetTag(Tag).BuildNotification());
         }
         catch (Exception ex)
         {

@@ -151,6 +151,9 @@ public partial class App : Microsoft.UI.Xaml.Application
             () => MainWindow.DispatcherQueue.TryEnqueue(MainWindow.BringToFront),
             GetService<ILogger<FolderWatchNotifier>>());
         MainWindow.WatchedFiles.Follow(update => MainWindow.DispatcherQueue.TryEnqueue(() => update()));
+        // A low priority lets the window finish first.
+        watch.WatchingStarted += () => MainWindow.DispatcherQueue.TryEnqueue(
+            Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _folderWatchNotifier?.Listen());
         watch.NewsArrived += news => MainWindow.DispatcherQueue.TryEnqueue(() =>
         {
             if (!MainWindow.IsInForeground)

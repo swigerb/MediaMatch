@@ -81,6 +81,9 @@ public sealed class FolderWatchService : IAsyncDisposable, IDisposable
     /// <summary>Occurs when a look found files to review or renamed some.</summary>
     public event Action<FolderWatchNews>? NewsArrived;
 
+    /// <summary>Occurs when this window begins to watch, before it handles any files.</summary>
+    public event Action? WatchingStarted;
+
     /// <summary>Gets or sets the files on the Rename page, which the user already works on.</summary>
     public Func<Task<IReadOnlyCollection<string>>>? FilesInUse { get; set; }
 
@@ -198,12 +201,16 @@ public sealed class FolderWatchService : IAsyncDisposable, IDisposable
             return null;
         }
 
+        var isNew = _lock is null;
         if (!TryTakeLock())
         {
             Status = FolderWatchStatus.WatchedElsewhere;
             _waiting = [];
             return null;
         }
+
+        if (isNew)
+            WatchingStarted?.Invoke();
 
         SaveAcknowledged();
         await ReloadRenamedPathsAsync().ConfigureAwait(false);

@@ -47,6 +47,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Grid Grid.Row="0" ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
@@ -112,33 +113,31 @@
                 AutomationProperties.AutomationId="EpisodeOrderSelector"
                 MinWidth="100" />
 
-            <StackPanel Spacing="2">
-                <ComboBox
-                    x:Uid="EpisodesPanelEpisodeLanguageSelector"
-                    ItemsSource="{x:Bind ViewModel.LanguageOptions, Mode=OneTime}"
-                    SelectedIndex="{x:Bind ViewModel.SelectedLanguageIndex, Mode=TwoWay}"
-                    IsEnabled="{x:Bind ViewModel.IsLanguageSelectionEnabled, Mode=OneWay}"
-                    AutomationProperties.Name="Language"
-                    AutomationProperties.HelpText="{x:Bind ViewModel.LanguageSelectionTooltip, Mode=OneWay}"
-                    AutomationProperties.AutomationId="EpisodeLanguageSelector"
-                    ToolTipService.ToolTip="{x:Bind ViewModel.LanguageSelectionTooltip, Mode=OneWay}"
-                    MinWidth="110" />
-                <TextBlock
-                    x:Uid="EpisodesPanelTextBlockLanguageUnavailableForTVmaze"
-                    Text="{x:Bind ViewModel.LanguageSelectionExplanation, Mode=OneWay}"
-                    Visibility="{x:Bind ViewModel.IsLanguageSelectionDisabled, Mode=OneWay}"
-                    Style="{ThemeResource CaptionTextBlockStyle}"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    TextWrapping="Wrap"
-                    MaxWidth="220"
-                    AutomationProperties.Name="Language unavailable for TVmaze" />
-            </StackPanel>
+            <ComboBox
+                x:Uid="EpisodesPanelEpisodeLanguageSelector"
+                ItemsSource="{x:Bind ViewModel.LanguageOptions, Mode=OneTime}"
+                SelectedIndex="{x:Bind ViewModel.SelectedLanguageIndex, Mode=TwoWay}"
+                IsEnabled="{x:Bind ViewModel.IsLanguageSelectionEnabled, Mode=OneWay}"
+                AutomationProperties.Name="Language"
+                AutomationProperties.HelpText="{x:Bind ViewModel.LanguageSelectionTooltip, Mode=OneWay}"
+                AutomationProperties.AutomationId="EpisodeLanguageSelector"
+                ToolTipService.ToolTip="{x:Bind ViewModel.LanguageSelectionTooltip, Mode=OneWay}"
+                MinWidth="110" />
             </StackPanel>
             </StackPanel>
             </ScrollViewer>
 
-            <!-- Outside the scroller, so that the label wraps instead of ending at the edge. -->
-            <Grid Grid.Row="2" ColumnSpacing="8">
+            <!-- These use the full width, so that the text wraps less and leaves more room for the list. -->
+            <TextBlock
+                x:Uid="EpisodesPanelTextBlockLanguageUnavailableForTVmaze"
+                Grid.Row="2"
+                Text="{x:Bind ViewModel.LanguageSelectionExplanation, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.IsLanguageSelectionDisabled, Mode=OneWay}"
+                Style="{ThemeResource CaptionTextBlockStyle}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap"
+                AutomationProperties.Name="Language unavailable for TVmaze" />
+            <Grid Grid.Row="3" ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
