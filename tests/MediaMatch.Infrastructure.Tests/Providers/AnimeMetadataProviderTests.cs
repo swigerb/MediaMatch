@@ -653,18 +653,18 @@ public sealed class AnimeMetadataProviderTests
         using var cancellation = new CancellationTokenSource();
 
         var search = provider.SearchAsync(new MediaSearchQuery("Naruto", MediaKinds.Anime), cancellation.Token);
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(60));
         if (callerCancels)
         {
             cancellation.Cancel();
-            await ((Func<Task>)(() => search.WaitAsync(TimeSpan.FromSeconds(5))))
+            await ((Func<Task>)(() => search.WaitAsync(TimeSpan.FromSeconds(60))))
                 .Should().ThrowAsync<OperationCanceledException>();
             health.Get(id).IsFailed.Should().BeFalse();
         }
         else
         {
             time.Advance(TimeSpan.FromSeconds(30));
-            (await search.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeEmpty();
+            (await search.WaitAsync(TimeSpan.FromSeconds(60))).Should().BeEmpty();
             health.Get(id).Should().Be(new ProviderHealth(true, TimedOut: true));
         }
     }

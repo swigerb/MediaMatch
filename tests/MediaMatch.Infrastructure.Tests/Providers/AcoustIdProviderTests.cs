@@ -15,7 +15,6 @@ namespace MediaMatch.Infrastructure.Tests.Providers;
 public sealed class AcoustIdProviderTests
 {
     private static ApiKeySettings WithKey => new() { AcoustIdApiKey = "test-key", AcoustIdUserKey = "user-key" };
-    private static ApiKeySettings NoKey => new() { AcoustIdApiKey = "", AcoustIdUserKey = "user-key" };
 
     private static AcoustIdProvider CreateProvider(Mock<HttpMessageHandler> handler, ApiKeySettings keys) => new(
         new MediaMatchHttpClient(new HttpClient(handler.Object), NullLogger<MediaMatchHttpClient>.Instance, maxRetries: 0),
@@ -101,10 +100,10 @@ public sealed class AcoustIdProviderTests
     }
 
     [Fact]
-    public async Task LookupAsync_NoApiKey_ReturnsNull()
+    public async Task LookupAsync_NoUserKey_ReturnsNullWithoutARequest()
     {
         var handler = CreateHandler("should not be called");
-        var provider = CreateProvider(handler, NoKey);
+        var provider = CreateProvider(handler, new());
 
         var result = await provider.LookupAsync("fp", 100);
         result.Should().BeNull();
@@ -164,9 +163,12 @@ public sealed class AcoustIdProviderTests
         results.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task FindAsync_WithKeys_SendsThemInHeadersOnly()
+    [Theory]
+    [InlineData("test-key", "test-key")]
+    [InlineData("", AcoustIdProvider.BuiltInApplicationKey)]
+    public async Task FindAsync_WithKeys_SendsThemInHeadersOnly(string savedKey, string sentKey)
     {
+        sentKey.Should().NotBeEmpty();
         HttpRequestMessage? sent = null;
         var handler = new Mock<HttpMessageHandler>();
         handler.Protected()
@@ -178,12 +180,13 @@ public sealed class AcoustIdProviderTests
                 Content = new StringContent("""{ "status": "ok", "results": [] }""")
             });
 
-        var (status, _) = await CreateProvider(handler, WithKey).FindAsync("fp", 100, default);
+        var (status, _) = await CreateProvider(handler, new() { AcoustIdApiKey = savedKey, AcoustIdUserKey = "user-key" })
+            .FindAsync("fp", 100, default);
 
         status.Should().Be(MusicIdentificationStatus.NotRecognized);
-        sent!.Headers.GetValues("Acoustid-App-Key").Should().Equal("test-key");
+        sent!.Headers.GetValues("Acoustid-App-Key").Should().Equal(sentKey);
         sent.Headers.GetValues("Acoustid-User-Key").Should().Equal("user-key");
-        sent.RequestUri!.ToString().Should().NotContain("test-key").And.NotContain("user-key");
+        sent.RequestUri!.ToString().Should().NotContain(sentKey).And.NotContain("user-key");
     }
 
     [Fact]

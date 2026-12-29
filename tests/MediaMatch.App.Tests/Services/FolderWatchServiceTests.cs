@@ -231,6 +231,27 @@ public sealed class FolderWatchServiceTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task WatchingStarted_OnlyTheWindowThatWatches_IsRaisedOnceEachTime()
+    {
+        var started = new List<string>();
+        _service.WatchingStarted += () => started.Add("first");
+        await _service.LookAsync();
+        await _service.LookAsync();
+        await using var second = CreateService();
+        second.WatchingStarted += () => started.Add("second");
+        await second.LookAsync();
+        started.Should().Equal("first");
+
+        _settings.FolderWatch.Enabled = false;
+        await _service.LookAsync();
+        started.Should().Equal("first");
+
+        _settings.FolderWatch.Enabled = true;
+        await second.LookAsync();
+        started.Should().Equal("first", "second");
+    }
+
+    [Fact]
     public async Task Look_TurnedOffAndOn_StartsWithTheFilesThatAreThere()
     {
         await LookAsync();

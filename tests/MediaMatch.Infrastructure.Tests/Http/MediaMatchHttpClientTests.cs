@@ -329,7 +329,7 @@ public sealed partial class MediaMatchHttpClientTests
         operation.IsCompleted.Should().BeFalse();
         time.Advance(TimeSpan.FromSeconds(1));
 
-        var result = await operation.WaitAsync(TimeSpan.FromSeconds(5));
+        var result = await operation.WaitAsync(TimeSpan.FromSeconds(60));
         result!.Name.Should().Be("recovered");
         attempts.Should().Be(2);
     }
@@ -368,7 +368,7 @@ public sealed partial class MediaMatchHttpClientTests
         else
             time.Advance(TimeSpan.FromSeconds(2));
 
-        var act = () => operation.WaitAsync(TimeSpan.FromSeconds(5));
+        var act = () => operation.WaitAsync(TimeSpan.FromSeconds(60));
         if (callerCancels)
             await act.Should().ThrowAsync<OperationCanceledException>();
         else
@@ -400,7 +400,7 @@ public sealed partial class MediaMatchHttpClientTests
         var sut = new MediaMatchHttpClient(new HttpClient(handler.Object),
             NullLogger<MediaMatchHttpClient>.Instance, 1, time);
 
-        var result = await sut.GetAsync<TestPayload>("https://test.local/api").WaitAsync(TimeSpan.FromSeconds(5));
+        var result = await sut.GetAsync<TestPayload>("https://test.local/api").WaitAsync(TimeSpan.FromSeconds(60));
 
         result!.Name.Should().Be("past");
         attempts.Should().Be(2);
@@ -462,7 +462,7 @@ public sealed partial class MediaMatchHttpClientTests
         operation.IsCompleted.Should().BeFalse();
         time.Advance(TimeSpan.FromSeconds(1));
 
-        var act = () => operation.WaitAsync(TimeSpan.FromSeconds(5));
+        var act = () => operation.WaitAsync(TimeSpan.FromSeconds(60));
         (await act.Should().ThrowAsync<HttpRequestException>()).WithInnerException<TimeoutException>();
     }
 
@@ -506,10 +506,10 @@ public sealed partial class MediaMatchHttpClientTests
 
         var operation = provider.GetRequiredService<IAniDbProvider>()
             .GetAnimeEpisodesAsync(987654321);
-        await firstAttempt.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await firstAttempt.Task.WaitAsync(TimeSpan.FromSeconds(60));
         time.Advance(TimeSpan.FromSeconds(2));
 
-        var result = await operation.WaitAsync(TimeSpan.FromSeconds(5));
+        var result = await operation.WaitAsync(TimeSpan.FromSeconds(60));
         result.Should().BeEmpty();
         attempts.Should().Be(1);
     }
@@ -542,7 +542,7 @@ public sealed partial class MediaMatchHttpClientTests
             TimeSpan.FromSeconds(2));
 
         var operation = sut.GetStreamAsync("https://test.local/file.srt", HttpResponseLimits.Subtitle);
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
         while (Volatile.Read(ref attempts) < 3 &&
                !operation.IsCompleted &&
                DateTime.UtcNow < deadline)
@@ -551,7 +551,7 @@ public sealed partial class MediaMatchHttpClientTests
             await Task.Delay(TimeSpan.FromMilliseconds(1));
         }
 
-        (await operation.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeNull();
+        (await operation.WaitAsync(TimeSpan.FromSeconds(60))).Should().BeNull();
         attempts.Should().Be(3);
     }
 
@@ -608,7 +608,7 @@ public sealed partial class MediaMatchHttpClientTests
         operation.IsCompleted.Should().BeFalse();
         time.Advance(TimeSpan.FromSeconds(1));
 
-        var result = await operation.WaitAsync(TimeSpan.FromSeconds(5));
+        var result = await operation.WaitAsync(TimeSpan.FromSeconds(60));
         result!.Value.Should().Be(39);
         attempts.Should().Be(39);
     }

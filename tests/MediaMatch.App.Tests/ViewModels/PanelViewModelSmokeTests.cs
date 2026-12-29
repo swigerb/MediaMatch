@@ -215,7 +215,8 @@ public sealed class PanelViewModelSmokeTests
                 null,
                 null,
                 null));
-            await Task.Delay(20);
+            for (var attempt = 0; attempt < 6_000 && vm.ShellIsBusy; attempt++)
+                await Task.Delay(10);
 
             vm.ShellIsBusy.Should().BeFalse();
             vm.ShellStatusMetrics.Should().Contain("1 of 1");

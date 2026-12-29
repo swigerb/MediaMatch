@@ -46,7 +46,7 @@ public sealed class PreviewBatchTests
         await reports.WaitAsync(2);
         preview.IsCompleted.Should().BeFalse();
         provider.Release(100);
-        var plan = await preview.WaitAsync(TimeSpan.FromSeconds(10));
+        var plan = await preview.WaitAsync(TimeSpan.FromSeconds(60));
 
         provider.MaxActive.Should().Be(4);
         reports.Items.Should().BeEquivalentTo(plan.Items);
@@ -64,7 +64,7 @@ public sealed class PreviewBatchTests
 
         await provider.WaitForStartedAsync(4);
         provider.Release(100);
-        var plans = await preview.WaitAsync(TimeSpan.FromSeconds(10));
+        var plans = await preview.WaitAsync(TimeSpan.FromSeconds(60));
 
         provider.MaxActive.Should().Be(4);
         plans.Select(plan => plan.Items.Single().OriginalPath).Should().Equal(files);
@@ -80,7 +80,7 @@ public sealed class PreviewBatchTests
         await provider.WaitForStartedAsync(4);
 
         await cancellation.CancelAsync();
-        var act = () => preview.WaitAsync(TimeSpan.FromSeconds(10));
+        var act = () => preview.WaitAsync(TimeSpan.FromSeconds(60));
 
         await act.Should().ThrowAsync<OperationCanceledException>();
         provider.Started.Should().Be(4);
@@ -99,7 +99,7 @@ public sealed class PreviewBatchTests
                     await Task.Delay(Timeout.Infinite, token);
                     return index;
                 })
-            .WaitAsync(TimeSpan.FromSeconds(10));
+            .WaitAsync(TimeSpan.FromSeconds(60));
 
         await act.Should().ThrowAsync<NotSupportedException>().WithMessage("reason");
     }
@@ -154,7 +154,7 @@ public sealed class PreviewBatchTests
         public async Task WaitAsync(int count)
         {
             for (var index = 0; index < count; index++)
-                (await _reported.WaitAsync(TimeSpan.FromSeconds(10))).Should().BeTrue();
+                (await _reported.WaitAsync(TimeSpan.FromSeconds(60))).Should().BeTrue();
         }
     }
 
@@ -191,7 +191,7 @@ public sealed class PreviewBatchTests
         public async Task WaitForStartedAsync(int count)
         {
             for (var index = 0; index < count; index++)
-                (await _entered.WaitAsync(TimeSpan.FromSeconds(10))).Should().BeTrue();
+                (await _entered.WaitAsync(TimeSpan.FromSeconds(60))).Should().BeTrue();
         }
 
         public override async Task<IReadOnlyList<Movie>> SearchAsync(

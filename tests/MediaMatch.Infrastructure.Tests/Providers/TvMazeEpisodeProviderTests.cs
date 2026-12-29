@@ -335,6 +335,22 @@ public sealed class TvMazeEpisodeProviderTests
             TvMazeId: "169"));
     }
 
+    [Theory]
+    [InlineData("<p><b>The Office</b>, a documentary &amp; a comedy.</p><p>In Scranton.</p>",
+        "The Office, a documentary & a comedy. In Scranton.")]
+    [InlineData("Plain text with 2 < 3.", "Plain text with 2 < 3.")]
+    [InlineData("<p></p>", "")]
+    [InlineData(null, null)]
+    public async Task GetSeriesInfoAsync_HtmlSummary_ReturnsPlainOverview(string? summary, string? expected)
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(new { id = 526, name = "The Office", summary });
+        var provider = CreateProvider(SingleResponseHandler(HttpStatusCode.OK, json));
+
+        var info = await provider.GetSeriesInfoAsync(new SearchResult("The Office", 526));
+
+        info.Overview.Should().Be(expected);
+    }
+
     [Fact]
     public async Task SearchAsync_TransientRateLimit_RetriesAndCachesResult()
     {

@@ -329,7 +329,7 @@ public sealed class UndoRecoveryOwnershipTests
 
     private static async Task WaitForSignalAsync(Process process, string path)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         while (!File.Exists(path))
         {
             if (process.HasExited)

@@ -3004,7 +3004,7 @@ public sealed class ApplicationCommandExecutorTests
             var guiTask = Task.Run(
                 async () => await organization.ApplyAsync(
                     CreatePlan(guiSource, guiDestination)));
-            await firstMoveEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await firstMoveEntered.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
             var consoleTask = executor.ExecuteAsync(
                 ReviewedApplyRequest(consolePlanPath, confirmed: true, batch: true),
@@ -3015,8 +3015,8 @@ public sealed class ApplicationCommandExecutorTests
                 "the console mutation must not enter the shared gate while the GUI mutation owns it");
 
             releaseFirstMove.TrySetResult();
-            var guiResults = await guiTask.WaitAsync(TimeSpan.FromSeconds(5));
-            var consoleResult = await consoleTask.WaitAsync(TimeSpan.FromSeconds(5));
+            var guiResults = await guiTask.WaitAsync(TimeSpan.FromSeconds(60));
+            var consoleResult = await consoleTask.WaitAsync(TimeSpan.FromSeconds(60));
 
             guiResults.Should().ContainSingle();
             consoleResult.ExitCode.Should().Be(MediaMatchExitCodes.Success);

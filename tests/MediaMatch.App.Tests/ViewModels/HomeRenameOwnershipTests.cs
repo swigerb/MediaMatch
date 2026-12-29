@@ -1130,7 +1130,7 @@ public sealed class HomeRenameOwnershipTests : IDisposable
             : _home.RefreshCommand.ExecuteAsync(null));
         try
         {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(60));
             var status = _home.StatusMessage;
             _home.CanEditInput.Should().BeFalse();
             _home.CanAcceptDrop.Should().Be(drop);

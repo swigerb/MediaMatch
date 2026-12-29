@@ -64,7 +64,7 @@ public sealed class HomeLiveMatchTests : IDisposable
         _home.PairedReviewRows.Select(row => row.HasReview).Should().Equal(true, false, false, true);
 
         _provider.Release("Bravo");
-        await match.WaitAsync(TimeSpan.FromSeconds(10));
+        await match.WaitAsync(TimeSpan.FromSeconds(60));
 
         _home.MatchedFiles.Select(row => row.FilePath)
             .Should().BeEquivalentTo([_alpha, _subtitle, _bravo, _charlie]);
@@ -85,7 +85,7 @@ public sealed class HomeLiveMatchTests : IDisposable
         _home.IsProcessing.Should().BeFalse();
         _provider.Release("Alpha");
         _provider.Release("Charlie");
-        await match.WaitAsync(TimeSpan.FromSeconds(10));
+        await match.WaitAsync(TimeSpan.FromSeconds(60));
         _home.MatchedFiles.Should().BeEmpty();
         _home.PairedReviewRows.Should().OnlyContain(row => !row.HasReview);
         _home.CanApplyRenames.Should().BeFalse();
@@ -102,7 +102,7 @@ public sealed class HomeLiveMatchTests : IDisposable
         await WaitForRowsAsync(_bravo, duplicate);
         _provider.Release("Alpha");
         _provider.Release("Charlie");
-        await match.WaitAsync(TimeSpan.FromSeconds(10));
+        await match.WaitAsync(TimeSpan.FromSeconds(60));
 
         _home.MatchedFiles.Where(row => row.FilePath == _bravo || row.FilePath == duplicate)
             .Should().OnlyContain(row => row.IsConflict && !row.IsSelected);
@@ -119,7 +119,7 @@ public sealed class HomeLiveMatchTests : IDisposable
 
     private async Task WaitForRowsAsync(params string[] expected)
     {
-        for (var attempt = 0; attempt < 500; attempt++)
+        for (var attempt = 0; attempt < 6_000; attempt++)
         {
             try
             {

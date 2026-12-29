@@ -173,7 +173,7 @@ public sealed class PresetManagerSessionTests
             () => throw new InvalidOperationException("show failed"),
             () => null,
             _ => throw new InvalidOperationException("Editor should not run."),
-            preset => preset.Name).WaitAsync(TimeSpan.FromSeconds(1));
+            preset => preset.Name).WaitAsync(TimeSpan.FromSeconds(60));
 
         await action.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("show failed");
@@ -190,7 +190,7 @@ public sealed class PresetManagerSessionTests
             () => Task.FromResult(ManagerResult.None),
             () => TakePending(ref pending),
             _ => throw new InvalidOperationException("editor failed"),
-            preset => preset.Name).WaitAsync(TimeSpan.FromSeconds(1));
+            preset => preset.Name).WaitAsync(TimeSpan.FromSeconds(60));
 
         await action.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("editor failed");

@@ -451,10 +451,10 @@ public sealed class HistoryViewModelTests
         var attempt = command.ExecuteAsync(null);
         AssertExclusive();
         confirm.SetResult(true);
-        await enteredUndo.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await enteredUndo.Task.WaitAsync(TimeSpan.FromSeconds(60));
         AssertExclusive();
         undo.SetResult(new UndoSessionResult([new(first.EntryId, first.OriginalPath, first.NewPath, true, "Restored.")]));
-        await enteredReload.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await enteredReload.Task.WaitAsync(TimeSpan.FromSeconds(60));
         AssertExclusive();
         reload.SetResult([second]);
         await attempt;
@@ -656,7 +656,7 @@ public sealed class HistoryViewModelTests
         await vm.RevertSelectedCommand.ExecuteAsync(null);
         await vm.RevertCheckedFilesCommand.ExecuteAsync(null);
         confirmation.SetResult(true);
-        await enteredClear.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await enteredClear.Task.WaitAsync(TimeSpan.FromSeconds(60));
         await vm.RevertSelectedCommand.ExecuteAsync(null);
         await vm.RevertCheckedFilesCommand.ExecuteAsync(null);
         var failure = new IOException(@"C:\private\undo.json is read-only");

@@ -6,7 +6,7 @@
 
 - **Watch a folder.** Choose your downloads folder in **Settings**. While Media Match is open or minimized, it matches new files once they have finished downloading and tells you when they are ready to review. **Rename confident matches automatically** is off by default, and you can revert those renames in **History**.
 - **See matches as they arrive.** A large folder fills in row by row, and up to four files are matched at once.
-- **Rename songs** that have a title, artist and album in their tags. They go to their own **Music folder**. This version can't identify other songs by their sound yet, although **Settings** already has the fields for it.
+- **Rename songs** that have a title, artist and album in their tags. They go to their own **Music folder**. To identify other songs by their sound, install Chromaprint (`fpcalc`) and add your free AcoustID key under **Music** in **Settings**.
 - **AI suggestions.** Files that match nothing can have a **Suggest a match** button. It is off by default, sends only the file name, and shows only titles that a metadata provider confirms.
 - **Keep matching when a service is down.** Media Match skips it for a short time, names it and goes on with the others.
 - **Files with their own NFO or XML file** are matched without going online.
@@ -28,6 +28,7 @@ Everything else works without them.
 | Subtitles | A free OpenSubtitles API key |
 | AI suggestions | An OpenAI or Azure OpenAI key, which may cost money, or Ollama |
 | Plex and Jellyfin refresh | A Plex token or a Jellyfin API key |
+| Songs identified by sound | Chromaprint (`winget install AcoustID.Chromaprint`) and a free AcoustID key |
 | Video details, such as `{resolution}`, and thumbnails | FFmpeg, found by itself or chosen under **Helper tools** in **Settings** |
 
 ## Update from inside the app

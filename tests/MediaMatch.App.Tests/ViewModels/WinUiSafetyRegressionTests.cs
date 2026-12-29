@@ -49,6 +49,17 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void MainWindow_TitleBarTemplate_IsAppliedBeforeTheWindowCanBeMinimized()
+    {
+        var code = Read("src/MediaMatch.App/MainWindow.xaml.cs");
+        var constructor = code[code.IndexOf("public MainWindow()", StringComparison.Ordinal)..
+            code.IndexOf("GetDpiForWindow(nint", StringComparison.Ordinal)];
+
+        constructor.Should().Contain("AppTitleBar.ApplyTemplate();",
+            "WinUI ends the app when it applies this template in a minimized window");
+    }
+
+    [Fact]
     public void HomePage_PairedReviewAndMinimumLayoutKeepUsableBounds()
     {
         var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));

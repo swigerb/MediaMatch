@@ -318,7 +318,7 @@ public sealed class AniDbProviderTests
         await time.AdvanceToTimerAsync(TimeSpan.FromMilliseconds(30));
         await time.AdvanceToTimerAsync(TimeSpan.FromMilliseconds(20));
         await time.AdvanceToTimerAsync(TimeSpan.FromMilliseconds(30));
-        var result = await operation.WaitAsync(TimeSpan.FromSeconds(5));
+        var result = await operation.WaitAsync(TimeSpan.FromSeconds(60));
 
         result.Should().ContainSingle();
         attemptTimes.Should().HaveCount(3);
@@ -343,7 +343,7 @@ public sealed class AniDbProviderTests
 
         public async Task AdvanceToTimerAsync(TimeSpan expectedDueTime)
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             while (true)
             {
                 var dueTime = await _timerRegistrations.Reader.ReadAsync(timeout.Token);

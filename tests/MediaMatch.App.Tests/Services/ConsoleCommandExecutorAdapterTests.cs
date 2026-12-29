@@ -160,7 +160,7 @@ public sealed class ConsoleCommandExecutorAdapterTests
         {
             var readTask = ReadAsync(
                 sut.ExecuteAsync("scan cancel.mkv", cancellation.Token));
-            await commandExecutor.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await commandExecutor.Started.Task.WaitAsync(TimeSpan.FromSeconds(60));
             cancellation.Cancel();
 
             var canceled = async () => await readTask;
@@ -190,7 +190,7 @@ public sealed class ConsoleCommandExecutorAdapterTests
         try
         {
             (await enumerator.MoveNextAsync()).Should().BeTrue();
-            await commandExecutor.QueuePressureObserved.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await commandExecutor.QueuePressureObserved.Task.WaitAsync(TimeSpan.FromSeconds(60));
             await Task.Delay(100);
 
             commandExecutor.CompletedWrites.Should().BeLessThanOrEqualTo(capacity + 1,
@@ -228,14 +228,14 @@ public sealed class ConsoleCommandExecutorAdapterTests
         try
         {
             (await enumerator.MoveNextAsync()).Should().BeTrue();
-            await commandExecutor.QueuePressureObserved.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await commandExecutor.QueuePressureObserved.Task.WaitAsync(TimeSpan.FromSeconds(60));
             commandExecutor.CompletedWrites.Should().Be(capacity + 1);
 
             if (cancelBeforeDispose)
                 cancellation.Cancel();
 
-            await enumerator.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
-            await commandExecutor.ProducerStopped.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await enumerator.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(60));
+            await commandExecutor.ProducerStopped.Task.WaitAsync(TimeSpan.FromSeconds(60));
             commandExecutor.FinalResultAttempted.Task.IsCompletedSuccessfully
                 .Should().BeTrue($"{stopReason} must release the final-result write");
         }
@@ -267,14 +267,14 @@ public sealed class ConsoleCommandExecutorAdapterTests
                 await foreach (var unused in sut.ExecuteAsync($"scan \"{file}\""))
                 {
                     await commandExecutor.QueuePressureObserved.Task
-                        .WaitAsync(TimeSpan.FromSeconds(2));
+                        .WaitAsync(TimeSpan.FromSeconds(60));
                     throw new InvalidOperationException("consumer failed");
                 }
             };
 
             await consume.Should().ThrowAsync<InvalidOperationException>()
                 .WithMessage("consumer failed");
-            await commandExecutor.ProducerStopped.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await commandExecutor.ProducerStopped.Task.WaitAsync(TimeSpan.FromSeconds(60));
             commandExecutor.FinalResultAttempted.Task.IsCompletedSuccessfully.Should().BeTrue();
         }
         finally

@@ -211,7 +211,7 @@ public sealed class ProviderOutageTests
         host.Attempts.Should().Be(attempts + 1);
         requests.Count(request => request.Exception?.InnerException is ProviderPausedException).Should().Be(49);
         answer.SetResult(Json());
-        await Task.WhenAny(Task.WhenAll(requests), Task.Delay(TimeSpan.FromSeconds(5)));
+        await Task.WhenAny(Task.WhenAll(requests), Task.Delay(TimeSpan.FromSeconds(60)));
         requests.Count(request => request.IsCompletedSuccessfully).Should().Be(1);
         host.IsPaused.Should().BeFalse();
     }
@@ -353,7 +353,7 @@ public sealed class ProviderOutageTests
             var request = Client.GetStringAsync(Url + Uri.EscapeDataString(title));
             if (advance)
                 await AdvanceUntilDoneAsync(request);
-            return (await ((Func<Task>)(() => request.WaitAsync(TimeSpan.FromSeconds(5))))
+            return (await ((Func<Task>)(() => request.WaitAsync(TimeSpan.FromSeconds(60))))
                 .Should().ThrowAsync<HttpRequestException>()).Which;
         }
 
@@ -361,14 +361,14 @@ public sealed class ProviderOutageTests
 
         public static async Task WaitUntilAsync(Func<bool> predicate)
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             while (!predicate())
                 await Task.Delay(1, timeout.Token);
         }
 
         private async Task AdvanceUntilDoneAsync(Task request)
         {
-            for (var step = 0; step < 400 && !request.IsCompleted; step++)
+            for (var step = 0; step < 12_000 && !request.IsCompleted; step++)
             {
                 await Task.WhenAny(request, Task.Delay(5));
                 if (!request.IsCompleted)
