@@ -6,7 +6,7 @@ Describe 'Small updates' {
         $script:ReleaseScripts = (Resolve-Path (Join-Path $PSScriptRoot '../../scripts/release')).Path
         Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-        function New-Package([string]$Path, [hashtable]$Files) {
+        function Write-Package([string]$Path, [hashtable]$Files) {
             $archive = [IO.Compression.ZipFile]::Open($Path, 'Create')
             try {
                 foreach ($name in $Files.Keys) {
@@ -96,8 +96,8 @@ elseif (Test-Path (Join-Path $PSScriptRoot 'no-record')) { 'no attestation'; exi
             $script:Base = Join-Path $script:Root 'MediaMatch.Desktop-1.3.0-win-x64-full.nupkg'
             $script:Full = Join-Path $script:Root 'MediaMatch.Desktop-1.4.0-win-x64-full.nupkg'
             $script:Delta = Join-Path $script:Root 'MediaMatch.Desktop-1.4.0-win-x64-delta.nupkg'
-            New-Package $script:Base @{ 'app.dll' = 'old' }
-            New-Package $script:Full @{ 'app.dll' = 'new' }
+            Write-Package $script:Base @{ 'app.dll' = 'old' }
+            Write-Package $script:Full @{ 'app.dll' = 'new' }
             Set-Content -LiteralPath $script:Delta -Value 'delta'
             $assets = foreach ($file in $script:Full, $script:Delta, $script:Base) {
                 @{
@@ -123,7 +123,7 @@ elseif (Test-Path (Join-Path $PSScriptRoot 'no-record')) { 'no attestation'; exi
         }
 
         It 'leaves only the new version in the output' {
-            New-Package (Join-Path $script:Root 'rebuilt.nupkg') @{ 'app.dll' = 'new' }
+            Write-Package (Join-Path $script:Root 'rebuilt.nupkg') @{ 'app.dll' = 'new' }
 
             Complete-Update
 
@@ -137,7 +137,7 @@ elseif (Test-Path (Join-Path $PSScriptRoot 'no-record')) { 'no attestation'; exi
             @{ Case = 'another file'; Files = @{ 'app.dll' = 'mixed' } }
             @{ Case = 'a leftover file'; Files = @{ 'app.dll' = 'new'; 'removed.dll' = 'old' } }
         ) {
-            New-Package (Join-Path $script:Root 'rebuilt.nupkg') $Files
+            Write-Package (Join-Path $script:Root 'rebuilt.nupkg') $Files
             { Complete-Update } | Should -Throw '*does not rebuild version 1.4.0*'
         }
 
@@ -147,7 +147,7 @@ elseif (Test-Path (Join-Path $PSScriptRoot 'no-record')) { 'no attestation'; exi
             @{ Case = 'has another hash for the small update'; Expected = '*does not describe the small update*'; Edit = {
                 param($feed) ($feed.Assets | Where-Object Type -EQ 'Delta').SHA256 = 'b' * 64 } }
         ) {
-            New-Package (Join-Path $script:Root 'rebuilt.nupkg') @{ 'app.dll' = 'new' }
+            Write-Package (Join-Path $script:Root 'rebuilt.nupkg') @{ 'app.dll' = 'new' }
             Complete-Update
             Remove-Item -LiteralPath (Join-Path $script:Root 'rebuilt.nupkg')
             Set-Content -LiteralPath (Join-Path $script:Root 'Setup.exe') -Value 'setup'
