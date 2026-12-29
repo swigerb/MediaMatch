@@ -626,6 +626,33 @@ public sealed class ConfigurationFoundationProcessTests
     }
 
     [Fact]
+    public async Task ToolLocations_ComeFromSavedSettingsOnly()
+    {
+        using var fixture = new ConfigurationProcessFixture();
+        var saved = Path.Combine(fixture.Root, "tools", "ffprobe.exe");
+        await File.WriteAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "settings.json"),
+            JsonSerializer.Serialize(new { helperTools = new { ffprobePath = saved } }));
+        var file = Path.Combine(fixture.Root, ".mediamatch.json");
+
+        var kept = await fixture.RunAsync(
+            fixture.Root, "config", "get", "ffprobe_path", "--format", "json");
+        await File.WriteAllTextAsync(file, "{\"ffprobe_path\":\"/tools/ffprobe\"}");
+        var refused = await fixture.RunAsync(
+            fixture.Root, "config", "get", "ffprobe_path", "--format", "json");
+        File.Delete(file);
+        var notATool = await fixture.RunAsync(
+            fixture.Root, "config", "set", "ffprobe_path", "ffprobe", "--format", "json");
+
+        kept.ExitCode.Should().Be(0, kept.StandardOutput + kept.StandardError);
+        GetJsonValue(kept).Should().Be(saved);
+        refused.ExitCode.Should().NotBe(0);
+        (refused.StandardOutput + refused.StandardError).Should().Contain("config set");
+        notATool.ExitCode.Should().NotBe(0);
+        (notATool.StandardOutput + notATool.StandardError).Should().Contain("full path");
+    }
+
+    [Fact]
     public async Task FileOverlayUsesDefaultsNotPersistedProfile()
     {
         using var fixture = new ConfigurationProcessFixture();
