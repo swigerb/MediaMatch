@@ -249,9 +249,12 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     public bool IsReviewSkipped => _review?.IsSkipped == true;
     public string ReviewStatusLabel => _review?.ReviewStatusLabel ?? UiText.Get("ReviewPending");
     public bool CanChooseMatch => _review?.CanChooseMatch == true;
+    public bool CanSuggestMatch => _review?.CanSuggestMatch == true;
     public bool CanMatchByProviderId => _review?.CanMatchByProviderId == true;
     public string ChooseMatchAutomationName => WithSourceFolder(
         _review?.ChooseMatchAutomationName ?? UiText.Format("ReviewChooseMatch", SourceFileName));
+    public string SuggestMatchAutomationName => WithSourceFolder(
+        _review?.SuggestMatchAutomationName ?? UiText.Format("ReviewSuggestMatch", SourceFileName));
     public string MatchByProviderIdAutomationName => WithSourceFolder(
         _review?.MatchByProviderIdAutomationName ?? UiText.Format("ReviewMatchFileById", SourceFileName));
     public string MatchByProviderIdHelpText => _review?.MatchByProviderIdHelpText ??
@@ -266,7 +269,7 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     public bool IsReplaceReviewed => _review?.IsReplaceReviewed == true;
     public bool ShowMatchActions =>
         _review?.ShowMatchActions == true &&
-        (CanChooseMatch || CanMatchByProviderId);
+        (CanChooseMatch || CanMatchByProviderId || CanSuggestMatch);
 
     /// <summary>Gets whether this row proposes an operation that the pill should name.</summary>
     public bool HasOperation => _review is

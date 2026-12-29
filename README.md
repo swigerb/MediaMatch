@@ -62,8 +62,10 @@ For very large selections, select the containing folder or use smaller batches. 
 - **Naming:** Use Plex or Jellyfin presets, preview a custom format such as `{n} ({y})`, or save your own preset.
 - **Review:** Right-click a row to change the match, edit its format or reorder files. Resolve conflicts by editing, skipping, numbering or choosing another folder.
 - **Tools:** Browse episodes, find subtitles, verify checksums, filter files and export lists. Install FFmpeg for stream details and tokens such as `{resolution}`, `{vc}`, `{channels}` and `{hdr}`. Media Match finds it on your PATH, or you can choose the files under **Helper tools** in **Settings**.
+- **Music:** Songs with a title, artist and album in their tags are named offline. To identify other songs by their sound, install [Chromaprint](https://acoustid.org/chromaprint) (`winget install AcoustID.Chromaprint`) and add your free [AcoustID key](https://acoustid.org/api-key) under **Music** in **Settings**. Media Match sends the sound fingerprint and length of a song, never the song itself.
 - **Subtitles:** Add a free [OpenSubtitles](https://www.opensubtitles.com/en/consumers) API key in **Settings**. It allows 100 downloads a day without signing in. Subtitles made for your exact video file are listed first and marked.
 - **Media servers:** Connect Plex or Jellyfin in **Settings** and turn on **Refresh after rename** to update the library after each rename.
+- **AI suggestions:** Optional and off by default. Choose OpenAI, Azure OpenAI or [Ollama](https://ollama.com) in **Settings**, then use **Suggest a match** on a file that didn't match. Media Match sends only the file name, asks you first unless Ollama runs on your PC, and shows only titles that a metadata provider confirms. OpenAI and Azure OpenAI may charge your account.
 - **Shortcuts:** Press **F1** for the full list or **Ctrl+Shift+C** to open the command console.
 
 ## Command line
@@ -130,6 +132,8 @@ dotnet run --project src\MediaMatch.CLI -- match --path ".\The.Matrix.1999.mkv" 
 - [Jikan](https://jikan.moe/): Anime episode data provided by Jikan, an unofficial MyAnimeList API. [MyAnimeList](https://myanimelist.net/)
 - [IMDb Non-Commercial Datasets](https://developer.imdb.com/non-commercial-datasets/): Information courtesy of IMDb (https://www.imdb.com). Used with permission for personal/non-commercial use.
 - [AniDB](https://anidb.net/): Metadata supplied by AniDB.
+- [AcoustID](https://acoustid.org/): Songs identified by sound with AcoustID, licensed under CC BY-SA 3.0. [License](https://creativecommons.org/licenses/by-sa/3.0/)
+- [MusicBrainz](https://musicbrainz.org/): Song details from MusicBrainz, available under CC0 1.0 (public domain). [License](https://creativecommons.org/publicdomain/zero/1.0/)
 - [MediaMatch](https://github.com/swigerb/MediaMatch): Local metadata read from NFO sidecar files. Local metadata read from XML sidecar files.
 
 </details>

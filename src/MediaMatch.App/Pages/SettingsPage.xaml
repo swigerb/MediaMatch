@@ -866,6 +866,45 @@
                                     AutomationProperties.Name="Remove empty source folders after a move" />
                             </toolkit:SettingsCard>
                             <toolkit:SettingsCard
+                                x:Uid="SettingsPageSaveNfoFilesCard"
+                                Description="After a rename, save an NFO file with the title, plot and IDs for Kodi and Jellyfin. Existing files always stay."
+                                Header="Save NFO files"
+                                IsClickEnabled="False">
+                                <ToggleSwitch
+                                    x:Uid="SettingsPageSaveNfoFilesToggle"
+                                    OffContent="Off"
+                                    OnContent="On"
+                                    IsOn="{x:Bind ViewModel.SaveNfoFiles, Mode=TwoWay}"
+                                    AutomationProperties.AutomationId="SettingsNfoFiles"
+                                    AutomationProperties.Name="Save NFO files beside videos" />
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageSavePostersCard"
+                                Description="After a rename, save a poster for Plex, Jellyfin and Kodi. Needs your TMDB API key. Existing pictures always stay."
+                                Header="Save posters"
+                                IsClickEnabled="False">
+                                <ToggleSwitch
+                                    x:Uid="SettingsPageSavePostersToggle"
+                                    OffContent="Off"
+                                    OnContent="On"
+                                    IsOn="{x:Bind ViewModel.SavePosters, Mode=TwoWay}"
+                                    AutomationProperties.AutomationId="SettingsPosters"
+                                    AutomationProperties.Name="Save posters beside videos" />
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageSaveBackgroundsCard"
+                                Description="After a rename, save a background for Plex, Jellyfin and Kodi. Needs your TMDB API key. Existing pictures always stay."
+                                Header="Save backgrounds"
+                                IsClickEnabled="False">
+                                <ToggleSwitch
+                                    x:Uid="SettingsPageSaveBackgroundsToggle"
+                                    OffContent="Off"
+                                    OnContent="On"
+                                    IsOn="{x:Bind ViewModel.SaveBackgrounds, Mode=TwoWay}"
+                                    AutomationProperties.AutomationId="SettingsBackgrounds"
+                                    AutomationProperties.Name="Save backgrounds beside videos" />
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
                                 x:Uid="SettingsPageSettingsDestinationPreviewCard"
                                 Header="Destination preview"
                                 Description="Rendered from synthetic examples."
@@ -1074,6 +1113,126 @@
                     </toolkit:SettingsCard>
 
                     <toolkit:SettingsExpander
+                        x:Uid="SettingsPageMusicGroup"
+                        Description="Songs are named from their tags. With fpcalc and an AcoustID key, songs without complete tags are identified by their sound."
+                        Header="Music"
+                        IsExpanded="True"
+                        AutomationProperties.AutomationId="SettingsMusicGroup"
+                        AutomationProperties.Name="Music settings">
+                        <toolkit:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xE8D6;" />
+                        </toolkit:SettingsExpander.HeaderIcon>
+                        <toolkit:SettingsExpander.Items>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageMusicFpcalcCard"
+                                Description="{x:Bind ViewModel.FpcalcStatus, Mode=OneWay}"
+                                Header="Sound fingerprints (fpcalc)"
+                                IsClickEnabled="False">
+                                <Grid MinWidth="320" MaxWidth="520" ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        x:Uid="SettingsPageMusicFpcalcPath"
+                                        IsReadOnly="True"
+                                        PlaceholderText="Found automatically"
+                                        Text="{x:Bind ViewModel.FpcalcPath, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="SettingsFpcalcPath"
+                                        AutomationProperties.Name="Chosen fpcalc location" />
+                                    <Button
+                                        x:Uid="SettingsPageMusicBrowseFpcalc"
+                                        Grid.Column="1"
+                                        Command="{x:Bind ViewModel.BrowseFpcalcCommand}"
+                                        Content="Browse…"
+                                        AutomationProperties.AutomationId="SettingsBrowseFpcalc"
+                                        AutomationProperties.Name="Browse for fpcalc" />
+                                    <Button
+                                        x:Uid="SettingsPageMusicClearFpcalc"
+                                        Grid.Column="2"
+                                        Command="{x:Bind ViewModel.ClearFpcalcCommand}"
+                                        Content="Clear"
+                                        IsEnabled="{x:Bind ViewModel.HasFpcalcPath, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="SettingsClearFpcalc"
+                                        AutomationProperties.Name="Find fpcalc automatically" />
+                                </Grid>
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageMusicKeyCard"
+                                Description="Your own free key from acoustid.org. Media Match sends the sound fingerprint and length of a song, never the song itself."
+                                Header="AcoustID key"
+                                IsClickEnabled="False">
+                                <StackPanel MinWidth="280" MaxWidth="420" Spacing="8">
+                                    <PasswordBox
+                                        x:Uid="SettingsPageMusicKey"
+                                        Password="{x:Bind ViewModel.AcoustIdUserKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        PasswordRevealMode="Peek"
+                                        PlaceholderText="Enter your AcoustID key"
+                                        AutomationProperties.AutomationId="SettingsAcoustIdUserKey"
+                                        AutomationProperties.Name="Your AcoustID key" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button
+                                            x:Uid="SettingsPageMusicSaveKey"
+                                            Command="{x:Bind ViewModel.SaveAcoustIdUserKeyCommand}"
+                                            Content="Save"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            AutomationProperties.AutomationId="SettingsSaveAcoustIdUserKey"
+                                            AutomationProperties.Name="Save AcoustID key" />
+                                        <Button
+                                            x:Uid="SettingsPageMusicClearKey"
+                                            Command="{x:Bind ViewModel.ClearAcoustIdUserKeyCommand}"
+                                            Content="Clear"
+                                            AutomationProperties.AutomationId="SettingsClearAcoustIdUserKey"
+                                            AutomationProperties.Name="Clear AcoustID key" />
+                                        <HyperlinkButton
+                                            x:Uid="SettingsPageMusicKeyLink"
+                                            Content="Get key &#x2197;"
+                                            NavigateUri="https://acoustid.org/api-key"
+                                            AutomationProperties.AutomationId="SettingsAcoustIdKeyLink"
+                                            AutomationProperties.Name="Open AcoustID key page" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageMusicFolderCard"
+                                Description="Used for songs; presets take priority."
+                                Header="Music folder"
+                                IsClickEnabled="False">
+                                <Grid MinWidth="320" MaxWidth="520" ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        x:Uid="SettingsPageMusicFolderPath"
+                                        IsReadOnly="True"
+                                        PlaceholderText="Keep in original folder"
+                                        Text="{x:Bind ViewModel.MusicOutputFolder, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="SettingsMusicOutputFolder"
+                                        AutomationProperties.Name="Music folder path" />
+                                    <Button
+                                        x:Uid="SettingsPageMusicBrowseFolder"
+                                        Grid.Column="1"
+                                        Command="{x:Bind ViewModel.BrowseMusicOutputFolderCommand}"
+                                        Content="Browse…"
+                                        AutomationProperties.AutomationId="SettingsBrowseMusicOutputFolder"
+                                        AutomationProperties.Name="Browse for music folder" />
+                                    <Button
+                                        x:Uid="SettingsPageMusicClearFolder"
+                                        Grid.Column="2"
+                                        Command="{x:Bind ViewModel.ClearMusicOutputFolderCommand}"
+                                        Content="Clear"
+                                        IsEnabled="{x:Bind ViewModel.HasMusicOutputFolder, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="SettingsClearMusicOutputFolder"
+                                        AutomationProperties.Name="Clear music folder" />
+                                </Grid>
+                            </toolkit:SettingsCard>
+                        </toolkit:SettingsExpander.Items>
+                    </toolkit:SettingsExpander>
+
+                    <toolkit:SettingsExpander
                         x:Uid="SettingsPageHelperToolsGroup"
                         Description="FFmpeg programs that read stream details and create thumbnails."
                         Header="Helper tools"
@@ -1153,6 +1312,157 @@
                                         AutomationProperties.AutomationId="SettingsClearFfmpeg"
                                         AutomationProperties.Name="Find ffmpeg automatically" />
                                 </Grid>
+                            </toolkit:SettingsCard>
+                        </toolkit:SettingsExpander.Items>
+                    </toolkit:SettingsExpander>
+
+                    <toolkit:SettingsExpander
+                        x:Uid="SettingsPageAiGroup"
+                        Description="Optional. Let an AI service suggest matches for files Media Match can't identify."
+                        Header="AI suggestions"
+                        IsExpanded="True"
+                        AutomationProperties.AutomationId="SettingsAiGroup"
+                        AutomationProperties.Name="AI suggestion settings">
+                        <toolkit:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xE82F;" />
+                        </toolkit:SettingsExpander.HeaderIcon>
+                        <toolkit:SettingsExpander.Items>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageAiServiceCard"
+                                Header="AI service"
+                                IsClickEnabled="False"
+                                AutomationProperties.AutomationId="SettingsAiServiceCard">
+                                <toolkit:SettingsCard.Description>
+                                    <StackPanel Spacing="8">
+                                        <TextBlock
+                                            x:Uid="SettingsPageAiServiceDescription"
+                                            Text="Only the file name is used, and only when you choose Suggest a match. OpenAI and Azure OpenAI use your own account and may charge you. Ollama is free and can run on this computer."
+                                            TextWrapping="Wrap" />
+                                        <controls:StatusPill
+                                            HorizontalAlignment="Left"
+                                            Tone="{x:Bind AiService.StatusTone, Mode=OneWay}">
+                                            <TextBlock
+                                                Text="{x:Bind AiService.Status, Mode=OneWay}"
+                                                Style="{StaticResource StatusPillTextStyle}"
+                                                AutomationProperties.AutomationId="SettingsAiServiceStatus" />
+                                        </controls:StatusPill>
+                                    </StackPanel>
+                                </toolkit:SettingsCard.Description>
+                                <StackPanel MinWidth="280" MaxWidth="420" Spacing="8">
+                                    <ComboBox
+                                        x:Uid="SettingsPageAiServiceSelector"
+                                        HorizontalAlignment="Stretch"
+                                        ItemsSource="{x:Bind AiService.ServiceLabels, Mode=OneTime}"
+                                        SelectedIndex="{x:Bind AiService.ServiceIndex, Mode=TwoWay}"
+                                        AutomationProperties.AutomationId="SettingsAiService"
+                                        AutomationProperties.Name="AI service" />
+                                    <StackPanel
+                                        Spacing="8"
+                                        Visibility="{x:Bind AiService.IsOpenAi, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        <PasswordBox
+                                            x:Uid="SettingsPageOpenAiKeyBox"
+                                            Header="API key"
+                                            Password="{x:Bind AiService.OpenAiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            PasswordRevealMode="Peek"
+                                            AutomationProperties.AutomationId="SettingsOpenAiKey"
+                                            AutomationProperties.Name="OpenAI API key" />
+                                        <TextBox
+                                            x:Uid="SettingsPageOpenAiModelBox"
+                                            Header="Model"
+                                            IsSpellCheckEnabled="False"
+                                            Text="{x:Bind AiService.OpenAiModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            AutomationProperties.AutomationId="SettingsOpenAiModel"
+                                            AutomationProperties.Name="OpenAI model" />
+                                        <HyperlinkButton
+                                            x:Uid="SettingsPageOpenAiKeyLink"
+                                            Content="Get key &#x2197;"
+                                            NavigateUri="https://platform.openai.com/api-keys"
+                                            AutomationProperties.AutomationId="SettingsOpenAiKeyLink"
+                                            AutomationProperties.Name="Open the OpenAI API key website" />
+                                    </StackPanel>
+                                    <StackPanel
+                                        Spacing="8"
+                                        Visibility="{x:Bind AiService.IsAzure, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBox
+                                            x:Uid="SettingsPageAzureOpenAiEndpointBox"
+                                            Header="Endpoint"
+                                            InputScope="Url"
+                                            IsSpellCheckEnabled="False"
+                                            PlaceholderText="https://example.openai.azure.com"
+                                            Text="{x:Bind AiService.AzureEndpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            AutomationProperties.AutomationId="SettingsAzureOpenAiEndpoint"
+                                            AutomationProperties.Name="Azure OpenAI endpoint" />
+                                        <PasswordBox
+                                            x:Uid="SettingsPageAzureOpenAiKeyBox"
+                                            Header="API key"
+                                            Password="{x:Bind AiService.AzureKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            PasswordRevealMode="Peek"
+                                            AutomationProperties.AutomationId="SettingsAzureOpenAiKey"
+                                            AutomationProperties.Name="Azure OpenAI API key" />
+                                        <TextBox
+                                            x:Uid="SettingsPageAzureOpenAiDeploymentBox"
+                                            Header="Deployment name"
+                                            IsSpellCheckEnabled="False"
+                                            Text="{x:Bind AiService.AzureDeployment, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            AutomationProperties.AutomationId="SettingsAzureOpenAiDeployment"
+                                            AutomationProperties.Name="Azure OpenAI deployment name" />
+                                    </StackPanel>
+                                    <StackPanel
+                                        Spacing="8"
+                                        Visibility="{x:Bind AiService.IsOllama, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBox
+                                            x:Uid="SettingsPageOllamaEndpointBox"
+                                            Header="Address"
+                                            InputScope="Url"
+                                            IsSpellCheckEnabled="False"
+                                            Text="{x:Bind AiService.OllamaEndpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            AutomationProperties.AutomationId="SettingsOllamaEndpoint"
+                                            AutomationProperties.Name="Ollama address" />
+                                        <TextBox
+                                            x:Uid="SettingsPageOllamaModelBox"
+                                            Header="Model"
+                                            IsSpellCheckEnabled="False"
+                                            Text="{x:Bind AiService.OllamaModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            AutomationProperties.AutomationId="SettingsOllamaModel"
+                                            AutomationProperties.Name="Ollama model" />
+                                        <HyperlinkButton
+                                            x:Uid="SettingsPageOllamaLink"
+                                            Content="Get Ollama &#x2197;"
+                                            NavigateUri="https://ollama.com/download"
+                                            AutomationProperties.AutomationId="SettingsOllamaLink"
+                                            AutomationProperties.Name="Open the Ollama download website" />
+                                    </StackPanel>
+                                    <controls:WrappingPanel Spacing="8">
+                                        <Button
+                                            x:Uid="SettingsPageSaveAiService"
+                                            Command="{x:Bind AiService.SaveCommand}"
+                                            Content="Save"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            AutomationProperties.AutomationId="SettingsSaveAiService"
+                                            AutomationProperties.Name="Save AI service" />
+                                        <Button
+                                            x:Uid="SettingsPageClearAiService"
+                                            Command="{x:Bind AiService.ClearCommand}"
+                                            Content="Clear"
+                                            AutomationProperties.AutomationId="SettingsClearAiService"
+                                            AutomationProperties.Name="Turn off and clear all AI services" />
+                                    </controls:WrappingPanel>
+                                </StackPanel>
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageAiConsentCard"
+                                Description="{x:Bind AiService.SendingDescription, Mode=OneWay}"
+                                Header="Ask before sending a file name"
+                                IsClickEnabled="False"
+                                Visibility="{x:Bind AiService.SendsFileNames, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                AutomationProperties.AutomationId="SettingsAiConsentCard">
+                                <ToggleSwitch
+                                    x:Uid="SettingsPageAiConsentToggle"
+                                    OffContent="Off"
+                                    OnContent="On"
+                                    IsOn="{x:Bind AiService.AskBeforeSending, Mode=TwoWay}"
+                                    AutomationProperties.AutomationId="SettingsAiAskBeforeSending"
+                                    AutomationProperties.Name="Ask before sending a file name to the AI service" />
                             </toolkit:SettingsCard>
                         </toolkit:SettingsExpander.Items>
                     </toolkit:SettingsExpander>

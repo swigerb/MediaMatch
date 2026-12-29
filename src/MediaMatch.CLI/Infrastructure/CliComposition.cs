@@ -103,7 +103,6 @@ internal static class CliComposition
                 .AddHttpClientInstrumentation());
 
         services.AddMediaMatchInfrastructure(
-            llmConfig: settings.LlmSettings,
             appSettings: settings,
             persistentCacheDirectory: paths.CacheDirectory);
         if (!OperatingSystem.IsWindows())
@@ -149,7 +148,11 @@ internal static class CliComposition
             new RenameHistoryService(sp.GetRequiredService<IUndoService>()));
         services.AddSingleton<IRenameAuditLog>(new RenameAuditLog(paths.SettingsDirectory));
         services.AddSingleton<IReleaseFeed>(_ => new MediaMatch.Infrastructure.Http.GitHubReleaseFeed(
-            new HttpClient { Timeout = TimeSpan.FromSeconds(15) }));
+            new HttpClient
+            {
+                Timeout = TimeSpan.FromSeconds(15),
+                MaxResponseContentBufferSize = MediaMatch.Infrastructure.Http.HttpResponseLimits.Metadata
+            }));
         services.AddSingleton<IFileOrganizationService>(sp => new FileOrganizationService(
             sp.GetRequiredService<IRenamePreviewService>(),
             sp.GetRequiredService<IFileSystem>(),

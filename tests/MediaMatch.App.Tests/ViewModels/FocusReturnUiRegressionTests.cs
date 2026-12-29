@@ -139,6 +139,7 @@ public sealed class FocusReturnUiRegressionTests
     [Theory]
     [InlineData("ChooseMatchButton", "ChooseMatch_Click", "ChooseMatchCommand")]
     [InlineData("MatchByProviderIdButton", "MatchByProviderId_Click", "MatchByProviderIdCommand")]
+    [InlineData("SuggestMatchButton", "SuggestMatch_Click", "SuggestMatchCommand")]
     public void HomePage_ManualRecovery_ReturnsToInvokerOrItsCurrentRow(
         string id, string handler, string command)
     {

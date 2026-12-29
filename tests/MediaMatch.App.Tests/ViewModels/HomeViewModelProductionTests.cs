@@ -5192,13 +5192,67 @@ public sealed class HomeViewModelProductionTests
         }
     }
 
+    [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, false)]
+    public async Task RenameCommand_SavedFiles_RunOnlyWhenChosenAndNeverFailTheRename(
+        bool chosen,
+        bool succeeds,
+        bool showsWarning)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_saved_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "source.mkv");
+            var destination = Path.Combine(root, "destination.mkv");
+            await File.WriteAllTextAsync(source, "video");
+            using var undo = new UndoService(
+                new PhysicalFileSystem(),
+                journalPath: Path.Combine(root, "undo.json"));
+            var action = new Mock<IPostProcessAction>();
+            action.Setup(item => item.Name).Returns("nfo");
+            action.Setup(item => item.IsAvailable).Returns(true);
+            var saved = new List<string?>();
+            action.Setup(item => item.ExecuteAsync(It.IsAny<FileOrganizationResult>(), It.IsAny<CancellationToken>()))
+                .Returns<FileOrganizationResult, CancellationToken>(async (result, _) =>
+                {
+                    saved.Add(result.NewPath);
+                    (await undo.GetJournalAsync()).Should().ContainSingle(entry => entry.NewPath == destination);
+                    if (!succeeds)
+                        throw new IOException("disk full");
+                });
+            var (vm, _) = CreateViewModel(
+                root,
+                CreatePlan(root, RenameAction.Move, [source], [destination]),
+                undoService: undo,
+                savedFiles: new SavedFileSettings { Nfo = chosen },
+                postAction: action.Object);
+            vm.AddFiles([source]);
+            await vm.MatchCommand.ExecuteAsync(null);
+
+            await vm.RenameCommand.ExecuteAsync(null);
+
+            File.Exists(destination).Should().BeTrue();
+            vm.CompletedBatchId.Should().NotBeNull();
+            saved.Should().Equal(chosen ? [destination] : []);
+            vm.StatusMessage.Contains("could not be saved").Should().Be(showsWarning);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static (HomeViewModel ViewModel, Mock<IRenamePreviewService> Preview) CreateViewModel(
         string outputRoot,
         FileOrganizationPlan plan,
         IBatchOperationService? batchService = null,
         IUndoService? undoService = null,
         IChecksumService? checksumService = null,
-        IRenameAuditLog? auditLog = null)
+        IRenameAuditLog? auditLog = null,
+        SavedFileSettings? savedFiles = null,
+        IPostProcessAction? postAction = null)
     {
         var preview = new Mock<IRenamePreviewService>();
         preview
@@ -5210,13 +5264,14 @@ public sealed class HomeViewModelProductionTests
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(plan);
         var settings = new Mock<ISettingsRepository>();
-        settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings
+        settings.Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings
         {
             OutputFolders = new OutputFolderSettings
             {
                 MoviesRoot = outputRoot,
                 SeriesRoot = outputRoot
-            }
+            },
+            SavedFiles = savedFiles ?? new SavedFileSettings()
         });
         if (undoService is null)
         {
@@ -5242,7 +5297,8 @@ public sealed class HomeViewModelProductionTests
             settings.Object,
             preview.Object,
             checksumService: checksumService,
-            auditLog: auditLog);
+            auditLog: auditLog,
+            postProcessPipeline: postAction is null ? null : new PostProcessPipeline([postAction]));
 
         return (vm, preview);
     }

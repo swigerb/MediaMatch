@@ -313,6 +313,7 @@ public sealed class SettingsRepository :
         settings.ApiKeys.TvdbPin = SafeDecrypt(settings.ApiKeys.TvdbPin, nameof(settings.ApiKeys.TvdbPin));
         settings.ApiKeys.OpenSubtitlesApiKey = SafeDecrypt(settings.ApiKeys.OpenSubtitlesApiKey, nameof(settings.ApiKeys.OpenSubtitlesApiKey));
         settings.ApiKeys.AcoustIdApiKey = SafeDecrypt(settings.ApiKeys.AcoustIdApiKey, nameof(settings.ApiKeys.AcoustIdApiKey));
+        settings.ApiKeys.AcoustIdUserKey = SafeDecrypt(settings.ApiKeys.AcoustIdUserKey, nameof(settings.ApiKeys.AcoustIdUserKey));
         settings.Plex.Token = SafeDecrypt(settings.Plex.Token, "Plex.Token");
         settings.Jellyfin.ApiKey = SafeDecrypt(settings.Jellyfin.ApiKey, "Jellyfin.ApiKey");
         settings.LlmSettings.OpenAiApiKey = SafeDecrypt(
@@ -368,6 +369,7 @@ public sealed class SettingsRepository :
                         SettingsJsonSerializerContext.Default.AppSettings)
                     ?? throw new JsonException("Settings document could not be deserialized.");
 
+                ReplaceUnusedLlmModels(settings.LlmSettings);
                 DecryptLegacyCredentials(settings);
                 var credentialResolution = await ResolveStoredCredentialsAsync(
                         document,
@@ -464,6 +466,7 @@ public sealed class SettingsRepository :
         AddCredential(values, SecureCredentialKeys.TvdbPin, settings.ApiKeys.TvdbPin);
         AddCredential(values, SecureCredentialKeys.OpenSubtitlesApiKey, settings.ApiKeys.OpenSubtitlesApiKey);
         AddCredential(values, SecureCredentialKeys.AcoustIdApiKey, settings.ApiKeys.AcoustIdApiKey);
+        AddCredential(values, SecureCredentialKeys.AcoustIdUserKey, settings.ApiKeys.AcoustIdUserKey);
         AddCredential(values, SecureCredentialKeys.PlexToken, settings.Plex.Token);
         AddCredential(values, SecureCredentialKeys.JellyfinApiKey, settings.Jellyfin.ApiKey);
         AddCredential(values, SecureCredentialKeys.OpenAiApiKey, settings.LlmSettings.OpenAiApiKey);
@@ -497,6 +500,9 @@ public sealed class SettingsRepository :
         settings.ApiKeys.AcoustIdApiKey = GetCredential(
             values,
             SecureCredentialKeys.AcoustIdApiKey);
+        settings.ApiKeys.AcoustIdUserKey = GetCredential(
+            values,
+            SecureCredentialKeys.AcoustIdUserKey);
         settings.Plex.Token = GetCredential(values, SecureCredentialKeys.PlexToken);
         settings.Jellyfin.ApiKey = GetCredential(values, SecureCredentialKeys.JellyfinApiKey);
         settings.LlmSettings.OpenAiApiKey = GetCredential(
@@ -525,6 +531,7 @@ public sealed class SettingsRepository :
         SetCredentialNode(document, "apiKeys", "tvdbPin");
         SetCredentialNode(document, "apiKeys", "openSubtitlesApiKey");
         SetCredentialNode(document, "apiKeys", "acoustIdApiKey");
+        SetCredentialNode(document, "apiKeys", "acoustIdUserKey");
         SetCredentialNode(document, "plex", "token");
         SetCredentialNode(document, "jellyfin", "apiKey");
         SetCredentialNode(document, "llmSettings", "openAiApiKey");
@@ -563,6 +570,18 @@ public sealed class SettingsRepository :
         Unchanged,
         Migrated,
         LegacyPreserved
+    }
+
+    // Versions before 1.3.0 saved these default models although no feature used them. While no
+    // service is chosen they aren't the user's choice, so the current defaults apply.
+    private static void ReplaceUnusedLlmModels(LlmConfiguration llm)
+    {
+        if (llm.Provider != LlmProviderType.None)
+            return;
+        if (llm.OpenAiModel == "gpt-4o")
+            llm.OpenAiModel = LlmConfiguration.DefaultOpenAiModel;
+        if (llm.OllamaModel == "llama3")
+            llm.OllamaModel = LlmConfiguration.DefaultOllamaModel;
     }
 
     private static bool MigrateLegacyRenamePatterns(

@@ -61,6 +61,12 @@ public sealed class ProviderFailureDiagnostics : IProviderFailureDiagnostics
         }
     }
 
+    public void RecordReplyTooLarge(string providerName)
+    {
+        if (_current.Value?.CaptureUnavailable == true)
+            Record(new ProviderFailure(providerName, ProviderFailureKind.ReplyTooLarge));
+    }
+
     public void RecordSkipped(string providerName) => _current.Value?.AddSkipped(providerName);
 
     private sealed class FailureContext(bool captureUnavailable, FailureContext? parent)

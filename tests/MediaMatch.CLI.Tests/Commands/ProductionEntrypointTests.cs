@@ -492,39 +492,40 @@ public sealed class ProductionEntrypointTests
         Directory.Exists(output).Should().BeFalse();
     }
 
-    [Theory]
-    [InlineData("match")]
-    [InlineData("rename")]
-    public async Task ExplicitMusicOverride_IsRejectedBeforeProcessingOrMutation(string command)
+    [Fact]
+    public async Task ExplicitMusicOverride_TaggedSong_IsPreviewedOfflineInTheMusicFolder()
     {
         using var fixture = new CliProcessFixture();
-        var source = Path.Combine(fixture.Root, "Unsupported.Music.mp3");
-        await File.WriteAllBytesAsync(source, [0x4d, 0x50, 0x33]);
-        var sourceBytes = await File.ReadAllBytesAsync(source);
-        var output = Path.Combine(fixture.Root, "forbidden-output");
-        var arguments = new List<string>
-        {
-            command,
-            "--path",
-            source,
-            "--media",
-            "music",
-            "--format",
-            "json"
-        };
-        if (command == "rename")
-            arguments.AddRange(["--dry-run", "--output", output]);
+        var source = Path.Combine(fixture.Root, "track.mp3");
+        await File.WriteAllBytesAsync(source, Id3Tag(
+            ("TIT2", "Karma Police"), ("TPE1", "Radiohead"), ("TALB", "OK Computer"), ("TRCK", "6/12")));
+        var musicRoot = Path.Combine(fixture.Root, "Music");
+        (await fixture.RunAsync("config", "set", "music_root", musicRoot)).ExitCode.Should().Be(0);
+        (await fixture.RunAsync("config", "set", "music_pattern", "{artist} - {album} - {t}")).ExitCode.Should().Be(0);
 
-        var result = await fixture.RunAsync([.. arguments]);
+        var result = await fixture.RunAsync(
+            "rename", "--path", source, "--media", "music", "--format", "json", "--dry-run");
 
-        result.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration,
-            result.StandardOutput + result.StandardError);
+        result.ExitCode.Should().Be(0, result.StandardOutput + result.StandardError);
         using var document = JsonDocument.Parse(result.StandardOutput);
-        document.RootElement.GetProperty("status").GetString().Should().Be("error");
-        document.RootElement.GetProperty("errors")[0].GetString()
-            .Should().Contain("Music metadata lookup is not supported");
-        (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
-        Directory.Exists(output).Should().BeFalse();
+        document.RootElement.GetProperty("items")[0].GetProperty("newPath").GetString()
+            .Should().Be(Path.Combine(musicRoot, "Radiohead - OK Computer - Karma Police.mp3"));
+        Directory.Exists(musicRoot).Should().BeFalse();
+    }
+
+    private static byte[] Id3Tag(params (string Id, string Text)[] frames)
+    {
+        var body = frames.SelectMany(frame =>
+        {
+            var text = System.Text.Encoding.UTF8.GetBytes(frame.Text);
+            return new byte[]
+                {
+                    (byte)frame.Id[0], (byte)frame.Id[1], (byte)frame.Id[2], (byte)frame.Id[3],
+                    0, 0, 0, (byte)(text.Length + 1), 0, 0, 3
+                }
+                .Concat(text);
+        }).ToArray();
+        return [0x49, 0x44, 0x33, 4, 0, 0, 0, 0, (byte)(body.Length >> 7), (byte)(body.Length & 0x7F), .. body];
     }
 
     [Fact]

@@ -209,6 +209,7 @@ public sealed class NfoMetadataProvider :
                 var seriesName = root.Element("showtitle")?.Value.Trim() ?? string.Empty;
                 var season = ParseInt(root.Element("season")?.Value);
                 var episodeNumbers = root.Elements("episode")
+                    .Concat(root.Elements("episodenumberend"))
                     .Select(element => ParseInt(element.Value))
                     .Where(value => value.HasValue && value.Value > 0)
                     .Select(value => value!.Value)

@@ -17,6 +17,7 @@ public sealed partial class SettingsPage : Page
     // The page binds to these directly: they are never null, so the bindings need no fallback values.
     public MediaServerConnectionViewModel Plex => ViewModel.Plex;
     public MediaServerConnectionViewModel Jellyfin => ViewModel.Jellyfin;
+    public AiServiceViewModel AiService => ViewModel.AiService;
 
     private readonly Button _retryLoadSettingsButton;
     private readonly PageFocusReturn _providerFocus;

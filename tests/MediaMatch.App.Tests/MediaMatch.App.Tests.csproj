@@ -45,6 +45,7 @@
     <Compile Include="..\..\src\MediaMatch.App\Services\FailureText.cs" Link="LinkedSources\FailureText.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\MediaServerText.cs" Link="LinkedSources\MediaServerText.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\MediaServerConnectionViewModel.cs" Link="LinkedSources\MediaServerConnectionViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\SuggestionText.cs" Link="LinkedSources\SuggestionText.cs" />
     <Compile Include="..\..\src\MediaMatch.App\UiText.cs" Link="LinkedSources\UiText.cs" />
     <EmbeddedResource Include="..\..\src\MediaMatch.App\Strings\en-US\Resources.resw" LogicalName="MediaMatch.Resources.resw" WithCulture="false" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\ViewModelBase.cs" Link="LinkedSources\ViewModelBase.cs" />
@@ -79,6 +80,7 @@
     <Compile Include="..\..\src\MediaMatch.App\Services\INavigationService.cs" Link="LinkedSources\INavigationService.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SfvPanelViewModel.cs" Link="LinkedSources\SfvPanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\ListPanelViewModel.cs" Link="LinkedSources\ListPanelViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\AiServiceViewModel.cs" Link="LinkedSources\AiServiceViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SettingsViewModel.cs" Link="LinkedSources\SettingsViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\LocalImdbIndexViewModel.cs" Link="LinkedSources\LocalImdbIndexViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\LocalImdbIndexAnnouncementPolicy.cs" Link="LinkedSources\LocalImdbIndexAnnouncementPolicy.cs" />
