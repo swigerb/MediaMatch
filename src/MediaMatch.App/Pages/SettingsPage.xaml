@@ -1209,7 +1209,8 @@
                                 Command="{x:Bind ViewModel.InstallUpdateCommand}"
                                 Content="{x:Bind ViewModel.UpdateActionText, Mode=OneWay}"
                                 Visibility="{x:Bind ViewModel.CanInstallUpdate, Converter={StaticResource BoolToVisibility}}"
-                                AutomationProperties.AutomationId="SettingsInstallUpdate" />
+                                AutomationProperties.AutomationId="SettingsInstallUpdate"
+                                AutomationProperties.Name="{x:Bind ViewModel.UpdateActionText, Mode=OneWay}" />
                         </InfoBar.ActionButton>
                         <InfoBar.Content>
                             <ProgressBar
