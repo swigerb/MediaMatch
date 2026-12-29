@@ -62,6 +62,13 @@ public sealed class RunKeyStartupTests
         server.Attribute("Arguments")!.Value.Should().Be("----AppNotificationActivated:");
         Single(server, "Class").Attribute("Id")!.Value.Should().Be(
             Single(extensions, "ToastNotificationActivation").Attribute("ToastActivatorCLSID")!.Value);
+
+        var app = File.ReadAllText(Path.Combine(root, "src", "MediaMatch.App", "App.xaml.cs"));
+        app.Should().Contain("argument.StartsWith(\"----AppNotificationActivated\"");
+        var check = app[app.IndexOf("private static bool IsStartedByWindows()", StringComparison.Ordinal)..];
+        check.IndexOf("if (IsOpenedByNotification())", StringComparison.Ordinal).Should().BeInRange(
+            0, check.IndexOf(".GetActivatedEventArgs()", StringComparison.Ordinal),
+            "asking first ends the app when a notification opened it");
     }
 
     private static XElement Single(XElement parent, string name) =>
