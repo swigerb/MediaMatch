@@ -222,6 +222,28 @@ public partial class App : Microsoft.UI.Xaml.Application
         }
     }
 
+#if !MEDIAMATCH_STORE
+    // Closing the window from code skips OnMainWindowClosing, so save here.
+    private static async Task CloseForUpdateAsync()
+    {
+        try
+        {
+            await _serviceProvider.GetRequiredService<SettingsPersistenceCoordinator>().FlushAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Could not finish pending settings saves before the update");
+        }
+
+        await StopFolderWatchAsync();
+        MainWindow.DispatcherQueue.TryEnqueue(() =>
+        {
+            _settingsCloseFlushGate.AllowClose();
+            MainWindow.Close();
+        });
+    }
+#endif
+
     private static void ApplySavedAppearance(AppSettings settings)
     {
         SettingsViewModel.ApplyTheme(settings.ThemeMode);
@@ -309,6 +331,12 @@ public partial class App : Microsoft.UI.Xaml.Application
             .AddTypedClient<IReleaseFeed>(client => new GitHubReleaseFeed(client, userAgentProduct: "MediaMatch-GUI"));
         services.AddTransient<IUpdateCheckService, UpdateCheckService>();
         services.AddTransient<UpdateViewModel>();
+        services.AddSingleton<IAppUpdater>(sp => new AppUpdater(
+            new VerifiedUpdateManager(AppUpdater.CreateSource()),
+            sp.GetRequiredService<IMutationBoundary>(),
+            isBusy: () => MainWindow.IsCommandRunning || sp.GetRequiredService<HomeViewModel>().ShellIsBusy,
+            closeApp: CloseForUpdateAsync,
+            logger: sp.GetRequiredService<ILogger<AppUpdater>>()));
 #endif
 
         return services.BuildServiceProvider(new ServiceProviderOptions

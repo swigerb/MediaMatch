@@ -122,6 +122,22 @@ leaving it incomplete; re-run the failed jobs. The four CLI archives, `install.s
 are checked and placed beside the Windows files. Prerelease drafts contain only the Windows files,
 because the WinGet and Homebrew metadata accepts stable versions only.
 
+From 1.3.0, a stable release also has a small update (`*-delta.nupkg`) from the newest published
+stable release for each architecture. `Get-PreviousWindowsPackages.ps1` downloads the previous full
+packages and requires their build records. `Complete-SmallUpdate.ps1` applies each small update with
+Velopack's own updater and requires exactly the files of the new package. Previews, and the first
+release that can update itself, have no small update.
+
+- Keep every published stable release and its files. The app needs each small update in between, and
+  otherwise downloads the full package.
+- Publish versions in order. The workflow refuses a version that isn't newer than the published one.
+- `release-verification*.json` is part of the update: the app compares a version built from small
+  updates with its `payloadFiles`.
+
+`scripts\validation\Test-InAppUpdate.ps1` updates an installed and a portable copy through the buttons
+in **Settings**, as a temporary Windows user. `New-InAppUpdateTest.ps1` makes the files it needs, and
+`ci.yml` runs both on x64.
+
 Before the draft is created, `actions/attest` signs one build record that covers every release file.
 After the download, `Assert-BuildAttestation.ps1` requires each file to have a record from this
 workflow and the exact source SHA.
@@ -149,12 +165,12 @@ label-less stable version must be prepared separately and dispatched with `prere
 version with a prerelease label.
 
 1. Prepare the stable version and its `docs\releases\windows-<Version>.md` notes in the held
-   release lane. Explain the unsigned SmartScreen warning and manual upgrades. The GitHub
-   build can check for a release on request but does not install it.
+   release lane. Explain the unsigned SmartScreen warning. Builds from 1.3.0
+   update themselves on request; older ones need the installer.
 2. Dispatch the Windows candidate workflow for the exact source SHA with `create_draft=true` and
    `prerelease=false`. The workflow creates a private draft containing both the unchanged
    `win-x64` channel and the separate `win-arm64` channel (Setup installer, portable ZIP,
-   full package, update feeds and checksums for each); it never publishes it.
+   full package, small update, update feeds and checksums for each); it never publishes it.
 3. Confirm the local and downloaded-candidate verification results, the exact tag and source SHA,
    the expected draft/non-prerelease flags, and the release asset set.
 4. Obtain independent code review and the required native maintainer checks, including the

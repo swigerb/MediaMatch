@@ -552,6 +552,9 @@
   <data name="ConfigImdbTerms" xml:space="preserve">
     <value>IMDb のローカル データセットを使用しますか?</value>
   </data>
+  <data name="ConfigInAppUpdates" xml:space="preserve">
+    <value>GitHub Releases で新しいバージョンを確認します。選択するまで、ダウンロードもインストールも行いません。</value>
+  </data>
   <data name="ConfigInPlace" xml:space="preserve">
     <value>同じ場所</value>
   </data>
@@ -1280,6 +1283,39 @@
   </data>
   <data name="ConfigUnsupportedUpdates" xml:space="preserve">
     <value>このビルドでは更新を確認できません。</value>
+  </data>
+  <data name="ConfigUpdateBusy" xml:space="preserve">
+    <value>現在の処理が終わってから再起動してください。</value>
+  </data>
+  <data name="ConfigUpdateCancel" xml:space="preserve">
+    <value>ダウンロードをキャンセル</value>
+  </data>
+  <data name="ConfigUpdateCancelled" xml:space="preserve">
+    <value>ダウンロードをキャンセルしました。現在のバージョンは変わりません。</value>
+  </data>
+  <data name="ConfigUpdateDownloading" xml:space="preserve">
+    <value>バージョン {0} をダウンロードしています。作業を続けられます。</value>
+  </data>
+  <data name="ConfigUpdateFailed" xml:space="preserve">
+    <value>更新をダウンロードできませんでした。現在のバージョンは変わりません。</value>
+  </data>
+  <data name="ConfigUpdateNow" xml:space="preserve">
+    <value>今すぐ更新</value>
+  </data>
+  <data name="ConfigUpdateOffer" xml:space="preserve">
+    <value>バージョン {0} が利用できます。Media Match は可能な場合、変更された部分だけをダウンロードします。</value>
+  </data>
+  <data name="ConfigUpdateOtherWindows" xml:space="preserve">
+    <value>ほかの Media Match ウィンドウを閉じてから再起動してください。</value>
+  </data>
+  <data name="ConfigUpdateReady" xml:space="preserve">
+    <value>バージョン {0} の準備ができました。Media Match を閉じてインストールし、もう一度開きます。</value>
+  </data>
+  <data name="ConfigUpdateRestart" xml:space="preserve">
+    <value>今すぐ再起動</value>
+  </data>
+  <data name="ConfigUpdateRestartFailed" xml:space="preserve">
+    <value>更新を開始できませんでした。現在のバージョンは変わりません。</value>
   </data>
   <data name="ConfigUpToDate" xml:space="preserve">
     <value>最新バージョンです。</value>
@@ -6646,6 +6682,9 @@
   </data>
   <data name="SettingsPageTvdbApiKeyBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>TVDB API キー</value>
+  </data>
+  <data name="SettingsPageUpdateProgress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>更新のダウンロードの進行状況</value>
   </data>
   <data name="SfvPanelCancelChecksumButton.Text" xml:space="preserve">
     <value>キャンセル</value>

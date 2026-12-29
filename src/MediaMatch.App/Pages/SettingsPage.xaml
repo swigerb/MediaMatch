@@ -1606,14 +1606,32 @@
 
                     <InfoBar
                         x:Uid="SettingsPageSettingsUpdateAvailable"
-                        IsClosable="True"
+                        IsClosable="{x:Bind ViewModel.CanDismissUpdate, Mode=OneWay}"
                         IsOpen="{x:Bind ViewModel.IsUpdateAvailable, Mode=OneWay}"
                         Message="{x:Bind ViewModel.UpdateMessage, Mode=OneWay}"
                         Severity="Success"
                         Title="Update Available"
                         Visibility="{x:Bind ViewModel.IsUpdateAvailable, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                         AutomationProperties.AutomationId="SettingsUpdateAvailable"
-                        AutomationProperties.Name="Update available notification" />
+                        AutomationProperties.Name="Update available notification">
+                        <InfoBar.ActionButton>
+                            <Button
+                                Command="{x:Bind ViewModel.InstallUpdateCommand}"
+                                Content="{x:Bind ViewModel.UpdateActionText, Mode=OneWay}"
+                                Visibility="{x:Bind ViewModel.CanInstallUpdate, Converter={StaticResource BoolToVisibility}}"
+                                AutomationProperties.AutomationId="SettingsInstallUpdate"
+                                AutomationProperties.Name="{x:Bind ViewModel.UpdateActionText, Mode=OneWay}" />
+                        </InfoBar.ActionButton>
+                        <InfoBar.Content>
+                            <ProgressBar
+                                x:Uid="SettingsPageUpdateProgress"
+                                Margin="0,4,0,16"
+                                Value="{x:Bind ViewModel.UpdateProgress, Mode=OneWay}"
+                                Visibility="{x:Bind ViewModel.IsUpdateDownloading, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                AutomationProperties.AutomationId="SettingsUpdateProgress"
+                                AutomationProperties.Name="Update download progress" />
+                        </InfoBar.Content>
+                    </InfoBar>
                 </StackPanel>
             </Grid>
         </ScrollViewer>

@@ -213,6 +213,8 @@ public sealed partial class MainWindow : Window
         AppWindow.MoveInZOrderAtTop();
     }
 
+    public bool IsCommandRunning => ConsolePane.ViewModel.IsBusy;
+
     public bool IsCommandConsoleOpen => ConsolePane.Visibility == Visibility.Visible;
 
     internal static bool IsKeyDown(VirtualKey key) =>

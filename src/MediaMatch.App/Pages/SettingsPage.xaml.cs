@@ -32,12 +32,14 @@ public sealed partial class SettingsPage : Page
         {
             ViewModel.StartProviderHealthUpdates(update => DispatcherQueue.TryEnqueue(() => update()));
             FolderWatch.Follow(update => DispatcherQueue.TryEnqueue(() => update()));
+            ViewModel.StartAppUpdateProgress(update => DispatcherQueue.TryEnqueue(() => update()));
         };
         Unloaded += (_, _) =>
         {
             _providerFocus.Cancel();
             ViewModel.StopProviderHealthUpdates();
             FolderWatch.StopFollowing();
+            ViewModel.StopAppUpdateProgress();
         };
         _retryLoadSettingsButton = new Button
         {
