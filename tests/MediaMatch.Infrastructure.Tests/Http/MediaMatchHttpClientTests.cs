@@ -541,7 +541,7 @@ public sealed partial class MediaMatchHttpClientTests
             TimeSpan.FromSeconds(10),
             TimeSpan.FromSeconds(2));
 
-        var operation = sut.GetStreamAsync("https://test.local/file.srt");
+        var operation = sut.GetStreamAsync("https://test.local/file.srt", HttpResponseLimits.Subtitle);
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
         while (Volatile.Read(ref attempts) < 3 &&
                !operation.IsCompleted &&

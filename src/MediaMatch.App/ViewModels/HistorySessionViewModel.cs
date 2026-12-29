@@ -67,7 +67,7 @@ public sealed class HistorySessionViewModel
             .OrderBy(entry => entry.NewFileName, NaturalStringComparer.Instance)
             .ThenBy(entry => entry.OriginalFileName, NaturalStringComparer.Instance)
             .ToList();
-        foreach (var entry in DisplayEntries.Where(entry => entry.UnitId != Guid.Empty))
+        foreach (var entry in DisplayEntries)
             entry.PropertyChanged += OnEntryChanged;
         Summary = AppliedOperation.Summarize(DisplayEntries.Select(entry => entry.OperationLabel));
         // Entries that never ran cannot be reverted, so they don't make a revert partial.
@@ -84,7 +84,8 @@ public sealed class HistorySessionViewModel
             .Key);
     }
 
-    // A video and its companions were applied as one unit, so they are also reverted together.
+    // A video and its companions were applied as one unit, so they are also reverted together. Files
+    // that were added beside a video follow it too, but can also be reverted on their own.
     private void OnEntryChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
         if (args.PropertyName != nameof(HistoryEntryViewModel.IsChecked) ||
@@ -93,7 +94,10 @@ public sealed class HistorySessionViewModel
             return;
         }
 
-        foreach (var entry in DisplayEntries.Where(entry => entry.UnitId == changed.UnitId && entry.IsRevertible))
+        foreach (var entry in DisplayEntries.Where(entry => entry.IsRevertible &&
+            (changed.UnitId != Guid.Empty && entry.UnitId == changed.UnitId ||
+             entry.IsAddedFile && !changed.IsAddedFile &&
+             entry.OriginalPath.Equals(changed.NewPath, StringComparison.OrdinalIgnoreCase))))
             entry.IsChecked = changed.IsChecked;
     }
 

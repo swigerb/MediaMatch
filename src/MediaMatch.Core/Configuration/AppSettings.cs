@@ -30,6 +30,9 @@ public sealed class AppSettings
     /// <summary>Remove source folders that a Move leaves empty, below the folders that were added.</summary>
     public bool RemoveEmptySourceFolders { get; set; }
 
+    /// <summary>Files that the desktop app saves beside renamed videos.</summary>
+    public SavedFileSettings SavedFiles { get; set; } = new();
+
     /// <summary>Theme mode preference: System (default), Light, or Dark.</summary>
     public ThemeMode ThemeMode { get; set; } = ThemeMode.System;
 
@@ -85,6 +88,32 @@ public sealed class AppSettings
 
     /// <summary>Reusable defaults for terminal and native command invocations.</summary>
     public CommandDefaultSettings CommandDefaults { get; set; } = new();
+}
+
+/// <summary>Choices of files to save beside videos after a rename. Existing files are never replaced.</summary>
+public sealed class SavedFileSettings
+{
+    /// <summary>Gets or sets whether NFO files are saved.</summary>
+    public bool Nfo { get; set; }
+
+    /// <summary>Gets or sets whether posters are saved. Needs a TMDb API key.</summary>
+    public bool Posters { get; set; }
+
+    /// <summary>Gets or sets whether backgrounds are saved. Needs a TMDb API key.</summary>
+    public bool Backgrounds { get; set; }
+
+    /// <summary>Gets the names of the post-processing actions that save the chosen files.</summary>
+    public IReadOnlySet<string> GetActionNames()
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (Nfo)
+            names.Add("nfo");
+        if (Posters)
+            names.Add("poster");
+        if (Backgrounds)
+            names.Add("background");
+        return names;
+    }
 }
 
 /// <summary>Settings for optional metadata provider features.</summary>
@@ -227,8 +256,11 @@ public sealed class ApiKeySettings
     /// <summary>Gets or sets the OpenSubtitles API key.</summary>
     public string OpenSubtitlesApiKey { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the AcoustID API key.</summary>
+    /// <summary>Gets or sets an AcoustID application key that replaces the one built into Media Match.</summary>
     public string AcoustIdApiKey { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the user's own AcoustID key, which AcoustID requires for lookups from 2027.</summary>
+    public string AcoustIdUserKey { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -271,6 +303,9 @@ public sealed class OutputFolderSettings
 
     /// <summary>Gets or sets the root output folder for organized TV series files.</summary>
     public string SeriesRoot { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the root output folder for organized songs. Empty keeps them in their own folder.</summary>
+    public string MusicRoot { get; set; } = string.Empty;
 }
 
 /// <summary>Full paths of helper tools chosen by the user. An empty path means the tool is found automatically.</summary>
@@ -282,11 +317,15 @@ public sealed class HelperToolSettings
     /// <summary>Gets or sets the full path of ffmpeg.</summary>
     public string FfmpegPath { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the full path of fpcalc.</summary>
+    public string FpcalcPath { get; set; } = string.Empty;
+
     /// <summary>Gets the chosen path of a tool.</summary>
     public string GetPath(HelperTool tool) => tool switch
     {
         HelperTool.Ffprobe => FfprobePath,
         HelperTool.Ffmpeg => FfmpegPath,
+        HelperTool.Fpcalc => FpcalcPath,
         _ => string.Empty
     };
 
@@ -297,6 +336,7 @@ public sealed class HelperToolSettings
         {
             case HelperTool.Ffprobe: FfprobePath = path; break;
             case HelperTool.Ffmpeg: FfmpegPath = path; break;
+            case HelperTool.Fpcalc: FpcalcPath = path; break;
             default: throw new ArgumentOutOfRangeException(nameof(tool));
         }
     }
@@ -305,7 +345,7 @@ public sealed class HelperToolSettings
 /// <summary>Configuration for a post-processing action.</summary>
 public sealed class PostProcessActionSettings
 {
-    /// <summary>Action name (e.g., "plex-refresh", "thumbnail", "custom-script").</summary>
+    /// <summary>Action name (e.g., "plex-refresh", "thumbnail", "poster", "custom-script").</summary>
     public string Name { get; set; } = string.Empty;
 
     /// <summary>Whether this action is enabled.</summary>

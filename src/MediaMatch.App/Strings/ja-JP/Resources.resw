@@ -240,6 +240,12 @@
   <data name="ConfigAmbiguous" xml:space="preserve">
     <value>一致があいまいなため、手動で選択してください</value>
   </data>
+  <data name="ConfigAcoustIdCredit" xml:space="preserve">
+    <value>曲の音による識別には AcoustID を使用しています (CC BY-SA 3.0 ライセンス)。</value>
+  </data>
+  <data name="ConfigMusicBrainzCredit" xml:space="preserve">
+    <value>曲の情報は MusicBrainz より提供されています (CC0 1.0、パブリック ドメイン)。</value>
+  </data>
   <data name="ConfigAniDbCredit" xml:space="preserve">
     <value>メタデータは AniDB より提供されています。</value>
   </data>
@@ -2048,6 +2054,12 @@
   </data>
   <data name="HomeAskPolicy" xml:space="preserve">
     <value>上書きを防ぐ既定のポリシーは「確認」です。各行の選択内容は変更されていません。</value>
+  </data>
+  <data name="HomeSavedFilesWarning" xml:space="preserve">
+    <value>一部の NFO ファイル、ポスター、または背景を保存できませんでした。TMDB API キーと接続を確認してください。</value>
+  </data>
+  <data name="HomeSavingFiles" xml:space="preserve">
+    <value>動画の横にファイルを保存しています…</value>
   </data>
   <data name="HomeAuditWarning" xml:space="preserve">
     <value>名前の変更の監査ログを書き込めませんでした。フォルダーのアクセス許可を確認してください。</value>
@@ -4493,6 +4505,9 @@
   <data name="PanelProviderDailyLimit" xml:space="preserve">
     <value>{0} の 1 日あたりのダウンロード上限に達しました。リセット後にもう一度お試しください。</value>
   </data>
+  <data name="PanelProviderReplyTooLarge" xml:space="preserve">
+    <value>{0} から想定より大きいデータが送信されたため、応答は使用されませんでした。</value>
+  </data>
   <data name="PanelDownloadsRemaining" xml:space="preserve">
     <value>{0} の残りダウンロード数: {1}</value>
   </data>
@@ -5303,6 +5318,9 @@
   <data name="ReviewCopied" xml:space="preserve">
     <value>コピー済み</value>
   </data>
+  <data name="ReviewAdded" xml:space="preserve">
+    <value>追加済み</value>
+  </data>
   <data name="ReviewHardlinked" xml:space="preserve">
     <value>ハードリンク作成済み</value>
   </data>
@@ -5326,6 +5344,9 @@
   </data>
   <data name="ReviewUndoCopy" xml:space="preserve">
     <value>コピーを削除します。元のファイルは変更しません。</value>
+  </data>
+  <data name="ReviewUndoAdded" xml:space="preserve">
+    <value>追加したファイルを削除します。動画は変更しません。</value>
   </data>
   <data name="ReviewUndoHardlink" xml:space="preserve">
     <value>作成したハードリンクだけを削除します。元のファイルは残ります。</value>
@@ -5792,6 +5813,114 @@
   <data name="SettingsPageProvidersGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>プロバイダーの設定</value>
   </data>
+  <data name="ConfigHelperToolFpcalcNotFound" xml:space="preserve">
+    <value>見つかりません。Chromaprint (fpcalc) をインストールするか、ファイルを選択してください。</value>
+  </data>
+  <data name="ConfigMusicToolMissing" xml:space="preserve">
+    <value>この曲のタグは不完全です。音で曲を識別するには、fpcalc (Chromaprint) をインストールするか、設定で選択してください。</value>
+  </data>
+  <data name="ConfigMusicUserKeyMissing" xml:space="preserve">
+    <value>この曲のタグは不完全です。音で曲を識別するには、設定で無料の AcoustID キーを追加してください。</value>
+  </data>
+  <data name="ConfigMusicApplicationKeyMissing" xml:space="preserve">
+    <value>この曲のタグは不完全です。このバージョンの Media Match では、音で曲を識別できません。</value>
+  </data>
+  <data name="ConfigMusicKeyRejected" xml:space="preserve">
+    <value>AcoustID が要求を拒否しました。設定で AcoustID キーを確認してください。</value>
+  </data>
+  <data name="ConfigMusicUnreadable" xml:space="preserve">
+    <value>このファイルの音を読み取れませんでした。</value>
+  </data>
+  <data name="ConfigMusicNotRecognized" xml:space="preserve">
+    <value>このファイルと音が一致する既知の曲はありません。</value>
+  </data>
+  <data name="ConfigMusicUnavailable" xml:space="preserve">
+    <value>オンラインの音楽サービスが応答しなかったため、曲を識別できませんでした。後でもう一度お試しください。</value>
+  </data>
+  <data name="SettingsPageMusicGroup.Header" xml:space="preserve">
+    <value>音楽</value>
+  </data>
+  <data name="SettingsPageMusicGroup.Description" xml:space="preserve">
+    <value>曲の名前はタグから付けられます。fpcalc と AcoustID キーがあれば、タグが不完全な曲を音で識別します。</value>
+  </data>
+  <data name="SettingsPageMusicGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>音楽の設定</value>
+  </data>
+  <data name="SettingsPageMusicFpcalcCard.Header" xml:space="preserve">
+    <value>音声フィンガープリント (fpcalc)</value>
+  </data>
+  <data name="SettingsPageMusicFpcalcPath.PlaceholderText" xml:space="preserve">
+    <value>自動検出</value>
+  </data>
+  <data name="SettingsPageMusicFpcalcPath.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>選択した fpcalc の場所</value>
+  </data>
+  <data name="SettingsPageMusicBrowseFpcalc.Content" xml:space="preserve">
+    <value>参照…</value>
+  </data>
+  <data name="SettingsPageMusicBrowseFpcalc.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>fpcalc を参照</value>
+  </data>
+  <data name="SettingsPageMusicClearFpcalc.Content" xml:space="preserve">
+    <value>クリア</value>
+  </data>
+  <data name="SettingsPageMusicClearFpcalc.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>fpcalc を自動検出</value>
+  </data>
+  <data name="SettingsPageMusicKeyCard.Header" xml:space="preserve">
+    <value>AcoustID キー</value>
+  </data>
+  <data name="SettingsPageMusicKeyCard.Description" xml:space="preserve">
+    <value>acoustid.org で取得する自分専用の無料キーです。Media Match が送信するのは曲の音声フィンガープリントと長さだけで、曲自体は送信しません。</value>
+  </data>
+  <data name="SettingsPageMusicKey.PlaceholderText" xml:space="preserve">
+    <value>AcoustID キーを入力</value>
+  </data>
+  <data name="SettingsPageMusicKey.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>自分の AcoustID キー</value>
+  </data>
+  <data name="SettingsPageMusicSaveKey.Content" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="SettingsPageMusicSaveKey.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>AcoustID キーを保存</value>
+  </data>
+  <data name="SettingsPageMusicClearKey.Content" xml:space="preserve">
+    <value>クリア</value>
+  </data>
+  <data name="SettingsPageMusicClearKey.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>AcoustID キーをクリア</value>
+  </data>
+  <data name="SettingsPageMusicKeyLink.Content" xml:space="preserve">
+    <value>キーを取得 ↗</value>
+  </data>
+  <data name="SettingsPageMusicKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>AcoustID キーのページを開く</value>
+  </data>
+  <data name="SettingsPageMusicFolderCard.Header" xml:space="preserve">
+    <value>音楽フォルダー</value>
+  </data>
+  <data name="SettingsPageMusicFolderCard.Description" xml:space="preserve">
+    <value>曲に使用します。プリセットが優先されます。</value>
+  </data>
+  <data name="SettingsPageMusicFolderPath.PlaceholderText" xml:space="preserve">
+    <value>元のフォルダーに保持</value>
+  </data>
+  <data name="SettingsPageMusicFolderPath.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>音楽フォルダーのパス</value>
+  </data>
+  <data name="SettingsPageMusicBrowseFolder.Content" xml:space="preserve">
+    <value>参照…</value>
+  </data>
+  <data name="SettingsPageMusicBrowseFolder.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>音楽フォルダーを参照</value>
+  </data>
+  <data name="SettingsPageMusicClearFolder.Content" xml:space="preserve">
+    <value>クリア</value>
+  </data>
+  <data name="SettingsPageMusicClearFolder.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>音楽フォルダーをクリア</value>
+  </data>
   <data name="SettingsPageRefreshLibrariesCard.Description" xml:space="preserve">
     <value>名前を変更するたびに、上に保存した各サーバーがライブラリを 1 回スキャンします。</value>
   </data>
@@ -5857,6 +5986,51 @@
   </data>
   <data name="SettingsPageHelperToolsGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>補助ツールの設定</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesCard.Description" xml:space="preserve">
+    <value>名前の変更後に、タイトル、あらすじ、ID を含む Kodi と Jellyfin 用の NFO ファイルを保存します。既存のファイルは常に残ります。</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesCard.Header" xml:space="preserve">
+    <value>NFO ファイルを保存</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>動画の横に NFO ファイルを保存</value>
+  </data>
+  <data name="SettingsPageSavePostersCard.Description" xml:space="preserve">
+    <value>名前の変更後に、Plex、Jellyfin、Kodi 用のポスターを保存します。TMDB API キーが必要です。既存の画像は常に残ります。</value>
+  </data>
+  <data name="SettingsPageSavePostersCard.Header" xml:space="preserve">
+    <value>ポスターを保存</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>動画の横にポスターを保存</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsCard.Description" xml:space="preserve">
+    <value>名前の変更後に、Plex、Jellyfin、Kodi 用の背景を保存します。TMDB API キーが必要です。既存の画像は常に残ります。</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsCard.Header" xml:space="preserve">
+    <value>背景を保存</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>動画の横に背景を保存</value>
   </data>
   <data name="SettingsPageRemoveEmptyFoldersCard.Description" xml:space="preserve">
     <value>移動後に空になったフォルダーを削除します。追加したフォルダー自体は常に残ります。</value>

@@ -42,6 +42,9 @@ public sealed record MatchingOptions
     /// <summary>Gets the maximum number of candidates retained for review or output.</summary>
     public int? MaxCandidates { get; init; }
 
+    /// <summary>Gets the batch that this preview belongs to, for progress and for a limit shared with other calls.</summary>
+    public PreviewBatch? PreviewBatch { get; init; }
+
     /// <summary>Gets preloaded provider data for one explicitly reviewed episode-series selection.</summary>
     public EpisodeSeriesContext? EpisodeSeriesContext { get; init; }
 }

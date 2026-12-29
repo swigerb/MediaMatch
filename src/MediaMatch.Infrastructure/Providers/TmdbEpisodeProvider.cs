@@ -289,6 +289,29 @@ public sealed partial class TmdbEpisodeProvider :
         }
     }
 
+    /// <summary>Gets the plot, air date and rating of one episode.</summary>
+    /// <param name="seriesId">The TMDb identifier of the series.</param>
+    /// <param name="season">The season number.</param>
+    /// <param name="episode">The episode number.</param>
+    /// <param name="ct">A cancellation token.</param>
+    /// <returns>The details, or <c>null</c> without an API key or when TMDb returns nothing.</returns>
+    internal async Task<TmdbEpisodeDetail?> GetEpisodeDetailAsync(
+        int seriesId,
+        int season,
+        int episode,
+        CancellationToken ct = default)
+    {
+        var config = GetConfiguration();
+        if (string.IsNullOrWhiteSpace(config.TmdbApiKey))
+            return null;
+
+        var url = $"{config.TmdbBaseUrl}/tv/{seriesId}/season/{season}/episode/{episode}" +
+            $"?api_key={config.TmdbApiKey}&language={GetLanguage(config)}";
+        return await _http
+            .GetAsync(url, TmdbEpisodeJsonContext.Default.TmdbEpisodeDetail, ct)
+            .ConfigureAwait(false);
+    }
+
     private ApiConfiguration GetConfiguration() => _liveConfiguration?.Current.Api ?? _config;
 
     private string GetLanguage(ApiConfiguration config) =>
@@ -364,6 +387,17 @@ public sealed partial class TmdbEpisodeProvider :
         public List<TmdbEpisode>? Episodes { get; set; }
     }
 
+    internal sealed class TmdbEpisodeDetail
+    {
+        public string? Name { get; set; }
+        public string? Overview { get; set; }
+        [JsonPropertyName("air_date")]
+        public string? AirDate { get; set; }
+        [JsonPropertyName("vote_average")]
+        public double? VoteAverage { get; set; }
+        public int? Runtime { get; set; }
+    }
+
     private sealed class TmdbEpisode
     {
         [JsonPropertyName("episode_number")]
@@ -385,6 +419,7 @@ public sealed partial class TmdbEpisodeProvider :
     [JsonSerializable(typeof(TmdbTvSearchResponse))]
     [JsonSerializable(typeof(TmdbTvDetail))]
     [JsonSerializable(typeof(TmdbSeasonDetail))]
+    [JsonSerializable(typeof(TmdbEpisodeDetail))]
     private partial class TmdbEpisodeJsonContext : JsonSerializerContext;
 
     #endregion

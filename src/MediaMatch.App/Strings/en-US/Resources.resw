@@ -240,6 +240,12 @@
   <data name="ConfigAmbiguous" xml:space="preserve">
     <value>Ambiguous match requires explicit manual selection</value>
   </data>
+  <data name="ConfigAcoustIdCredit" xml:space="preserve">
+    <value>Songs identified by sound with AcoustID, licensed under CC BY-SA 3.0.</value>
+  </data>
+  <data name="ConfigMusicBrainzCredit" xml:space="preserve">
+    <value>Song details from MusicBrainz, available under CC0 1.0 (public domain).</value>
+  </data>
   <data name="ConfigAniDbCredit" xml:space="preserve">
     <value>Metadata supplied by AniDB.</value>
   </data>
@@ -2048,6 +2054,12 @@
   </data>
   <data name="HomeAskPolicy" xml:space="preserve">
     <value>Ask is the default no-clobber policy. Existing row choices were not changed.</value>
+  </data>
+  <data name="HomeSavedFilesWarning" xml:space="preserve">
+    <value>Some NFO files, posters or backgrounds could not be saved. Check your TMDB API key and your connection.</value>
+  </data>
+  <data name="HomeSavingFiles" xml:space="preserve">
+    <value>Saving files beside the videos…</value>
   </data>
   <data name="HomeAuditWarning" xml:space="preserve">
     <value>Could not write the rename audit log. Check folder permissions.</value>
@@ -4493,6 +4505,9 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="PanelProviderDailyLimit" xml:space="preserve">
     <value>{0} daily download limit reached. Try again after it resets.</value>
   </data>
+  <data name="PanelProviderReplyTooLarge" xml:space="preserve">
+    <value>{0} sent more data than expected, so the reply was not used.</value>
+  </data>
   <data name="PanelDownloadsRemaining" xml:space="preserve">
     <value>{0} downloads remaining: {1}.</value>
   </data>
@@ -5303,6 +5318,9 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="ReviewCopied" xml:space="preserve">
     <value>Copied</value>
   </data>
+  <data name="ReviewAdded" xml:space="preserve">
+    <value>Added</value>
+  </data>
   <data name="ReviewHardlinked" xml:space="preserve">
     <value>Hardlinked</value>
   </data>
@@ -5326,6 +5344,9 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="ReviewUndoCopy" xml:space="preserve">
     <value>Deletes the copied files and leaves their originals unchanged.</value>
+  </data>
+  <data name="ReviewUndoAdded" xml:space="preserve">
+    <value>Deletes the added files and leaves the videos unchanged.</value>
   </data>
   <data name="ReviewUndoHardlink" xml:space="preserve">
     <value>Removes only the new hard links. The original files stay in place.</value>
@@ -5792,6 +5813,114 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageProvidersGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Provider settings</value>
   </data>
+  <data name="ConfigHelperToolFpcalcNotFound" xml:space="preserve">
+    <value>Not found. Install Chromaprint (fpcalc) or choose the file.</value>
+  </data>
+  <data name="ConfigMusicToolMissing" xml:space="preserve">
+    <value>This song's tags are incomplete. To identify songs by sound, install fpcalc (Chromaprint) or choose it in Settings.</value>
+  </data>
+  <data name="ConfigMusicUserKeyMissing" xml:space="preserve">
+    <value>This song's tags are incomplete. To identify songs by sound, add your free AcoustID key in Settings.</value>
+  </data>
+  <data name="ConfigMusicApplicationKeyMissing" xml:space="preserve">
+    <value>This song's tags are incomplete, and this version of Media Match can't identify songs by sound.</value>
+  </data>
+  <data name="ConfigMusicKeyRejected" xml:space="preserve">
+    <value>AcoustID refused the request. Check your AcoustID key in Settings.</value>
+  </data>
+  <data name="ConfigMusicUnreadable" xml:space="preserve">
+    <value>The sound of this file couldn't be read.</value>
+  </data>
+  <data name="ConfigMusicNotRecognized" xml:space="preserve">
+    <value>No known song sounds like this file.</value>
+  </data>
+  <data name="ConfigMusicUnavailable" xml:space="preserve">
+    <value>The song couldn't be identified because an online music service didn't answer. Try again later.</value>
+  </data>
+  <data name="SettingsPageMusicGroup.Header" xml:space="preserve">
+    <value>Music</value>
+  </data>
+  <data name="SettingsPageMusicGroup.Description" xml:space="preserve">
+    <value>Songs are named from their tags. With fpcalc and an AcoustID key, songs without complete tags are identified by their sound.</value>
+  </data>
+  <data name="SettingsPageMusicGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Music settings</value>
+  </data>
+  <data name="SettingsPageMusicFpcalcCard.Header" xml:space="preserve">
+    <value>Sound fingerprints (fpcalc)</value>
+  </data>
+  <data name="SettingsPageMusicFpcalcPath.PlaceholderText" xml:space="preserve">
+    <value>Found automatically</value>
+  </data>
+  <data name="SettingsPageMusicFpcalcPath.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Chosen fpcalc location</value>
+  </data>
+  <data name="SettingsPageMusicBrowseFpcalc.Content" xml:space="preserve">
+    <value>Browse…</value>
+  </data>
+  <data name="SettingsPageMusicBrowseFpcalc.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Browse for fpcalc</value>
+  </data>
+  <data name="SettingsPageMusicClearFpcalc.Content" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="SettingsPageMusicClearFpcalc.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Find fpcalc automatically</value>
+  </data>
+  <data name="SettingsPageMusicKeyCard.Header" xml:space="preserve">
+    <value>AcoustID key</value>
+  </data>
+  <data name="SettingsPageMusicKeyCard.Description" xml:space="preserve">
+    <value>Your own free key from acoustid.org. Media Match sends the sound fingerprint and length of a song, never the song itself.</value>
+  </data>
+  <data name="SettingsPageMusicKey.PlaceholderText" xml:space="preserve">
+    <value>Enter your AcoustID key</value>
+  </data>
+  <data name="SettingsPageMusicKey.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Your AcoustID key</value>
+  </data>
+  <data name="SettingsPageMusicSaveKey.Content" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="SettingsPageMusicSaveKey.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Save AcoustID key</value>
+  </data>
+  <data name="SettingsPageMusicClearKey.Content" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="SettingsPageMusicClearKey.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Clear AcoustID key</value>
+  </data>
+  <data name="SettingsPageMusicKeyLink.Content" xml:space="preserve">
+    <value>Get key ↗</value>
+  </data>
+  <data name="SettingsPageMusicKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Open AcoustID key page</value>
+  </data>
+  <data name="SettingsPageMusicFolderCard.Header" xml:space="preserve">
+    <value>Music folder</value>
+  </data>
+  <data name="SettingsPageMusicFolderCard.Description" xml:space="preserve">
+    <value>Used for songs; presets take priority.</value>
+  </data>
+  <data name="SettingsPageMusicFolderPath.PlaceholderText" xml:space="preserve">
+    <value>Keep in original folder</value>
+  </data>
+  <data name="SettingsPageMusicFolderPath.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Music folder path</value>
+  </data>
+  <data name="SettingsPageMusicBrowseFolder.Content" xml:space="preserve">
+    <value>Browse…</value>
+  </data>
+  <data name="SettingsPageMusicBrowseFolder.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Browse for music folder</value>
+  </data>
+  <data name="SettingsPageMusicClearFolder.Content" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="SettingsPageMusicClearFolder.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Clear music folder</value>
+  </data>
   <data name="SettingsPageRefreshLibrariesCard.Description" xml:space="preserve">
     <value>After each rename, every saved server above scans its library once.</value>
   </data>
@@ -5857,6 +5986,51 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageHelperToolsGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Helper tool settings</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesCard.Description" xml:space="preserve">
+    <value>After a rename, save an NFO file with the title, plot and IDs for Kodi and Jellyfin. Existing files always stay.</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesCard.Header" xml:space="preserve">
+    <value>Save NFO files</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Save NFO files beside videos</value>
+  </data>
+  <data name="SettingsPageSavePostersCard.Description" xml:space="preserve">
+    <value>After a rename, save a poster for Plex, Jellyfin and Kodi. Needs your TMDB API key. Existing pictures always stay.</value>
+  </data>
+  <data name="SettingsPageSavePostersCard.Header" xml:space="preserve">
+    <value>Save posters</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Save posters beside videos</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsCard.Description" xml:space="preserve">
+    <value>After a rename, save a background for Plex, Jellyfin and Kodi. Needs your TMDB API key. Existing pictures always stay.</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsCard.Header" xml:space="preserve">
+    <value>Save backgrounds</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Save backgrounds beside videos</value>
   </data>
   <data name="SettingsPageRemoveEmptyFoldersCard.Description" xml:space="preserve">
     <value>After a move, remove folders it left empty. The folders you added always stay.</value>

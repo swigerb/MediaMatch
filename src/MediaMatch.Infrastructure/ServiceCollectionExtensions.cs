@@ -1,4 +1,5 @@
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Actions;
@@ -358,22 +359,19 @@ public static class ServiceCollectionExtensions
 #pragma warning restore CA1416
 
         // Music providers
-        services.AddSingleton<IMusicProvider>(sp =>
-        {
-            var factory = sp.GetRequiredService<IHttpClientFactory>();
-            var httpClient = factory.CreateClient("MusicBrainz");
-            return new MusicBrainzProvider(httpClient, sp.GetRequiredService<ILogger<MusicBrainzProvider>>());
-        });
-        services.AddSingleton<IMusicProvider>(sp =>
-        {
-            var factory = sp.GetRequiredService<IHttpClientFactory>();
-            var httpClient = factory.CreateClient("AcoustID");
-            return new AcoustIdProvider(
-                httpClient,
-                settings.ApiKeys,
-                sp.GetRequiredService<ILogger<AcoustIdProvider>>(),
-                sp.GetRequiredService<ILiveProviderConfiguration>());
-        });
+        services.AddSingleton(sp => new MusicBrainzProvider(
+            ProviderHttpClients.CreateClient(sp, ProviderHttpClientNames.MusicBrainz),
+            sp.GetRequiredService<MetadataCache>(),
+            sp.GetRequiredService<ILogger<MusicBrainzProvider>>()));
+        services.AddSingleton<IMusicProvider>(sp => sp.GetRequiredService<MusicBrainzProvider>());
+        services.AddSingleton(sp => new AcoustIdProvider(
+            ProviderHttpClients.CreateClient(sp, ProviderHttpClientNames.AcoustId),
+            sp.GetRequiredService<MetadataCache>(),
+            settings.ApiKeys,
+            sp.GetRequiredService<ILogger<AcoustIdProvider>>(),
+            sp.GetRequiredService<ILiveProviderConfiguration>()));
+        services.AddSingleton<IMusicProvider>(sp => sp.GetRequiredService<AcoustIdProvider>());
+        services.AddSingleton<IMusicIdentifier, MusicIdentifier>();
 
         // Post-process actions
         services.AddSingleton<IPostProcessAction>(sp =>
@@ -394,7 +392,25 @@ public static class ServiceCollectionExtensions
                 sp.GetRequiredService<ILogger<JellyfinRefreshAction>>(),
                 sp.GetRequiredService<ILiveProviderConfiguration>());
         });
+        services.AddSingleton<IAddedFileWriter, AddedFileWriter>();
         services.AddSingleton<IPostProcessAction, ThumbnailGenerateAction>();
+        services.AddSingleton<IPostProcessAction>(sp =>
+            new NfoSaveAction(
+                sp.GetRequiredService<IArtworkProvider>(),
+                sp.GetServices<IMovieProvider>().OfType<TmdbMovieProvider>().First(),
+                sp.GetServices<IEpisodeProvider>().OfType<TmdbEpisodeProvider>().First(),
+                sp.GetRequiredService<IAddedFileWriter>(),
+                sp.GetRequiredService<ILogger<NfoSaveAction>>()));
+        foreach (var type in new[] { ArtworkType.Poster, ArtworkType.Fanart })
+        {
+            services.AddSingleton<IPostProcessAction>(sp =>
+                new ArtworkSaveAction(
+                    type,
+                    sp.GetRequiredService<IArtworkProvider>(),
+                    ProviderHttpClients.CreateClient(sp, ProviderHttpClientNames.Tmdb),
+                    sp.GetRequiredService<IAddedFileWriter>(),
+                    sp.GetRequiredService<ILogger<ArtworkSaveAction>>()));
+        }
         services.AddSingleton<IMediaServerConnectionTester, MediaServerConnectionTester>();
 
         // Network path detection (Windows P/Invoke)

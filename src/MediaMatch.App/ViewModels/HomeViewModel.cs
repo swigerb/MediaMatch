@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Text.RegularExpressions;
+using System.Threading.Channels;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Application.Detection;
@@ -377,6 +378,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private readonly IBatchOperationService? _batchService;
     private readonly IUndoService? _undoService;
     private readonly IRenameAuditLog? _auditLog;
+    private readonly PostProcessPipeline? _postProcessPipeline;
     private readonly IMediaServerRefresher? _mediaServerRefresher;
     private readonly IMatchingPipeline? _matchingPipeline;
     private readonly IRenamePreviewService? _previewService;
@@ -1417,6 +1419,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// <param name="mediaFileDiscovery">The production media scanner.</param>
     /// <param name="workflowSettings">The production preset and pattern resolver.</param>
     /// <param name="confirmUndoSession">Optional session-revert confirmation used by tests.</param>
+    /// <param name="postProcessPipeline">Saves the files chosen in Settings beside renamed videos.</param>
     /// <param name="matchSuggestionService">Suggests matches with the AI service set up by the user.</param>
     public HomeViewModel(
         IBatchOperationService? batchService,
@@ -1436,6 +1439,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         IRenameAuditLog? auditLog = null,
         IMediaServerRefresher? mediaServerRefresher = null,
         IProviderFailureDiagnostics? failureDiagnostics = null,
+        PostProcessPipeline? postProcessPipeline = null,
         IMatchSuggestionService? matchSuggestionService = null
 #if !MEDIAMATH_TESTS
         , IDialogService? dialogService = null
@@ -1447,6 +1451,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _auditLog = auditLog;
         _mediaServerRefresher = mediaServerRefresher;
         _failureDiagnostics = failureDiagnostics;
+        _postProcessPipeline = postProcessPipeline;
         _matchingPipeline = matchingPipeline;
         _settingsRepository = settingsRepository;
         _matchSuggestionService = matchSuggestionService;
@@ -2070,11 +2075,37 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             ct.ThrowIfCancellationRequested();
             var options = CreatePreviewOptions(input.Datasource, handoff);
             var planItems = new List<FileOrganizationResult>();
-            foreach (var group in filePaths.GroupBy(
-                         path => (Pattern: configuration.Patterns[path], OutputRoot: configuration.RootFor(path))))
+            var groups = filePaths
+                .GroupBy(path => (Pattern: configuration.Patterns[path], OutputRoot: configuration.RootFor(path)))
+                .ToArray();
+            var operationPreview = _previewService as IOptionsRenamePreviewService;
+            // A handoff already has its episodes, so it needs no lookups that could make rows wait.
+            var livePlans = operationPreview is not null && handoff is null
+                ? await PreviewWithLiveRowsAsync(
+                    groups.SelectMany(group => group).ToArray(),
+                    batch => PreviewBatch.PreviewGroupsAsync(
+                        groups,
+                        (group, token) => operationPreview.PreviewPlanAsync(
+                            group.ToList(),
+                            group.Key.Pattern,
+                            group.Key.OutputRoot,
+                            input.Action,
+                            options with { PreviewBatch = batch },
+                            token),
+                        ct),
+                    configuration,
+                    operation,
+                    input)
+                : null;
+            for (var index = 0; index < groups.Length; index++)
             {
+                var group = groups[index];
                 FileOrganizationPlan groupPlan;
-                if (_previewService is IOptionsRenamePreviewService operationPreview)
+                if (livePlans is not null)
+                {
+                    groupPlan = livePlans[index];
+                }
+                else if (operationPreview is not null)
                 {
                     groupPlan = await operationPreview.PreviewPlanAsync(
                         group.ToList(),
@@ -2221,6 +2252,74 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             _notificationService?.ShowError(StatusMessage);
         }
         return null;
+    }
+
+    /// <summary>
+    /// Shows each file's match as soon as it is ready. The rows can't be checked or applied until the
+    /// caller installs the review, after the conflict checks of the whole batch. Every update runs here,
+    /// on the caller's UI context, so a row can't outlive the operation that owns it.
+    /// </summary>
+    private async Task<IReadOnlyList<FileOrganizationPlan>> PreviewWithLiveRowsAsync(
+        IReadOnlyList<string> orderedPaths,
+        Func<PreviewBatch, Task<IReadOnlyList<FileOrganizationPlan>>> startPreview,
+        PreviewConfiguration configuration,
+        Operation operation,
+        PreviewInput input)
+    {
+        var arrivals = Channel.CreateUnbounded<FileOrganizationResult>();
+        var preview = startPreview(new PreviewBatch(new ChannelProgress(arrivals.Writer)));
+        _ = preview.ContinueWith(
+            _ => arrivals.Writer.TryComplete(),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var order = new Dictionary<string, int>(comparer);
+        foreach (var path in orderedPaths)
+            order.TryAdd(path, order.Count);
+
+        while (!preview.IsCompleted && await arrivals.Reader.WaitToReadAsync())
+        {
+            ShowArrivals();
+            // Pages with many quick matches stay responsive when rows arrive in groups.
+            await Task.WhenAny(preview, Task.Delay(LiveRowInterval));
+        }
+
+        ShowArrivals();
+        return await preview;
+
+        void ShowArrivals()
+        {
+            using var transition = new Transition(this);
+            while (arrivals.Reader.TryRead(out var arrived))
+            {
+                // A companion gets its row from its video, once the plan is complete.
+                if (!operation.IsCurrent || !input.Matches(this) ||
+                    !order.TryGetValue(arrived.OriginalPath, out var position) ||
+                    MatchedFiles.Any(row => comparer.Equals(row.FilePath, arrived.OriginalPath)) ||
+                    CompanionFileMatcher.FindOwningPrimary(arrived.OriginalPath, orderedPaths) is { } owner &&
+                    !comparer.Equals(owner, arrived.OriginalPath))
+                {
+                    continue;
+                }
+
+                var index = MatchedFiles.Count;
+                while (index > 0 && order.GetValueOrDefault(MatchedFiles[index - 1].FilePath) > position)
+                    index--;
+                MatchedFiles.Insert(index, FileItemViewModel.FromPreview(
+                    configuration.ResolveDestination(arrived),
+                    OriginalFiles.FirstOrDefault(file => comparer.Equals(file.FilePath, arrived.OriginalPath)),
+                    action: input.Action));
+            }
+        }
+    }
+
+    private static readonly TimeSpan LiveRowInterval = TimeSpan.FromMilliseconds(100);
+
+    private sealed class ChannelProgress(ChannelWriter<FileOrganizationResult> writer)
+        : IProgress<FileOrganizationResult>
+    {
+        public void Report(FileOrganizationResult value) => writer.TryWrite(value);
     }
 
     private static MatchingOptions CreatePreviewOptions(
@@ -3642,7 +3741,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             if (initialSelection is not null)
                 desired.IsSelected = initialSelection.Contains(desired.FilePath) &&
                     (desired.UnitId == Guid.Empty ||
-                     !MatchedFiles.Any(row => row.UnitId == desired.UnitId && !row.IsSelected));
+                     !MatchedFiles.Any(row => row.UnitId == desired.UnitId && row != desired && !row.IsSelected));
             if (index < MatchedFiles.Count &&
                 ReferenceEquals(MatchedFiles[index], desired))
             {
@@ -4526,6 +4625,11 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 }
             }
 
+            // The rename must be in History first, so that the added files join its entry.
+            var descriptionsSaved = !canTrustCompletedItems ||
+                job.Status != BatchStatus.Completed ||
+                await SaveDescriptiveFilesAsync(approvedPlan, successfulResults, operation.Token);
+
             foreach (var result in job.Files)
             {
                 var previewItem = MatchedFiles.FirstOrDefault(file =>
@@ -4635,6 +4739,13 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 _notificationService?.ShowInfo(StatusMessage);
             else if (job.Status == BatchStatus.Failed)
                 _notificationService?.ShowError(UiText.Get("HomeBatchNotApplied"));
+
+            if (!descriptionsSaved)
+            {
+                var warning = UiText.Get("HomeSavedFilesWarning");
+                StatusMessage += " " + warning;
+                _notificationService?.ShowWarning(warning);
+            }
         }
         catch (Exception ex)
         {
@@ -4685,6 +4796,52 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             }
 
             StatusMessage = testPlan ? UiText.Get("HomeTestNotStarted") : UiText.Get("HomeApplyNotStarted");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Saves the NFO files, posters and backgrounds chosen in Settings. A problem here never turns
+    /// a finished rename into a failed one.
+    /// </summary>
+    /// <returns>Whether everything that was chosen went well.</returns>
+    private async Task<bool> SaveDescriptiveFilesAsync(
+        FileOrganizationPlan plan,
+        IReadOnlyList<BatchFileItem> renamed,
+        CancellationToken ct)
+    {
+        if (_postProcessPipeline is null || _settingsRepository is null || renamed.Count == 0)
+            return true;
+
+        try
+        {
+            var actions = (await _settingsRepository.LoadAsync(ct)).SavedFiles.GetActionNames();
+            if (actions.Count == 0)
+                return true;
+
+            StatusMessage = UiText.Get("HomeSavingFiles");
+            var succeeded = true;
+            foreach (var file in renamed)
+            {
+                var item = plan.Items.FirstOrDefault(item =>
+                    PathsReferToSameLocation(item.OriginalPath, file.FilePath));
+                if (item is null)
+                    continue;
+
+                var outcomes = await _postProcessPipeline.ExecuteAsync(
+                    item with { NewPath = file.NewPath }, actions, ct);
+                succeeded &= outcomes.All(outcome => outcome.Success);
+            }
+
+            return succeeded;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not save files beside the renamed videos");
             return false;
         }
     }

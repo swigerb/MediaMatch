@@ -42,9 +42,14 @@ public partial class App : Microsoft.UI.Xaml.Application
     public App()
     {
         UnhandledException += OnUnhandledException;
+#if DEBUG
         DebugSettings.IsBindingTracingEnabled = true;
         DebugSettings.BindingFailed += (_, args) =>
             Log.Warning("XAML binding failed: {BindingMessage}", SensitiveDataRedactor.RedactText(args.Message));
+#else
+        // Tracing is on unless it is turned off.
+        DebugSettings.IsBindingTracingEnabled = false;
+#endif
         Log.Information("Startup phase {StartupPhase}", "XAML resources");
         InitializeComponent();
         Log.Information("Startup phase {StartupPhase}", "Service composition");

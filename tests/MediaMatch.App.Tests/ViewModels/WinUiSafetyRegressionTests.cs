@@ -1634,7 +1634,7 @@ public sealed class WinUiSafetyRegressionTests
             .And.NotContain("SaveSettingsCommand");
         document.Descendants()
             .Where(element => element.Name.LocalName == "PasswordBox")
-            .Should().HaveCount(9)
+            .Should().HaveCount(10)
             .And.OnlyContain(box =>
                 (string?)box.Attribute("PasswordRevealMode") == "Peek");
         document.Descendants()
@@ -1644,7 +1644,7 @@ public sealed class WinUiSafetyRegressionTests
                     .StartsWith(
                         "SettingsSave",
                         StringComparison.Ordinal) == true)
-            .Should().HaveCount(7);
+            .Should().HaveCount(8);
 
         xaml.IndexOf(
                 "SettingsNamingStyleCard",

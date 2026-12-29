@@ -232,6 +232,7 @@ public sealed class TieredMetadataResolver
         CancellationToken ct) =>
         await ResolveSidecarAsync(query, filePath, null, ct).ConfigureAwait(false);
 
+    // A sidecar match is used as it is. Looking its IDs up online would break offline matching.
     private async Task<MetadataResolutionResult> ResolveSidecarAsync(
         MediaSearchQuery query,
         string filePath,
@@ -277,14 +278,10 @@ public sealed class TieredMetadataResolver
                         Ids: ids,
                         IdConflicts: conflicts,
                         ProviderSource: GetProviderId(local));
-                    var crossResolved = providerPin is null
-                        ? await LookupAsync(query, localCandidate, ct)
-                            .ConfigureAwait(false)
-                        : localCandidate;
                     return Success(
                         MetadataResolutionTier.Sidecar,
-                        crossResolved.ProviderSource ?? GetProviderId(local),
-                        [crossResolved]);
+                        GetProviderId(local),
+                        [localCandidate]);
                 }
 
                 var episode = await local.SearchEpisodeByFileAsync(filePath, ct)
@@ -316,14 +313,10 @@ public sealed class TieredMetadataResolver
                     EndEpisode: episode.EndEpisode,
                     IdConflicts: firstMerge.Conflicts,
                     ProviderSource: GetProviderId(local));
-                var resolvedEpisode = providerPin is null
-                    ? await LookupAsync(query, episodeCandidate, ct)
-                        .ConfigureAwait(false)
-                    : episodeCandidate;
                 return Success(
                     MetadataResolutionTier.Sidecar,
-                    resolvedEpisode.ProviderSource ?? GetProviderId(local),
-                    [resolvedEpisode]);
+                    GetProviderId(local),
+                    [episodeCandidate]);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -337,59 +330,6 @@ public sealed class TieredMetadataResolver
         return Failure(
             MetadataResolutionStatus.NoMatch,
             MetadataResolutionTier.Sidecar);
-    }
-
-    private async Task<MediaCandidate> LookupAsync(
-        MediaSearchQuery query,
-        MediaCandidate localCandidate,
-        CancellationToken ct)
-    {
-        foreach (var idType in Enum.GetValues<ExternalIdType>())
-        {
-            var externalId = localCandidate.ExternalIds.Get(idType);
-            if (externalId is null)
-                continue;
-
-            foreach (var provider in _registry.GetProviders(query.Kind)
-                         .Where(candidate => candidate.IsConfigured)
-                         .Where(candidate =>
-                             candidate.AuthMode is not ProviderAuthMode.LocalIndex))
-            {
-                try
-                {
-                    var resolved = await provider
-                        .LookupByExternalIdAsync(idType, externalId, ct)
-                        .ConfigureAwait(false);
-                    if (resolved is null)
-                        continue;
-
-                    var merge = localCandidate.ExternalIds.Merge(resolved.ExternalIds);
-                    return resolved with
-                    {
-                        ConfidenceScore = 0.95f,
-                        Ids = merge.Ids,
-                        Season = localCandidate.Season,
-                        EpisodeNumber = localCandidate.EpisodeNumber,
-                        EpisodeTitle = localCandidate.EpisodeTitle,
-                        EndEpisode = localCandidate.EndEpisode,
-                        IdConflicts = (localCandidate.IdConflicts ?? [])
-                            .Concat(resolved.IdConflicts ?? [])
-                            .Concat(merge.Conflicts)
-                            .Distinct()
-                            .ToList()
-                    };
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    _logger.LogDebug(
-                        ex,
-                        "Sidecar external-ID enrichment failed for {Provider}",
-                        provider.Id);
-                }
-            }
-        }
-
-        return localCandidate;
     }
 
     private async Task<MetadataResolutionResult> ResolveProvidersAsync(

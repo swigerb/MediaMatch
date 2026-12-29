@@ -31,17 +31,22 @@ public sealed class ProductionWorkflowSettings : IRenameRequestPlanner
             var primary = CompanionFileMatcher.FindOwningPrimary(file, files) ?? file;
             var type = options.MediaType ?? _detector.DetectMediaType(primary);
             var movie = type == MediaType.Movie;
-            var format = movie ? options.MovieFormat : options.EpisodeFormat;
+            var music = type == MediaType.Music;
+            var format = movie ? options.MovieFormat : music ? null : options.EpisodeFormat;
             var pattern = SelectRenamePattern(
                 settings, primary,
                 !string.IsNullOrWhiteSpace(options.Pattern) ? options.Pattern :
                 !string.IsNullOrWhiteSpace(format) ? format : null,
                 options.Preset, type);
-            var root = options.OutputRoot ?? (movie ? options.MovieOutputRoot : options.EpisodeOutputRoot);
+            var root = options.OutputRoot ?? (movie ? options.MovieOutputRoot : music ? null : options.EpisodeOutputRoot);
             if (string.IsNullOrWhiteSpace(root))
                 root = options.Preset?.OutputFolder;
             if (string.IsNullOrWhiteSpace(root) && options.Preset?.InPlace != true)
-                root = movie ? settings.OutputFolders.MoviesRoot : settings.OutputFolders.SeriesRoot;
+            {
+                root = movie ? settings.OutputFolders.MoviesRoot
+                    : music ? settings.OutputFolders.MusicRoot
+                    : settings.OutputFolders.SeriesRoot;
+            }
 
             var inPlace = string.IsNullOrWhiteSpace(root);
             try

@@ -162,6 +162,7 @@ public sealed partial class OpenSubtitlesProvider :
 
             var stream = await _http.GetStreamAsync(
                 response.Link,
+                HttpResponseLimits.Subtitle,
                 ct,
                 throwOnRateLimit: true).ConfigureAwait(false);
             if (stream is not null)
@@ -181,7 +182,7 @@ public sealed partial class OpenSubtitlesProvider :
         }
         catch (HttpRequestException ex)
         {
-            RecordRequestFailure(ex.StatusCode);
+            RecordHttpFailure(ex);
             throw;
         }
         catch (JsonException ex)
@@ -242,7 +243,7 @@ public sealed partial class OpenSubtitlesProvider :
         }
         catch (HttpRequestException ex)
         {
-            RecordRequestFailure(ex.StatusCode);
+            RecordHttpFailure(ex);
             _logger.LogWarning(
                 "OpenSubtitles search failed for {Url}: {Error}",
                 SensitiveDataRedactor.RedactUrl(url),
@@ -267,6 +268,14 @@ public sealed partial class OpenSubtitlesProvider :
                 SensitiveDataRedactor.RedactUrl(url));
             return [];
         }
+    }
+
+    private void RecordHttpFailure(HttpRequestException exception)
+    {
+        if (HttpResponseLimits.IsExceeded(exception))
+            _failureDiagnostics?.Record(new ProviderFailure(Name, ProviderFailureKind.ReplyTooLarge));
+        else
+            RecordRequestFailure(exception.StatusCode);
     }
 
     private void RecordRequestFailure(HttpStatusCode? statusCode)

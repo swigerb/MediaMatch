@@ -68,6 +68,89 @@ public sealed class MediaInfoServiceTests
     }
 
     [Fact]
+    public async Task PreviewAsync_UnchangedFile_ReadsDetailsOnce()
+    {
+        using var file = new VideoFile("Barry.mkv");
+        SetupDetails();
+        var pipeline = new Mock<IMatchingPipeline>();
+        pipeline
+            .Setup(service => service.ProcessAsync(file.Path, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MatchResult(MediaType.Movie, 0.95f, "Fixture", Movie: new Movie("Barry", 2018)));
+        var preview = new RenamePreviewService(
+            pipeline.Object, new ScribanExpressionEngine(), mediaInfoService: _service);
+
+        var first = await preview.PreviewAsync([file.Path], "{n} {resolution}");
+        var second = await preview.PreviewAsync([file.Path], "{n} {resolution}");
+
+        first.Single().NewPath.Should().Contain("1080p");
+        second.Single().NewPath.Should().Be(first.Single().NewPath);
+        VerifyRuns(1);
+    }
+
+    [Fact]
+    public async Task GetMediaInfoAsync_SizeOrTimeOrToolChanged_ReadsAgain()
+    {
+        using var file = new VideoFile("video.mkv");
+        SetupDetails();
+        await _service.GetMediaInfoAsync(file.Path);
+
+        var time = File.GetLastWriteTimeUtc(file.Path);
+        File.WriteAllText(file.Path, "longer");
+        File.SetLastWriteTimeUtc(file.Path, time);
+        await _service.GetMediaInfoAsync(file.Path);
+        VerifyRuns(2);
+
+        File.SetLastWriteTimeUtc(file.Path, time.AddMinutes(1));
+        await _service.GetMediaInfoAsync(file.Path);
+        VerifyRuns(3);
+
+        _tools.Setup(tools => tools.Find(HelperTool.Ffprobe)).Returns("/other/ffprobe");
+        await _service.GetMediaInfoAsync(file.Path);
+        VerifyRuns(4);
+
+        await _service.GetMediaInfoAsync(file.Path);
+        VerifyRuns(4);
+    }
+
+    [Fact]
+    public async Task GetMediaInfoAsync_AfterAFailure_TriesAgain()
+    {
+        using var file = new VideoFile("video.mkv");
+        SetupRun(new HelperToolResult(HelperToolOutcome.TimedOut));
+        (await _service.GetMediaInfoAsync(file.Path)).Should().BeNull();
+
+        SetupDetails();
+        (await _service.GetMediaInfoAsync(file.Path)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task GetMediaInfoAsync_ManyFilesAtOnce_KeepsEachFilesDetails()
+    {
+        using var folder = new VideoFile("0.mkv");
+        var paths = Enumerable.Range(0, 200)
+            .Select(index => Path.Combine(Path.GetDirectoryName(folder.Path)!, $"{index}.mkv"))
+            .ToArray();
+        foreach (var path in paths)
+            File.WriteAllText(path, "");
+        _tools.Setup(tools => tools.Find(HelperTool.Ffprobe)).Returns(Ffprobe);
+        _runner
+            .Setup(runner => runner.RunAsync(It.IsAny<HelperToolRequest>(), It.IsAny<CancellationToken>()))
+            .Returns<HelperToolRequest, CancellationToken>(async (request, _) =>
+            {
+                await Task.Yield();
+                var name = Path.GetFileNameWithoutExtension(request.Arguments[^1]);
+                return new HelperToolResult(
+                    HelperToolOutcome.Exited, 0, $$"""{"format":{"nb_streams":{{name}} } }""");
+            });
+
+        await Parallel.ForEachAsync(paths.Concat(paths), async (path, ct) =>
+        {
+            var details = await _service.GetMediaInfoAsync(path, ct);
+            details!.General["NbStreams"].Should().Be(Path.GetFileNameWithoutExtension(path));
+        });
+    }
+
+    [Fact]
     public async Task PreviewAsync_FfprobeTimesOut_StillMatchesTheFile()
     {
         using var file = new VideoFile("Barry.mkv");
@@ -87,6 +170,15 @@ public sealed class MediaInfoServiceTests
         result.Warnings.Should().Contain(warning => warning.Contains("resolution"));
         _runner.VerifyAll();
     }
+
+    private void SetupDetails() => SetupRun(new HelperToolResult(
+        HelperToolOutcome.Exited,
+        0,
+        """{"streams":[{"codec_type":"video","codec_name":"hevc","width":1920,"height":1080}]}"""));
+
+    private void VerifyRuns(int count) => _runner.Verify(
+        runner => runner.RunAsync(It.IsAny<HelperToolRequest>(), It.IsAny<CancellationToken>()),
+        Times.Exactly(count));
 
     private void SetupRun(HelperToolResult result, Action<HelperToolRequest>? observe = null)
     {

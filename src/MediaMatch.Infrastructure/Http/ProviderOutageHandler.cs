@@ -41,6 +41,12 @@ internal sealed class ProviderOutageHandler(
             attempt.Failed(timedOut: true);
             throw;
         }
+        catch (HttpRequestException ex) when (HttpResponseLimits.IsExceeded(ex))
+        {
+            // An answer that is too large still proves that the provider works.
+            attempt.Answered();
+            throw;
+        }
         catch (HttpRequestException)
         {
             attempt.Failed();

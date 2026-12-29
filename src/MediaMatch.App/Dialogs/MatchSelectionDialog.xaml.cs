@@ -224,6 +224,12 @@ public sealed partial class MatchSelectionDialog : ContentDialog
 
     public static ImageSource? CreateImageSource(string? artworkUrl) =>
         ThumbnailUriPolicy.TryCreateHttpUri(artworkUrl, out var artworkUri)
-            ? new BitmapImage(artworkUri!)
+            ? new BitmapImage
+            {
+                // A 2:3 poster this high fills the 60 x 80 frame.
+                DecodePixelType = DecodePixelType.Logical,
+                DecodePixelHeight = 90,
+                UriSource = artworkUri
+            }
             : null;
 }

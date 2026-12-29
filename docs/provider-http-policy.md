@@ -9,6 +9,33 @@ An operation has one shared budget:
 - `Retry-After` supports delta-seconds and HTTP-date values. Each delay is clamped to the lesser of 30 seconds and the remaining operation budget.
 - Caller cancellation is linked to the operation deadline and applies immediately while waiting to throttle, backing off, sending, or reading the response.
 
+## Several files at once
+
+A preview matches up to four files at the same time. `PreviewBatch` owns that limit, also when files with different naming patterns or destinations need separate preview calls.
+
+- Each file sends one request at a time, so at most four requests of a preview wait for or use a provider.
+- Rate limits belong to the provider and are shared by all files. TVmaze, Wikidata, AniList, Jikan and AniDB keep their own limits, so matching with them takes about as long as one file at a time. TMDb is limited to 35 requests per second, below its limit of about 40.
+- Time in a provider's queue counts toward the operation deadline. The deadline for the providers with tight limits includes extra time for it.
+- Files that need the same answer share one request through `MetadataCache`.
+- Cancelling stops files that have not started. Results keep the order of the files.
+
+## Size limits
+
+`HttpResponseLimits` sets how much of a reply is read, by the kind of content:
+
+| Content | Limit |
+|---|---|
+| Metadata (JSON and XML), including AI and music services | 32 MB |
+| One subtitle file | 10 MB |
+| One poster or background | 25 MB |
+| IMDb data file, compressed (about 200 MB today) | 1 GB |
+| IMDb data file, decompressed (about 1 GB today) | 5 GB, and 1 MB for one title |
+
+- A reply that states a larger length is refused before its body is read. Any other reply is read only up to the limit.
+- An oversized reply is not retried and does not count towards pausing the provider. It is logged and reported by name, and matching continues with the next provider.
+- `GetStreamAsync` has no default limit, so each kind of download has to choose one.
+- The app shows posters through the platform's own image control, which loads them itself. They don't pass through these clients.
+
 ## Providers that are down
 
 `ProviderOutageTracker` is shared by every provider client, so files matched one after another or at the same time use the same state. It tracks each provider host separately.
@@ -32,5 +59,7 @@ OpenAI, Azure OpenAI and Ollama don't use `MediaMatchHttpClient`. They are asked
 ## Configuration
 
 General API providers use `ApiConfiguration`; AniDB and its mapping download use `AniDbConfiguration`. AniDB's configured per-request interval is applied before every retry attempt in addition to the shared HTTP retry policy. Unconfigured providers return without making a request. Provider methods retain their fallback behavior: a failed metadata lookup is isolated and does not authorize a rename.
+
+AcoustID lookups are limited to three a second and MusicBrainz lookups to one every 1.1 seconds. Only songs without a title, artist and album tag are looked up, and both answers are cached. The AcoustID keys are sent as headers, so they don't appear in logged addresses.
 
 Tests use `FakeTimeProvider` and mocked `HttpMessageHandler` instances. Persistent 429, deadline expiry, caller cancellation, Retry-After date handling, mapping/XML access, and binary downloads do not sleep or use live network services.
