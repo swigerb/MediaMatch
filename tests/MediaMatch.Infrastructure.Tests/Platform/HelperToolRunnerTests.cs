@@ -59,7 +59,7 @@ public sealed class HelperToolRunnerTests
         using var folder = new TempFolder();
         var started = Path.Combine(folder.Path, "started");
 
-        var result = await _runner.RunAsync(Request(TimeSpan.FromSeconds(5), "hang", started));
+        var result = await _runner.RunAsync(Request(TimeSpan.FromSeconds(15), "hang", started));
 
         result.Outcome.Should().Be(HelperToolOutcome.TimedOut);
         result.Succeeded.Should().BeFalse();

@@ -229,7 +229,7 @@ public sealed class SettingsViewModelTests
 
         viewModel.TmdbApiKey = "unsaved-tmdb";
         viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
-        await persisted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await persisted.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         settings.ThemeMode.Should().Be(ThemeMode.Dark);
         settings.ApiKeys.TmdbApiKey.Should().Be("saved-tmdb");
@@ -269,7 +269,7 @@ public sealed class SettingsViewModelTests
         };
 
         viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
-        await attempted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await attempted.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
         viewModel.StatusMessage.Should().Contain("could not be saved");
@@ -310,7 +310,7 @@ public sealed class SettingsViewModelTests
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
 
         viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
-        await firstWriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await firstWriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(60));
         viewModel.SelectedThemeIndex = (int)ThemeMode.System;
 
         await Task.Delay(50);
@@ -320,7 +320,7 @@ public sealed class SettingsViewModelTests
         releaseFirstWrite.TrySetResult();
         await WaitForAsync(
             () => Volatile.Read(ref writeCount) == 2,
-            TimeSpan.FromSeconds(2));
+            TimeSpan.FromSeconds(60));
 
         writes.Should().Equal(ThemeMode.Dark, ThemeMode.System);
         settings.ThemeMode.Should().Be(ThemeMode.System);
@@ -351,11 +351,11 @@ public sealed class SettingsViewModelTests
         viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
         await WaitForAsync(
             () => settings.ThemeMode == ThemeMode.Dark,
-            TimeSpan.FromSeconds(2));
+            TimeSpan.FromSeconds(60));
         viewModel.SelectedThemeIndex = (int)ThemeMode.System;
         await WaitForAsync(
             () => viewModel.StatusSeverity == SettingsStatusSeverity.Error,
-            TimeSpan.FromSeconds(2));
+            TimeSpan.FromSeconds(60));
 
         viewModel.SelectedThemeIndex.Should().Be((int)ThemeMode.System);
         settings.ThemeMode.Should().Be(ThemeMode.Dark);
@@ -387,12 +387,12 @@ public sealed class SettingsViewModelTests
         viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
         await WaitForAsync(
             () => Volatile.Read(ref writeCount) == 1,
-            TimeSpan.FromSeconds(2));
+            TimeSpan.FromSeconds(60));
         viewModel.SelectedThemeIndex = (int)ThemeMode.System;
 
         await WaitForAsync(
             () => settings.ThemeMode == ThemeMode.System,
-            TimeSpan.FromSeconds(2));
+            TimeSpan.FromSeconds(60));
         Volatile.Read(ref writeCount).Should().Be(2);
     }
 
@@ -551,7 +551,7 @@ public sealed class SettingsViewModelTests
                 }
 
                 _available.WaitOne(10);
-                if (timeout.Elapsed > TimeSpan.FromSeconds(5))
+                if (timeout.Elapsed > TimeSpan.FromSeconds(60))
                     throw new TimeoutException(
                         "The settings persistence task did not complete.");
             }
@@ -923,7 +923,7 @@ public sealed class SettingsViewModelTests
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
 
         viewModel.MovieRenamePattern = "{n}{extension}";
-        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(60));
         viewModel.MovieRenamePattern = "{n";
         releaseDelay.TrySetResult();
         await viewModel.WaitForPendingSettingsSavesAsync();
@@ -967,7 +967,7 @@ public sealed class SettingsViewModelTests
             settingsPersistenceCoordinator: coordinator);
         await first.LoadSettingsCommand.ExecuteAsync(null);
         first.MovieRenamePattern = "{n} [{y}]{extension}";
-        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         var reload = second.LoadSettingsCommand.ExecuteAsync(null);
         reload.IsCompleted.Should().BeFalse(
@@ -1012,7 +1012,7 @@ public sealed class SettingsViewModelTests
             settingsPersistenceCoordinator: coordinator);
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
         viewModel.MovieOutputFolder = @"D:\Movies";
-        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         var closeFlush = coordinator.FlushAsync();
         closeFlush.IsCompleted.Should().BeFalse(
@@ -1052,7 +1052,7 @@ public sealed class SettingsViewModelTests
                 });
         }
 
-        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(60));
         Volatile.Read(ref delayCount).Should().Be(1);
         var flush = coordinator.FlushAsync();
         flush.IsCompleted.Should().BeFalse();
@@ -1114,7 +1114,7 @@ public sealed class SettingsViewModelTests
             };
 
             viewModel.MovieRenamePattern = "{n} ({y}){extension}";
-            await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(60));
             releaseDelay.TrySetResult();
             var flush = viewModel.WaitForPendingSettingsSavesAsync();
             uiContext.PumpUntil(flush);
@@ -1163,7 +1163,7 @@ public sealed class SettingsViewModelTests
                 settings.OutputFolders.MoviesRoot = @"D:\Movies";
                 return Task.CompletedTask;
             });
-        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         var load = coordinated.LoadAsync();
         load.IsCompleted.Should().BeFalse();

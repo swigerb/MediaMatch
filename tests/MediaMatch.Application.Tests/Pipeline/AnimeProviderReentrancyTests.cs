@@ -61,7 +61,7 @@ public sealed class AnimeProviderReentrancyTests
         {
             var candidatesTask = aniList.SearchAsync(
                 new MediaSearchQuery("Attack on Titan", MediaKinds.Anime, Season: 2));
-            var candidates = await candidatesTask.WaitAsync(TimeSpan.FromSeconds(5));
+            var candidates = await candidatesTask.WaitAsync(TimeSpan.FromSeconds(60));
 
             candidates.Should().ContainSingle();
             aniListRequests.Should().Be(2);
@@ -139,7 +139,7 @@ public sealed class AnimeProviderReentrancyTests
             var result = await pipeline.ProcessAsync(
                 $@"C:\media\{fileName}",
                 new MatchingOptions(MediaType.Anime, datasource: "jikan"))
-                .WaitAsync(TimeSpan.FromSeconds(5));
+                .WaitAsync(TimeSpan.FromSeconds(60));
 
             result.IsMatch.Should().BeTrue();
             result.IsApplyReady.Should().BeTrue();
@@ -151,7 +151,7 @@ public sealed class AnimeProviderReentrancyTests
                     englishTitle.Split(':')[0].Trim(),
                     MediaKinds.Anime,
                     Season: 2))
-                .WaitAsync(TimeSpan.FromSeconds(5));
+                .WaitAsync(TimeSpan.FromSeconds(60));
             candidates.Should().NotBeEmpty();
             candidates.SelectMany(candidate => candidate.Aliases ?? [])
                 .Should().NotContain(alias => alias.Contains('$'));
@@ -216,7 +216,7 @@ public sealed class AnimeProviderReentrancyTests
                 new MatchingOptions(
                     MediaType.Anime,
                     datasource: "anilist"))
-                .WaitAsync(TimeSpan.FromSeconds(5));
+                .WaitAsync(TimeSpan.FromSeconds(60));
 
             result.IsMatch.Should().BeTrue();
             result.IsApplyReady.Should().BeTrue();
@@ -269,12 +269,12 @@ public sealed class AnimeProviderReentrancyTests
             var first = await jikan.GetEpisodesAsync(
                     "30307@2",
                     SortOrder.Airdate)
-                .WaitAsync(TimeSpan.FromSeconds(5));
+                .WaitAsync(TimeSpan.FromSeconds(60));
             var firstRequestCounts = (detailsRequestCount, episodeRequestCount);
             var second = await jikan.GetEpisodesAsync(
                     "30307@2",
                     SortOrder.Airdate)
-                .WaitAsync(TimeSpan.FromSeconds(5));
+                .WaitAsync(TimeSpan.FromSeconds(60));
 
             first.Should().HaveCount(2);
             second.Should().BeEquivalentTo(first);

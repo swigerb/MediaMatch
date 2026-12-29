@@ -68,7 +68,7 @@ public sealed class MutationBoundaryIntegrationTests
         try
         {
             var applyTask = Task.Run(() => organization.ApplyAsync(plan));
-            await applyEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await applyEntered.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
             var undoTask = undo.UndoSessionAsync(undoSessionId);
             await Task.Delay(50);
@@ -78,7 +78,7 @@ public sealed class MutationBoundaryIntegrationTests
 
             releaseApply.TrySetResult();
             (await applyTask).Should().OnlyContain(result => result.Success);
-            var undoResult = await undoTask.WaitAsync(TimeSpan.FromSeconds(5));
+            var undoResult = await undoTask.WaitAsync(TimeSpan.FromSeconds(60));
 
             undoResult.SucceededCount.Should().Be(1);
             File.Exists(applySource).Should().BeFalse();

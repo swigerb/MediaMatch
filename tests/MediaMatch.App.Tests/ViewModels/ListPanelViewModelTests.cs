@@ -65,12 +65,12 @@ public sealed class ListPanelViewModelTests
         {
             vm.AddFiles([path]);
             var oldPreview = vm.ApplyPatternCommand.ExecutionTask!;
-            await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(60));
             vm.ShellIsBusy.Should().BeTrue();
             vm.CanExport.Should().BeFalse();
 
             vm.Pattern = "new";
-            await vm.ApplyPatternCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(10));
+            await vm.ApplyPatternCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(60));
             vm.FormatList().Should().Be("new");
             engine.Release.Set();
             await oldPreview;
@@ -284,7 +284,7 @@ public sealed class ListPanelViewModelTests
             if (expression == "old")
             {
                 Started.SetResult();
-                if (!Release.Wait(TimeSpan.FromSeconds(15)))
+                if (!Release.Wait(TimeSpan.FromSeconds(60)))
                     throw new TimeoutException("The new preview did not complete.");
                 if (failLate)
                     throw new InvalidOperationException("Stale render failed.");

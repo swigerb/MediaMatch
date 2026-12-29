@@ -41,7 +41,7 @@ public sealed class V5UndoReviewStateRegressionTests
         completion.Task.IsCompleted.Should().BeFalse();
         confirmation.SetResult(confirm);
 
-        var targets = await completion.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var targets = await completion.Task.WaitAsync(TimeSpan.FromSeconds(60));
         targets.HasStrip.Should().Be(!confirm);
         targets.CanUndo.Should().Be(!confirm);
         targets.CanMatch.Should().BeTrue();

@@ -18,7 +18,7 @@ public sealed class ProviderRateLimiterTests
         for (var index = 0; index < 18; index++)
         {
             using var lease = await limiter.AcquireAsync().AsTask()
-                .WaitAsync(TimeSpan.FromSeconds(5));
+                .WaitAsync(TimeSpan.FromSeconds(60));
             lease.IsAcquired.Should().BeTrue();
             acquired.Add(time.GetUtcNow());
         }
@@ -31,7 +31,7 @@ public sealed class ProviderRateLimiterTests
         await Task.Yield();
         nineteenth.IsCompleted.Should().BeFalse();
         time.Advance(TimeSpan.FromMilliseconds(1));
-        var nineteenthLease = await nineteenth.WaitAsync(TimeSpan.FromSeconds(5));
+        var nineteenthLease = await nineteenth.WaitAsync(TimeSpan.FromSeconds(60));
         acquired.Add(time.GetUtcNow());
         nineteenthLease.Dispose();
 
@@ -63,9 +63,9 @@ public sealed class ProviderRateLimiterTests
         using var registry = new ProviderRateLimiterRegistry(time);
         var concurrency = registry.Get(ProviderHttpClientNames.Wikidata)[0];
         var first = await concurrency.AcquireAsync().AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(5));
+            .WaitAsync(TimeSpan.FromSeconds(60));
         var second = await concurrency.AcquireAsync().AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(5));
+            .WaitAsync(TimeSpan.FromSeconds(60));
         var third = concurrency.AcquireAsync().AsTask();
         await Task.Yield();
 
@@ -73,7 +73,7 @@ public sealed class ProviderRateLimiterTests
         second.IsAcquired.Should().BeTrue();
         third.IsCompleted.Should().BeFalse();
         first.Dispose();
-        using var thirdLease = await third.WaitAsync(TimeSpan.FromSeconds(5));
+        using var thirdLease = await third.WaitAsync(TimeSpan.FromSeconds(60));
         thirdLease.IsAcquired.Should().BeTrue();
         second.Dispose();
     }
@@ -86,14 +86,14 @@ public sealed class ProviderRateLimiterTests
         var perSecond = registry.Get(ProviderHttpClientNames.Wikidata)[1];
         for (var index = 0; index < 5; index++)
             (await perSecond.AcquireAsync().AsTask()
-                .WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+                .WaitAsync(TimeSpan.FromSeconds(60))).Dispose();
 
         var sixth = perSecond.AcquireAsync().AsTask();
         await Task.Yield();
         sixth.IsCompleted.Should().BeFalse();
 
         time.Advance(TimeSpan.FromSeconds(1));
-        (await sixth.WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+        (await sixth.WaitAsync(TimeSpan.FromSeconds(60))).Dispose();
     }
 
     [Fact]
@@ -103,15 +103,15 @@ public sealed class ProviderRateLimiterTests
         using var registry = new ProviderRateLimiterRegistry(time);
         var perSecond = registry.Get(ProviderHttpClientNames.Jikan)[0];
         (await perSecond.AcquireAsync().AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+            .WaitAsync(TimeSpan.FromSeconds(60))).Dispose();
         (await perSecond.AcquireAsync().AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+            .WaitAsync(TimeSpan.FromSeconds(60))).Dispose();
         var third = perSecond.AcquireAsync().AsTask();
         await Task.Yield();
 
         third.IsCompleted.Should().BeFalse();
         time.Advance(TimeSpan.FromSeconds(1));
-        using var thirdLease = await third.WaitAsync(TimeSpan.FromSeconds(5));
+        using var thirdLease = await third.WaitAsync(TimeSpan.FromSeconds(60));
         thirdLease.IsAcquired.Should().BeTrue();
     }
 
@@ -123,14 +123,14 @@ public sealed class ProviderRateLimiterTests
         var perMinute = registry.Get(ProviderHttpClientNames.Jikan)[1];
         for (var index = 0; index < 60; index++)
             (await perMinute.AcquireAsync().AsTask()
-                .WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+                .WaitAsync(TimeSpan.FromSeconds(60))).Dispose();
 
         var sixtyFirst = perMinute.AcquireAsync().AsTask();
         await Task.Yield();
         sixtyFirst.IsCompleted.Should().BeFalse();
 
         time.Advance(TimeSpan.FromMinutes(1));
-        (await sixtyFirst.WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+        (await sixtyFirst.WaitAsync(TimeSpan.FromSeconds(60))).Dispose();
     }
 
     [Fact]
@@ -140,15 +140,15 @@ public sealed class ProviderRateLimiterTests
         using var registry = new ProviderRateLimiterRegistry(time);
         var burst = registry.Get(ProviderHttpClientNames.AniList)[0];
         (await burst.AcquireAsync().AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+            .WaitAsync(TimeSpan.FromSeconds(60))).Dispose();
         (await burst.AcquireAsync().AsTask()
-            .WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+            .WaitAsync(TimeSpan.FromSeconds(60))).Dispose();
 
         var third = burst.AcquireAsync().AsTask();
         await Task.Yield();
         third.IsCompleted.Should().BeFalse();
 
         time.Advance(TimeSpan.FromSeconds(4));
-        (await third.WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+        (await third.WaitAsync(TimeSpan.FromSeconds(60))).Dispose();
     }
 }

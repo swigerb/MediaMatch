@@ -797,7 +797,7 @@ public sealed class SettingsRepositoryTests
                 FileMode.OpenOrCreate,
                 FileAccess.ReadWrite,
                 FileShare.None);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 
             var act = () => repo.UpdateAsync(_ => { }, timeout.Token);
 

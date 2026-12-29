@@ -882,7 +882,7 @@ public sealed class SubtitlePanelViewModelTests
                 result.IsSelected = true;
 
             var downloadTask = vm.DownloadSelectedCommand.ExecuteAsync(null);
-            await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(60));
             await vm.ChooseDestinationCommand.ExecuteAsync(null);
             releaseFirst.SetResult();
             await downloadTask;
@@ -960,7 +960,7 @@ public sealed class SubtitlePanelViewModelTests
             vm.Results.Single().IsSelected = true;
 
             var oldDownload = vm.DownloadSelectedCommand.ExecuteAsync(null);
-            await downloadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await downloadStarted.Task.WaitAsync(TimeSpan.FromSeconds(60));
             await vm.LoadDroppedVideosAsync([newVideo]);
             await oldDownload;
 

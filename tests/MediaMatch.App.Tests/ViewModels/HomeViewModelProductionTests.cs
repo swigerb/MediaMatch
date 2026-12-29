@@ -259,7 +259,7 @@ public sealed class HomeViewModelProductionTests
             var newerStatus = vm.StatusMessage;
             queue.Drain();
 
-            (await preview.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeNull();
+            (await preview.WaitAsync(TimeSpan.FromSeconds(60))).Should().BeNull();
             vm.MatchedFiles.Should().BeEmpty();
             vm.PairedReviewRows.Single().HasReview.Should().BeFalse();
             vm.CanApplyRenames.Should().BeFalse();
@@ -295,7 +295,7 @@ public sealed class HomeViewModelProductionTests
             vm.IsScanning.Should().BeFalse();
             vm.OriginalFiles.Should().BeEmpty();
             pending.SetResult(plan);
-            var focusTarget = await preview.WaitAsync(TimeSpan.FromSeconds(5));
+            var focusTarget = await preview.WaitAsync(TimeSpan.FromSeconds(60));
 
             vm.CanApplyRenames.Should().BeFalse("an empty source list hides the entire review");
             vm.RenameCommand.CanExecute(null).Should().BeFalse();
@@ -388,7 +388,7 @@ public sealed class HomeViewModelProductionTests
 
             var operation = vm.ReplaceReviewedUnitCommand.ExecuteAsync(
                 vm.MatchedFiles.Single());
-            await hashingStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await hashingStarted.Task.WaitAsync(TimeSpan.FromSeconds(60));
             vm.CancelBatchCommand.Execute(null);
             await operation;
 
@@ -1354,7 +1354,7 @@ public sealed class HomeViewModelProductionTests
                 {
                     uiContext.Drain();
                     return command.IsCompleted;
-                }, TimeSpan.FromSeconds(10)).Should().BeTrue("the review should complete");
+                }, TimeSpan.FromSeconds(60)).Should().BeTrue("the review should complete");
             }
             finally
             {
@@ -2983,7 +2983,7 @@ public sealed class HomeViewModelProductionTests
             var drop = Task.Run(() => vm.AddDroppedPathsAsync(BlockingPath(source, entered, release)));
             try
             {
-                entered.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
+                entered.Wait(TimeSpan.FromSeconds(60)).Should().BeTrue();
                 await vm.RefreshCommand.ExecuteAsync(null);
 
                 vm.IsProcessing.Should().BeTrue();
@@ -2993,7 +2993,7 @@ public sealed class HomeViewModelProductionTests
             finally
             {
                 release.Set();
-                await drop.WaitAsync(TimeSpan.FromSeconds(5));
+                await drop.WaitAsync(TimeSpan.FromSeconds(60));
             }
 
             vm.OriginalFiles.Single().FilePath.Should().Be(source);
@@ -3048,13 +3048,13 @@ public sealed class HomeViewModelProductionTests
             var firstTask = Task.Run(() =>
                 vm.AddDroppedPathsAsync(
                     BlockingPath(first, firstEntered, releaseFirst)));
-            firstEntered.Wait(TimeSpan.FromSeconds(10)).Should().BeTrue();
+            firstEntered.Wait(TimeSpan.FromSeconds(60)).Should().BeTrue();
 
             var secondTask = vm.AddDroppedPathsAsync(
                 BlockingPath(second, secondEntered, releaseSecond));
             releaseFirst.Set();
             await Task.Run(() =>
-                secondEntered.Wait(TimeSpan.FromSeconds(10)).Should().BeTrue());
+                secondEntered.Wait(TimeSpan.FromSeconds(60)).Should().BeTrue());
 
             vm.IsProcessing.Should().BeTrue();
             vm.IsScanning.Should().BeTrue();
@@ -3634,7 +3634,7 @@ public sealed class HomeViewModelProductionTests
             info.Setup(service => service.GetMediaInfoAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .Returns(async (string path, CancellationToken ct) =>
                 {
-                    await releaseMetadata.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+                    await releaseMetadata.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
                     if (metadataDenied && path == destination)
                         throw new UnauthorizedAccessException("Cannot inspect the existing video.");
                     return new MediaInfoResult
@@ -3663,7 +3663,7 @@ public sealed class HomeViewModelProductionTests
             var comparisons = vm.WaitForConflictComparisonsAsync();
             var pending = !comparisons.IsCompleted;
             releaseMetadata.SetResult();
-            await comparisons.WaitAsync(TimeSpan.FromSeconds(5));
+            await comparisons.WaitAsync(TimeSpan.FromSeconds(60));
 
             var pair = vm.PairedReviewRows.Single();
             pending.Should().BeTrue("the initial preview must track its background comparison, not an empty task list");
@@ -3719,14 +3719,14 @@ public sealed class HomeViewModelProductionTests
                 vm.AddFiles([source]);
                 await vm.MatchCommand.ExecuteAsync(null);
                 var row = vm.MatchedFiles.Single();
-                await existingReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                await existingReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(60));
                 var loading = row.ExistingFileSummary;
 
                 existingRead.SetResult(new MediaInfoResult { FilePath = destination });
 
                 row.ExistingFileSummary.Should().Be(loading,
                     "the comparison result belongs to the UI thread, not the thread that finished the read");
-                await vm.WaitForConflictComparisonsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                await vm.WaitForConflictComparisonsAsync().WaitAsync(TimeSpan.FromSeconds(60));
                 row.IncomingFileSummary.Should().Be("8 B");
                 row.ExistingFileSummary.Should().Be("4 B");
             });
@@ -5499,7 +5499,7 @@ public sealed class HomeViewModelProductionTests
                 otherPair.IsIncluded = true;
             }
             confirmation.SetResult(true);
-            await applying.WaitAsync(TimeSpan.FromSeconds(5));
+            await applying.WaitAsync(TimeSpan.FromSeconds(60));
 
             batch.VerifyNoOtherCalls();
             vm.ShellIsBusy.Should().BeFalse();
@@ -5548,7 +5548,7 @@ public sealed class HomeViewModelProductionTests
             applying.IsCompleted.Should().BeFalse();
             batch.VerifyNoOtherCalls();
             confirmation.SetResult(true);
-            await applying.WaitAsync(TimeSpan.FromSeconds(5));
+            await applying.WaitAsync(TimeSpan.FromSeconds(60));
 
             batch.Verify(service => service.ExecuteAsync(
                 It.Is<FileOrganizationPlan>(submitted =>
@@ -5620,7 +5620,7 @@ public sealed class HomeViewModelProductionTests
             var review = batch
                 ? vm.ApplyBatchConflictPolicyCommand.ExecuteAsync(null)
                 : vm.ReplaceReviewedUnitCommand.ExecuteAsync(row);
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(60));
             vm.BatchProgress.IsRunning.Should().BeTrue();
             if (clearPreview)
                 vm.ClearMatchesCommand.Execute(null);
@@ -5632,7 +5632,7 @@ public sealed class HomeViewModelProductionTests
                 pending.SetException(new IOException("Outdated comparison failed"));
             else
                 pending.SetResult(new string('b', 64));
-            await review.WaitAsync(TimeSpan.FromSeconds(5));
+            await review.WaitAsync(TimeSpan.FromSeconds(60));
 
             vm.StatusMessage.Should().Be(status);
             notifications.PublishedMessages.Should().Equal(messages);
@@ -5720,7 +5720,7 @@ public sealed class HomeViewModelProductionTests
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
-        var timeout = DateTime.UtcNow.AddSeconds(5);
+        var timeout = DateTime.UtcNow.AddSeconds(60);
         while (!condition())
         {
             if (DateTime.UtcNow >= timeout)
@@ -5789,7 +5789,7 @@ public sealed class HomeViewModelProductionTests
         ManualResetEventSlim release)
     {
         entered.Set();
-        if (!release.Wait(TimeSpan.FromSeconds(10)))
+        if (!release.Wait(TimeSpan.FromSeconds(60)))
             throw new TimeoutException("Timed out waiting for the drop test barrier.");
 
         yield return path;

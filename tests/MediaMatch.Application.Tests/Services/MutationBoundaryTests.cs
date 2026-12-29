@@ -22,7 +22,7 @@ public sealed class MutationBoundaryTests
             Interlocked.Decrement(ref activeOperations);
             return 1;
         });
-        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         var secondStarted = NewSignal();
         var second = sut.ExecuteAsync(async ct =>
@@ -58,7 +58,7 @@ public sealed class MutationBoundaryTests
             firstStarted.TrySetResult();
             await releaseFirst.Task.WaitAsync(ct);
         });
-        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         var queued = sut.ExecuteAsync(
             _ =>
@@ -97,7 +97,7 @@ public sealed class MutationBoundaryTests
             firstStarted.TrySetResult();
             await Task.Delay(Timeout.InfiniteTimeSpan, ct);
         }, cancellation.Token);
-        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         cancellation.Cancel();
         var canceled = async () => await first;

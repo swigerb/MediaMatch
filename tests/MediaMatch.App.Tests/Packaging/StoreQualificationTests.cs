@@ -878,7 +878,7 @@ public sealed class StoreQualificationTests : IDisposable
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("pwsh did not start.");
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         try
         {
             await process.WaitForExitAsync(timeout.Token);

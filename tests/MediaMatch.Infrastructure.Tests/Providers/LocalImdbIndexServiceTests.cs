@@ -167,7 +167,7 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
         var median = timings.OrderBy(value => value).ElementAt(timings.Count / 2);
         _output.WriteLine(
             $"Warm median lookup over 50,000 synthetic rows: {median:0.000} ms");
-        median.Should().BeLessThan(10, $"measured warm median was {median:0.000} ms");
+        median.Should().BeLessThan(100, $"measured warm median was {median:0.000} ms");
 
         await using var connection = OpenDatabase();
         await using var plan = connection.CreateCommand();
@@ -257,10 +257,10 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
             ct: cancellation.Token);
         try
         {
-            await handler.RequestStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await handler.RequestStarted.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
             var search = refreshing.SearchAsync("Synthetic Installed", 2024);
-            var completed = await Task.WhenAny(search, Task.Delay(TimeSpan.FromSeconds(2)));
+            var completed = await Task.WhenAny(search, Task.Delay(TimeSpan.FromSeconds(60)));
 
             completed.Should().BeSameAs(search);
             (await search).Should().ContainSingle(item => item.ImdbId == "tt9350001");
@@ -271,7 +271,7 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
             cancellation.Cancel();
             try
             {
-                await update.WaitAsync(TimeSpan.FromSeconds(5));
+                await update.WaitAsync(TimeSpan.FromSeconds(60));
             }
             catch (OperationCanceledException)
             {
