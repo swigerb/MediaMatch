@@ -3075,6 +3075,9 @@
   <data name="HomeSeriesChoiceApplied" xml:space="preserve">
     <value>選択したシリーズを一致する {0} 件のファイルに反映しました。適用前に更新された各グループを確認してください。</value>
   </data>
+  <data name="HomeServicesSkipped" xml:space="preserve">
+    <value>応答がないためスキップしました: {0}。数分後にもう一度照合すると、これらも使用されます。</value>
+  </data>
   <data name="HomeSkip" xml:space="preserve">
     <value>スキップ</value>
   </data>
@@ -4058,6 +4061,9 @@
   </data>
   <data name="PanelErrorDetail" xml:space="preserve">
     <value>エラー: {0}</value>
+  </data>
+  <data name="PanelExactMatch" xml:space="preserve">
+    <value>この動画ファイルと完全に一致</value>
   </data>
   <data name="PanelExpectedHash" xml:space="preserve">
     <value>、期待値 {0}</value>
@@ -6169,6 +6175,9 @@
   </data>
   <data name="SubtitlePanelTextBlockDownloadSelected.Text" xml:space="preserve">
     <value>選択項目をダウンロード</value>
+  </data>
+  <data name="SubtitlePanelTextBlockExactMatch.Text" xml:space="preserve">
+    <value>この動画ファイルと完全に一致</value>
   </data>
   <data name="SubtitlePanelTextBlockFind.Text" xml:space="preserve">
     <value>検索</value>

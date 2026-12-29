@@ -10,7 +10,8 @@ namespace MediaMatch.Application.Services;
 /// <summary>Reports whether one requested post-process action completed.</summary>
 /// <param name="ActionName">The stable action name.</param>
 /// <param name="Success">Whether the action completed successfully.</param>
-public sealed record PostProcessActionOutcome(string ActionName, bool Success);
+/// <param name="Reason">Why the action failed, when it gave a reason meant for the user.</param>
+public sealed record PostProcessActionOutcome(string ActionName, bool Success, string? Reason = null);
 
 /// <summary>
 /// Executes configured post-processing actions after each successful rename.
@@ -54,25 +55,96 @@ public sealed class PostProcessPipeline
         FileOrganizationResult result,
         IReadOnlySet<string>? actionFilter,
         CancellationToken ct = default) =>
-        _mutationBoundary is null
-            ? ExecuteCoreAsync(result, actionFilter, ct)
-            : _mutationBoundary.ExecuteAsync(
-                token => ExecuteCoreAsync(result, actionFilter, token),
-                ct);
+        RunAsync(
+            Select(actionFilter),
+            (action, token) => action.ExecuteAsync(result, token),
+            resultCount: 1,
+            ct);
 
-    private async Task<IReadOnlyList<PostProcessActionOutcome>> ExecuteCoreAsync(
-        FileOrganizationResult result,
-        IReadOnlySet<string>? actionFilter,
+    /// <summary>
+    /// Execute the named actions for a whole rename run. Failed results are left alone. Per-file actions run
+    /// for each successful result, then each <see cref="IBatchPostProcessAction"/> runs once for all of them.
+    /// </summary>
+    /// <param name="results">Every result of the run.</param>
+    /// <param name="actionFilter">The action names to run, or <see langword="null"/> for all.</param>
+    /// <param name="ct">A cancellation token.</param>
+    /// <returns>
+    /// The outcomes for each result, in the order of <paramref name="results"/>. A batch action's single
+    /// outcome is repeated for every successful result. Failed results have no outcomes.
+    /// </returns>
+    public async Task<IReadOnlyList<IReadOnlyList<PostProcessActionOutcome>>> ExecuteBatchAsync(
+        IReadOnlyList<FileOrganizationResult> results,
+        IReadOnlySet<string>? actionFilter = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+
+        var succeeded = results.Where(result => result.Success).ToList();
+        if (succeeded.Count == 0)
+            return [.. results.Select(_ => (IReadOnlyList<PostProcessActionOutcome>)[])];
+
+        var selected = Select(actionFilter);
+        var perFile = selected.Where(action => action is not IBatchPostProcessAction).ToList();
+        var perBatch = selected.OfType<IBatchPostProcessAction>().ToList();
+
+        var fileOutcomes = new List<IReadOnlyList<PostProcessActionOutcome>>(succeeded.Count);
+        foreach (var result in succeeded)
+        {
+            fileOutcomes.Add(await RunAsync(
+                perFile,
+                (action, token) => action.ExecuteAsync(result, token),
+                resultCount: 1,
+                ct).ConfigureAwait(false));
+        }
+
+        var batchOutcomes = await RunAsync(
+            perBatch,
+            (action, token) => action.ExecuteBatchAsync(succeeded, token),
+            succeeded.Count,
+            ct).ConfigureAwait(false);
+
+        var next = 0;
+        return
+        [
+            .. results.Select(result => result.Success
+                ? (IReadOnlyList<PostProcessActionOutcome>)[.. fileOutcomes[next++], .. batchOutcomes]
+                : [])
+        ];
+    }
+
+    private List<IPostProcessAction> Select(IReadOnlySet<string>? actionFilter) =>
+        _actions
+            .Where(action => actionFilter is null || actionFilter.Contains(action.Name))
+            .ToList();
+
+    private async Task<IReadOnlyList<PostProcessActionOutcome>> RunAsync<TAction>(
+        IReadOnlyList<TAction> actions,
+        Func<TAction, CancellationToken, Task> execute,
+        int resultCount,
         CancellationToken ct)
+        where TAction : IPostProcessAction
+    {
+        if (actions.Count == 0)
+            return [];
+
+        return _mutationBoundary is null
+            ? await RunCoreAsync(actions, execute, resultCount, ct).ConfigureAwait(false)
+            : await _mutationBoundary.ExecuteAsync(
+                token => RunCoreAsync(actions, execute, resultCount, token),
+                ct).ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<PostProcessActionOutcome>> RunCoreAsync<TAction>(
+        IReadOnlyList<TAction> actions,
+        Func<TAction, CancellationToken, Task> execute,
+        int resultCount,
+        CancellationToken ct)
+        where TAction : IPostProcessAction
     {
         var outcomes = new List<PostProcessActionOutcome>();
-        foreach (var action in _actions)
+        foreach (var action in actions)
         {
             ct.ThrowIfCancellationRequested();
-
-            // Filter by name if specified
-            if (actionFilter is not null && !actionFilter.Contains(action.Name))
-                continue;
 
             if (!action.IsAvailable)
             {
@@ -87,15 +159,15 @@ public sealed class PostProcessPipeline
             try
             {
                 _logger.LogInformation("Running post-process action: {Action}", action.Name);
-                await action.ExecuteAsync(result, ct).ConfigureAwait(false);
-                MediaMatchTelemetry.SetTag(activity, "result.count", 1);
+                await execute(action, ct).ConfigureAwait(false);
+                MediaMatchTelemetry.SetTag(activity, "result.count", resultCount);
                 outcomes.Add(new(action.Name, true));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogWarning(ex, "Post-process action {Action} failed", action.Name);
                 MediaMatchTelemetry.SetTag(activity, "result.count", 0);
-                outcomes.Add(new(action.Name, false));
+                outcomes.Add(new(action.Name, false, (ex as PostProcessActionException)?.Message));
                 // Continue to next action — don't stop pipeline
             }
         }

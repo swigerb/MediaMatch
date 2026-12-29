@@ -34,7 +34,7 @@ jobs:
           if ($env:RELEASE_TAG -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
             throw 'release_tag must be a strict label-less stable SemVer tag.'
           }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: refs/tags/${{ inputs.release_tag }}
           persist-credentials: false
@@ -60,7 +60,7 @@ jobs:
             throw 'The tag does not regenerate the published SHA256SUMS.'
           }
           "COMMIT=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cli-release-metadata
           path: |
@@ -85,7 +85,7 @@ jobs:
       RID: ${{ matrix.rid }}
       RELEASE_COMMIT: ${{ needs.metadata.outputs.commit }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: cli-release-metadata
           path: metadata

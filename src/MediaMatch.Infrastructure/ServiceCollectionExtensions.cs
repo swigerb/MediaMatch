@@ -182,7 +182,8 @@ public static class ServiceCollectionExtensions
                 TimeSpan.FromSeconds(Math.Min(30, aniDbConf.TimeoutSeconds)),
                 useInternalTransportPolicies: false,
                 failureDiagnostics: sp.GetService<IProviderFailureDiagnostics>(),
-                providerName: ProviderHttpClientNames.AniDb);
+                providerName: ProviderHttpClientNames.AniDb,
+                outages: sp.GetRequiredService<ProviderOutageTracker>());
             return new AniDbProvider(
                 httpClient,
                 sp.GetRequiredService<MetadataCache>(),
@@ -313,7 +314,8 @@ public static class ServiceCollectionExtensions
                 TimeSpan.FromSeconds(Math.Min(30, aniDbConf.TimeoutSeconds)),
                 useInternalTransportPolicies: false,
                 failureDiagnostics: sp.GetService<IProviderFailureDiagnostics>(),
-                providerName: ProviderHttpClientNames.AniDb);
+                providerName: ProviderHttpClientNames.AniDb,
+                outages: sp.GetRequiredService<ProviderOutageTracker>());
             return new AniDbTvdbMappingProvider(
                 httpClient,
                 sp.GetRequiredService<MetadataCache>(),

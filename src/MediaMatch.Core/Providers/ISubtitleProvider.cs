@@ -23,7 +23,7 @@ public interface ISubtitleProvider
     Task<IReadOnlyList<SubtitleDescriptor>> SearchAsync(string query, string language, CancellationToken ct = default);
 
     /// <summary>
-    /// Searches for subtitles by file hash and size.
+    /// Searches for subtitles made for the exact video file with this hash and size.
     /// </summary>
     /// <param name="movieHash">The hash of the video file.</param>
     /// <param name="fileSize">The size of the video file in bytes.</param>

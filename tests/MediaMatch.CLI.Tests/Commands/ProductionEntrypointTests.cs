@@ -1301,6 +1301,63 @@ public sealed class ProductionEntrypointTests
         items[0].GetProperty("provider").GetString()
             .Should().Be("OpenSubtitles");
         items[0].GetProperty("fileId").GetInt32().Should().Be(123);
+        items[0].GetProperty("exactMatch").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
+    [Trait("Category", "OfflineCliService")]
+    public async Task SubtitleJson_ExactMatch_IsListedBeforeMorePopularNameResultsWithoutADownload()
+    {
+        using var fixture = new CliProcessFixture();
+        var media = Path.Combine(fixture.Root, "Available.Movie.2020.mkv");
+        var content = new byte[200_003];
+        new Random(1).NextBytes(content);
+        await File.WriteAllBytesAsync(media, content);
+        var requests = new List<string>();
+        var handler = new Mock<HttpMessageHandler>(MockBehavior.Strict);
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync((HttpRequestMessage request, CancellationToken _) =>
+            {
+                requests.Add($"{request.Method} {request.RequestUri!.AbsolutePath}");
+                var exact = request.RequestUri.Query.Contains("moviehash=", StringComparison.Ordinal);
+                var item = exact
+                    ? """{"release":"Exact","language":"en","download_count":1,"moviehash_match":true,"files":[{"file_id":7}]}"""
+                    : """{"release":"Popular","language":"en","download_count":900,"files":[{"file_id":8}]}""";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        $$$"""{"data":[{"attributes":{{{item}}}}]}""", Encoding.UTF8, "application/json")
+                };
+            });
+        var services = await CliComposition.BuildServicesAsync(
+            new CliPaths(fixture.SettingsDirectory, fixture.LogDirectory),
+            workingDirectory: fixture.Root,
+            homeDirectory: fixture.Root);
+        services.AddSingleton<ISubtitleProvider>(new OpenSubtitlesProvider(
+            new MediaMatchHttpClient(
+                new HttpClient(handler.Object),
+                NullLogger<MediaMatchHttpClient>.Instance,
+                maxRetries: 0),
+            new ApiConfiguration(),
+            new ApiKeySettings { OpenSubtitlesApiKey = "SYNTHETIC-OPENSUBTITLES-MARKER" },
+            NullLogger<OpenSubtitlesProvider>.Instance));
+        await using var provider = services.BuildServiceProvider();
+        var app = new MediaMatchCommandLine(
+            new CliCommandExecutor(provider),
+            new RegisteredDataSourceCatalog(
+                provider.GetServices<IMovieProvider>(),
+                provider.GetServices<IEpisodeProvider>()));
+
+        var result = await InvokeJsonAsync(app, fixture.Root, "subtitle", "--path", media, "--lang", "en");
+
+        result.GetProperty("items").EnumerateArray()
+            .Select(item => (item.GetProperty("fileId").GetInt32(), item.GetProperty("exactMatch").GetBoolean()))
+            .Should().Equal((7, true), (8, false));
+        requests.Should().Equal("GET /api/v1/subtitles", "GET /api/v1/subtitles");
     }
 
     private static async Task<JsonElement> InvokeJsonAsync(
@@ -2571,7 +2628,7 @@ public sealed class ProductionEntrypointTests
                 result.StandardOutput + result.StandardError);
             File.Exists(source).Should().BeFalse();
             (await File.ReadAllBytesAsync(destination)).Should().Equal(sourceBytes);
-            plex.RequestCount.Should().Be(2);
+            plex.RequestCount.Should().Be(1, "the video and its companion share one refresh");
         }
         else
         {

@@ -35,7 +35,8 @@ internal static class CliJsonOutput
         int exitCode,
         object? items = null,
         IReadOnlyList<string>? errors = null,
-        string? message = null)
+        string? message = null,
+        IReadOnlyList<string>? warnings = null)
     {
         var invocation = Invocation;
         Console.Out.WriteLine(
@@ -49,7 +50,8 @@ internal static class CliJsonOutput
                 invocation?.Compact == true,
                 invocation?.MediaDirectory is { } mediaDirectory
                     ? new { mediaDir = mediaDirectory, source = "context" }
-                    : null));
+                    : null,
+                warnings));
     }
 
     /// <summary>Writes a JSON command-line/configuration error.</summary>

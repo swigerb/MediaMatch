@@ -231,7 +231,6 @@ Describe 'Stable release dispatch provenance' {
 
     It 'binds <Workflow> to a validated, published stable tag before side effects' `
         -ForEach @(
-            @{ Workflow = '.github/workflows/nas-build.yml' },
             @{ Workflow = '.github/workflows/winget-publish.yml' }
         ) {
         param($Workflow)

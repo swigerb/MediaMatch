@@ -104,14 +104,16 @@ public sealed partial class OpenSubtitlesProvider :
             return [];
         }
 
-        var url = $"{BaseUrl}/subtitles?moviehash={Uri.EscapeDataString(movieHash)}";
+        // Without "only", the API also returns other releases of the same title.
+        var url = $"{BaseUrl}/subtitles?moviehash={Uri.EscapeDataString(movieHash)}&moviehash_match=only";
         if (!string.IsNullOrWhiteSpace(language) &&
             !string.Equals(language, "all", StringComparison.OrdinalIgnoreCase))
         {
             url += $"&languages={Uri.EscapeDataString(language)}";
         }
 
-        return await SearchInternalAsync(url, apiKey, ct).ConfigureAwait(false);
+        var results = await SearchInternalAsync(url, apiKey, ct).ConfigureAwait(false);
+        return results.Where(subtitle => subtitle.IsExactMatch).ToArray();
     }
 
     /// <inheritdoc />
@@ -227,9 +229,9 @@ public sealed partial class OpenSubtitlesProvider :
                     Format: SubtitleFormat.SubRip,
                     ProviderName: "OpenSubtitles",
                     DownloadUrl: file?.FileId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    Hash: attrs.MovieHashMatch is true ? "hash-match" : null,
                     Downloads: attrs.DownloadCount,
-                    FileName: ToSrtFileName(file?.FileName)));
+                    FileName: ToSrtFileName(file?.FileName),
+                    IsExactMatch: attrs.MovieHashMatch is true));
             }
 
             _logger.LogDebug(

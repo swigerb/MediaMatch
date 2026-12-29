@@ -147,6 +147,23 @@ function Assert-NoForbiddenImdbData {
     }
 }
 
+function Assert-NoUnusedWindowsAppSdkFiles {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Directory
+    )
+
+    # These come from the all-in-one Microsoft.WindowsAppSDK package, which the app must not reference.
+    $unused = @(Get-ChildItem -LiteralPath $Directory -File -Recurse | Where-Object {
+        $_.Name -match ('^(?:DirectML|DWriteCore|onnxruntime.*|Microsoft\.ML\..+|' +
+            'Microsoft\.Windows\.(?:AI|Search|SemanticSearch|Widgets|Workloads)(?:\..+)?)\.(?:dll|winmd|pri)$')
+    })
+    if ($unused.Count -ne 0) {
+        throw "Published payload contains unused Windows App SDK components: $(
+            ($unused | Select-Object -ExpandProperty Name) -join ', ')"
+    }
+}
+
 foreach ($toolPath in @($DotNetPath, $VpkPath)) {
     if (-not (Test-Path -LiteralPath $toolPath -PathType Leaf)) {
         throw "Required tool not found: $toolPath"
@@ -355,6 +372,7 @@ foreach ($sourceFile in $thirdPartyLicenseFiles) {
 }
 
 Assert-NoForbiddenImdbData -Directory $PublishDirectory
+Assert-NoUnusedWindowsAppSdkFiles -Directory $PublishDirectory
 
 Invoke-Checked -Path $VpkPath -Arguments @(
     'pack',

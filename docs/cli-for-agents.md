@@ -49,7 +49,8 @@ on one line. `MEDIAMATCH_OUTPUT=json` sets the default; a flag wins.
 ```
 
 `status` is success, error, partial, or cancelled. Partial results are not success.
-Read `errors` and per-file `warnings` in `items`; redact private paths in reports.
+A top-level `warnings` array appears only when an online service that isn't responding was
+skipped; it doesn't change the exit code. Read `errors` and per-file `warnings` in `items`; redact private paths in reports.
 
 ## Exit codes
 
@@ -179,6 +180,10 @@ numeric OpenSubtitles `fileId` from a result, not a URL:
 mediamatch subtitle download --path <video> --lang en --file-id 123 --to <folder> --dry-run
 mediamatch subtitle download --path <video> --lang en --file-id 123 --to <folder> --yes
 ```
+
+The search looks for subtitles made for the exact video file first, then by its
+name. Prefer results with `exactMatch: true`, which are listed first: their
+timing should fit. Searching uses none of the daily downloads.
 
 Preview is offline and checks the request, not availability. After confirmation,
 the CLI searches again, requires one matching ID and language, and saves to the
