@@ -3075,6 +3075,9 @@
   <data name="HomeSeriesChoiceApplied" xml:space="preserve">
     <value>Serienauswahl auf {0} passende Dateien übertragen. Überprüfen Sie jede aktualisierte Gruppe vor dem Anwenden.</value>
   </data>
+  <data name="HomeServicesSkipped" xml:space="preserve">
+    <value>Übersprungen, da nicht erreichbar: {0}. Gleichen Sie in einigen Minuten erneut ab, um sie einzubeziehen.</value>
+  </data>
   <data name="HomeSkip" xml:space="preserve">
     <value>Überspringen</value>
   </data>

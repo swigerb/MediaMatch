@@ -2629,7 +2629,7 @@ public sealed class ProductionEntrypointTests
                 result.StandardOutput + result.StandardError);
             File.Exists(source).Should().BeFalse();
             (await File.ReadAllBytesAsync(destination)).Should().Equal(sourceBytes);
-            plex.RequestCount.Should().Be(2);
+            plex.RequestCount.Should().Be(1, "the video and its companion share one refresh");
         }
         else
         {

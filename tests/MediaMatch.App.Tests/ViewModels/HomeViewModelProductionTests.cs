@@ -14,6 +14,7 @@ using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
+using MediaMatch.Infrastructure.Providers;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -935,6 +936,71 @@ public sealed class HomeViewModelProductionTests
             File.Exists(source).Should().BeTrue();
             File.Exists(destination).Should().BeTrue();
             (await File.ReadAllTextAsync(destination)).Should().Be("payload");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Match_ServiceNotResponding_NamesItOnlyWhileItIsSkipped()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_skipped_service_").FullName;
+        try
+        {
+            var source = await CreateFileAsync(root, "Movie.2024.mkv");
+            var diagnostics = new ProviderFailureDiagnostics();
+            var isDown = true;
+            var preview = new Mock<IRenamePreviewService>();
+            preview.Setup(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<RenameAction>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(() =>
+                {
+                    if (isDown)
+                        diagnostics.RecordSkipped("Wikidata");
+                    return new FileOrganizationPlan(
+                        Guid.NewGuid(),
+                        root,
+                        RenameAction.Move,
+                        [
+                            new FileOrganizationResult(
+                                source,
+                                Path.Combine(root, "Movie (2024).mkv"),
+                                1,
+                                MediaType.Movie,
+                                [],
+                                true,
+                                new MatchIdentity(
+                                    MediaType.Movie, "Movie", 2024, null, null, null, "TMDB", "1"))
+                        ]);
+                });
+            var settings = new Mock<ISettingsRepository>();
+            settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings
+            {
+                OutputFolders = new OutputFolderSettings { MoviesRoot = root, SeriesRoot = root }
+            });
+            var vm = new HomeViewModel(
+                null,
+                null,
+                null,
+                NullLogger<HomeViewModel>.Instance,
+                settings.Object,
+                preview.Object,
+                failureDiagnostics: diagnostics);
+            vm.AddFiles([source]);
+
+            await vm.MatchCommand.ExecuteAsync(null);
+            vm.MatchedFiles.Should().ContainSingle();
+            vm.StatusMessage.Should().Contain("Skipped because not responding: Wikidata.");
+
+            isDown = false;
+            await vm.MatchCommand.ExecuteAsync(null);
+            vm.StatusMessage.Should().NotContain("Wikidata");
         }
         finally
         {

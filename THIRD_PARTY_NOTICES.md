@@ -9,7 +9,7 @@ assets. Keep upstream license, copyright, and NOTICE files intact.
 The files in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) preserve the upstream
 texts, not rewritten summaries of MIT, BSD, Apache, or platform terms.
 [The machine-readable inventory](THIRD_PARTY_LICENSES/package-inventory.json)
-records 83 package/version entries from the Windows App, Commands, and CLI dependency
+records 80 package/version entries from the Windows App, Commands, and CLI dependency
 graphs originally captured at upgrade commit
 `02cd5ee50173e589516a5de4cb6cb50a931a1dad` and expanded for the META-02
 resilience and SQLite dependencies, including the self-contained
@@ -47,8 +47,8 @@ The Windows app references `Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer`
 declares the MIT expression and identifies `microsoft/winappCli` commit
 `e5cedcc04921f6f74535cf45668292203e439d45`. This analyzer runs during builds
 and is not a shipped runtime component, so this metadata does not add an
-analyzer payload to the publish notices. It is not part of the 83-package
-inventory captured at `02cd5ee50173e589516a5de4cb6cb50a931a1dad`.
+analyzer payload to the publish notices. It is not part of the package
+inventory first captured at `02cd5ee50173e589516a5de4cb6cb50a931a1dad`.
 
 WinUIAnalyzer 0.8.0 reports WUI2003 for the existing
 `MediaInfoInspectorDialog` `Pivot` and `PivotItem` controls. The restored

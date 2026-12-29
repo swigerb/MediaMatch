@@ -192,7 +192,8 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
                     Errors: result.Result.EffectiveErrors
                         .Select(SensitiveDataRedactor.RedactText)
                         .ToArray(),
-                    Message: "[redacted sensitive output]"), compact)
+                    Message: "[redacted sensitive output]",
+                    Warnings: result.Result.Warnings), compact)
                 : CommandJsonEnvelope.Serialize(result.Result, compact);
             yield return new ConsoleEntry(
                 result.Result.ExitCode == MediaMatchExitCodes.Success
@@ -441,7 +442,12 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
             : $"{path} ({state}): {detail}";
     }
 
-    private static string FormatResult(CommandExecutionResult result)
+    private static string FormatResult(CommandExecutionResult result) =>
+        result.Warnings is { Count: > 0 } warnings
+            ? string.Join(Environment.NewLine, [FormatOutcome(result), .. warnings])
+            : FormatOutcome(result);
+
+    private static string FormatOutcome(CommandExecutionResult result)
     {
         if (!string.IsNullOrWhiteSpace(result.Message))
             return result.Message;

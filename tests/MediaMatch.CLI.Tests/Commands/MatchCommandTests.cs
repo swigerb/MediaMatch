@@ -140,6 +140,56 @@ public sealed class MatchCommandTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExecuteAsync_ServiceNotResponding_WarnsWithoutFailing(bool isDown)
+    {
+        var directory = Directory.CreateTempSubdirectory("mediamatch_cli_skipped_");
+        var file = Path.Combine(directory.FullName, "Dune.2021.mkv");
+        await File.WriteAllTextAsync(file, "source");
+        var originalOut = Console.Out;
+        try
+        {
+            var diagnostics = new ProviderFailureDiagnostics();
+            var provider = new Mock<IMovieProvider>();
+            provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+            provider.Setup(candidate => candidate.SearchAsync(
+                    It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(() =>
+                {
+                    if (isDown)
+                        diagnostics.RecordSkipped("TMDB");
+                    return [];
+                });
+            var command = CreateCommand(
+                new MatchingPipeline([], [provider.Object], failureDiagnostics: diagnostics),
+                diagnostics);
+            using var stdout = new StringWriter();
+            Console.SetOut(stdout);
+
+            var exitCode = await command.ExecuteAsync(
+                null!,
+                new MatchSettings { Paths = [file], Format = "json" },
+                CancellationToken.None);
+
+            exitCode.Should().Be(CliExitCodes.Success);
+            using var document = JsonDocument.Parse(stdout.ToString());
+            document.RootElement.GetProperty("status").GetString().Should().Be("success");
+            document.RootElement.TryGetProperty("warnings", out var warnings).Should().Be(isDown);
+            if (isDown)
+            {
+                warnings.EnumerateArray().Select(warning => warning.GetString()).Should().Equal(
+                    "Skipped TMDB because it is not responding. Try again in a few minutes to include it.");
+            }
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ExecuteAsync_CandidateTwo_ResolvesSecondCandidate()
     {

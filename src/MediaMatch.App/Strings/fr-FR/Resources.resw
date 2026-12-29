@@ -3075,6 +3075,9 @@
   <data name="HomeSeriesChoiceApplied" xml:space="preserve">
     <value>Cette série a été associée à {0} fichiers correspondants. Vérifiez chaque groupe mis à jour avant d’appliquer les modifications.</value>
   </data>
+  <data name="HomeServicesSkipped" xml:space="preserve">
+    <value>Ignorés, car ils ne répondent pas : {0}. Relancez la recherche dans quelques minutes pour les inclure.</value>
+  </data>
   <data name="HomeSkip" xml:space="preserve">
     <value>Ignorer</value>
   </data>

@@ -3075,6 +3075,9 @@
   <data name="HomeSeriesChoiceApplied" xml:space="preserve">
     <value>選択したシリーズを一致する {0} 件のファイルに反映しました。適用前に更新された各グループを確認してください。</value>
   </data>
+  <data name="HomeServicesSkipped" xml:space="preserve">
+    <value>応答がないためスキップしました: {0}。数分後にもう一度照合すると、これらも使用されます。</value>
+  </data>
   <data name="HomeSkip" xml:space="preserve">
     <value>スキップ</value>
   </data>
