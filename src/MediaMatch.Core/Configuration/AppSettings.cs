@@ -288,7 +288,7 @@ public sealed class PlexSettings
     /// <summary>Gets or sets the Plex authentication token.</summary>
     public string Token { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the library section IDs to refresh after rename.</summary>
+    /// <summary>Gets or sets the library section IDs to refresh after rename. Empty refreshes every library.</summary>
     public List<string> LibrarySectionIds { get; set; } = [];
 }
 

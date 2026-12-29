@@ -191,23 +191,24 @@ Describe 'CLI distribution' {
             $checks | Should -Match 'never published'
             $checks | Should -Not -Match 'upload-artifact'
             $packages.Replace($checks, '') | Should -Not -Match 'never published'
-            $publish = Get-Content -LiteralPath (Join-Path $script:RepoRoot '.github/workflows/winget-publish.yml') -Raw
-            $publish | Should -Match '(?m)^  publish:\r?\n    needs: \[validate, packages\]'
+            $release = Get-Content -LiteralPath (Join-Path $script:RepoRoot '.github/workflows/release-windows.yml') -Raw
+            $release | Should -Match '(?m)^    needs: cli\r?$'
+            $release | Should -Match "needs\.cli\.result == 'success'"
         }
 
-        It 'uses the guarded release commit for the same native matrix as CI without forcing a NuGet endpoint' {
+        It 'checks the published files against the release commit and never uploads to the release' {
             $workflow = Get-Content -LiteralPath (Join-Path $script:RepoRoot '.github/workflows/winget-publish.yml') -Raw
-            $workflow | Should -Not -Match 'api\.nuget\.org|--clobber'
+            $workflow | Should -Not -Match 'gh release upload|contents: write|cli-packages\.yml'
             $workflow | Should -Match 'git rev-parse "refs/tags/\$env:RELEASE_TAG\^\{commit\}"'
-            $workflow | Should -Match 'commit: \$\{\{ needs\.validate\.outputs\.commit \}\}'
             $workflow | Should -Match 'RELEASE_TAG_SHA: \$\{\{ needs\.validate\.outputs\.commit \}\}'
-            $workflow | Should -Match 'uses: \./\.github/workflows/cli-packages\.yml'
+            $workflow | Should -Match 'Assert-BuildAttestation\.ps1 -Directory \$published'
+            $workflow | Should -Match 'New-CliDistribution\.ps1 -Archives \$archives'
         }
 
-        It 'installs the attached bytes on clean runners before the release run can succeed' {
+        It 'installs the published bytes on clean runners before the release run can succeed' {
             $publish = Get-Content -LiteralPath (Join-Path $script:RepoRoot '.github/workflows/winget-publish.yml') -Raw
-            $publish | Should -Match '(?m)^  verify:\r?\n    needs: \[publish, homebrew-tap\]\r?\n    uses: \./\.github/workflows/cli-release-verify\.yml'
-            $publish | Should -Match '(?m)^  homebrew-tap:\r?\n    needs: \[validate, publish\]'
+            $publish | Should -Match '(?m)^  verify:\r?\n    needs: homebrew-tap\r?\n    uses: \./\.github/workflows/cli-release-verify\.yml'
+            $publish | Should -Match '(?m)^  homebrew-tap:\r?\n    needs: \[validate, metadata\]'
             $verify = Get-Content -LiteralPath (Join-Path $script:RepoRoot '.github/workflows/cli-release-verify.yml') -Raw
             foreach ($rid in 'win-x64','win-arm64','linux-x64','osx-arm64') { $verify | Should -Match "rid: $rid \}" }
             $verify | Should -Match 'sha256sum --check --strict SHA256SUMS'
@@ -216,6 +217,105 @@ Describe 'CLI distribution' {
             $removal | Should -BeGreaterThan 0
             $verify.IndexOf('Test-Cli $command', [StringComparison]::Ordinal) | Should -BeGreaterThan $removal
             foreach ($method in "'winget'", "'homebrew'", "'script'") { $verify | Should -Match "Test-Cli .+ $method" }
+        }
+    }
+
+    Context 'CLI files in the draft release' {
+        BeforeAll {
+            $script:AddAssets = Join-Path $script:RepoRoot 'scripts/release/Add-CliReleaseAssets.ps1'
+        }
+
+        BeforeEach {
+            $script:Source = Join-Path $TestDrive 'assets'
+            $script:Release = Join-Path $TestDrive 'release'
+            New-Item -ItemType Directory -Path $script:Source, $script:Release | Out-Null
+            Set-Content -LiteralPath (Join-Path $script:Release 'SHA256SUMS.txt') -Value 'desktop'
+            $lines = foreach ($name in 'MediaMatch-CLI-1.3.0-win-x64.zip', 'MediaMatch-CLI-1.3.0-win-arm64.zip',
+                'MediaMatch-CLI-1.3.0-linux-x64.tar.gz', 'MediaMatch-CLI-1.3.0-osx-arm64.tar.gz', 'install.sh') {
+                $path = Join-Path $script:Source $name
+                Set-Content -LiteralPath $path -Value "fixture $name"
+                (Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant() + "  $name"
+            }
+            Set-Content -LiteralPath (Join-Path $script:Source 'SHA256SUMS') -Value $lines
+        }
+
+        AfterEach {
+            Get-ChildItem -LiteralPath $TestDrive | Remove-Item -Recurse -Force
+        }
+
+        It 'adds the six files and keeps the desktop checksums' {
+            & $script:AddAssets -Source $script:Source -Destination $script:Release -Version '1.3.0'
+            @(Get-ChildItem -LiteralPath $script:Release).Count | Should -Be 7
+            Get-Content -LiteralPath (Join-Path $script:Release 'SHA256SUMS.txt') | Should -BeExactly 'desktop'
+        }
+
+        It 'stages nothing when a file is <Change>' -ForEach @(
+            @{ Change = 'missing'; Failure = '*CLI release files differ*' }
+            @{ Change = 'unexpected'; Failure = '*CLI release files differ*' }
+            @{ Change = 'altered'; Failure = '*install.sh does not match SHA256SUMS*' }
+            @{ Change = 'already staged'; Failure = '*already contains install.sh*' }
+        ) {
+            $file = Join-Path $script:Source 'install.sh'
+            switch ($Change) {
+                'missing' { Remove-Item -LiteralPath $file }
+                'unexpected' { Set-Content -LiteralPath (Join-Path $script:Source 'extra.txt') -Value 'extra' }
+                'altered' { Set-Content -LiteralPath $file -Value 'altered' }
+                'already staged' { Copy-Item -LiteralPath $file -Destination $script:Release }
+            }
+            $before = @(Get-ChildItem -LiteralPath $script:Release).Count
+            { & $script:AddAssets -Source $script:Source -Destination $script:Release -Version '1.3.0' } |
+                Should -Throw $Failure
+            @(Get-ChildItem -LiteralPath $script:Release).Count | Should -Be $before
+        }
+    }
+
+    Context 'Build record verification' {
+        BeforeAll {
+            $script:Attestation = Join-Path $script:RepoRoot 'scripts/release/Assert-BuildAttestation.ps1'
+        }
+
+        BeforeEach {
+            $script:Files = Join-Path $TestDrive 'files'
+            $script:Log = Join-Path $TestDrive 'gh.log'
+            New-Item -ItemType Directory -Path $script:Files | Out-Null
+            Set-Content -LiteralPath (Join-Path $script:Files 'a.zip') -Value 'a'
+            Set-Content -LiteralPath (Join-Path $script:Files 'b.exe') -Value 'b'
+            $script:RecordGh = Join-Path $TestDrive 'gh.ps1'
+            Set-Content -LiteralPath $script:RecordGh -Value @'
+$args -join ' ' | Add-Content -LiteralPath (Join-Path $PSScriptRoot 'gh.log')
+if ((Get-Content -LiteralPath $args[2]) -ceq 'forged') { 'no attestations found'; exit 1 }
+exit 0
+'@
+            $script:Arguments = @{
+                Directory = $script:Files; Repository = 'swigerb/MediaMatch'; SourceSha = 'a' * 40
+                GhPath = $script:RecordGh; RetrySeconds = 0.01
+            }
+        }
+
+        AfterEach {
+            Get-ChildItem -LiteralPath $TestDrive | Remove-Item -Recurse -Force
+        }
+
+        It 'checks every file against the repository, commit and workflow' {
+            & $script:Attestation @script:Arguments -SignerWorkflow '.github/workflows/release-windows.yml' |
+                Should -BeLike 'Verified the build record of 2 files*'
+            $calls = @(Get-Content -LiteralPath $script:Log)
+            $calls.Count | Should -Be 2
+            foreach ($call in $calls) {
+                $call | Should -BeLike ('attestation verify * --repo swigerb/MediaMatch --source-digest ' + ('a' * 40) +
+                    ' --deny-self-hosted-runners --signer-workflow swigerb/MediaMatch/.github/workflows/release-windows.yml')
+            }
+        }
+
+        It 'rejects a file without a record after a bounded retry' {
+            Set-Content -LiteralPath (Join-Path $script:Files 'b.exe') -Value 'forged'
+            { & $script:Attestation @script:Arguments } | Should -Throw '*No valid build record for b.exe*'
+            @(Get-Content -LiteralPath $script:Log).Count | Should -Be 4
+        }
+
+        It 'rejects an empty directory' {
+            Get-ChildItem -LiteralPath $script:Files | Remove-Item
+            { & $script:Attestation @script:Arguments } | Should -Throw '*No files to verify*'
         }
     }
 

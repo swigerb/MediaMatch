@@ -105,23 +105,18 @@ public static class RenamePostActionService
         ArgumentNullException.ThrowIfNull(selected);
         ArgumentNullException.ThrowIfNull(pipeline);
 
-        var executionResults = new RenameExecutionResult[appliedResults.Count];
-        for (var index = 0; index < appliedResults.Count; index++)
-        {
-            var result = appliedResults[index];
-            if (!result.Success || selected.Count == 0)
-            {
-                executionResults[index] = new RenameExecutionResult(result);
-                continue;
-            }
+        if (selected.Count == 0)
+            return [.. appliedResults.Select(result => new RenameExecutionResult(result))];
 
-            var outcomes = await pipeline
-                .ExecuteAsync(result, selected, cancellationToken)
-                .ConfigureAwait(false);
-            executionResults[index] = ApplyOutcomes(result, outcomes);
-        }
-
-        return executionResults;
+        var outcomes = await pipeline
+            .ExecuteBatchAsync(appliedResults, selected, cancellationToken)
+            .ConfigureAwait(false);
+        return
+        [
+            .. appliedResults.Select((result, index) => result.Success
+                ? ApplyOutcomes(result, outcomes[index])
+                : new RenameExecutionResult(result))
+        ];
     }
 
     public static RenameExecutionResult ApplyOutcomes(
@@ -130,8 +125,9 @@ public static class RenamePostActionService
     {
         var failures = outcomes
             .Where(outcome => !outcome.Success)
-            .Select(outcome =>
-                $"Post-action '{outcome.ActionName}' failed or was unavailable.")
+            .Select(outcome => outcome.Reason is null
+                ? $"Post-action '{outcome.ActionName}' failed or was unavailable."
+                : $"Post-action '{outcome.ActionName}' failed: {outcome.Reason}")
             .ToList();
         if (outcomes.Count == 0)
             failures.Add("No requested post-action completed.");

@@ -30,7 +30,9 @@ on Windows use `Get-FileHash -Algorithm SHA256 -LiteralPath <archive>`.
 Extract the ZIP into a new directory and run `.\mediamatch.exe --version`.
 Add that directory to your user PATH if you want to use `mediamatch` elsewhere.
 Checksums detect changes to the downloaded bytes; a checksum file from the same
-source does not independently authenticate a release.
+source does not independently authenticate a release. From v1.3.0, prove the
+origin of any release file with its signed build record:
+`gh attestation verify <file> --repo swigerb/MediaMatch`.
 
 On Linux x64 and Apple silicon, download `install.sh` and `SHA256SUMS` from
 the release, inspect the script and verify it first. Replace the example tag
@@ -93,7 +95,9 @@ package-manager installation on the same PATH.
    and `SHA256SUMS`; the other directories contain WinGet manifests and the
    updated Homebrew formula. The formula selects the native archive and its
    pinned hash for macOS ARM64 or Linux x64. Homebrew derives the version
-   from the release URL.
+   from the release URL. For a stable release, **Windows Release Candidate**
+   (`release-windows.yml`) calls the same workflow first, then puts `assets/`
+   in the draft with the Windows files and signs a build record for each file.
    CI validates WinGet and runs `brew audit --strict`
    in a fresh local tap on the disposable macOS runner. Homebrew 6 requires
    [explicit trust](https://docs.brew.sh/Tap-Trust) for that staged formula
@@ -113,10 +117,11 @@ package-manager installation on the same PATH.
    archives, checksums and manifests together after any byte change.
 5. Only after approval and publication of a matching stable tag, dispatch
    **Winget Publish** (`winget-publish.yml`) explicitly with `release_tag`.
-   It rebuilds the verified tag, repeats package gates, rechecks the commit and
-   published state and attaches only the CLI assets, checksums last. It never
-   creates a release or overwrites assets. Investigate any partial upload
-   before retrying. The Store and desktop updater lanes are independent.
+   It rechecks the commit and published state, verifies the build record of
+   every published file, and fails unless the tag regenerates `install.sh` and
+   `SHA256SUMS`. It builds nothing and never changes the release. It works for
+   v1.3.0 and later, because older releases have no build records. The Store
+   and desktop updater lanes are independent.
    It then commits the generated formula to `swigerb/homebrew-tap` with the
    `HOMEBREW_TAP_DEPLOY_KEY` secret, a write deploy key for that repository
    only. The update refuses to downgrade the tap or replace a different formula
