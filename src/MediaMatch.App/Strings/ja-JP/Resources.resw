@@ -5828,6 +5828,123 @@
   <data name="SettingsPageAiConsentToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>AI サービスにファイル名を送信する前に確認する</value>
   </data>
+  <data name="SettingsPageWatchGroup.Header" xml:space="preserve">
+    <value>フォルダーの監視</value>
+  </data>
+  <data name="SettingsPageWatchGroup.Description" xml:space="preserve">
+    <value>ダウンロードなどのフォルダーに届いた新しいファイルを照合し、確認用にまとめます。</value>
+  </data>
+  <data name="SettingsPageWatchGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>フォルダー監視の設定</value>
+  </data>
+  <data name="SettingsPageWatchCard.Header" xml:space="preserve">
+    <value>新しいファイルを監視</value>
+  </data>
+  <data name="SettingsPageWatchDescription.Text" xml:space="preserve">
+    <value>Media Match が開いている間、最小化していても動作します。閉じている間に届いたファイルは、次に開いたときに見つかります。すでにフォルダーにあるファイルには触れません。</value>
+  </data>
+  <data name="SettingsPageWatchToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="SettingsPageWatchToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
+  </data>
+  <data name="SettingsPageWatchToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>フォルダーで新しいファイルを監視する</value>
+  </data>
+  <data name="SettingsPageWatchFolderCard.Header" xml:space="preserve">
+    <value>フォルダー</value>
+  </data>
+  <data name="SettingsPageWatchFolderCard.Description" xml:space="preserve">
+    <value>サブフォルダーも含みます。一時停止中のダウンロードを見分けられるように、ダウンロード アプリで未完了のファイルに別の拡張子を付ける設定をオンにしてください。</value>
+  </data>
+  <data name="SettingsPageWatchFolderPath.PlaceholderText" xml:space="preserve">
+    <value>フォルダーが選択されていません</value>
+  </data>
+  <data name="SettingsPageWatchFolderPath.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>監視するフォルダー</value>
+  </data>
+  <data name="SettingsPageWatchBrowse.Content" xml:space="preserve">
+    <value>参照…</value>
+  </data>
+  <data name="SettingsPageWatchBrowse.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>監視するフォルダーを参照</value>
+  </data>
+  <data name="SettingsPageWatchRenameCard.Header" xml:space="preserve">
+    <value>確実な一致を自動で名前変更</value>
+  </data>
+  <data name="SettingsPageWatchRenameCard.Description" xml:space="preserve">
+    <value>設定した命名パターンと出力フォルダーを使い、確認なしで名前を変更します。それ以外のファイルは確認待ちになります。自動の名前変更は「履歴」で元に戻せます。</value>
+  </data>
+  <data name="SettingsPageWatchRenameToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="SettingsPageWatchRenameToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
+  </data>
+  <data name="SettingsPageWatchRenameToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>確実な一致を自動で名前変更</value>
+  </data>
+  <data name="SettingsPageWatchAction.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>自動の名前変更で行う操作</value>
+  </data>
+  <data name="SettingsPageWatchStartupCard.Header" xml:space="preserve">
+    <value>Windows と同時に起動</value>
+  </data>
+  <data name="SettingsPageWatchStartupToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="SettingsPageWatchStartupToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
+  </data>
+  <data name="SettingsPageWatchStartupToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Windows の起動時に Media Match を起動</value>
+  </data>
+  <data name="FolderWatchStartup" xml:space="preserve">
+    <value>サインイン時に Media Match を最小化して開きます。</value>
+  </data>
+  <data name="FolderWatchStartupBlocked" xml:space="preserve">
+    <value>Windows でオフになっています。「設定」&gt;「アプリ」&gt;「スタートアップ」で Media Match をオンにしてください。</value>
+  </data>
+  <data name="FolderWatchStartupFailed" xml:space="preserve">
+    <value>Windows との同時起動を変更できませんでした。</value>
+  </data>
+  <data name="FolderWatchWindowsDrive" xml:space="preserve">
+    <value>Windows ドライブ全体ではなく、フォルダーを選んでください。</value>
+  </data>
+  <data name="FolderWatchStatusOff" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="FolderWatchStatusWatching" xml:space="preserve">
+    <value>監視中</value>
+  </data>
+  <data name="FolderWatchStatusWaiting" xml:space="preserve">
+    <value>監視中。確認待ちのファイル: {0}</value>
+  </data>
+  <data name="FolderWatchStatusUnavailable" xml:space="preserve">
+    <value>フォルダーを利用できません。利用できるようになると監視を再開します。</value>
+  </data>
+  <data name="FolderWatchStatusElsewhere" xml:space="preserve">
+    <value>別の Media Match ウィンドウが監視しています。</value>
+  </data>
+  <data name="WatchedFilesWaitingOne" xml:space="preserve">
+    <value>新しいファイル 1 件を確認できます。</value>
+  </data>
+  <data name="WatchedFilesWaitingMany" xml:space="preserve">
+    <value>新しいファイル {0} 件を確認できます。</value>
+  </data>
+  <data name="WatchedFilesRenamedOne" xml:space="preserve">
+    <value>1 件のファイル名を自動で変更しました。</value>
+  </data>
+  <data name="WatchedFilesRenamedMany" xml:space="preserve">
+    <value>{0} 件のファイル名を自動で変更しました。</value>
+  </data>
+  <data name="WatchedFilesReview" xml:space="preserve">
+    <value>確認</value>
+  </data>
+  <data name="WatchedFilesHistory" xml:space="preserve">
+    <value>履歴を開く</value>
+  </data>
   <data name="SettingsPageExplorerMenuCard.Description" xml:space="preserve">
     <value>ファイルまたはフォルダーを右クリックし、[その他のオプションを確認] &gt; [Media Match で開く] を選択します。</value>
   </data>

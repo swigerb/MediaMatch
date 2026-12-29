@@ -81,6 +81,25 @@ internal static class WorkflowServiceRegistration
             , dialogService: sp.GetRequiredService<IDialogService>()
 #endif
             ));
+        services.AddSingleton<IWatchedFileProcessor>(sp => new WatchedFileProcessor(
+            (IOptionsRenamePreviewService)sp.GetRequiredService<IRenamePreviewService>(),
+            sp.GetRequiredService<IRenameRequestPlanner>(),
+            sp.GetRequiredService<IBatchOperationService>(),
+            sp.GetRequiredService<PostProcessPipeline>(),
+            sp.GetRequiredService<IMediaServerRefresher>(),
+            sp.GetRequiredService<IRenameAuditLog>(),
+            sp.GetRequiredService<ILogger<WatchedFileProcessor>>(),
+            sp.GetService<IProviderFailureDiagnostics>()));
+        services.AddSingleton<FolderWatchService>(sp => new FolderWatchService(
+            sp.GetRequiredService<ISettingsRepository>(),
+            sp.GetRequiredService<IUndoService>(),
+            sp.GetRequiredService<IWatchedFileProcessor>(),
+            sp.GetRequiredService<MediaMatchPaths>(),
+            sp.GetRequiredService<ILogger<FolderWatchService>>()));
+        services.AddSingleton<WatchedFilesViewModel>(sp => new WatchedFilesViewModel(
+            sp.GetRequiredService<FolderWatchService>(),
+            sp.GetRequiredService<HomeViewModel>(),
+            sp.GetService<INavigationService>()));
         services.AddTransient<SettingsViewModel>();
         if (services.Any(descriptor =>
                 descriptor.ServiceType == typeof(ILocalImdbIndexService)))

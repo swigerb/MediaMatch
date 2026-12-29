@@ -170,13 +170,38 @@
                         </NavigationViewItem.Icon>
                     </NavigationViewItem>
                 </NavigationView.MenuItems>
-                <Frame
-                    x:Uid="MainWindowNavFrame"
-                    x:Name="NavFrame"
-                    CacheSize="4"
-                    Navigated="NavFrame_Navigated"
-                    AutomationProperties.Name="Page content"
-                    AutomationProperties.AutomationId="NavFrame" />
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <InfoBar
+                        x:Name="WatchedFilesBar"
+                        Margin="16,8,16,0"
+                        IsClosable="True"
+                        IsOpen="{x:Bind WatchedFiles.IsOpen, Mode=OneWay}"
+                        Message="{x:Bind WatchedFiles.Message, Mode=OneWay}"
+                        Severity="Informational"
+                        CloseButtonCommand="{x:Bind WatchedFiles.DismissCommand}"
+                        AutomationProperties.LiveSetting="Polite"
+                        AutomationProperties.AutomationId="WatchedFilesBar">
+                        <InfoBar.ActionButton>
+                            <Button
+                                Command="{x:Bind WatchedFiles.ActCommand}"
+                                Content="{x:Bind WatchedFiles.ActionText, Mode=OneWay}"
+                                AutomationProperties.Name="{x:Bind WatchedFiles.ActionText, Mode=OneWay}"
+                                AutomationProperties.AutomationId="WatchedFilesAction" />
+                        </InfoBar.ActionButton>
+                    </InfoBar>
+                    <Frame
+                        x:Uid="MainWindowNavFrame"
+                        x:Name="NavFrame"
+                        Grid.Row="1"
+                        CacheSize="4"
+                        Navigated="NavFrame_Navigated"
+                        AutomationProperties.Name="Page content"
+                        AutomationProperties.AutomationId="NavFrame" />
+                </Grid>
             </NavigationView>
 
             <controls:GridSplitter

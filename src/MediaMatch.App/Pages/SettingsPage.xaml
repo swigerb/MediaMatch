@@ -1093,6 +1093,106 @@
                         </toolkit:SettingsExpander.Items>
                     </toolkit:SettingsExpander>
 
+                    <toolkit:SettingsExpander
+                        x:Uid="SettingsPageWatchGroup"
+                        Description="Match new files in a folder, such as your downloads, and collect them for review."
+                        Header="Watch a folder"
+                        IsExpanded="True"
+                        AutomationProperties.AutomationId="SettingsWatchGroup"
+                        AutomationProperties.Name="Folder watching settings">
+                        <toolkit:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xE8F4;" />
+                        </toolkit:SettingsExpander.HeaderIcon>
+                        <toolkit:SettingsExpander.Items>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageWatchCard"
+                                Header="Watch for new files"
+                                IsClickEnabled="False">
+                                <toolkit:SettingsCard.Description>
+                                    <StackPanel Spacing="4">
+                                        <TextBlock
+                                            x:Uid="SettingsPageWatchDescription"
+                                            Text="Works while Media Match is open, also when it is minimized. Files that arrived while it was closed are found the next time it opens. Files that are already in the folder are left alone."
+                                            TextWrapping="Wrap" />
+                                        <TextBlock
+                                            Text="{x:Bind FolderWatch.Status, Mode=OneWay}"
+                                            TextWrapping="Wrap"
+                                            AutomationProperties.AutomationId="SettingsWatchStatus" />
+                                    </StackPanel>
+                                </toolkit:SettingsCard.Description>
+                                <ToggleSwitch
+                                    x:Uid="SettingsPageWatchToggle"
+                                    OffContent="Off"
+                                    OnContent="On"
+                                    IsOn="{x:Bind FolderWatch.IsEnabled, Mode=TwoWay}"
+                                    AutomationProperties.AutomationId="SettingsWatchFolder"
+                                    AutomationProperties.Name="Watch a folder for new files" />
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageWatchFolderCard"
+                                Description="Includes its subfolders. In your download app, turn on a separate file extension for unfinished files, so that a paused download is recognized."
+                                Header="Folder"
+                                IsClickEnabled="False">
+                                <Grid MinWidth="320" MaxWidth="520" ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        x:Uid="SettingsPageWatchFolderPath"
+                                        IsReadOnly="True"
+                                        PlaceholderText="No folder chosen"
+                                        Text="{x:Bind FolderWatch.Folder, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="SettingsWatchFolderPath"
+                                        AutomationProperties.Name="Watched folder" />
+                                    <Button
+                                        x:Uid="SettingsPageWatchBrowse"
+                                        Grid.Column="1"
+                                        Command="{x:Bind FolderWatch.BrowseCommand}"
+                                        Content="Browse…"
+                                        AutomationProperties.AutomationId="SettingsWatchBrowse"
+                                        AutomationProperties.Name="Browse for the folder to watch" />
+                                </Grid>
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageWatchRenameCard"
+                                Description="Files are renamed without asking, with your naming patterns and output folders. Everything else still waits for your review. You can revert automatic renames in History."
+                                Header="Rename confident matches automatically"
+                                IsClickEnabled="False">
+                                <StackPanel Spacing="8">
+                                    <ToggleSwitch
+                                        x:Uid="SettingsPageWatchRenameToggle"
+                                        OffContent="Off"
+                                        OnContent="On"
+                                        IsOn="{x:Bind FolderWatch.RenameAutomatically, Mode=TwoWay}"
+                                        AutomationProperties.AutomationId="SettingsWatchRename"
+                                        AutomationProperties.Name="Rename confident matches automatically" />
+                                    <ComboBox
+                                        x:Uid="SettingsPageWatchAction"
+                                        HorizontalAlignment="Stretch"
+                                        IsEnabled="{x:Bind FolderWatch.RenameAutomatically, Mode=OneWay}"
+                                        ItemsSource="{x:Bind FolderWatch.ActionLabels, Mode=OneTime}"
+                                        SelectedIndex="{x:Bind FolderWatch.ActionIndex, Mode=TwoWay}"
+                                        AutomationProperties.AutomationId="SettingsWatchAction"
+                                        AutomationProperties.Name="Action for automatic renames" />
+                                </StackPanel>
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageWatchStartupCard"
+                                Description="{x:Bind FolderWatch.StartupDescription, Mode=OneWay}"
+                                Header="Start with Windows"
+                                IsClickEnabled="False">
+                                <ToggleSwitch
+                                    x:Uid="SettingsPageWatchStartupToggle"
+                                    OffContent="Off"
+                                    OnContent="On"
+                                    IsOn="{x:Bind FolderWatch.StartsWithWindows, Mode=TwoWay}"
+                                    AutomationProperties.AutomationId="SettingsStartWithWindows"
+                                    AutomationProperties.Name="Start Media Match with Windows" />
+                            </toolkit:SettingsCard>
+                        </toolkit:SettingsExpander.Items>
+                    </toolkit:SettingsExpander>
+
                     <toolkit:SettingsCard
                         x:Uid="SettingsPageExplorerMenuCard"
                         Description="Right-click files or folders and choose Show more options &gt; Open in Media Match."

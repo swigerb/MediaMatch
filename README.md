@@ -65,6 +65,7 @@ For very large selections, select the containing folder or use smaller batches. 
 - **Music:** Songs with a title, artist and album in their tags are named offline. This version can't identify other songs by their sound yet, although **Settings** already has the fields for it.
 - **Subtitles:** Add a free [OpenSubtitles](https://www.opensubtitles.com/en/consumers) API key in **Settings**. It allows 100 downloads a day without signing in. Subtitles made for your exact video file are listed first and marked.
 - **Media servers:** Connect Plex or Jellyfin in **Settings** and turn on **Refresh after rename** to update the library after each rename.
+- **Watch a folder:** Choose your downloads folder in **Settings**. While Media Match is open, also minimized, it matches new files once they have finished downloading and tells you when they are ready to review. Renaming confident matches automatically is a separate choice that is off by default, and you can revert those renames in **History**.
 - **AI suggestions:** Optional and off by default. Choose OpenAI, Azure OpenAI or [Ollama](https://ollama.com) in **Settings**, then use **Suggest a match** on a file that didn't match. Media Match sends only the file name, asks you first unless Ollama runs on your PC, and shows only titles that a metadata provider confirms. OpenAI and Azure OpenAI may charge your account.
 - **Shortcuts:** Press **F1** for the full list or **Ctrl+Shift+C** to open the command console.
 

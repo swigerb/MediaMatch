@@ -5828,6 +5828,123 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SettingsPageAiConsentToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Demander avant d’envoyer un nom de fichier au service d’IA</value>
   </data>
+  <data name="SettingsPageWatchGroup.Header" xml:space="preserve">
+    <value>Surveiller un dossier</value>
+  </data>
+  <data name="SettingsPageWatchGroup.Description" xml:space="preserve">
+    <value>Identifie les nouveaux fichiers d’un dossier, comme vos téléchargements, et les rassemble pour vérification.</value>
+  </data>
+  <data name="SettingsPageWatchGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Paramètres du dossier surveillé</value>
+  </data>
+  <data name="SettingsPageWatchCard.Header" xml:space="preserve">
+    <value>Rechercher les nouveaux fichiers</value>
+  </data>
+  <data name="SettingsPageWatchDescription.Text" xml:space="preserve">
+    <value>Fonctionne tant que Media Match est ouvert, même réduit. Les fichiers arrivés pendant sa fermeture sont trouvés à la prochaine ouverture. Les fichiers déjà présents dans le dossier ne sont pas touchés.</value>
+  </data>
+  <data name="SettingsPageWatchToggle.OffContent" xml:space="preserve">
+    <value>Désactivé</value>
+  </data>
+  <data name="SettingsPageWatchToggle.OnContent" xml:space="preserve">
+    <value>Activé</value>
+  </data>
+  <data name="SettingsPageWatchToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Surveiller l’arrivée de nouveaux fichiers dans un dossier</value>
+  </data>
+  <data name="SettingsPageWatchFolderCard.Header" xml:space="preserve">
+    <value>Dossier</value>
+  </data>
+  <data name="SettingsPageWatchFolderCard.Description" xml:space="preserve">
+    <value>Sous-dossiers compris. Dans votre application de téléchargement, activez une extension distincte pour les fichiers incomplets, afin qu’un téléchargement en pause soit reconnu.</value>
+  </data>
+  <data name="SettingsPageWatchFolderPath.PlaceholderText" xml:space="preserve">
+    <value>Aucun dossier choisi</value>
+  </data>
+  <data name="SettingsPageWatchFolderPath.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Dossier surveillé</value>
+  </data>
+  <data name="SettingsPageWatchBrowse.Content" xml:space="preserve">
+    <value>Parcourir…</value>
+  </data>
+  <data name="SettingsPageWatchBrowse.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Parcourir pour choisir le dossier à surveiller</value>
+  </data>
+  <data name="SettingsPageWatchRenameCard.Header" xml:space="preserve">
+    <value>Renommer automatiquement les correspondances sûres</value>
+  </data>
+  <data name="SettingsPageWatchRenameCard.Description" xml:space="preserve">
+    <value>Les fichiers sont renommés sans confirmation, avec vos modèles de nom et vos dossiers de sortie. Tout le reste attend votre vérification. Vous pouvez annuler les renommages automatiques dans l’Historique.</value>
+  </data>
+  <data name="SettingsPageWatchRenameToggle.OffContent" xml:space="preserve">
+    <value>Désactivé</value>
+  </data>
+  <data name="SettingsPageWatchRenameToggle.OnContent" xml:space="preserve">
+    <value>Activé</value>
+  </data>
+  <data name="SettingsPageWatchRenameToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Renommer automatiquement les correspondances sûres</value>
+  </data>
+  <data name="SettingsPageWatchAction.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Action pour les renommages automatiques</value>
+  </data>
+  <data name="SettingsPageWatchStartupCard.Header" xml:space="preserve">
+    <value>Démarrer avec Windows</value>
+  </data>
+  <data name="SettingsPageWatchStartupToggle.OffContent" xml:space="preserve">
+    <value>Désactivé</value>
+  </data>
+  <data name="SettingsPageWatchStartupToggle.OnContent" xml:space="preserve">
+    <value>Activé</value>
+  </data>
+  <data name="SettingsPageWatchStartupToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Démarrer Media Match avec Windows</value>
+  </data>
+  <data name="FolderWatchStartup" xml:space="preserve">
+    <value>Ouvre Media Match réduit à l’ouverture de votre session.</value>
+  </data>
+  <data name="FolderWatchStartupBlocked" xml:space="preserve">
+    <value>Désactivé dans Windows. Activez Media Match dans Paramètres &gt; Applications &gt; Démarrage.</value>
+  </data>
+  <data name="FolderWatchStartupFailed" xml:space="preserve">
+    <value>Impossible de modifier le démarrage avec Windows.</value>
+  </data>
+  <data name="FolderWatchWindowsDrive" xml:space="preserve">
+    <value>Choisissez un dossier plutôt que tout le lecteur Windows.</value>
+  </data>
+  <data name="FolderWatchStatusOff" xml:space="preserve">
+    <value>Désactivé</value>
+  </data>
+  <data name="FolderWatchStatusWatching" xml:space="preserve">
+    <value>Surveillance active</value>
+  </data>
+  <data name="FolderWatchStatusWaiting" xml:space="preserve">
+    <value>Surveillance active. Fichiers à vérifier : {0}</value>
+  </data>
+  <data name="FolderWatchStatusUnavailable" xml:space="preserve">
+    <value>Dossier indisponible. La surveillance reprendra à son retour.</value>
+  </data>
+  <data name="FolderWatchStatusElsewhere" xml:space="preserve">
+    <value>Une autre fenêtre de Media Match surveille le dossier.</value>
+  </data>
+  <data name="WatchedFilesWaitingOne" xml:space="preserve">
+    <value>1 nouveau fichier est prêt à être vérifié.</value>
+  </data>
+  <data name="WatchedFilesWaitingMany" xml:space="preserve">
+    <value>{0} nouveaux fichiers sont prêts à être vérifiés.</value>
+  </data>
+  <data name="WatchedFilesRenamedOne" xml:space="preserve">
+    <value>1 fichier a été renommé automatiquement.</value>
+  </data>
+  <data name="WatchedFilesRenamedMany" xml:space="preserve">
+    <value>{0} fichiers ont été renommés automatiquement.</value>
+  </data>
+  <data name="WatchedFilesReview" xml:space="preserve">
+    <value>Vérifier</value>
+  </data>
+  <data name="WatchedFilesHistory" xml:space="preserve">
+    <value>Ouvrir l’Historique</value>
+  </data>
   <data name="SettingsPageExplorerMenuCard.Description" xml:space="preserve">
     <value>Cliquez avec le bouton droit sur des fichiers ou dossiers, puis choisissez Afficher d’autres options &gt; Ouvrir dans Media Match.</value>
   </data>

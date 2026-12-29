@@ -81,6 +81,12 @@
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SfvPanelViewModel.cs" Link="LinkedSources\SfvPanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\ListPanelViewModel.cs" Link="LinkedSources\ListPanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\AiServiceViewModel.cs" Link="LinkedSources\AiServiceViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\FolderWatchViewModel.cs" Link="LinkedSources\FolderWatchViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\WatchedFilesViewModel.cs" Link="LinkedSources\WatchedFilesViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\FolderWatchService.cs" Link="LinkedSources\FolderWatchService.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\WatchedFileProcessor.cs" Link="LinkedSources\WatchedFileProcessor.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\IStartupRegistration.cs" Link="LinkedSources\IStartupRegistration.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\RunKeyStartup.cs" Link="LinkedSources\RunKeyStartup.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SettingsViewModel.cs" Link="LinkedSources\SettingsViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\LocalImdbIndexViewModel.cs" Link="LinkedSources\LocalImdbIndexViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\LocalImdbIndexAnnouncementPolicy.cs" Link="LinkedSources\LocalImdbIndexAnnouncementPolicy.cs" />
