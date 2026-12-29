@@ -43,6 +43,8 @@
   <!-- Link ViewModel source files for unit testing (App project can't be referenced due to WinUI TFM) -->
   <ItemGroup>
     <Compile Include="..\..\src\MediaMatch.App\Services\FailureText.cs" Link="LinkedSources\FailureText.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\MediaServerText.cs" Link="LinkedSources\MediaServerText.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\MediaServerConnectionViewModel.cs" Link="LinkedSources\MediaServerConnectionViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\UiText.cs" Link="LinkedSources\UiText.cs" />
     <EmbeddedResource Include="..\..\src\MediaMatch.App\Strings\en-US\Resources.resw" LogicalName="MediaMatch.Resources.resw" WithCulture="false" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\ViewModelBase.cs" Link="LinkedSources\ViewModelBase.cs" />
@@ -71,6 +73,7 @@
     <Compile Include="..\..\src\MediaMatch.App\Dialogs\MatchSelectionViewModel.cs" Link="LinkedSources\MatchSelectionViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\FilterPanelViewModel.cs" Link="LinkedSources\FilterPanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\EpisodesPanelViewModel.cs" Link="LinkedSources\EpisodesPanelViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\EpisodesPanelViewModel.Missing.cs" Link="LinkedSources\EpisodesPanelViewModel.Missing.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SubtitlePanelViewModel.cs" Link="LinkedSources\SubtitlePanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\IFolderPickerService.cs" Link="LinkedSources\IFolderPickerService.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\INavigationService.cs" Link="LinkedSources\INavigationService.cs" />

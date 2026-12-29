@@ -177,6 +177,12 @@ internal static class E2ECatalog
             Arrange = host => host.CacheSeriesAsync()
         },
         new("lookup-episodes-missing-provider", "lookup episodes", ["lookup", "episodes", "169"], 2),
+        new("missing-cached", "missing", ["missing", "{shows}", "--provider", "tvmaze"], 0)
+        {
+            Arrange = host => host.CacheSeriesAsync()
+        },
+        new("missing-blocked", "missing", ["missing", "{shows}", "--provider", "tvmaze"], 1) { Network = true },
+        new("missing-dvd-order", "missing", ["missing", "{shows}", "--provider", "tvmaze", "--order", "dvd"], 2),
 
         // #58 discovery and lifecycle.
         new("info", "info", ["info"], 0) { ItemsSchema = "info" },
@@ -240,6 +246,9 @@ internal sealed partial class CliE2EHost
         _placeholders["{root}"] = Root;
         _placeholders["{media}"] = Media;
         _placeholders["{library}"] = Library;
+        var shows = Directory.CreateDirectory(Path.Combine(Root, "shows")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(shows, "Offline Show - S01E01.mkv"), "episode");
+        _placeholders["{shows}"] = shows;
         _placeholders["{missing}"] = Path.Combine(Root, "missing");
         _placeholders["{guid}"] = Guid.NewGuid().ToString("D");
         _placeholders["{movie}"] = await CreateMovieAsync();
@@ -267,7 +276,7 @@ internal sealed partial class CliE2EHost
         await cache.GetOrCreateAsync(
             new MetadataCacheKey("tvmaze", "episodes", "169", "none", "1"),
             _ => Task.FromResult<IReadOnlyList<Episode>>(
-                [new("Offline Show", 1, 1, "First"), new("Offline Show", 2, 1, "Return")]));
+                [new("Offline Show", 1, 1, "First"), new("Offline Show", 2, 1, "Return", AirDate: new SimpleDate(2020, 1, 1))]));
     }
 
     /// <summary>Moves a file and records it in the profile's undo journal as one batch.</summary>

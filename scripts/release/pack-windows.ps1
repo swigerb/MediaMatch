@@ -166,6 +166,31 @@ function Assert-NoUnusedWindowsAppSdkFiles {
     }
 }
 
+function Assert-NoLeftoverFrameworkFiles {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Directory
+    )
+
+    $root = (Get-Item -LiteralPath $Directory).FullName
+    $leftovers = @(Get-ChildItem -LiteralPath $Directory -File -Recurse | Where-Object {
+        $_.Name -match '^(?:createdump\.exe|mscordaccore.*\.dll|mscordbi\.dll|Microsoft\.DiaSymReader\.Native\..+\.dll)$' -or
+        ($_.Directory.FullName -ne $root -and $_.Name -match '\.(?:mui|resources\.dll)$' -and
+            $_.Directory.Name -notmatch '^(?:en|de|es|fr|ja)(?:-|$)')
+    })
+    if ($leftovers.Count -ne 0) {
+        throw "Published payload contains debugging files or languages the app does not offer: $(
+            ($leftovers | ForEach-Object { "$($_.Directory.Name)/$($_.Name)" }) -join ', ')"
+    }
+
+    # Without its .mui file, WinUI shows its own text (menus, screen reader names) in English.
+    foreach ($language in 'en-us', 'de-DE', 'es-ES', 'fr-FR', 'ja-JP') {
+        if (-not (Test-Path -LiteralPath (Join-Path $Directory "$language/Microsoft.ui.xaml.dll.mui") -PathType Leaf)) {
+            throw "Published payload is missing the interface framework's $language text."
+        }
+    }
+}
+
 foreach ($toolPath in @($DotNetPath, $VpkPath)) {
     if (-not (Test-Path -LiteralPath $toolPath -PathType Leaf)) {
         throw "Required tool not found: $toolPath"
@@ -375,6 +400,7 @@ foreach ($sourceFile in $thirdPartyLicenseFiles) {
 
 Assert-NoForbiddenImdbData -Directory $PublishDirectory
 Assert-NoUnusedWindowsAppSdkFiles -Directory $PublishDirectory
+Assert-NoLeftoverFrameworkFiles -Directory $PublishDirectory
 
 $hasSmallUpdate = -not [string]::IsNullOrWhiteSpace($PreviousPackage)
 if ($hasSmallUpdate) {

@@ -56,6 +56,12 @@ The `vpk` major/minor/build version must exactly match the pinned `Velopack` pac
 the script stops before restore or publish when the tool and library differ. The File Explorer
 menu DLL also needs the Visual Studio C++ tools for the target architecture.
 
+Release builds leave out the .NET debugging files (`createdump`, `mscordaccore`, `mscordbi`, and
+`Microsoft.DiaSymReader.Native`), and framework text for languages the app does not offer. Packaging
+fails if they return, or if the text for an offered language is missing. When you add a language to
+`Strings`, also add it to `MediaMatch.App.csproj` and to `Assert-NoLeftoverFrameworkFiles` in
+`pack-windows.ps1`.
+
 The Velopack route disables trimming and ReadyToRun for WinUI/CsWinRT runtime compatibility. It does
 not remove or modify the MSIX manifest; the existing MSIX route remains the default. The installer
 is unsigned and may trigger a Windows SmartScreen warning. Do not install certificates or bypass

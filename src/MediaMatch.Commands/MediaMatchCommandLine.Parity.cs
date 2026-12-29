@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.CommandLine.Parsing;
+using MediaMatch.Application.MissingEpisodes;
 
 namespace MediaMatch.Commands;
 
@@ -21,6 +22,7 @@ public sealed partial class MediaMatchCommandLine
         root.Add(CreateTemplateCommand(common, Run));
         root.Add(CreatePresetCommand(common, Run));
         root.Add(CreateLookupCommand(common, Run));
+        root.Add(CreateMissingCommand(common, Run));
 
         var info = new Command("info", "Show version, runtime, install method and data paths (no secrets).");
         info.SetAction((parseResult, cancellationToken) =>
@@ -258,6 +260,73 @@ public sealed partial class MediaMatchCommandLine
         preset.Add(list);
         preset.Add(show);
         return preset;
+    }
+
+    private static Command CreateMissingCommand(
+        CommonOptions common,
+        Func<CommandRequest, CancellationToken, Task<int>> run)
+    {
+        var missing = new Command(
+            "missing",
+            "List the episodes that a TV library lacks, including subfolders. Never changes files.");
+        var paths = new Argument<string[]>("paths")
+        {
+            Description = "Library, show or season folders to check.",
+            Arity = ArgumentArity.ZeroOrMore
+        };
+        var path = PathOption();
+        var provider = new Option<string>("--provider")
+        {
+            Description = $"Service with the episode lists: {string.Join(", ", MissingEpisodesSupport.ProviderIds)} (default: the first configured one)."
+        };
+        provider.CompletionSources.Add(MissingEpisodesSupport.ProviderIds.ToArray());
+        var seriesId = StringOption(
+            "--series-id",
+            "The service's series identifier, when every file belongs to that show.");
+        var order = new Option<string>("--order")
+        {
+            Description = "Episode order that the file names follow: airdate, dvd (TheTVDB only), or absolute (default: airdate).",
+            HelpName = string.Join('|', MissingEpisodesCommandHandler.OrderNames)
+        };
+        order.CompletionSources.Add(MissingEpisodesCommandHandler.OrderNames.ToArray());
+        var specials = new Option<bool>("--specials")
+        {
+            Description = "Also list missing specials."
+        };
+        var destination = StringOption(
+            "--to",
+            "Write the list to this new file as JSON or CSV (never overwrites).");
+        var exportFormat = new Option<string>("--export-format")
+        {
+            Description = "Format for --to: json or csv (default: from the file extension, otherwise json).",
+            HelpName = "json|csv"
+        };
+        exportFormat.CompletionSources.Add("json", "csv");
+        missing.Add(paths);
+        missing.Add(path);
+        missing.Add(provider);
+        missing.Add(seriesId);
+        missing.Add(order);
+        missing.Add(specials);
+        missing.Add(destination);
+        missing.Add(exportFormat);
+        missing.SetAction((parseResult, cancellationToken) =>
+        {
+            var file = parseResult.GetValue(destination);
+            return run(
+                new MissingEpisodesCommandRequest(
+                    CombinePaths(parseResult.GetValue(paths), parseResult.GetValue(path)),
+                    parseResult.GetValue(provider),
+                    parseResult.GetValue(seriesId),
+                    parseResult.GetValue(order) ?? "airdate",
+                    parseResult.GetValue(specials),
+                    file,
+                    parseResult.GetValue(exportFormat) ??
+                        (file?.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) == true ? "csv" : "json"),
+                    CreateOutputOptions(parseResult, common)),
+                cancellationToken);
+        });
+        return missing;
     }
 
     private Command CreateLookupCommand(

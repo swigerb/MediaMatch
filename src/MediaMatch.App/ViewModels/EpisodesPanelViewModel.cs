@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.App.Services;
+using MediaMatch.Application.MissingEpisodes;
+using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
@@ -131,7 +133,8 @@ public partial class EpisodesPanelViewModel
         EpisodeGroups.Sum(group => group.Episodes.Count(item => item.IsSelected));
 
     public string EpisodeSelectionSummary =>
-        SelectedEpisodeCount == 1
+        HasMissingResults ? string.Empty
+        : SelectedEpisodeCount == 1
             ? UiText.Get("PanelOneEpisodeSelected")
             : UiText.Format("PanelEpisodesSelected", SelectedEpisodeCount);
 
@@ -150,7 +153,7 @@ public partial class EpisodesPanelViewModel
 
     /// <summary>Gets a value indicating whether the default empty state should be shown.</summary>
     public bool ShowEmptyState =>
-        Episodes.Count == 0 && Candidates.Count == 0 && !IsSearching;
+        Episodes.Count == 0 && Candidates.Count == 0 && !HasMissingResults && !IsSearching;
 
     public string ShellStatusMessage =>
         string.IsNullOrWhiteSpace(StatusMessage)
@@ -169,14 +172,16 @@ public partial class EpisodesPanelViewModel
                              SelectedDatasourceIndex < DatasourceOptions.Length
                 ? DatasourceOptions[SelectedDatasourceIndex]
                 : UiText.Get("PanelNoDatasource");
-            var count = Episodes.Count > 0
+            var count = HasMissingResults
+                ? UiText.Get("PanelMissingTitle")
+                : Episodes.Count > 0
                 ? UiText.Format("PanelEpisodeCount", Episodes.Count)
                 : UiText.Format("PanelCandidateCount", Candidates.Count);
             return $"{count} | {datasource}";
         }
     }
 
-    public bool ShellHasLoadedItems => Episodes.Count > 0 || Candidates.Count > 0;
+    public bool ShellHasLoadedItems => Episodes.Count > 0 || Candidates.Count > 0 || HasMissingResults;
 
     public bool ShellIsBusy => IsSearching;
 
@@ -328,11 +333,16 @@ public partial class EpisodesPanelViewModel
     public static EpisodesPanelViewModel Create(IServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        return new EpisodesPanelViewModel(
+        var viewModel = new EpisodesPanelViewModel(
             services.GetServices<IEpisodeProvider>(),
             services.GetRequiredService<ILiveProviderConfiguration>(),
             services.GetRequiredService<AniDbConfiguration>(),
             services.GetRequiredService<ILogger<EpisodesPanelViewModel>>());
+        viewModel.ConfigureMissingEpisodes(
+            services.GetService<IMissingEpisodesService>(),
+            services.GetService<MediaFileDiscovery>(),
+            services.GetService<IFolderPickerService>());
+        return viewModel;
     }
 
     internal EpisodesPanelSelections CaptureSelections() =>
@@ -516,9 +526,18 @@ public partial class EpisodesPanelViewModel
         }
     }
 
-    [RelayCommand(CanExecute = nameof(HasEpisodes))]
+    private bool CanCopyEpisodeList => HasEpisodes || HasMissingResults;
+
+    [RelayCommand(CanExecute = nameof(CanCopyEpisodeList))]
     private void CopyEpisodeList()
     {
+        if (HasMissingResults)
+        {
+            CopyTextToClipboard(FormatMissingList());
+            StatusMessage = UiText.Get("PanelEpisodesCopied");
+            return;
+        }
+
         if (Episodes.Count == 0)
             return;
 
@@ -787,6 +806,7 @@ public partial class EpisodesPanelViewModel
         _searchCancellation?.Cancel();
         _searchCancellation?.Dispose();
         _searchCancellation = new CancellationTokenSource();
+        ClearMissing();
         return Interlocked.Increment(ref _operationId);
     }
 

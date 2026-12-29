@@ -405,7 +405,8 @@ public static class ServiceCollectionExtensions
             return new PlexRefreshAction(
                 factory.CreateClient("Plex"),
                 sp.GetRequiredService<PlexSettings>(),
-                sp.GetRequiredService<ILogger<PlexRefreshAction>>());
+                sp.GetRequiredService<ILogger<PlexRefreshAction>>(),
+                sp.GetRequiredService<ILiveProviderConfiguration>());
         });
         services.AddSingleton<IPostProcessAction>(sp =>
         {
@@ -413,9 +414,11 @@ public static class ServiceCollectionExtensions
             return new JellyfinRefreshAction(
                 factory.CreateClient("Jellyfin"),
                 sp.GetRequiredService<JellyfinSettings>(),
-                sp.GetRequiredService<ILogger<JellyfinRefreshAction>>());
+                sp.GetRequiredService<ILogger<JellyfinRefreshAction>>(),
+                sp.GetRequiredService<ILiveProviderConfiguration>());
         });
         services.AddSingleton<IPostProcessAction, ThumbnailGenerateAction>();
+        services.AddSingleton<IMediaServerConnectionTester, MediaServerConnectionTester>();
 
         // Network path detection (Windows P/Invoke)
 #pragma warning disable CA1416
@@ -424,6 +427,10 @@ public static class ServiceCollectionExtensions
 
         // Platform detection
         services.AddSingleton<IPlatformService, PlatformService>();
+
+        // Helper tools (ffprobe, ffmpeg and scripts)
+        services.AddSingleton<IHelperToolLocator>(_ => new HelperToolLocator(settings.HelperTools));
+        services.AddSingleton<IHelperToolRunner, HelperToolRunner>();
 
         return services;
     }

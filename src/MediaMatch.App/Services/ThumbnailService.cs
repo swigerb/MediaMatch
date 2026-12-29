@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -11,12 +11,21 @@ namespace MediaMatch.App.Services;
 /// </summary>
 public sealed class ThumbnailService
 {
+    private static readonly TimeSpan ThumbnailTimeout = TimeSpan.FromMinutes(1);
+
+    private readonly IHelperToolLocator _tools;
+    private readonly IHelperToolRunner _runner;
     private readonly ILogger<ThumbnailService> _logger;
     private readonly string _cacheDir;
     private static readonly SemaphoreSlim _semaphore = new(1, 1);
 
-    public ThumbnailService(ILogger<ThumbnailService>? logger = null)
+    public ThumbnailService(
+        IHelperToolLocator tools,
+        IHelperToolRunner runner,
+        ILogger<ThumbnailService>? logger = null)
     {
+        _tools = tools;
+        _runner = runner;
         _logger = logger ?? NullLogger<ThumbnailService>.Instance;
         _cacheDir = Path.Combine(Path.GetTempPath(), "MediaMatch", "thumbs");
     }
@@ -47,9 +56,9 @@ public sealed class ThumbnailService
             }
 
             // Generate with ffmpeg
-            if (!await IsFfmpegAvailableAsync())
+            if (_tools.Find(HelperTool.Ffmpeg) is not { } ffmpeg)
             {
-                _logger.LogDebug("ffmpeg not found on PATH — thumbnail generation disabled");
+                _logger.LogDebug("ffmpeg not found — thumbnail generation disabled");
                 return null;
             }
 
@@ -60,34 +69,25 @@ public sealed class ThumbnailService
                 if (File.Exists(thumbPath))
                     return await LoadBitmapAsync(thumbPath);
 
-                var psi = new ProcessStartInfo
-                {
-                    FileName = "ffmpeg",
-                    ArgumentList =
+                var run = await _runner.RunAsync(new HelperToolRequest(
+                    ffmpeg,
+                    new[]
                     {
+                        "-nostdin",
                         "-ss", "00:00:30",
-                        "-i", videoPath,
+                        "-i", Path.GetFullPath(videoPath),
                         "-frames:v", "1",
                         "-q:v", "5",
                         "-vf", "scale=160:-1",
                         "-y",
                         thumbPath
                     },
-                    CreateNoWindow = true,
-                    UseShellExecute = false,
-                    RedirectStandardError = true,
-                    RedirectStandardOutput = true
-                };
+                    ThumbnailTimeout));
 
-                using var process = Process.Start(psi);
-                if (process is null) return null;
-
-                await process.WaitForExitAsync();
-
-                if (process.ExitCode != 0 || !File.Exists(thumbPath))
+                if (run.ExitCode != 0 || !File.Exists(thumbPath))
                 {
                     _logger.LogWarning("ffmpeg thumbnail generation failed for {Path} (exit code {Code})",
-                        videoPath, process.ExitCode);
+                        videoPath, run.ExitCode);
                     return null;
                 }
 
@@ -120,32 +120,6 @@ public sealed class ThumbnailService
         catch
         {
             return null;
-        }
-    }
-
-    private static async Task<bool> IsFfmpegAvailableAsync()
-    {
-        try
-        {
-            var psi = new ProcessStartInfo
-            {
-                FileName = "ffmpeg",
-                Arguments = "-version",
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            };
-
-            using var process = Process.Start(psi);
-            if (process is null) return false;
-
-            await process.WaitForExitAsync();
-            return process.ExitCode == 0;
-        }
-        catch
-        {
-            return false;
         }
     }
 }

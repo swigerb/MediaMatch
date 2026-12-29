@@ -483,6 +483,21 @@
   <data name="ConfigFileHandlingFailed" xml:space="preserve">
     <value>この変更を保存できませんでした。以前の設定が引き続き有効です。</value>
   </data>
+  <data name="ConfigHelperToolChoiceMissing" xml:space="preserve">
+    <value>選択したファイルは使用できません。別のファイルを選択するか、クリアして自動検出に戻してください。</value>
+  </data>
+  <data name="ConfigHelperToolInUse" xml:space="preserve">
+    <value>使用中: {0}</value>
+  </data>
+  <data name="ConfigHelperToolInvalid" xml:space="preserve">
+    <value>このファイルは {0} として動作しません。以前の設定が引き続き有効です。</value>
+  </data>
+  <data name="ConfigHelperToolNotFound" xml:space="preserve">
+    <value>見つかりません。FFmpeg をインストールするか、ファイルを選択してください。</value>
+  </data>
+  <data name="ConfigHelperToolSaved" xml:space="preserve">
+    <value>{0} の場所を保存しました。</value>
+  </data>
   <data name="ConfigFileHandlingSaved" xml:space="preserve">
     <value>ファイルの処理設定を保存しました。</value>
   </data>
@@ -801,6 +816,12 @@
   <data name="ConfigLargeCaption" xml:space="preserve">
     <value>大 — 基本サイズ 16 px</value>
   </data>
+  <data name="ConfigLibraryRefreshOff" xml:space="preserve">
+    <value>名前の変更後にライブラリを更新しません。</value>
+  </data>
+  <data name="ConfigLibraryRefreshOn" xml:space="preserve">
+    <value>名前を変更するたびにライブラリを更新します。</value>
+  </data>
   <data name="ConfigLicense" xml:space="preserve">
     <value>MIT ライセンス</value>
   </data>
@@ -1058,6 +1079,9 @@
   </data>
   <data name="ConfigSeriesPattern" xml:space="preserve">
     <value>シリーズのパターン</value>
+  </data>
+  <data name="ConfigServerAddressInvalid" xml:space="preserve">
+    <value>無効なアドレス · 未保存</value>
   </data>
   <data name="ConfigSetupSource" xml:space="preserve">
     <value>{0}（設定でキーを構成）</value>
@@ -1485,6 +1509,24 @@
   <data name="EpisodesPanelFindEpisodesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>エピソードを検索</value>
   </data>
+  <data name="EpisodesPanelFindMissingEpisodesButton.Content" xml:space="preserve">
+    <value>不足しているエピソードを検索...</value>
+  </data>
+  <data name="EpisodesPanelFindMissingEpisodesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>フォルダー内の不足しているエピソードを検索</value>
+  </data>
+  <data name="EpisodesPanelFindMissingEpisodesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>フォルダーを選択して、放送済みで不足しているエピソードを一覧表示します。</value>
+  </data>
+  <data name="EpisodesPanelIncludeSpecials.Content" xml:space="preserve">
+    <value>スペシャルを含める</value>
+  </data>
+  <data name="EpisodesPanelIncludeSpecials.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>不足しているスペシャルを含める</value>
+  </data>
+  <data name="EpisodesPanelMissingEpisodesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>不足しているエピソード</value>
+  </data>
   <data name="EpisodesPanelScrollViewerEpisodeSelectorControls.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>エピソードの選択操作</value>
   </data>
@@ -1904,6 +1946,12 @@
   </data>
   <data name="HomeFileWithoutEpisode" xml:space="preserve">
     <value>{0} を移動しました。割り当てられたエピソードはありません。</value>
+  </data>
+  <data name="HomeLibraryRefreshFailed" xml:space="preserve">
+    <value>ファイル名は変更されましたが、ライブラリは更新されませんでした。{0}</value>
+  </data>
+  <data name="HomeLibraryRefreshStarted" xml:space="preserve">
+    <value>ライブラリの更新を開始しました: {0}。</value>
   </data>
   <data name="HomePageMoveEpisodeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>この側を別の行にドラッグするか、Alt+↑ または Alt+↓ を押します</value>
@@ -3810,6 +3858,39 @@
   <data name="MediaInfoInspectorDialogTextBlockNoMediaFileSelected.Text" xml:space="preserve">
     <value>メディア ファイルが選択されていません</value>
   </data>
+  <data name="MediaServerConnected" xml:space="preserve">
+    <value>接続済み</value>
+  </data>
+  <data name="MediaServerError" xml:space="preserve">
+    <value>{0} からエラーが返されました (HTTP {1})。</value>
+  </data>
+  <data name="MediaServerInsecureConnection" xml:space="preserve">
+    <value>{0} への安全な接続を確立できませんでした。この PC が証明書を信頼しているか確認してください。</value>
+  </data>
+  <data name="MediaServerInvalidAddress" xml:space="preserve">
+    <value>{0} のアドレスが無効です。http://192.168.1.20:8096 のような形式で入力してください。</value>
+  </data>
+  <data name="MediaServerInvalidCredential" xml:space="preserve">
+    <value>{0} のトークンまたは API キーに使用できない文字が含まれています。</value>
+  </data>
+  <data name="MediaServerNotFound" xml:space="preserve">
+    <value>このアドレスに {0} が見つからないか、ライブラリが存在しません。</value>
+  </data>
+  <data name="MediaServerRedirected" xml:space="preserve">
+    <value>{0} は {1} にリダイレクトします。代わりにそのアドレスを入力してください。</value>
+  </data>
+  <data name="MediaServerSignInRefused" xml:space="preserve">
+    <value>{0} がサインインを拒否しました。トークンまたは API キーを確認してください。</value>
+  </data>
+  <data name="MediaServerTimedOut" xml:space="preserve">
+    <value>{0} から時間内に応答がありませんでした。</value>
+  </data>
+  <data name="MediaServerUnexpectedAnswer" xml:space="preserve">
+    <value>このアドレスのサーバーは {0} ではありません。アドレスとポートを確認してください。</value>
+  </data>
+  <data name="MediaServerUnreachable" xml:space="preserve">
+    <value>{0} に接続できませんでした。アドレスと、サーバーが動作していることを確認してください。</value>
+  </data>
   <data name="PanelAbsolute" xml:space="preserve">
     <value>通し番号</value>
   </data>
@@ -4087,7 +4168,7 @@
     <value>失敗 {0} 件</value>
   </data>
   <data name="PanelFfprobeMissing" xml:space="preserve">
-    <value>ffprobe が見つかりませんでした。FFmpeg をインストールし、システムの PATH に ffprobe の場所が含まれていることを確認してください。
+    <value>ffprobe が見つかりませんでした。FFmpeg をインストールするか、[設定] の [補助ツール] で ffprobe を選択してください。
 
 ダウンロード: https://ffmpeg.org/download.html</value>
   </data>
@@ -4294,6 +4375,54 @@
   </data>
   <data name="PanelMusic" xml:space="preserve">
     <value>音楽</value>
+  </data>
+  <data name="PanelMissingChecking" xml:space="preserve">
+    <value>{0} を確認しています ({1}/{2})...</value>
+  </data>
+  <data name="PanelMissingDatasource" xml:space="preserve">
+    <value>{0} では不足しているエピソードを検索できません。TheMovieDB、TheTVDB、TVmaze のいずれかを選択してください。</value>
+  </data>
+  <data name="PanelMissingDvdOrder" xml:space="preserve">
+    <value>DVD の順序は TheTVDB でのみ使用できます。TheTVDB または別の順序を選択してください。</value>
+  </data>
+  <data name="PanelMissingError" xml:space="preserve">
+    <value>不足しているエピソードを確認できませんでした: {0}</value>
+  </data>
+  <data name="PanelMissingFound" xml:space="preserve">
+    <value>不足しているエピソード: {0}。比較した番組: {1}/{2}。</value>
+  </data>
+  <data name="PanelMissingMismatch" xml:space="preserve">
+    <value>比較していません: エピソード一覧に一致するファイルがありません。別の順序をお試しください。</value>
+  </data>
+  <data name="PanelMissingNoList" xml:space="preserve">
+    <value>比較していません: {0} にはこの順序のエピソード一覧がありません。</value>
+  </data>
+  <data name="PanelMissingNone" xml:space="preserve">
+    <value>不足しているエピソードはありません。比較した番組: {0}。</value>
+  </data>
+  <data name="PanelMissingNoShows" xml:space="preserve">
+    <value>このフォルダーにテレビ番組のエピソードは見つかりませんでした。</value>
+  </data>
+  <data name="PanelMissingReading" xml:space="preserve">
+    <value>フォルダーを読み込んでいます...</value>
+  </data>
+  <data name="PanelMissingSameName" xml:space="preserve">
+    <value>同じ名前の番組が複数あるため、別の番組の可能性があります。フォルダー名に年を追加してください。</value>
+  </data>
+  <data name="PanelMissingTitle" xml:space="preserve">
+    <value>不足しているエピソード</value>
+  </data>
+  <data name="PanelMissingUnavailable" xml:space="preserve">
+    <value>比較していません: {0} から応答がありません。数分後にもう一度お試しください。</value>
+  </data>
+  <data name="PanelMissingUnknownShow" xml:space="preserve">
+    <value>比較していません: {0} にこの名前の番組はありません。</value>
+  </data>
+  <data name="PanelMissingUnmatched" xml:space="preserve">
+    <value>どのエピソードにも一致しないファイル: {0}。一部の結果が正しくない可能性があります。別の順序をお試しください。</value>
+  </data>
+  <data name="PanelMissingWholeSeason" xml:space="preserve">
+    <value>シーズン全体が不足しています。エピソード数: {0}。</value>
   </data>
   <data name="PanelNo" xml:space="preserve">
     <value>いいえ</value>
@@ -5450,6 +5579,18 @@
   <data name="ReviewWithSourceFolder" xml:space="preserve">
     <value>{0} · 元のフォルダー: {1}</value>
   </data>
+  <data name="SettingsPageClearJellyfinServer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Jellyfin への接続を消去</value>
+  </data>
+  <data name="SettingsPageClearJellyfinServer.Content" xml:space="preserve">
+    <value>クリア</value>
+  </data>
+  <data name="SettingsPageClearPlexServer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Plex への接続を消去</value>
+  </data>
+  <data name="SettingsPageClearPlexServer.Content" xml:space="preserve">
+    <value>クリア</value>
+  </data>
   <data name="SettingsPageEditAnimeExpression.Content" xml:space="preserve">
     <value>式を編集…</value>
   </data>
@@ -5483,6 +5624,30 @@
   <data name="SettingsPageExplorerMenuToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>エクスプローラーに「Media Match で開く」を表示</value>
   </data>
+  <data name="SettingsPageJellyfinAddressBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Jellyfin サーバーのアドレス</value>
+  </data>
+  <data name="SettingsPageJellyfinAddressBox.PlaceholderText" xml:space="preserve">
+    <value>http://192.168.1.20:8096</value>
+  </data>
+  <data name="SettingsPageJellyfinApiKeyBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Jellyfin API キー</value>
+  </data>
+  <data name="SettingsPageJellyfinApiKeyBox.PlaceholderText" xml:space="preserve">
+    <value>Jellyfin API キーを入力</value>
+  </data>
+  <data name="SettingsPageJellyfinServerDescription.Text" xml:space="preserve">
+    <value>サーバーのアドレスと API キーを入力してください。キーは Jellyfin ダッシュボードの「API キー」で作成できます。</value>
+  </data>
+  <data name="SettingsPageMediaServersGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>メディアサーバーの設定</value>
+  </data>
+  <data name="SettingsPageMediaServersGroup.Description" xml:space="preserve">
+    <value>Plex または Jellyfin に接続すると、名前の変更後にライブラリを更新できます。</value>
+  </data>
+  <data name="SettingsPageMediaServersGroup.Header" xml:space="preserve">
+    <value>メディアサーバー</value>
+  </data>
   <data name="SettingsPageOmdbApiKeyBox.PlaceholderText" xml:space="preserve">
     <value>OMDb API キーを入力</value>
   </data>
@@ -5501,6 +5666,27 @@
   <data name="SettingsPageOpenSubtitlesKey.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>OpenSubtitles API キー</value>
   </data>
+  <data name="SettingsPagePlexAddressBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Plex サーバーのアドレス</value>
+  </data>
+  <data name="SettingsPagePlexAddressBox.PlaceholderText" xml:space="preserve">
+    <value>http://192.168.1.20:32400</value>
+  </data>
+  <data name="SettingsPagePlexServerDescription.Text" xml:space="preserve">
+    <value>サーバーのアドレスと Plex トークンを入力してください。</value>
+  </data>
+  <data name="SettingsPagePlexTokenBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Plex トークン</value>
+  </data>
+  <data name="SettingsPagePlexTokenBox.PlaceholderText" xml:space="preserve">
+    <value>Plex トークンを入力</value>
+  </data>
+  <data name="SettingsPagePlexTokenLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>トークンの確認方法に関する Plex の記事を開く</value>
+  </data>
+  <data name="SettingsPagePlexTokenLink.Content" xml:space="preserve">
+    <value>トークンの確認方法 ↗</value>
+  </data>
   <data name="SettingsPageProvidersGroup.Description" xml:space="preserve">
     <value>無料のプロバイダーは設定なしで利用できます。API キーは他の設定と別に管理されます。</value>
   </data>
@@ -5509,6 +5695,72 @@
   </data>
   <data name="SettingsPageProvidersGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>プロバイダーの設定</value>
+  </data>
+  <data name="SettingsPageRefreshLibrariesCard.Description" xml:space="preserve">
+    <value>名前を変更するたびに、上に保存した各サーバーがライブラリを 1 回スキャンします。</value>
+  </data>
+  <data name="SettingsPageRefreshLibrariesCard.Header" xml:space="preserve">
+    <value>名前の変更後に更新</value>
+  </data>
+  <data name="SettingsPageRefreshLibrariesToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>名前の変更後にメディアサーバーのライブラリを更新</value>
+  </data>
+  <data name="SettingsPageRefreshLibrariesToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="SettingsPageRefreshLibrariesToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
+  </data>
+  <data name="SettingsPageHelperToolsBrowseFfmpeg.Content" xml:space="preserve">
+    <value>参照…</value>
+  </data>
+  <data name="SettingsPageHelperToolsBrowseFfmpeg.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ffmpeg を参照</value>
+  </data>
+  <data name="SettingsPageHelperToolsBrowseFfprobe.Content" xml:space="preserve">
+    <value>参照…</value>
+  </data>
+  <data name="SettingsPageHelperToolsBrowseFfprobe.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ffprobe を参照</value>
+  </data>
+  <data name="SettingsPageHelperToolsClearFfmpeg.Content" xml:space="preserve">
+    <value>クリア</value>
+  </data>
+  <data name="SettingsPageHelperToolsClearFfmpeg.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ffmpeg を自動検出</value>
+  </data>
+  <data name="SettingsPageHelperToolsClearFfprobe.Content" xml:space="preserve">
+    <value>クリア</value>
+  </data>
+  <data name="SettingsPageHelperToolsClearFfprobe.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ffprobe を自動検出</value>
+  </data>
+  <data name="SettingsPageHelperToolsFfmpegCard.Header" xml:space="preserve">
+    <value>サムネイル (ffmpeg)</value>
+  </data>
+  <data name="SettingsPageHelperToolsFfmpegPath.PlaceholderText" xml:space="preserve">
+    <value>自動検出</value>
+  </data>
+  <data name="SettingsPageHelperToolsFfmpegPath.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>選択した ffmpeg の場所</value>
+  </data>
+  <data name="SettingsPageHelperToolsFfprobeCard.Header" xml:space="preserve">
+    <value>ストリームの詳細 (ffprobe)</value>
+  </data>
+  <data name="SettingsPageHelperToolsFfprobePath.PlaceholderText" xml:space="preserve">
+    <value>自動検出</value>
+  </data>
+  <data name="SettingsPageHelperToolsFfprobePath.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>選択した ffprobe の場所</value>
+  </data>
+  <data name="SettingsPageHelperToolsGroup.Description" xml:space="preserve">
+    <value>ストリームの詳細の読み取りとサムネイルの作成に使う FFmpeg のプログラムです。</value>
+  </data>
+  <data name="SettingsPageHelperToolsGroup.Header" xml:space="preserve">
+    <value>補助ツール</value>
+  </data>
+  <data name="SettingsPageHelperToolsGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>補助ツールの設定</value>
   </data>
   <data name="SettingsPageRemoveEmptyFoldersCard.Description" xml:space="preserve">
     <value>移動後に空になったフォルダーを削除します。追加したフォルダー自体は常に残ります。</value>
@@ -5539,6 +5791,18 @@
   </data>
   <data name="SettingsPageRenameCompanionsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>関連ファイルの名前を動画と一緒に変更</value>
+  </data>
+  <data name="SettingsPageSaveJellyfinServer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Jellyfin への接続を保存</value>
+  </data>
+  <data name="SettingsPageSaveJellyfinServer.Content" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="SettingsPageSavePlexServer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Plex への接続を保存</value>
+  </data>
+  <data name="SettingsPageSavePlexServer.Content" xml:space="preserve">
+    <value>保存</value>
   </data>
   <data name="SettingsPageSettingsAnimeRenamePattern.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>アニメのエピソードの保存先の式です。{n}、{s00}、{e00}、{s00e00}、{t}、{extension} などを使用できます。</value>
@@ -5899,6 +6163,18 @@
   </data>
   <data name="SettingsPageSettingsUpdateAvailable.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>更新の通知</value>
+  </data>
+  <data name="SettingsPageTestJellyfinServer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Jellyfin への接続をテスト</value>
+  </data>
+  <data name="SettingsPageTestJellyfinServer.Content" xml:space="preserve">
+    <value>テスト</value>
+  </data>
+  <data name="SettingsPageTestPlexServer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Plex への接続をテスト</value>
+  </data>
+  <data name="SettingsPageTestPlexServer.Content" xml:space="preserve">
+    <value>テスト</value>
   </data>
   <data name="SettingsPageTmdbApiKeyBox.PlaceholderText" xml:space="preserve">
     <value>TMDB API キーを入力</value>
