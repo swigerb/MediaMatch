@@ -930,9 +930,9 @@
                                             TextWrapping="Wrap" />
                                         <controls:StatusPill
                                             HorizontalAlignment="Left"
-                                            Tone="{x:Bind ViewModel.AiService.StatusTone, Mode=OneWay}">
+                                            Tone="{x:Bind AiService.StatusTone, Mode=OneWay}">
                                             <TextBlock
-                                                Text="{x:Bind ViewModel.AiService.Status, Mode=OneWay}"
+                                                Text="{x:Bind AiService.Status, Mode=OneWay}"
                                                 Style="{StaticResource StatusPillTextStyle}"
                                                 AutomationProperties.AutomationId="SettingsAiServiceStatus" />
                                         </controls:StatusPill>
@@ -942,17 +942,17 @@
                                     <ComboBox
                                         x:Uid="SettingsPageAiServiceSelector"
                                         HorizontalAlignment="Stretch"
-                                        ItemsSource="{x:Bind ViewModel.AiService.ServiceLabels, Mode=OneTime}"
-                                        SelectedIndex="{x:Bind ViewModel.AiService.ServiceIndex, Mode=TwoWay}"
+                                        ItemsSource="{x:Bind AiService.ServiceLabels, Mode=OneTime}"
+                                        SelectedIndex="{x:Bind AiService.ServiceIndex, Mode=TwoWay}"
                                         AutomationProperties.AutomationId="SettingsAiService"
                                         AutomationProperties.Name="AI service" />
                                     <StackPanel
                                         Spacing="8"
-                                        Visibility="{x:Bind ViewModel.AiService.IsOpenAi, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        Visibility="{x:Bind AiService.IsOpenAi, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                         <PasswordBox
                                             x:Uid="SettingsPageOpenAiKeyBox"
                                             Header="API key"
-                                            Password="{x:Bind ViewModel.AiService.OpenAiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            Password="{x:Bind AiService.OpenAiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                             PasswordRevealMode="Peek"
                                             AutomationProperties.AutomationId="SettingsOpenAiKey"
                                             AutomationProperties.Name="OpenAI API key" />
@@ -960,7 +960,7 @@
                                             x:Uid="SettingsPageOpenAiModelBox"
                                             Header="Model"
                                             IsSpellCheckEnabled="False"
-                                            Text="{x:Bind ViewModel.AiService.OpenAiModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            Text="{x:Bind AiService.OpenAiModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                             AutomationProperties.AutomationId="SettingsOpenAiModel"
                                             AutomationProperties.Name="OpenAI model" />
                                         <HyperlinkButton
@@ -972,20 +972,20 @@
                                     </StackPanel>
                                     <StackPanel
                                         Spacing="8"
-                                        Visibility="{x:Bind ViewModel.AiService.IsAzure, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        Visibility="{x:Bind AiService.IsAzure, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                         <TextBox
                                             x:Uid="SettingsPageAzureOpenAiEndpointBox"
                                             Header="Endpoint"
                                             InputScope="Url"
                                             IsSpellCheckEnabled="False"
                                             PlaceholderText="https://example.openai.azure.com"
-                                            Text="{x:Bind ViewModel.AiService.AzureEndpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            Text="{x:Bind AiService.AzureEndpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                             AutomationProperties.AutomationId="SettingsAzureOpenAiEndpoint"
                                             AutomationProperties.Name="Azure OpenAI endpoint" />
                                         <PasswordBox
                                             x:Uid="SettingsPageAzureOpenAiKeyBox"
                                             Header="API key"
-                                            Password="{x:Bind ViewModel.AiService.AzureKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            Password="{x:Bind AiService.AzureKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                             PasswordRevealMode="Peek"
                                             AutomationProperties.AutomationId="SettingsAzureOpenAiKey"
                                             AutomationProperties.Name="Azure OpenAI API key" />
@@ -993,26 +993,26 @@
                                             x:Uid="SettingsPageAzureOpenAiDeploymentBox"
                                             Header="Deployment name"
                                             IsSpellCheckEnabled="False"
-                                            Text="{x:Bind ViewModel.AiService.AzureDeployment, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            Text="{x:Bind AiService.AzureDeployment, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                             AutomationProperties.AutomationId="SettingsAzureOpenAiDeployment"
                                             AutomationProperties.Name="Azure OpenAI deployment name" />
                                     </StackPanel>
                                     <StackPanel
                                         Spacing="8"
-                                        Visibility="{x:Bind ViewModel.AiService.IsOllama, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        Visibility="{x:Bind AiService.IsOllama, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                         <TextBox
                                             x:Uid="SettingsPageOllamaEndpointBox"
                                             Header="Address"
                                             InputScope="Url"
                                             IsSpellCheckEnabled="False"
-                                            Text="{x:Bind ViewModel.AiService.OllamaEndpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            Text="{x:Bind AiService.OllamaEndpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                             AutomationProperties.AutomationId="SettingsOllamaEndpoint"
                                             AutomationProperties.Name="Ollama address" />
                                         <TextBox
                                             x:Uid="SettingsPageOllamaModelBox"
                                             Header="Model"
                                             IsSpellCheckEnabled="False"
-                                            Text="{x:Bind ViewModel.AiService.OllamaModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            Text="{x:Bind AiService.OllamaModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                             AutomationProperties.AutomationId="SettingsOllamaModel"
                                             AutomationProperties.Name="Ollama model" />
                                         <HyperlinkButton
@@ -1025,14 +1025,14 @@
                                     <controls:WrappingPanel Spacing="8">
                                         <Button
                                             x:Uid="SettingsPageSaveAiService"
-                                            Command="{x:Bind ViewModel.AiService.SaveCommand}"
+                                            Command="{x:Bind AiService.SaveCommand}"
                                             Content="Save"
                                             Style="{StaticResource AccentButtonStyle}"
                                             AutomationProperties.AutomationId="SettingsSaveAiService"
                                             AutomationProperties.Name="Save AI service" />
                                         <Button
                                             x:Uid="SettingsPageClearAiService"
-                                            Command="{x:Bind ViewModel.AiService.ClearCommand}"
+                                            Command="{x:Bind AiService.ClearCommand}"
                                             Content="Clear"
                                             AutomationProperties.AutomationId="SettingsClearAiService"
                                             AutomationProperties.Name="Turn off and clear all AI services" />
@@ -1041,16 +1041,16 @@
                             </toolkit:SettingsCard>
                             <toolkit:SettingsCard
                                 x:Uid="SettingsPageAiConsentCard"
-                                Description="{x:Bind ViewModel.AiService.SendingDescription, Mode=OneWay}"
+                                Description="{x:Bind AiService.SendingDescription, Mode=OneWay}"
                                 Header="Ask before sending a file name"
                                 IsClickEnabled="False"
-                                Visibility="{x:Bind ViewModel.AiService.SendsFileNames, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                Visibility="{x:Bind AiService.SendsFileNames, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                                 AutomationProperties.AutomationId="SettingsAiConsentCard">
                                 <ToggleSwitch
                                     x:Uid="SettingsPageAiConsentToggle"
                                     OffContent="Off"
                                     OnContent="On"
-                                    IsOn="{x:Bind ViewModel.AiService.AskBeforeSending, Mode=TwoWay}"
+                                    IsOn="{x:Bind AiService.AskBeforeSending, Mode=TwoWay}"
                                     AutomationProperties.AutomationId="SettingsAiAskBeforeSending"
                                     AutomationProperties.Name="Ask before sending a file name to the AI service" />
                             </toolkit:SettingsCard>

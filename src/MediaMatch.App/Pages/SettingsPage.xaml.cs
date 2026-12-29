@@ -13,6 +13,9 @@ namespace MediaMatch.App.Pages;
 public sealed partial class SettingsPage : Page
 {
     public SettingsViewModel ViewModel { get; }
+
+    // The page binds to this directly: it is never null, so the bindings need no fallback values.
+    public AiServiceViewModel AiService => ViewModel.AiService;
     private readonly Button _retryLoadSettingsButton;
     private readonly PageFocusReturn _providerFocus;
 
