@@ -81,7 +81,7 @@ public sealed class AddedFileWriter : IAddedFileWriter
             .FirstOrDefault(entry =>
                 entry.State is UndoEntryState.Committed &&
                 entry.SessionId != Guid.Empty &&
-                string.Equals(entry.NewPath, videoPath, PathComparison));
+                string.Equals(Path.GetFullPath(entry.NewPath), videoPath, PathComparison));
         var sessionId = rename?.SessionId ?? Guid.NewGuid();
         var entryId = await _journal.RecordPendingAsync(
             new UndoEntry(

@@ -93,6 +93,18 @@ public sealed class AddedFileE2ETests : IDisposable
     }
 
     [Fact]
+    public async Task AddAsync_RenameRecordedWithAnotherSpellingOfThePath_JoinsItsSession()
+    {
+        // On Windows, a mix of slashes and backslashes has the same effect.
+        var video = await RenameVideoAsync(Path.Combine(_root, "library", ".", "Movie.mkv"));
+        await AddPictureAsync(video);
+
+        var journal = await _undo.GetJournalAsync();
+        journal.Should().HaveCount(2);
+        journal.Select(entry => entry.SessionId).Distinct().Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task Undo_VideoFirst_AddedFileCanStillBeReverted()
     {
         var video = await RenameVideoAsync();
@@ -137,11 +149,11 @@ public sealed class AddedFileE2ETests : IDisposable
         File.Exists(path).Should().BeTrue();
     }
 
-    private async Task<FileOrganizationResult> RenameVideoAsync()
+    private async Task<FileOrganizationResult> RenameVideoAsync(string? recordedTarget = null)
     {
         var source = Path.Combine(_root, "download.mkv");
         var library = Path.Combine(_root, "library");
-        var target = Path.Combine(library, "Movie.mkv");
+        var target = recordedTarget ?? Path.Combine(library, "Movie.mkv");
         await File.WriteAllTextAsync(source, "video");
         Directory.CreateDirectory(library);
         File.Move(source, target);
