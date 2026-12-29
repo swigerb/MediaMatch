@@ -5792,6 +5792,123 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageAiConsentToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ask before sending a file name to the AI service</value>
   </data>
+  <data name="SettingsPageWatchGroup.Header" xml:space="preserve">
+    <value>Watch a folder</value>
+  </data>
+  <data name="SettingsPageWatchGroup.Description" xml:space="preserve">
+    <value>Match new files in a folder, such as your downloads, and collect them for review.</value>
+  </data>
+  <data name="SettingsPageWatchGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Folder watching settings</value>
+  </data>
+  <data name="SettingsPageWatchCard.Header" xml:space="preserve">
+    <value>Watch for new files</value>
+  </data>
+  <data name="SettingsPageWatchDescription.Text" xml:space="preserve">
+    <value>Works while Media Match is open, also when it is minimized. Files that arrived while it was closed are found the next time it opens. Files that are already in the folder are left alone.</value>
+  </data>
+  <data name="SettingsPageWatchToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="SettingsPageWatchToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="SettingsPageWatchToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Watch a folder for new files</value>
+  </data>
+  <data name="SettingsPageWatchFolderCard.Header" xml:space="preserve">
+    <value>Folder</value>
+  </data>
+  <data name="SettingsPageWatchFolderCard.Description" xml:space="preserve">
+    <value>Includes its subfolders. In your download app, turn on a separate file extension for unfinished files, so that a paused download is recognized.</value>
+  </data>
+  <data name="SettingsPageWatchFolderPath.PlaceholderText" xml:space="preserve">
+    <value>No folder chosen</value>
+  </data>
+  <data name="SettingsPageWatchFolderPath.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Watched folder</value>
+  </data>
+  <data name="SettingsPageWatchBrowse.Content" xml:space="preserve">
+    <value>Browse…</value>
+  </data>
+  <data name="SettingsPageWatchBrowse.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Browse for the folder to watch</value>
+  </data>
+  <data name="SettingsPageWatchRenameCard.Header" xml:space="preserve">
+    <value>Rename confident matches automatically</value>
+  </data>
+  <data name="SettingsPageWatchRenameCard.Description" xml:space="preserve">
+    <value>Files are renamed without asking, with your naming patterns and output folders. Everything else still waits for your review. You can revert automatic renames in History.</value>
+  </data>
+  <data name="SettingsPageWatchRenameToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="SettingsPageWatchRenameToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="SettingsPageWatchRenameToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Rename confident matches automatically</value>
+  </data>
+  <data name="SettingsPageWatchAction.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Action for automatic renames</value>
+  </data>
+  <data name="SettingsPageWatchStartupCard.Header" xml:space="preserve">
+    <value>Start with Windows</value>
+  </data>
+  <data name="SettingsPageWatchStartupToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="SettingsPageWatchStartupToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="SettingsPageWatchStartupToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Start Media Match with Windows</value>
+  </data>
+  <data name="FolderWatchStartup" xml:space="preserve">
+    <value>Opens Media Match minimized when you sign in.</value>
+  </data>
+  <data name="FolderWatchStartupBlocked" xml:space="preserve">
+    <value>Turned off in Windows. Turn Media Match on under Settings &gt; Apps &gt; Startup.</value>
+  </data>
+  <data name="FolderWatchStartupFailed" xml:space="preserve">
+    <value>Could not change starting with Windows.</value>
+  </data>
+  <data name="FolderWatchWindowsDrive" xml:space="preserve">
+    <value>Choose a folder instead of the whole Windows drive.</value>
+  </data>
+  <data name="FolderWatchStatusOff" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="FolderWatchStatusWatching" xml:space="preserve">
+    <value>Watching</value>
+  </data>
+  <data name="FolderWatchStatusWaiting" xml:space="preserve">
+    <value>Watching. Files to review: {0}</value>
+  </data>
+  <data name="FolderWatchStatusUnavailable" xml:space="preserve">
+    <value>Folder not available. Watching continues when it is back.</value>
+  </data>
+  <data name="FolderWatchStatusElsewhere" xml:space="preserve">
+    <value>Another Media Match window is watching.</value>
+  </data>
+  <data name="WatchedFilesWaitingOne" xml:space="preserve">
+    <value>1 new file is ready to review.</value>
+  </data>
+  <data name="WatchedFilesWaitingMany" xml:space="preserve">
+    <value>{0} new files are ready to review.</value>
+  </data>
+  <data name="WatchedFilesRenamedOne" xml:space="preserve">
+    <value>1 file was renamed automatically.</value>
+  </data>
+  <data name="WatchedFilesRenamedMany" xml:space="preserve">
+    <value>{0} files were renamed automatically.</value>
+  </data>
+  <data name="WatchedFilesReview" xml:space="preserve">
+    <value>Review</value>
+  </data>
+  <data name="WatchedFilesHistory" xml:space="preserve">
+    <value>Open History</value>
+  </data>
   <data name="SettingsPageExplorerMenuCard.Description" xml:space="preserve">
     <value>Right-click files or folders and choose Show more options &gt; Open in Media Match.</value>
   </data>

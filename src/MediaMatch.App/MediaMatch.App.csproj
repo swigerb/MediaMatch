@@ -65,6 +65,7 @@
     <Compile Remove="Services\ThumbnailService.cs" />
     <Compile Remove="Services\VelopackStartup.cs" />
     <Compile Remove="Services\ExplorerMenu.cs" />
+    <Compile Remove="Services\RunKeyStartup.cs" />
     <Compile Remove="Services\UpdateCheckService.cs" />
     <Compile Remove="ViewModels\UpdateViewModel.cs" />
     <TargetDeviceFamily Include="Windows.Desktop">

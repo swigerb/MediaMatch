@@ -5792,6 +5792,123 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageAiConsentToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Vor dem Senden eines Dateinamens an den KI-Dienst fragen</value>
   </data>
+  <data name="SettingsPageWatchGroup.Header" xml:space="preserve">
+    <value>Ordner überwachen</value>
+  </data>
+  <data name="SettingsPageWatchGroup.Description" xml:space="preserve">
+    <value>Neue Dateien in einem Ordner, etwa Ihren Downloads, abgleichen und zur Prüfung sammeln.</value>
+  </data>
+  <data name="SettingsPageWatchGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Einstellungen der Ordnerüberwachung</value>
+  </data>
+  <data name="SettingsPageWatchCard.Header" xml:space="preserve">
+    <value>Auf neue Dateien achten</value>
+  </data>
+  <data name="SettingsPageWatchDescription.Text" xml:space="preserve">
+    <value>Funktioniert, solange Media Match geöffnet ist, auch minimiert. Dateien, die bei geschlossener App angekommen sind, werden beim nächsten Öffnen gefunden. Bereits vorhandene Dateien im Ordner bleiben unberührt.</value>
+  </data>
+  <data name="SettingsPageWatchToggle.OffContent" xml:space="preserve">
+    <value>Aus</value>
+  </data>
+  <data name="SettingsPageWatchToggle.OnContent" xml:space="preserve">
+    <value>Ein</value>
+  </data>
+  <data name="SettingsPageWatchToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Einen Ordner auf neue Dateien überwachen</value>
+  </data>
+  <data name="SettingsPageWatchFolderCard.Header" xml:space="preserve">
+    <value>Ordner</value>
+  </data>
+  <data name="SettingsPageWatchFolderCard.Description" xml:space="preserve">
+    <value>Einschließlich der Unterordner. Aktivieren Sie in Ihrer Download-App eine eigene Dateiendung für unfertige Dateien, damit ein angehaltener Download erkannt wird.</value>
+  </data>
+  <data name="SettingsPageWatchFolderPath.PlaceholderText" xml:space="preserve">
+    <value>Kein Ordner ausgewählt</value>
+  </data>
+  <data name="SettingsPageWatchFolderPath.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Überwachter Ordner</value>
+  </data>
+  <data name="SettingsPageWatchBrowse.Content" xml:space="preserve">
+    <value>Durchsuchen…</value>
+  </data>
+  <data name="SettingsPageWatchBrowse.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Zu überwachenden Ordner auswählen</value>
+  </data>
+  <data name="SettingsPageWatchRenameCard.Header" xml:space="preserve">
+    <value>Sichere Treffer automatisch umbenennen</value>
+  </data>
+  <data name="SettingsPageWatchRenameCard.Description" xml:space="preserve">
+    <value>Dateien werden ohne Rückfrage umbenannt, mit Ihren Namensmustern und Ausgabeordnern. Alles andere wartet weiterhin auf Ihre Prüfung. Automatische Umbenennungen können Sie im Verlauf rückgängig machen.</value>
+  </data>
+  <data name="SettingsPageWatchRenameToggle.OffContent" xml:space="preserve">
+    <value>Aus</value>
+  </data>
+  <data name="SettingsPageWatchRenameToggle.OnContent" xml:space="preserve">
+    <value>Ein</value>
+  </data>
+  <data name="SettingsPageWatchRenameToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sichere Treffer automatisch umbenennen</value>
+  </data>
+  <data name="SettingsPageWatchAction.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Aktion für automatische Umbenennungen</value>
+  </data>
+  <data name="SettingsPageWatchStartupCard.Header" xml:space="preserve">
+    <value>Mit Windows starten</value>
+  </data>
+  <data name="SettingsPageWatchStartupToggle.OffContent" xml:space="preserve">
+    <value>Aus</value>
+  </data>
+  <data name="SettingsPageWatchStartupToggle.OnContent" xml:space="preserve">
+    <value>Ein</value>
+  </data>
+  <data name="SettingsPageWatchStartupToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Media Match mit Windows starten</value>
+  </data>
+  <data name="FolderWatchStartup" xml:space="preserve">
+    <value>Öffnet Media Match beim Anmelden minimiert.</value>
+  </data>
+  <data name="FolderWatchStartupBlocked" xml:space="preserve">
+    <value>In Windows deaktiviert. Aktivieren Sie Media Match unter Einstellungen &gt; Apps &gt; Autostart.</value>
+  </data>
+  <data name="FolderWatchStartupFailed" xml:space="preserve">
+    <value>Der Start mit Windows konnte nicht geändert werden.</value>
+  </data>
+  <data name="FolderWatchWindowsDrive" xml:space="preserve">
+    <value>Wählen Sie einen Ordner statt des gesamten Windows-Laufwerks.</value>
+  </data>
+  <data name="FolderWatchStatusOff" xml:space="preserve">
+    <value>Aus</value>
+  </data>
+  <data name="FolderWatchStatusWatching" xml:space="preserve">
+    <value>Wird überwacht</value>
+  </data>
+  <data name="FolderWatchStatusWaiting" xml:space="preserve">
+    <value>Wird überwacht. Zu prüfende Dateien: {0}</value>
+  </data>
+  <data name="FolderWatchStatusUnavailable" xml:space="preserve">
+    <value>Ordner nicht verfügbar. Die Überwachung geht weiter, sobald er wieder da ist.</value>
+  </data>
+  <data name="FolderWatchStatusElsewhere" xml:space="preserve">
+    <value>Ein anderes Media Match-Fenster überwacht den Ordner.</value>
+  </data>
+  <data name="WatchedFilesWaitingOne" xml:space="preserve">
+    <value>1 neue Datei ist bereit zur Prüfung.</value>
+  </data>
+  <data name="WatchedFilesWaitingMany" xml:space="preserve">
+    <value>{0} neue Dateien sind bereit zur Prüfung.</value>
+  </data>
+  <data name="WatchedFilesRenamedOne" xml:space="preserve">
+    <value>1 Datei wurde automatisch umbenannt.</value>
+  </data>
+  <data name="WatchedFilesRenamedMany" xml:space="preserve">
+    <value>{0} Dateien wurden automatisch umbenannt.</value>
+  </data>
+  <data name="WatchedFilesReview" xml:space="preserve">
+    <value>Prüfen</value>
+  </data>
+  <data name="WatchedFilesHistory" xml:space="preserve">
+    <value>Verlauf öffnen</value>
+  </data>
   <data name="SettingsPageExplorerMenuCard.Description" xml:space="preserve">
     <value>Klicken Sie mit der rechten Maustaste auf Dateien oder Ordner und wählen Sie „Weitere Optionen anzeigen“ &gt; „In Media Match öffnen“.</value>
   </data>

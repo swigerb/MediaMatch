@@ -190,7 +190,7 @@ public sealed class StorePackagingTests : IDisposable
                     manifest.Descendants().Single(e => (string?)e.Attribute("Type") == "Directory")
                         .Elements().Single().SetAttributeValue("Clsid", Guid.Empty);
                 else
-                    manifest.Descendants().Single(e => e.Name.LocalName == "Class")
+                    manifest.Descendants().Single(e => e.Name.LocalName == "Class" && e.Attribute("Path") is not null)
                         .SetAttributeValue("Path", "MediaMatch.App.dll");
                 stream.SetLength(0);
                 manifest.Save(stream);

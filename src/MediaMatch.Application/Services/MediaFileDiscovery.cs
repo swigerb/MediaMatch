@@ -80,6 +80,11 @@ public sealed class MediaFileDiscovery
             .ToArray();
     }
 
+    /// <summary>Gets whether a path has the extension of a video or a song, not of a subtitle.</summary>
+    internal static bool IsVideoOrMusic(string path) =>
+        MediaExtensions.Contains(Path.GetExtension(path)) &&
+        !CompanionFileMatcher.IsCompanionPath(path);
+
     /// <summary>Gets whether a path has a supported video extension.</summary>
     public static bool IsSupportedVideo(string path) =>
         !string.IsNullOrWhiteSpace(path) &&

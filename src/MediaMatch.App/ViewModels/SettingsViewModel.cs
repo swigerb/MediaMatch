@@ -252,6 +252,9 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>Gets a value indicating whether the user chose an ffmpeg.</summary>
     public bool HasFfmpegPath => FfmpegPath.Length > 0;
 
+    /// <summary>Gets the watched folder.</summary>
+    public FolderWatchViewModel FolderWatch { get; }
+
     /// <summary>Gets the AI service that suggests matches.</summary>
     public AiServiceViewModel AiService { get; }
 
@@ -724,6 +727,9 @@ public partial class SettingsViewModel : ViewModelBase
     /// <param name="mediaServerTester">Tests the Plex and Jellyfin connections.</param>
     /// <param name="helperTools">Finds the helper tools in use.</param>
     /// <param name="helperToolRunner">Checks that a chosen helper tool works.</param>
+    /// <param name="folderWatch">Watches the chosen folder.</param>
+    /// <param name="folderPicker">Lets the user choose the watched folder.</param>
+    /// <param name="startup">Starts the app with Windows.</param>
     public SettingsViewModel(
         ISettingsRepository settingsRepository,
         IMemoryCache? memoryCache = null,
@@ -739,11 +745,15 @@ public partial class SettingsViewModel : ViewModelBase
         IExplorerMenu? explorerMenu = null,
         IMediaServerConnectionTester? mediaServerTester = null,
         IHelperToolLocator? helperTools = null,
-        IHelperToolRunner? helperToolRunner = null)
+        IHelperToolRunner? helperToolRunner = null,
+        FolderWatchService? folderWatch = null,
+        IFolderPickerService? folderPicker = null,
+        IStartupRegistration? startup = null)
     {
         Plex = new(MediaServerKind.Plex, settingsRepository, mediaServerTester, SetStatus);
         Jellyfin = new(MediaServerKind.Jellyfin, settingsRepository, mediaServerTester, SetStatus);
         AiService = new(settingsRepository, SetStatus);
+        FolderWatch = new(settingsRepository, SetStatus, folderWatch, folderPicker, startup);
         _providerHealth = providerHealth;
         _explorerMenu = explorerMenu;
         _helperTools = helperTools;
@@ -833,6 +843,7 @@ public partial class SettingsViewModel : ViewModelBase
             RefreshMediaServersAfterRename = settings.RefreshMediaServersAfterRename;
             ShowHelperTools(settings.HelperTools);
             AiService.Load(settings.LlmSettings);
+            await FolderWatch.LoadAsync(settings.FolderWatch);
             _savedAcoustIdUserKey = settings.ApiKeys.AcoustIdUserKey;
             AcoustIdUserKey = _savedAcoustIdUserKey;
             MusicOutputFolder = settings.OutputFolders.MusicRoot;
