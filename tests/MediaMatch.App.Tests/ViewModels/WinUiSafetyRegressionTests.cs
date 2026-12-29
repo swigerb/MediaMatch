@@ -1634,7 +1634,7 @@ public sealed class WinUiSafetyRegressionTests
             .And.NotContain("SaveSettingsCommand");
         document.Descendants()
             .Where(element => element.Name.LocalName == "PasswordBox")
-            .Should().HaveCount(7)
+            .Should().HaveCount(9)
             .And.OnlyContain(box =>
                 (string?)box.Attribute("PasswordRevealMode") == "Peek");
         document.Descendants()
@@ -1644,7 +1644,7 @@ public sealed class WinUiSafetyRegressionTests
                     .StartsWith(
                         "SettingsSave",
                         StringComparison.Ordinal) == true)
-            .Should().HaveCount(5);
+            .Should().HaveCount(7);
 
         xaml.IndexOf(
                 "SettingsNamingStyleCard",
@@ -4290,7 +4290,9 @@ public sealed class WinUiSafetyRegressionTests
             "TmdbKeyTestResult",
             "OmdbKeyTestResult",
             "TvdbKeyTestResult",
-            "OpenSubtitlesKeyTestResult"
+            "OpenSubtitlesKeyTestResult",
+            "PlexServerTestResult",
+            "JellyfinServerTestResult"
         ]);
         var liveRegions = xamlFiles
             .SelectMany(path =>
@@ -4302,7 +4304,7 @@ public sealed class WinUiSafetyRegressionTests
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
 
-        liveRegions.Should().HaveCount(33);
+        liveRegions.Should().HaveCount(35);
         liveRegions.Select(region =>
                 (string?)region.Attribute(xamlNamespace + "Name"))
             .Should().OnlyContain(name => name != null,

@@ -1,4 +1,5 @@
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Caching;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
@@ -17,6 +18,7 @@ public sealed class LiveSettingsService : ILiveSettingsService
     private readonly ILiveProviderConfiguration _providerConfiguration;
     private readonly IMemoryCache _memoryCache;
     private readonly MetadataCache? _metadataCache;
+    private readonly IHelperToolLocator? _helperTools;
     private readonly ILogger<LiveSettingsService> _logger;
 
     /// <summary>Initializes the live settings service.</summary>
@@ -25,7 +27,8 @@ public sealed class LiveSettingsService : ILiveSettingsService
         ILiveProviderConfiguration providerConfiguration,
         IMemoryCache memoryCache,
         MetadataCache? metadataCache = null,
-        ILogger<LiveSettingsService>? logger = null)
+        ILogger<LiveSettingsService>? logger = null,
+        IHelperToolLocator? helperTools = null)
     {
         ArgumentNullException.ThrowIfNull(settingsRepository);
         ArgumentNullException.ThrowIfNull(providerConfiguration);
@@ -35,6 +38,7 @@ public sealed class LiveSettingsService : ILiveSettingsService
         _providerConfiguration = providerConfiguration;
         _memoryCache = memoryCache;
         _metadataCache = metadataCache;
+        _helperTools = helperTools;
         _logger = logger ?? NullLogger<LiveSettingsService>.Instance;
     }
 
@@ -43,6 +47,7 @@ public sealed class LiveSettingsService : ILiveSettingsService
     {
         var settings = await _settingsRepository.LoadAsync(ct).ConfigureAwait(false);
         _providerConfiguration.Apply(settings);
+        _helperTools?.Apply(settings.HelperTools);
 
         if (_metadataCache is not null &&
             !await _metadataCache.ClearAsync(ct).ConfigureAwait(false))

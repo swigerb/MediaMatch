@@ -14,8 +14,11 @@ public sealed partial class SettingsPage : Page
 {
     public SettingsViewModel ViewModel { get; }
 
-    // The page binds to this directly: it is never null, so the bindings need no fallback values.
+    // The page binds to these directly: they are never null, so the bindings need no fallback values.
+    public MediaServerConnectionViewModel Plex => ViewModel.Plex;
+    public MediaServerConnectionViewModel Jellyfin => ViewModel.Jellyfin;
     public AiServiceViewModel AiService => ViewModel.AiService;
+
     private readonly Button _retryLoadSettingsButton;
     private readonly PageFocusReturn _providerFocus;
 
@@ -64,6 +67,8 @@ public sealed partial class SettingsPage : Page
 
             AnnounceProviderTestResult(e.PropertyName);
         };
+        AnnounceServerTestResult(Plex, PlexServerTestResult);
+        AnnounceServerTestResult(Jellyfin, JellyfinServerTestResult);
         UpdateLoadState();
     }
 
@@ -183,6 +188,15 @@ public sealed partial class SettingsPage : Page
         };
         LiveRegionAnnouncer.Raise(region, text);
     }
+
+    private static void AnnounceServerTestResult(
+        MediaServerConnectionViewModel server,
+        TextBlock region) =>
+        server.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MediaServerConnectionViewModel.TestStatus))
+                LiveRegionAnnouncer.Raise(region, server.TestStatus);
+        };
 
     private async void EditMoviePattern_Click(object sender, RoutedEventArgs e) =>
         await EditPatternAsync(

@@ -72,8 +72,11 @@ public partial class SettingsViewModel : ViewModelBase
     private int _patternInputVersion;
     private int _outputFolderSaveVersion;
     private int _fileHandlingSaveVersion;
+    private int _mediaServerRefreshSaveVersion;
     private readonly IProviderHealthMonitor? _providerHealth;
     private readonly IExplorerMenu? _explorerMenu;
+    private readonly IHelperToolLocator? _helperTools;
+    private readonly IHelperToolRunner? _helperToolRunner;
     private bool _isReadingExplorerMenu;
     private Action<Action>? _dispatchProviderHealth;
     private int _tmdbTestVersion;
@@ -202,6 +205,40 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>Gets or sets whether a Move removes source folders that it left empty.</summary>
     [ObservableProperty]
     public partial bool RemoveEmptySourceFolders { get; set; }
+
+    /// <summary>Gets the connection to Plex.</summary>
+    public MediaServerConnectionViewModel Plex { get; }
+
+    /// <summary>Gets the connection to Jellyfin.</summary>
+    public MediaServerConnectionViewModel Jellyfin { get; }
+
+    /// <summary>Gets or sets whether the saved media servers are refreshed after each rename.</summary>
+    [ObservableProperty]
+    public partial bool RefreshMediaServersAfterRename { get; set; }
+
+    /// <summary>Gets the ffprobe the user chose; empty when it is found automatically.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFfprobePath))]
+    public partial string FfprobePath { get; private set; } = string.Empty;
+
+    /// <summary>Gets which ffprobe is in use.</summary>
+    [ObservableProperty]
+    public partial string FfprobeStatus { get; private set; } = string.Empty;
+
+    /// <summary>Gets the ffmpeg the user chose; empty when it is found automatically.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFfmpegPath))]
+    public partial string FfmpegPath { get; private set; } = string.Empty;
+
+    /// <summary>Gets which ffmpeg is in use.</summary>
+    [ObservableProperty]
+    public partial string FfmpegStatus { get; private set; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether the user chose an ffprobe.</summary>
+    public bool HasFfprobePath => FfprobePath.Length > 0;
+
+    /// <summary>Gets a value indicating whether the user chose an ffmpeg.</summary>
+    public bool HasFfmpegPath => FfmpegPath.Length > 0;
 
     /// <summary>Gets the AI service that suggests matches.</summary>
     public AiServiceViewModel AiService { get; }
@@ -554,6 +591,9 @@ public partial class SettingsViewModel : ViewModelBase
     partial void OnRemoveEmptySourceFoldersChanged(bool value) =>
         QueueFileHandlingPersistence();
 
+    partial void OnRefreshMediaServersAfterRenameChanged(bool value) =>
+        QueueMediaServerRefreshPersistence(value);
+
     partial void OnExplorerMenuEnabledChanged(bool value)
     {
         if (_isReadingExplorerMenu || _explorerMenu is null)
@@ -620,6 +660,9 @@ public partial class SettingsViewModel : ViewModelBase
     /// Coordinates pending preference saves across transient Settings pages.
     /// </param>
     /// <param name="explorerMenu">Registers the File Explorer menu; the Store edition has none.</param>
+    /// <param name="mediaServerTester">Tests the Plex and Jellyfin connections.</param>
+    /// <param name="helperTools">Finds the helper tools in use.</param>
+    /// <param name="helperToolRunner">Checks that a chosen helper tool works.</param>
     public SettingsViewModel(
         ISettingsRepository settingsRepository,
         IMemoryCache? memoryCache = null,
@@ -632,11 +675,18 @@ public partial class SettingsViewModel : ViewModelBase
         IMediaProviderRegistry? providerRegistry = null,
         SettingsPersistenceCoordinator? settingsPersistenceCoordinator = null,
         IProviderHealthMonitor? providerHealth = null,
-        IExplorerMenu? explorerMenu = null)
+        IExplorerMenu? explorerMenu = null,
+        IMediaServerConnectionTester? mediaServerTester = null,
+        IHelperToolLocator? helperTools = null,
+        IHelperToolRunner? helperToolRunner = null)
     {
+        Plex = new(MediaServerKind.Plex, settingsRepository, mediaServerTester, SetStatus);
+        Jellyfin = new(MediaServerKind.Jellyfin, settingsRepository, mediaServerTester, SetStatus);
         AiService = new(settingsRepository, SetStatus);
         _providerHealth = providerHealth;
         _explorerMenu = explorerMenu;
+        _helperTools = helperTools;
+        _helperToolRunner = helperToolRunner;
         _settingsRepository = settingsRepository;
         _memoryCache = memoryCache;
         _updateCheckService = updateCheckService;
@@ -714,6 +764,10 @@ public partial class SettingsViewModel : ViewModelBase
             SeriesOutputFolder = settings.OutputFolders.SeriesRoot;
             RenameCompanionFiles = settings.RenameCompanionFiles;
             RemoveEmptySourceFolders = settings.RemoveEmptySourceFolders;
+            Plex.Load(settings.Plex.Url, settings.Plex.Token);
+            Jellyfin.Load(settings.Jellyfin.Url, settings.Jellyfin.ApiKey);
+            RefreshMediaServersAfterRename = settings.RefreshMediaServersAfterRename;
+            ShowHelperTools(settings.HelperTools);
             AiService.Load(settings.LlmSettings);
 
             SelectedThemeIndex = (int)settings.ThemeMode;
@@ -1108,6 +1162,72 @@ public partial class SettingsViewModel : ViewModelBase
         if (path is not null) SeriesOutputFolder = path;
     }
 
+    [RelayCommand]
+    private Task BrowseFfprobeAsync() => BrowseHelperToolAsync(HelperTool.Ffprobe);
+
+    [RelayCommand]
+    private Task BrowseFfmpegAsync() => BrowseHelperToolAsync(HelperTool.Ffmpeg);
+
+    [RelayCommand]
+    private Task ClearFfprobeAsync() => SaveHelperToolAsync(HelperTool.Ffprobe, string.Empty);
+
+    [RelayCommand]
+    private Task ClearFfmpegAsync() => SaveHelperToolAsync(HelperTool.Ffmpeg, string.Empty);
+
+    private async Task BrowseHelperToolAsync(HelperTool tool)
+    {
+        if (await PickProgramAsync() is { } path)
+            await SaveHelperToolAsync(tool, path);
+    }
+
+    /// <summary>Saves a chosen helper tool after checking that it works; an empty path finds it automatically.</summary>
+    internal async Task SaveHelperToolAsync(HelperTool tool, string path)
+    {
+        if (!HasLoadedSettings || _helperToolRunner is null)
+            return;
+
+        var name = HelperToolCheck.GetName(tool);
+        if (path.Length > 0 && !await HelperToolCheck.WorksAsync(_helperToolRunner, tool, path))
+        {
+            SetStatus(UiText.Format("ConfigHelperToolInvalid", name), SettingsStatusSeverity.Error);
+            return;
+        }
+
+        try
+        {
+            var saved = new HelperToolSettings();
+            await _settingsRepository.UpdateAsync(settings =>
+            {
+                settings.HelperTools.SetPath(tool, path);
+                saved = settings.HelperTools;
+            });
+            ShowHelperTools(saved);
+        }
+        catch (Exception)
+        {
+            SetStatus(UiText.Get("ConfigFileHandlingFailed"), SettingsStatusSeverity.Error);
+            return;
+        }
+
+        SetStatus(UiText.Format("ConfigHelperToolSaved", name), SettingsStatusSeverity.Success);
+    }
+
+    private void ShowHelperTools(HelperToolSettings settings)
+    {
+        _helperTools?.Apply(settings);
+        FfprobePath = settings.FfprobePath;
+        FfmpegPath = settings.FfmpegPath;
+        FfprobeStatus = DescribeHelperTool(HelperTool.Ffprobe, settings);
+        FfmpegStatus = DescribeHelperTool(HelperTool.Ffmpeg, settings);
+    }
+
+    private string DescribeHelperTool(HelperTool tool, HelperToolSettings settings) =>
+        _helperTools?.Find(tool) is { } path
+            ? UiText.Format("ConfigHelperToolInUse", path)
+            : UiText.Get(settings.GetPath(tool).Length > 0
+                ? "ConfigHelperToolChoiceMissing"
+                : "ConfigHelperToolNotFound");
+
     private static bool IsValidApiKey(string key)
     {
         if (string.IsNullOrWhiteSpace(key))
@@ -1119,7 +1239,21 @@ public partial class SettingsViewModel : ViewModelBase
 
 #if MEDIAMATH_TESTS
     private static Task<string?> PickFolderAsync() => Task.FromResult<string?>(null);
+
+    private static Task<string?> PickProgramAsync() => Task.FromResult<string?>(null);
 #else
+    private static async Task<string?> PickProgramAsync()
+    {
+        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.ComputerFolder };
+        picker.FileTypeFilter.Add(".exe");
+
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+
+        var file = await picker.PickSingleFileAsync();
+        return file?.Path;
+    }
+
     private static async Task<string?> PickFolderAsync()
     {
         var picker = new FolderPicker();
@@ -1455,6 +1589,41 @@ public partial class SettingsViewModel : ViewModelBase
 
                 if (version == Volatile.Read(ref _fileHandlingSaveVersion))
                     SetStatus(UiText.Get("ConfigFileHandlingSaved"), SettingsStatusSeverity.Success);
+            });
+    }
+
+    private void QueueMediaServerRefreshPersistence(bool refresh)
+    {
+        if (IsLoading || !HasLoadedSettings)
+            return;
+
+        var version = ++_mediaServerRefreshSaveVersion;
+        _ = _settingsPersistenceCoordinator.ScheduleAsync(
+            SettingsPersistenceScope.MediaServers,
+            InstantApplyDelay,
+            async () =>
+            {
+                if (version != Volatile.Read(ref _mediaServerRefreshSaveVersion))
+                    return;
+
+                try
+                {
+                    await _settingsRepository.UpdateAsync(
+                        settings => settings.RefreshMediaServersAfterRename = refresh);
+                }
+                catch (Exception)
+                {
+                    if (version == Volatile.Read(ref _mediaServerRefreshSaveVersion))
+                        SetStatus(UiText.Get("ConfigFileHandlingFailed"), SettingsStatusSeverity.Error);
+                    return;
+                }
+
+                if (version == Volatile.Read(ref _mediaServerRefreshSaveVersion))
+                {
+                    SetStatus(
+                        UiText.Get(refresh ? "ConfigLibraryRefreshOn" : "ConfigLibraryRefreshOff"),
+                        SettingsStatusSeverity.Success);
+                }
             });
     }
 
