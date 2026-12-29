@@ -11,7 +11,12 @@ namespace MediaMatch.Application.Services;
 /// <param name="ActionName">The stable action name.</param>
 /// <param name="Success">Whether the action completed successfully.</param>
 /// <param name="Reason">Why the action failed, when it gave a reason meant for the user.</param>
-public sealed record PostProcessActionOutcome(string ActionName, bool Success, string? Reason = null);
+/// <param name="MediaServerFailure">What went wrong at a media server, for hosts that translate it.</param>
+public sealed record PostProcessActionOutcome(
+    string ActionName,
+    bool Success,
+    string? Reason = null,
+    MediaServerFailure? MediaServerFailure = null);
 
 /// <summary>
 /// Executes configured post-processing actions after each successful rename.
@@ -167,7 +172,8 @@ public sealed class PostProcessPipeline
             {
                 _logger.LogWarning(ex, "Post-process action {Action} failed", action.Name);
                 MediaMatchTelemetry.SetTag(activity, "result.count", 0);
-                outcomes.Add(new(action.Name, false, (ex as PostProcessActionException)?.Message));
+                var failure = ex as PostProcessActionException;
+                outcomes.Add(new(action.Name, false, failure?.Message, failure?.MediaServerFailure));
                 // Continue to next action — don't stop pipeline
             }
         }
