@@ -4,7 +4,9 @@ namespace MediaMatch.Core.Configuration;
 public sealed record ProviderConfiguration(
     ApiConfiguration Api,
     ApiKeySettings ApiKeys,
-    LocalImdbIndexSettings? LocalImdbIndex = null);
+    LocalImdbIndexSettings? LocalImdbIndex = null,
+    PlexSettings? Plex = null,
+    JellyfinSettings? Jellyfin = null);
 
 /// <summary>Publishes committed provider settings atomically to live providers.</summary>
 public interface ILiveProviderConfiguration

@@ -8,7 +8,8 @@ public enum SettingsPersistenceScope
     Appearance,
     Patterns,
     OutputFolders,
-    FileHandling
+    FileHandling,
+    MediaServers
 }
 
 /// <summary>Coordinates preference saves across transient Settings page instances.</summary>

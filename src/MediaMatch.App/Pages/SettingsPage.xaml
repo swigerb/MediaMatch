@@ -926,6 +926,173 @@
                         </toolkit:SettingsExpander.Items>
                     </toolkit:SettingsExpander>
 
+                    <toolkit:SettingsExpander
+                        x:Uid="SettingsPageMediaServersGroup"
+                        Description="Connect Plex or Jellyfin to refresh its library after a rename."
+                        Header="Media servers"
+                        IsExpanded="True"
+                        AutomationProperties.AutomationId="SettingsMediaServersGroup"
+                        AutomationProperties.Name="Media server settings">
+                        <toolkit:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xE968;" />
+                        </toolkit:SettingsExpander.HeaderIcon>
+                        <toolkit:SettingsExpander.Items>
+                            <toolkit:SettingsCard
+                                Header="Plex"
+                                IsClickEnabled="False"
+                                AutomationProperties.AutomationId="SettingsPlexServerCard">
+                                <toolkit:SettingsCard.Description>
+                                    <StackPanel Spacing="8">
+                                        <TextBlock
+                                            x:Uid="SettingsPagePlexServerDescription"
+                                            Text="Enter the server address and a Plex token."
+                                            TextWrapping="Wrap" />
+                                        <controls:WrappingPanel Spacing="8">
+                                            <controls:StatusPill Tone="{x:Bind Plex.StatusTone, Mode=OneWay}">
+                                                <TextBlock
+                                                    Text="{x:Bind Plex.Status, Mode=OneWay}"
+                                                    Style="{StaticResource StatusPillTextStyle}"
+                                                    AutomationProperties.AutomationId="SettingsPlexServerStatus" />
+                                            </controls:StatusPill>
+                                            <controls:StatusPill Tone="{x:Bind Plex.TestTone, Mode=OneWay}">
+                                                <TextBlock
+                                                    x:Name="PlexServerTestResult"
+                                                    Text="{x:Bind Plex.TestStatus, Mode=OneWay}"
+                                                    Style="{StaticResource StatusPillTextStyle}"
+                                                    AutomationProperties.AutomationId="SettingsPlexServerTestResult"
+                                                    AutomationProperties.LiveSetting="Polite" />
+                                            </controls:StatusPill>
+                                        </controls:WrappingPanel>
+                                    </StackPanel>
+                                </toolkit:SettingsCard.Description>
+                                <StackPanel MinWidth="280" MaxWidth="420" Spacing="8">
+                                    <TextBox
+                                        x:Uid="SettingsPagePlexAddressBox"
+                                        InputScope="Url"
+                                        IsSpellCheckEnabled="False"
+                                        PlaceholderText="http://192.168.1.20:32400"
+                                        Text="{x:Bind Plex.Address, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        AutomationProperties.AutomationId="SettingsPlexAddress"
+                                        AutomationProperties.Name="Plex server address" />
+                                    <PasswordBox
+                                        x:Uid="SettingsPagePlexTokenBox"
+                                        Password="{x:Bind Plex.Credential, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        PasswordRevealMode="Peek"
+                                        PlaceholderText="Enter Plex token"
+                                        AutomationProperties.AutomationId="SettingsPlexToken"
+                                        AutomationProperties.Name="Plex token" />
+                                    <controls:WrappingPanel Spacing="8">
+                                        <Button
+                                            x:Uid="SettingsPageTestPlexServer"
+                                            Command="{x:Bind Plex.TestCommand}"
+                                            Content="Test"
+                                            AutomationProperties.AutomationId="SettingsTestPlexServer"
+                                            AutomationProperties.Name="Test Plex connection" />
+                                        <Button
+                                            x:Uid="SettingsPageSavePlexServer"
+                                            Command="{x:Bind Plex.SaveCommand}"
+                                            Content="Save"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            AutomationProperties.AutomationId="SettingsSavePlexServer"
+                                            AutomationProperties.Name="Save Plex connection" />
+                                        <Button
+                                            x:Uid="SettingsPageClearPlexServer"
+                                            Command="{x:Bind Plex.ClearCommand}"
+                                            Content="Clear"
+                                            AutomationProperties.AutomationId="SettingsClearPlexServer"
+                                            AutomationProperties.Name="Clear Plex connection" />
+                                        <HyperlinkButton
+                                            x:Uid="SettingsPagePlexTokenLink"
+                                            Content="Find token &#x2197;"
+                                            NavigateUri="https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/"
+                                            AutomationProperties.AutomationId="SettingsPlexTokenLink"
+                                            AutomationProperties.Name="Open the Plex article about finding a token" />
+                                    </controls:WrappingPanel>
+                                </StackPanel>
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
+                                Header="Jellyfin"
+                                IsClickEnabled="False"
+                                AutomationProperties.AutomationId="SettingsJellyfinServerCard">
+                                <toolkit:SettingsCard.Description>
+                                    <StackPanel Spacing="8">
+                                        <TextBlock
+                                            x:Uid="SettingsPageJellyfinServerDescription"
+                                            Text="Enter the server address and an API key. Create one in the Jellyfin dashboard, under API Keys."
+                                            TextWrapping="Wrap" />
+                                        <controls:WrappingPanel Spacing="8">
+                                            <controls:StatusPill Tone="{x:Bind Jellyfin.StatusTone, Mode=OneWay}">
+                                                <TextBlock
+                                                    Text="{x:Bind Jellyfin.Status, Mode=OneWay}"
+                                                    Style="{StaticResource StatusPillTextStyle}"
+                                                    AutomationProperties.AutomationId="SettingsJellyfinServerStatus" />
+                                            </controls:StatusPill>
+                                            <controls:StatusPill Tone="{x:Bind Jellyfin.TestTone, Mode=OneWay}">
+                                                <TextBlock
+                                                    x:Name="JellyfinServerTestResult"
+                                                    Text="{x:Bind Jellyfin.TestStatus, Mode=OneWay}"
+                                                    Style="{StaticResource StatusPillTextStyle}"
+                                                    AutomationProperties.AutomationId="SettingsJellyfinServerTestResult"
+                                                    AutomationProperties.LiveSetting="Polite" />
+                                            </controls:StatusPill>
+                                        </controls:WrappingPanel>
+                                    </StackPanel>
+                                </toolkit:SettingsCard.Description>
+                                <StackPanel MinWidth="280" MaxWidth="420" Spacing="8">
+                                    <TextBox
+                                        x:Uid="SettingsPageJellyfinAddressBox"
+                                        InputScope="Url"
+                                        IsSpellCheckEnabled="False"
+                                        PlaceholderText="http://192.168.1.20:8096"
+                                        Text="{x:Bind Jellyfin.Address, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        AutomationProperties.AutomationId="SettingsJellyfinAddress"
+                                        AutomationProperties.Name="Jellyfin server address" />
+                                    <PasswordBox
+                                        x:Uid="SettingsPageJellyfinApiKeyBox"
+                                        Password="{x:Bind Jellyfin.Credential, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        PasswordRevealMode="Peek"
+                                        PlaceholderText="Enter Jellyfin API key"
+                                        AutomationProperties.AutomationId="SettingsJellyfinApiKey"
+                                        AutomationProperties.Name="Jellyfin API key" />
+                                    <controls:WrappingPanel Spacing="8">
+                                        <Button
+                                            x:Uid="SettingsPageTestJellyfinServer"
+                                            Command="{x:Bind Jellyfin.TestCommand}"
+                                            Content="Test"
+                                            AutomationProperties.AutomationId="SettingsTestJellyfinServer"
+                                            AutomationProperties.Name="Test Jellyfin connection" />
+                                        <Button
+                                            x:Uid="SettingsPageSaveJellyfinServer"
+                                            Command="{x:Bind Jellyfin.SaveCommand}"
+                                            Content="Save"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            AutomationProperties.AutomationId="SettingsSaveJellyfinServer"
+                                            AutomationProperties.Name="Save Jellyfin connection" />
+                                        <Button
+                                            x:Uid="SettingsPageClearJellyfinServer"
+                                            Command="{x:Bind Jellyfin.ClearCommand}"
+                                            Content="Clear"
+                                            AutomationProperties.AutomationId="SettingsClearJellyfinServer"
+                                            AutomationProperties.Name="Clear Jellyfin connection" />
+                                    </controls:WrappingPanel>
+                                </StackPanel>
+                            </toolkit:SettingsCard>
+                            <toolkit:SettingsCard
+                                x:Uid="SettingsPageRefreshLibrariesCard"
+                                Description="After each rename, every saved server above scans its library once."
+                                Header="Refresh after rename"
+                                IsClickEnabled="False">
+                                <ToggleSwitch
+                                    x:Uid="SettingsPageRefreshLibrariesToggle"
+                                    OffContent="Off"
+                                    OnContent="On"
+                                    IsOn="{x:Bind ViewModel.RefreshMediaServersAfterRename, Mode=TwoWay}"
+                                    AutomationProperties.AutomationId="SettingsRefreshLibraries"
+                                    AutomationProperties.Name="Refresh media server libraries after a rename" />
+                            </toolkit:SettingsCard>
+                        </toolkit:SettingsExpander.Items>
+                    </toolkit:SettingsExpander>
+
                     <toolkit:SettingsCard
                         x:Uid="SettingsPageExplorerMenuCard"
                         Description="Right-click files or folders and choose Show more options &gt; Open in Media Match."

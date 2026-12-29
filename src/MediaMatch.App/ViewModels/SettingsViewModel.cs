@@ -72,6 +72,7 @@ public partial class SettingsViewModel : ViewModelBase
     private int _patternInputVersion;
     private int _outputFolderSaveVersion;
     private int _fileHandlingSaveVersion;
+    private int _mediaServerRefreshSaveVersion;
     private readonly IProviderHealthMonitor? _providerHealth;
     private readonly IExplorerMenu? _explorerMenu;
     private readonly IHelperToolLocator? _helperTools;
@@ -216,6 +217,16 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>Gets or sets whether backgrounds are saved beside renamed videos.</summary>
     [ObservableProperty]
     public partial bool SaveBackgrounds { get; set; }
+
+    /// <summary>Gets the connection to Plex.</summary>
+    public MediaServerConnectionViewModel Plex { get; }
+
+    /// <summary>Gets the connection to Jellyfin.</summary>
+    public MediaServerConnectionViewModel Jellyfin { get; }
+
+    /// <summary>Gets or sets whether the saved media servers are refreshed after each rename.</summary>
+    [ObservableProperty]
+    public partial bool RefreshMediaServersAfterRename { get; set; }
 
     /// <summary>Gets the ffprobe the user chose; empty when it is found automatically.</summary>
     [ObservableProperty]
@@ -598,6 +609,9 @@ public partial class SettingsViewModel : ViewModelBase
     partial void OnSaveBackgroundsChanged(bool value) =>
         QueueFileHandlingPersistence();
 
+    partial void OnRefreshMediaServersAfterRenameChanged(bool value) =>
+        QueueMediaServerRefreshPersistence(value);
+
     partial void OnExplorerMenuEnabledChanged(bool value)
     {
         if (_isReadingExplorerMenu || _explorerMenu is null)
@@ -664,6 +678,7 @@ public partial class SettingsViewModel : ViewModelBase
     /// Coordinates pending preference saves across transient Settings pages.
     /// </param>
     /// <param name="explorerMenu">Registers the File Explorer menu; the Store edition has none.</param>
+    /// <param name="mediaServerTester">Tests the Plex and Jellyfin connections.</param>
     /// <param name="helperTools">Finds the helper tools in use.</param>
     /// <param name="helperToolRunner">Checks that a chosen helper tool works.</param>
     public SettingsViewModel(
@@ -679,9 +694,12 @@ public partial class SettingsViewModel : ViewModelBase
         SettingsPersistenceCoordinator? settingsPersistenceCoordinator = null,
         IProviderHealthMonitor? providerHealth = null,
         IExplorerMenu? explorerMenu = null,
+        IMediaServerConnectionTester? mediaServerTester = null,
         IHelperToolLocator? helperTools = null,
         IHelperToolRunner? helperToolRunner = null)
     {
+        Plex = new(MediaServerKind.Plex, settingsRepository, mediaServerTester, SetStatus);
+        Jellyfin = new(MediaServerKind.Jellyfin, settingsRepository, mediaServerTester, SetStatus);
         _providerHealth = providerHealth;
         _explorerMenu = explorerMenu;
         _helperTools = helperTools;
@@ -766,6 +784,9 @@ public partial class SettingsViewModel : ViewModelBase
             SaveNfoFiles = settings.SavedFiles.Nfo;
             SavePosters = settings.SavedFiles.Posters;
             SaveBackgrounds = settings.SavedFiles.Backgrounds;
+            Plex.Load(settings.Plex.Url, settings.Plex.Token);
+            Jellyfin.Load(settings.Jellyfin.Url, settings.Jellyfin.ApiKey);
+            RefreshMediaServersAfterRename = settings.RefreshMediaServersAfterRename;
             ShowHelperTools(settings.HelperTools);
 
             SelectedThemeIndex = (int)settings.ThemeMode;
@@ -1594,6 +1615,41 @@ public partial class SettingsViewModel : ViewModelBase
 
                 if (version == Volatile.Read(ref _fileHandlingSaveVersion))
                     SetStatus(UiText.Get("ConfigFileHandlingSaved"), SettingsStatusSeverity.Success);
+            });
+    }
+
+    private void QueueMediaServerRefreshPersistence(bool refresh)
+    {
+        if (IsLoading || !HasLoadedSettings)
+            return;
+
+        var version = ++_mediaServerRefreshSaveVersion;
+        _ = _settingsPersistenceCoordinator.ScheduleAsync(
+            SettingsPersistenceScope.MediaServers,
+            InstantApplyDelay,
+            async () =>
+            {
+                if (version != Volatile.Read(ref _mediaServerRefreshSaveVersion))
+                    return;
+
+                try
+                {
+                    await _settingsRepository.UpdateAsync(
+                        settings => settings.RefreshMediaServersAfterRename = refresh);
+                }
+                catch (Exception)
+                {
+                    if (version == Volatile.Read(ref _mediaServerRefreshSaveVersion))
+                        SetStatus(UiText.Get("ConfigFileHandlingFailed"), SettingsStatusSeverity.Error);
+                    return;
+                }
+
+                if (version == Volatile.Read(ref _mediaServerRefreshSaveVersion))
+                {
+                    SetStatus(
+                        UiText.Get(refresh ? "ConfigLibraryRefreshOn" : "ConfigLibraryRefreshOff"),
+                        SettingsStatusSeverity.Success);
+                }
             });
     }
 
