@@ -50,6 +50,7 @@ For very large selections, select the containing folder or use smaller batches. 
 - **Tools:** Browse episodes, find subtitles, verify checksums, filter files and export lists. Install FFmpeg for stream details and tokens such as `{resolution}`, `{vc}`, `{channels}` and `{hdr}`. Media Match finds it on your PATH, or you can choose the files under **Helper tools** in **Settings**.
 - **Music:** Songs with a title, artist and album in their tags are named offline. To identify other songs by their sound, install [Chromaprint](https://acoustid.org/chromaprint) (`winget install AcoustID.Chromaprint`) and add your free [AcoustID key](https://acoustid.org/api-key) under **Music** in **Settings**. Media Match sends the sound fingerprint and length of a song, never the song itself.
 - **Subtitles:** Add a free [OpenSubtitles](https://www.opensubtitles.com/en/consumers) API key in **Settings**. It allows 100 downloads a day without signing in. Subtitles made for your exact video file are listed first and marked.
+- **Media servers:** Connect Plex or Jellyfin in **Settings** and turn on **Refresh after rename** to update the library after each rename.
 - **Shortcuts:** Press **F1** for the full list or **Ctrl+Shift+C** to open the command console.
 
 ## Command line

@@ -16,13 +16,16 @@ public sealed class PlexRefreshAction : IBatchPostProcessAction
 
     private readonly HttpClient _http;
     private readonly PlexSettings _settings;
+    private readonly ILiveProviderConfiguration? _liveConfiguration;
     private readonly ILogger<PlexRefreshAction> _logger;
 
     /// <inheritdoc />
     public string Name => "plex-refresh";
 
     /// <inheritdoc />
-    public bool IsAvailable => !string.IsNullOrWhiteSpace(_settings.Url) && !string.IsNullOrWhiteSpace(_settings.Token);
+    public bool IsAvailable => IsConfigured(Settings);
+
+    private PlexSettings Settings => _liveConfiguration?.Current.Plex ?? _settings;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PlexRefreshAction"/> class.
@@ -30,8 +33,14 @@ public sealed class PlexRefreshAction : IBatchPostProcessAction
     /// <param name="http">The HTTP client for sending refresh requests.</param>
     /// <param name="settings">Plex connection settings.</param>
     /// <param name="logger">Optional logger for diagnostics.</param>
-    public PlexRefreshAction(HttpClient http, PlexSettings settings, ILogger<PlexRefreshAction>? logger = null)
+    /// <param name="liveConfiguration">Supplies the current settings instead of <paramref name="settings"/>.</param>
+    public PlexRefreshAction(
+        HttpClient http,
+        PlexSettings settings,
+        ILogger<PlexRefreshAction>? logger = null,
+        ILiveProviderConfiguration? liveConfiguration = null)
     {
+        _liveConfiguration = liveConfiguration;
         _http = http;
         _settings = settings;
         _logger = logger ?? NullLogger<PlexRefreshAction>.Instance;
@@ -46,13 +55,14 @@ public sealed class PlexRefreshAction : IBatchPostProcessAction
         IReadOnlyList<FileOrganizationResult> results,
         CancellationToken ct = default)
     {
-        if (!IsAvailable)
+        var settings = Settings;
+        if (!IsConfigured(settings))
         {
             _logger.LogWarning("Plex refresh skipped — URL or token not configured");
             return;
         }
 
-        var sections = _settings.LibrarySectionIds
+        var sections = settings.LibrarySectionIds
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .Select(id => id.Trim())
             .Distinct(StringComparer.Ordinal)
@@ -65,7 +75,7 @@ public sealed class PlexRefreshAction : IBatchPostProcessAction
         {
             try
             {
-                await RefreshSectionAsync(section, ct).ConfigureAwait(false);
+                await RefreshSectionAsync(settings, section, ct).ConfigureAwait(false);
             }
             catch (PostProcessActionException ex)
             {
@@ -86,27 +96,21 @@ public sealed class PlexRefreshAction : IBatchPostProcessAction
 
         throw new PostProcessActionException(string.Join(
             " ",
-            failures.Select(failure => $"Library {failure.Section}: {failure.Error.Message}")));
+            failures.Select(failure => $"Library {failure.Section}: {failure.Error.Message}")),
+            mediaServerFailure: failures[0].Error.MediaServerFailure);
     }
 
-    private async Task RefreshSectionAsync(string section, CancellationToken ct)
+    private async Task RefreshSectionAsync(PlexSettings settings, string section, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(
+        using var request = MediaServerRequest.CreatePlex(
             HttpMethod.Post,
-            MediaServerRequest.BuildUri(
-                "Plex",
-                _settings.Url,
-                $"/library/sections/{Uri.EscapeDataString(section)}/refresh"));
-        try
-        {
-            request.Headers.Add("X-Plex-Token", _settings.Token.Trim());
-        }
-        catch (FormatException)
-        {
-            throw new PostProcessActionException("The Plex token is not valid.");
-        }
-
+            settings.Url,
+            $"/library/sections/{Uri.EscapeDataString(section)}/refresh",
+            settings.Token);
         var status = await MediaServerRequest.SendAsync(_http, request, "Plex", ct).ConfigureAwait(false);
         _logger.LogInformation("Plex refresh section {Section} accepted: {Status}", section, status);
     }
+
+    private static bool IsConfigured(PlexSettings settings) =>
+        !string.IsNullOrWhiteSpace(settings.Url) && !string.IsNullOrWhiteSpace(settings.Token);
 }

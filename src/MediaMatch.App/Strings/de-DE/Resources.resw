@@ -819,6 +819,12 @@
   <data name="ConfigLargeCaption" xml:space="preserve">
     <value>Groß — Grundgröße 16 px</value>
   </data>
+  <data name="ConfigLibraryRefreshOff" xml:space="preserve">
+    <value>Bibliotheken werden nach dem Umbenennen nicht aktualisiert.</value>
+  </data>
+  <data name="ConfigLibraryRefreshOn" xml:space="preserve">
+    <value>Bibliotheken werden nach jedem Umbenennen aktualisiert.</value>
+  </data>
   <data name="ConfigLicense" xml:space="preserve">
     <value>MIT-Lizenz</value>
   </data>
@@ -1076,6 +1082,9 @@
   </data>
   <data name="ConfigSeriesPattern" xml:space="preserve">
     <value>Serienmuster</value>
+  </data>
+  <data name="ConfigServerAddressInvalid" xml:space="preserve">
+    <value>Ungültige Adresse · nicht gespeichert</value>
   </data>
   <data name="ConfigSetupSource" xml:space="preserve">
     <value>{0} (Schlüssel in den Einstellungen konfigurieren)</value>
@@ -1889,6 +1898,12 @@
   </data>
   <data name="HomeFileWithoutEpisode" xml:space="preserve">
     <value>{0} wurde verschoben. Keine Folge ist zugeordnet.</value>
+  </data>
+  <data name="HomeLibraryRefreshFailed" xml:space="preserve">
+    <value>Die Dateien wurden umbenannt, aber eine Bibliothek wurde nicht aktualisiert. {0}</value>
+  </data>
+  <data name="HomeLibraryRefreshStarted" xml:space="preserve">
+    <value>Bibliotheksaktualisierung gestartet: {0}.</value>
   </data>
   <data name="HomePageMoveEpisodeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Ziehen Sie diese Seite in eine andere Zeile oder drücken Sie Alt+Nach-oben oder Alt+Nach-unten</value>
@@ -3795,6 +3810,39 @@
   <data name="MediaInfoInspectorDialogTextBlockNoMediaFileSelected.Text" xml:space="preserve">
     <value>Keine Mediendatei ausgewählt</value>
   </data>
+  <data name="MediaServerConnected" xml:space="preserve">
+    <value>Verbunden</value>
+  </data>
+  <data name="MediaServerError" xml:space="preserve">
+    <value>{0} hat mit einem Fehler geantwortet (HTTP {1}).</value>
+  </data>
+  <data name="MediaServerInsecureConnection" xml:space="preserve">
+    <value>Es konnte keine sichere Verbindung mit {0} hergestellt werden. Prüfen Sie, ob dieser PC dem Zertifikat vertraut.</value>
+  </data>
+  <data name="MediaServerInvalidAddress" xml:space="preserve">
+    <value>Die Adresse für {0} ist ungültig. Geben Sie eine Adresse wie http://192.168.1.20:8096 ein.</value>
+  </data>
+  <data name="MediaServerInvalidCredential" xml:space="preserve">
+    <value>Das Token oder der API-Schlüssel für {0} enthält unzulässige Zeichen.</value>
+  </data>
+  <data name="MediaServerNotFound" xml:space="preserve">
+    <value>{0} wurde unter dieser Adresse nicht gefunden, oder die Bibliothek existiert nicht mehr.</value>
+  </data>
+  <data name="MediaServerRedirected" xml:space="preserve">
+    <value>{0} leitet zu {1} weiter. Geben Sie stattdessen diese Adresse ein.</value>
+  </data>
+  <data name="MediaServerSignInRefused" xml:space="preserve">
+    <value>{0} hat die Anmeldung abgelehnt. Prüfen Sie das Token oder den API-Schlüssel.</value>
+  </data>
+  <data name="MediaServerTimedOut" xml:space="preserve">
+    <value>{0} hat nicht rechtzeitig geantwortet.</value>
+  </data>
+  <data name="MediaServerUnexpectedAnswer" xml:space="preserve">
+    <value>Der Server unter dieser Adresse ist nicht {0}. Prüfen Sie Adresse und Port.</value>
+  </data>
+  <data name="MediaServerUnreachable" xml:space="preserve">
+    <value>{0} ist nicht erreichbar. Prüfen Sie die Adresse und ob der Server läuft.</value>
+  </data>
   <data name="PanelAbsolute" xml:space="preserve">
     <value>Absolute Nummerierung</value>
   </data>
@@ -5435,6 +5483,18 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="ReviewWithSourceFolder" xml:space="preserve">
     <value>{0} · Quellordner: {1}</value>
   </data>
+  <data name="SettingsPageClearJellyfinServer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Jellyfin-Verbindung löschen</value>
+  </data>
+  <data name="SettingsPageClearJellyfinServer.Content" xml:space="preserve">
+    <value>Leeren</value>
+  </data>
+  <data name="SettingsPageClearPlexServer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Plex-Verbindung löschen</value>
+  </data>
+  <data name="SettingsPageClearPlexServer.Content" xml:space="preserve">
+    <value>Leeren</value>
+  </data>
   <data name="SettingsPageEditAnimeExpression.Content" xml:space="preserve">
     <value>Ausdruck bearbeiten…</value>
   </data>
@@ -5468,6 +5528,30 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageExplorerMenuToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>„In Media Match öffnen“ im Datei-Explorer anzeigen</value>
   </data>
+  <data name="SettingsPageJellyfinAddressBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Jellyfin-Serveradresse</value>
+  </data>
+  <data name="SettingsPageJellyfinAddressBox.PlaceholderText" xml:space="preserve">
+    <value>http://192.168.1.20:8096</value>
+  </data>
+  <data name="SettingsPageJellyfinApiKeyBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Jellyfin-API-Schlüssel</value>
+  </data>
+  <data name="SettingsPageJellyfinApiKeyBox.PlaceholderText" xml:space="preserve">
+    <value>Jellyfin-API-Schlüssel eingeben</value>
+  </data>
+  <data name="SettingsPageJellyfinServerDescription.Text" xml:space="preserve">
+    <value>Geben Sie die Serveradresse und einen API-Schlüssel ein. Erstellen Sie ihn im Jellyfin-Dashboard unter „API-Schlüssel“.</value>
+  </data>
+  <data name="SettingsPageMediaServersGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Medienserver-Einstellungen</value>
+  </data>
+  <data name="SettingsPageMediaServersGroup.Description" xml:space="preserve">
+    <value>Verbinden Sie Plex oder Jellyfin, um die Bibliothek nach dem Umbenennen zu aktualisieren.</value>
+  </data>
+  <data name="SettingsPageMediaServersGroup.Header" xml:space="preserve">
+    <value>Medienserver</value>
+  </data>
   <data name="SettingsPageOmdbApiKeyBox.PlaceholderText" xml:space="preserve">
     <value>OMDb-API-Schlüssel eingeben</value>
   </data>
@@ -5485,6 +5569,27 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageOpenSubtitlesKey.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>OpenSubtitles-API-Schlüssel</value>
+  </data>
+  <data name="SettingsPagePlexAddressBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Plex-Serveradresse</value>
+  </data>
+  <data name="SettingsPagePlexAddressBox.PlaceholderText" xml:space="preserve">
+    <value>http://192.168.1.20:32400</value>
+  </data>
+  <data name="SettingsPagePlexServerDescription.Text" xml:space="preserve">
+    <value>Geben Sie die Serveradresse und ein Plex-Token ein.</value>
+  </data>
+  <data name="SettingsPagePlexTokenBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Plex-Token</value>
+  </data>
+  <data name="SettingsPagePlexTokenBox.PlaceholderText" xml:space="preserve">
+    <value>Plex-Token eingeben</value>
+  </data>
+  <data name="SettingsPagePlexTokenLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Plex-Artikel zum Finden eines Tokens öffnen</value>
+  </data>
+  <data name="SettingsPagePlexTokenLink.Content" xml:space="preserve">
+    <value>Token finden ↗</value>
   </data>
   <data name="SettingsPageProvidersGroup.Description" xml:space="preserve">
     <value>Kostenlose Anbieter sind sofort nutzbar. API-Schlüssel werden getrennt von anderen Einstellungen gespeichert.</value>
@@ -5603,6 +5708,21 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageMusicClearFolder.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Musikordner löschen</value>
   </data>
+  <data name="SettingsPageRefreshLibrariesCard.Description" xml:space="preserve">
+    <value>Nach jedem Umbenennen durchsucht jeder oben gespeicherte Server seine Bibliothek einmal.</value>
+  </data>
+  <data name="SettingsPageRefreshLibrariesCard.Header" xml:space="preserve">
+    <value>Nach dem Umbenennen aktualisieren</value>
+  </data>
+  <data name="SettingsPageRefreshLibrariesToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Medienserver-Bibliotheken nach dem Umbenennen aktualisieren</value>
+  </data>
+  <data name="SettingsPageRefreshLibrariesToggle.OffContent" xml:space="preserve">
+    <value>Aus</value>
+  </data>
+  <data name="SettingsPageRefreshLibrariesToggle.OnContent" xml:space="preserve">
+    <value>Ein</value>
+  </data>
   <data name="SettingsPageHelperToolsBrowseFfmpeg.Content" xml:space="preserve">
     <value>Durchsuchen…</value>
   </data>
@@ -5683,6 +5803,18 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageRenameCompanionsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Begleitdateien zusammen mit ihrem Video umbenennen</value>
+  </data>
+  <data name="SettingsPageSaveJellyfinServer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Jellyfin-Verbindung speichern</value>
+  </data>
+  <data name="SettingsPageSaveJellyfinServer.Content" xml:space="preserve">
+    <value>Speichern</value>
+  </data>
+  <data name="SettingsPageSavePlexServer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Plex-Verbindung speichern</value>
+  </data>
+  <data name="SettingsPageSavePlexServer.Content" xml:space="preserve">
+    <value>Speichern</value>
   </data>
   <data name="SettingsPageSettingsAnimeRenamePattern.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Ausdruck für Anime-Folgenziele. Mögliche Token: {n}, {s00}, {e00}, {s00e00}, {t} und {extension}.</value>
@@ -6043,6 +6175,18 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageSettingsUpdateAvailable.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Benachrichtigung über verfügbares Update</value>
+  </data>
+  <data name="SettingsPageTestJellyfinServer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Jellyfin-Verbindung testen</value>
+  </data>
+  <data name="SettingsPageTestJellyfinServer.Content" xml:space="preserve">
+    <value>Testen</value>
+  </data>
+  <data name="SettingsPageTestPlexServer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Plex-Verbindung testen</value>
+  </data>
+  <data name="SettingsPageTestPlexServer.Content" xml:space="preserve">
+    <value>Testen</value>
   </data>
   <data name="SettingsPageTmdbApiKeyBox.PlaceholderText" xml:space="preserve">
     <value>TMDB-API-Schlüssel eingeben</value>

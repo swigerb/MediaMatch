@@ -42,6 +42,8 @@
   <!-- Link ViewModel source files for unit testing (App project can't be referenced due to WinUI TFM) -->
   <ItemGroup>
     <Compile Include="..\..\src\MediaMatch.App\Services\FailureText.cs" Link="LinkedSources\FailureText.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\MediaServerText.cs" Link="LinkedSources\MediaServerText.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\MediaServerConnectionViewModel.cs" Link="LinkedSources\MediaServerConnectionViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\UiText.cs" Link="LinkedSources\UiText.cs" />
     <EmbeddedResource Include="..\..\src\MediaMatch.App\Strings\en-US\Resources.resw" LogicalName="MediaMatch.Resources.resw" WithCulture="false" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\ViewModelBase.cs" Link="LinkedSources\ViewModelBase.cs" />
