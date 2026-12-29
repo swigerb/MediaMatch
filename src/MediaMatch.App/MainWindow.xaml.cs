@@ -194,6 +194,8 @@ public sealed partial class MainWindow : Window
     private void CommandConsoleButton_Click(object sender, RoutedEventArgs e) =>
         ToggleConsoleVisibility();
 
+    public bool IsCommandRunning => ConsolePane.ViewModel.IsBusy;
+
     public bool IsCommandConsoleOpen => ConsolePane.Visibility == Visibility.Visible;
 
     internal static bool IsKeyDown(VirtualKey key) =>

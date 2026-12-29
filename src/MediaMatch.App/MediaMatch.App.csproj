@@ -66,6 +66,8 @@
     <Compile Remove="Services\VelopackStartup.cs" />
     <Compile Remove="Services\ExplorerMenu.cs" />
     <Compile Remove="Services\UpdateCheckService.cs" />
+    <Compile Remove="Services\AppUpdater.cs" />
+    <Compile Remove="Services\VerifiedUpdateManager.cs" />
     <Compile Remove="ViewModels\UpdateViewModel.cs" />
     <TargetDeviceFamily Include="Windows.Desktop">
       <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>

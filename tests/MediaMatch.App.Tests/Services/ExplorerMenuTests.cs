@@ -75,6 +75,27 @@ public sealed class ExplorerMenuTests
     }
 
     [Fact]
+    public void OnUpdated_PortableCopy_RefreshesOnlyAMenuThatWasTurnedOn()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        using var fixture = new Fixture();
+        var portable = fixture.Create("portable.exe");
+        portable.OnUpdated(isPortable: true);
+        portable.IsEnabled.Should().BeFalse("nobody turned the menu on");
+
+        portable.Enable();
+        File.WriteAllText(fixture.SourceDll, "newer build");
+        portable.OnUpdated(isPortable: true);
+        fixture.Dlls().Should().ContainSingle().Which.Should().Match<string>(path => File.ReadAllText(path) == "newer build");
+
+        var installed = fixture.Create("installed.exe");
+        installed.OnUpdated(isPortable: false);
+        installed.IsEnabled.Should().BeTrue();
+    }
+
+    [Fact]
     public void NativeCommand_MatchesTheRegistrarAndTheAppTranslations()
     {
         var root = FindRepositoryRoot();

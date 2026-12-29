@@ -34,7 +34,7 @@ and approves the submission.
 | Channel | Role and availability | Signing | Updates |
 | --- | --- | --- | --- |
 | Microsoft Store MSIX (`MightyB`) | Official; 1.0.0.0 published | Microsoft signs the package after certification | Managed by the Microsoft Store |
-| GitHub Releases Velopack (`MediaMatch.Desktop`) | Direct-download alternative for x64 and native ARM64 | Unsigned | Manual: download and run the new `Setup.exe` |
+| GitHub Releases Velopack (`MediaMatch.Desktop`) | Direct-download alternative for x64 and native ARM64 | Unsigned | On request in **Settings** from 1.3.0; earlier versions need the new `Setup.exe` |
 
 Neither channel updates the other. Store guidance must never tell users to run
 `Setup.exe` to update, and an unsigned GitHub build must never be described as

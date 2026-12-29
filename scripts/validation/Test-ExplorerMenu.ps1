@@ -18,7 +18,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
-if (-not $DisposableProfileAcknowledged) {
+if (-not $DisposableProfileAcknowledged -and [string]::IsNullOrEmpty($MenuTestPath)) {
     throw 'This adds a user and installs Media Match. Pass -DisposableProfileAcknowledged only on a disposable machine.'
 }
 
@@ -29,48 +29,22 @@ if ([string]::IsNullOrEmpty($MenuTestPath)) {
         -prerelease -find 'VC\Auxiliary\Build\vcvars64.bat' | Select-Object -First 1
     if (-not $tools) { throw 'Visual C++ x64 tools not found.' }
 
-    $userName = 'mediamatch-menu'
     $shared = Join-Path $env:SystemDrive "mediamatch-menu-$([guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory -Path $shared | Out-Null
-    & icacls.exe $shared /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
     Push-Location $shared
     try {
         & $env:ComSpec /d /c "call `"$tools`" >nul && cl /nologo /std:c++17 /EHsc /W4 /MT /DUNICODE /D_UNICODE `"$source`" shell32.lib ole32.lib user32.lib advapi32.lib"
         Copy-Item -LiteralPath $SetupPath -Destination 'Setup.exe'
         Copy-Item -LiteralPath $PSCommandPath -Destination 'Test-ExplorerMenu.ps1'
-
-        $password = ConvertTo-SecureString "Mm1!$([guid]::NewGuid())" -AsPlainText -Force
-        New-LocalUser -Name $userName -Password $password | Out-Null
-        Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $userName
-        $process = Start-Process -FilePath (Join-Path $PSHOME 'pwsh.exe') -PassThru `
-            -Credential ([pscredential]::new("$env:COMPUTERNAME\$userName", $password)) -LoadUserProfile `
-            -WorkingDirectory $shared -RedirectStandardOutput "$shared\output.txt" -RedirectStandardError "$shared\error.txt" `
-            -ArgumentList @(
-                '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', "$shared\Test-ExplorerMenu.ps1",
-                '-SetupPath', "$shared\Setup.exe", '-MenuTestPath', "$shared\ExplorerMenuTests.exe",
-                '-DisposableProfileAcknowledged')
-        $null = $process.Handle
-        $finished = $process.WaitForExit(600000)
-        Get-Content -LiteralPath "$shared\output.txt", "$shared\error.txt"
-        if (-not $finished) { throw 'The menu checks did not finish.' }
-        if ($process.ExitCode -ne 0) { throw "The menu checks failed with exit code $($process.ExitCode)." }
+        & (Join-Path $PSScriptRoot 'Invoke-AsTemporaryUser.ps1') -SharedDirectory $shared `
+            -ScriptPath "$shared\Test-ExplorerMenu.ps1" -ScriptArguments @(
+                '-SetupPath', "$shared\Setup.exe", '-MenuTestPath', "$shared\ExplorerMenuTests.exe")
     }
     finally {
         Pop-Location
-        Remove-LocalUser -Name $userName -ErrorAction SilentlyContinue
     }
     return
 }
-
-# The environment still has the folders of the user who started the job.
-$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$env:USERPROFILE = Get-ItemPropertyValue -Name 'ProfileImagePath' `
-    -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid"
-$env:APPDATA = Join-Path $env:USERPROFILE 'AppData\Roaming'
-$env:LOCALAPPDATA = Join-Path $env:USERPROFILE 'AppData\Local'
-$env:TEMP = $env:TMP = Join-Path $env:LOCALAPPDATA 'Temp'
-$env:USERNAME = Split-Path $env:USERPROFILE -Leaf
-New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
 
 $installDirectory = Join-Path $env:LOCALAPPDATA 'MediaMatch.Desktop'
 $dllDirectory = Join-Path $env:LOCALAPPDATA 'MediaMatch.ExplorerMenu'

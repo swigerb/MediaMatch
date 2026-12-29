@@ -23,8 +23,10 @@ internal static class Program
 #if !MEDIAMATCH_STORE
         VelopackApp.Build()
             .OnAfterInstallFastCallback(_ => TryUpdateExplorerMenu(menu => menu.OnInstalledOrUpdated()))
-            .OnAfterUpdateFastCallback(_ => TryUpdateExplorerMenu(menu => menu.OnInstalledOrUpdated()))
+            .OnAfterUpdateFastCallback(_ => TryUpdateExplorerMenu(menu => menu.OnUpdated(VelopackStartup.IsPortable)))
             .OnBeforeUninstallFastCallback(_ => TryUpdateExplorerMenu(menu => menu.OnUninstalling()))
+            // A second window could otherwise install a downloaded update and end the first one.
+            .SetAutoApplyOnStartup(false)
             .Run();
         return VelopackStartup.ContinueAfterDispatch(args, RunApplication);
 #else
