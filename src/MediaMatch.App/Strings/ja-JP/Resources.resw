@@ -2055,6 +2055,12 @@
   <data name="HomeAskPolicy" xml:space="preserve">
     <value>上書きを防ぐ既定のポリシーは「確認」です。各行の選択内容は変更されていません。</value>
   </data>
+  <data name="HomeSavedFilesWarning" xml:space="preserve">
+    <value>一部の NFO ファイル、ポスター、または背景を保存できませんでした。TMDB API キーと接続を確認してください。</value>
+  </data>
+  <data name="HomeSavingFiles" xml:space="preserve">
+    <value>動画の横にファイルを保存しています…</value>
+  </data>
   <data name="HomeAuditWarning" xml:space="preserve">
     <value>名前の変更の監査ログを書き込めませんでした。フォルダーのアクセス許可を確認してください。</value>
   </data>
@@ -4433,6 +4439,9 @@
   <data name="PanelProviderDailyLimit" xml:space="preserve">
     <value>{0} の 1 日あたりのダウンロード上限に達しました。リセット後にもう一度お試しください。</value>
   </data>
+  <data name="PanelProviderReplyTooLarge" xml:space="preserve">
+    <value>{0} から想定より大きいデータが送信されたため、応答は使用されませんでした。</value>
+  </data>
   <data name="PanelDownloadsRemaining" xml:space="preserve">
     <value>{0} の残りダウンロード数: {1}</value>
   </data>
@@ -5234,6 +5243,9 @@
   <data name="ReviewCopied" xml:space="preserve">
     <value>コピー済み</value>
   </data>
+  <data name="ReviewAdded" xml:space="preserve">
+    <value>追加済み</value>
+  </data>
   <data name="ReviewHardlinked" xml:space="preserve">
     <value>ハードリンク作成済み</value>
   </data>
@@ -5257,6 +5269,9 @@
   </data>
   <data name="ReviewUndoCopy" xml:space="preserve">
     <value>コピーを削除します。元のファイルは変更しません。</value>
+  </data>
+  <data name="ReviewUndoAdded" xml:space="preserve">
+    <value>追加したファイルを削除します。動画は変更しません。</value>
   </data>
   <data name="ReviewUndoHardlink" xml:space="preserve">
     <value>作成したハードリンクだけを削除します。元のファイルは残ります。</value>
@@ -5773,6 +5788,51 @@
   </data>
   <data name="SettingsPageHelperToolsGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>補助ツールの設定</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesCard.Description" xml:space="preserve">
+    <value>名前の変更後に、タイトル、あらすじ、ID を含む Kodi と Jellyfin 用の NFO ファイルを保存します。既存のファイルは常に残ります。</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesCard.Header" xml:space="preserve">
+    <value>NFO ファイルを保存</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>動画の横に NFO ファイルを保存</value>
+  </data>
+  <data name="SettingsPageSavePostersCard.Description" xml:space="preserve">
+    <value>名前の変更後に、Plex、Jellyfin、Kodi 用のポスターを保存します。TMDB API キーが必要です。既存の画像は常に残ります。</value>
+  </data>
+  <data name="SettingsPageSavePostersCard.Header" xml:space="preserve">
+    <value>ポスターを保存</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>動画の横にポスターを保存</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsCard.Description" xml:space="preserve">
+    <value>名前の変更後に、Plex、Jellyfin、Kodi 用の背景を保存します。TMDB API キーが必要です。既存の画像は常に残ります。</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsCard.Header" xml:space="preserve">
+    <value>背景を保存</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.OffContent" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.OnContent" xml:space="preserve">
+    <value>オン</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>動画の横に背景を保存</value>
   </data>
   <data name="SettingsPageRemoveEmptyFoldersCard.Description" xml:space="preserve">
     <value>移動後に空になったフォルダーを削除します。追加したフォルダー自体は常に残ります。</value>

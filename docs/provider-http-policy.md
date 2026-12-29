@@ -19,6 +19,23 @@ A preview matches up to four files at the same time. `PreviewBatch` owns that li
 - Files that need the same answer share one request through `MetadataCache`.
 - Cancelling stops files that have not started. Results keep the order of the files.
 
+## Size limits
+
+`HttpResponseLimits` sets how much of a reply is read, by the kind of content:
+
+| Content | Limit |
+|---|---|
+| Metadata (JSON and XML), including AI and music services | 32 MB |
+| One subtitle file | 10 MB |
+| One poster or background | 25 MB |
+| IMDb data file, compressed (about 200 MB today) | 1 GB |
+| IMDb data file, decompressed (about 1 GB today) | 5 GB, and 1 MB for one title |
+
+- A reply that states a larger length is refused before its body is read. Any other reply is read only up to the limit.
+- An oversized reply is not retried and does not count towards pausing the provider. It is logged and reported by name, and matching continues with the next provider.
+- `GetStreamAsync` has no default limit, so each kind of download has to choose one.
+- The app shows posters through the platform's own image control, which loads them itself. They don't pass through these clients.
+
 ## Providers that are down
 
 `ProviderOutageTracker` is shared by every provider client, so files matched one after another or at the same time use the same state. It tracks each provider host separately.

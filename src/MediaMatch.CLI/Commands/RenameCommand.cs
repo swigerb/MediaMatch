@@ -109,7 +109,7 @@ internal sealed class RenameSettings
     public string? Action { get; set; }
 
     /// <summary>Gets or sets explicit comma-separated post-process actions.</summary>
-    [Description("Comma-separated supported actions: plex-refresh, jellyfin-refresh, thumbnail")]
+    [Description("Comma-separated supported actions: plex-refresh, jellyfin-refresh, thumbnail, nfo, poster, background")]
     public string? Apply { get; set; }
 
     /// <summary>Gets or sets the path for a reviewed preview plan to save.</summary>

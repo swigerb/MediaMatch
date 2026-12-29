@@ -131,6 +131,30 @@ public sealed class UndoCommandHandlerTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_AddedFileWhoseVideoMovedAway_RemovesIt()
+    {
+        using var fixture = new UndoFixture();
+        var move = fixture.RecordMove(Guid.NewGuid(), "Original.mkv");
+        var picture = Path.ChangeExtension(move.NewPath, ".jpg");
+        await File.WriteAllTextAsync(picture, "generated");
+        var added = new UndoEntry(
+            move.NewPath + ".gone", picture, DateTimeOffset.UtcNow, move.MediaType,
+            Action: RenameAction.Copy, IsAddedFile: true);
+        await fixture.Service.RecordAsync([added], move.SessionId);
+
+        var result = await fixture.Handler.ExecuteAsync(
+            new UndoRequest(
+                move.SessionId, Last: false, List: false, Confirmed: true,
+                new CommandOutputOptions(CommandOutputFormat.Json)),
+            fixture.CreateContext());
+
+        result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+        result.Items!.Value.EnumerateArray().Single().GetProperty("action").GetString().Should().Be("Added");
+        File.Exists(picture).Should().BeFalse();
+        File.Exists(move.NewPath).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task ExecuteAsync_LastWithYes_TwoEntriesReversesOnlyNewest()
     {
         using var fixture = new UndoFixture();

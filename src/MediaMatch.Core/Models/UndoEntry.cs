@@ -24,6 +24,10 @@ namespace MediaMatch.Core.Models;
 /// <param name="CreatedContentSha256">The expected SHA-256 of the replacement artifact.</param>
 /// <param name="UnitId">The unit that a video shares with its companion files, if any.</param>
 /// <param name="RemovedDirectories">Empty source folders removed after the move; undo recreates them.</param>
+/// <param name="IsAddedFile">
+/// Whether <paramref name="NewPath"/> is a new file, such as a thumbnail, that was added beside the video
+/// at <paramref name="OriginalPath"/>. Undo deletes it and never needs or changes the video.
+/// </param>
 public sealed record UndoEntry(
     string OriginalPath,
     string NewPath,
@@ -43,4 +47,9 @@ public sealed record UndoEntry(
     string? DisplacedSha256 = null,
     string? CreatedContentSha256 = null,
     Guid UnitId = default,
-    IReadOnlyList<string>? RemovedDirectories = null);
+    IReadOnlyList<string>? RemovedDirectories = null,
+    bool IsAddedFile = false)
+{
+    /// <summary>Returns the name that lists, exports and audit logs show for this operation.</summary>
+    public string GetActionName() => IsAddedFile ? "Added" : Action.ToString();
+}

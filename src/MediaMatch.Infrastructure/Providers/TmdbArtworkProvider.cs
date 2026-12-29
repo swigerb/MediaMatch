@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
@@ -46,7 +47,34 @@ public sealed partial class TmdbArtworkProvider : IArtworkProvider
     public bool IsConfigured => !string.IsNullOrWhiteSpace(GetConfiguration().TmdbApiKey);
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<Artwork>> GetArtworkAsync(int tvdbId, ArtworkType? type = null, CancellationToken ct = default)
+    public async Task<int?> FindTmdbIdAsync(ExternalIds? ids, bool isSeries, CancellationToken ct = default)
+    {
+        if (int.TryParse(ids?.TmdbId, NumberStyles.None, CultureInfo.InvariantCulture, out var known))
+            return known;
+
+        var config = GetConfiguration();
+        if (ids is null || string.IsNullOrWhiteSpace(config.TmdbApiKey))
+            return null;
+
+        return await FindAsync(ids.ImdbId, "imdb_id").ConfigureAwait(false) ??
+            await FindAsync(ids.TvdbId, "tvdb_id").ConfigureAwait(false);
+
+        async Task<int?> FindAsync(string? externalId, string source)
+        {
+            if (string.IsNullOrWhiteSpace(externalId))
+                return null;
+
+            var response = await _http.GetAsync(
+                $"{config.TmdbBaseUrl}/find/{Uri.EscapeDataString(externalId)}" +
+                $"?api_key={config.TmdbApiKey}&external_source={source}",
+                TmdbArtworkJsonContext.Default.TmdbFindResponse,
+                ct).ConfigureAwait(false);
+            return (isSeries ? response?.TvResults : response?.MovieResults)?.FirstOrDefault()?.Id;
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Artwork>> GetArtworkAsync(int tmdbId, ArtworkType? type = null, CancellationToken ct = default)
     {
         var config = GetConfiguration();
         if (string.IsNullOrWhiteSpace(config.TmdbApiKey))
@@ -55,19 +83,17 @@ public sealed partial class TmdbArtworkProvider : IArtworkProvider
             return Array.Empty<Artwork>();
         }
 
-        // TMDb uses its own IDs. We use tvdbId as TMDb series ID here
-        // (callers should pass TMDb IDs; the parameter name comes from the interface).
         var cacheKey = new MetadataCacheKey(
             "tmdb",
             "tv-artwork",
-            $"{tvdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}:{type}",
+            $"{tmdbId.ToString(CultureInfo.InvariantCulture)}:{type}",
             config.Language,
             "1");
         return await _cache.GetOrCreateAsync<IReadOnlyList<Artwork>>(cacheKey, async token =>
         {
-            var url = $"{config.TmdbBaseUrl}/tv/{tvdbId}/images?api_key={config.TmdbApiKey}";
+            var url = $"{config.TmdbBaseUrl}/tv/{tmdbId}/images?api_key={config.TmdbApiKey}";
 
-            _logger.LogDebug("TMDb TV artwork: {SeriesId}", tvdbId);
+            _logger.LogDebug("TMDb TV artwork: {SeriesId}", tmdbId);
 
             var response = await _http.GetAsync(
                 url,
@@ -94,7 +120,7 @@ public sealed partial class TmdbArtworkProvider : IArtworkProvider
         var cacheKey = new MetadataCacheKey(
             "tmdb",
             "movie-artwork",
-            $"{tmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}:{type}",
+            $"{tmdbId.ToString(CultureInfo.InvariantCulture)}:{type}",
             config.Language,
             "1");
         return await _cache.GetOrCreateAsync<IReadOnlyList<Artwork>>(cacheKey, async token =>
@@ -127,7 +153,7 @@ public sealed partial class TmdbArtworkProvider : IArtworkProvider
 
         if (response.Posters is not null)
         {
-            artwork.AddRange(response.Posters.Select(img => new Artwork(
+            artwork.AddRange(Rank(response.Posters, config.Language, textFree: false).Select(img => new Artwork(
                 Url: $"{config.TmdbImageBaseUrl}{img.FilePath}",
                 Type: ArtworkType.Poster,
                 Language: img.Iso639_1,
@@ -138,7 +164,7 @@ public sealed partial class TmdbArtworkProvider : IArtworkProvider
 
         if (response.Backdrops is not null)
         {
-            artwork.AddRange(response.Backdrops.Select(img => new Artwork(
+            artwork.AddRange(Rank(response.Backdrops, config.Language, textFree: true).Select(img => new Artwork(
                 Url: $"{config.TmdbImageBaseUrl}{img.FilePath}",
                 Type: ArtworkType.Fanart,
                 Language: img.Iso639_1,
@@ -149,7 +175,7 @@ public sealed partial class TmdbArtworkProvider : IArtworkProvider
 
         if (response.Logos is not null)
         {
-            artwork.AddRange(response.Logos.Select(img => new Artwork(
+            artwork.AddRange(Rank(response.Logos, config.Language, textFree: false).Select(img => new Artwork(
                 Url: $"{config.TmdbImageBaseUrl}{img.FilePath}",
                 Type: ArtworkType.Clearlogo,
                 Language: img.Iso639_1,
@@ -164,9 +190,40 @@ public sealed partial class TmdbArtworkProvider : IArtworkProvider
         return artwork.AsReadOnly();
     }
 
+    /// <summary>
+    /// Puts the best image first: posters in the user's language, and backgrounds without text.
+    /// Images that rank the same keep the order of TMDb, which has the most popular first.
+    /// </summary>
+    private static IEnumerable<TmdbImage> Rank(IEnumerable<TmdbImage> images, string language, bool textFree)
+    {
+        var preferred = language.Split('-')[0];
+        return images
+            .Where(image => !string.IsNullOrWhiteSpace(image.FilePath))
+            .OrderBy(image => image.Iso639_1 switch
+            {
+                null or "" => textFree ? 0 : 3,
+                var code when code.Equals(preferred, StringComparison.OrdinalIgnoreCase) => 1,
+                "en" => 2,
+                _ => 4
+            });
+    }
+
     private ApiConfiguration GetConfiguration() => _liveConfiguration?.Current.Api ?? _config;
 
     #region TMDb JSON DTOs
+
+    private sealed class TmdbFindResponse
+    {
+        [JsonPropertyName("movie_results")]
+        public List<TmdbFindResult>? MovieResults { get; set; }
+        [JsonPropertyName("tv_results")]
+        public List<TmdbFindResult>? TvResults { get; set; }
+    }
+
+    private sealed class TmdbFindResult
+    {
+        public int Id { get; set; }
+    }
 
     private sealed class TmdbImagesResponse
     {
@@ -189,6 +246,7 @@ public sealed partial class TmdbArtworkProvider : IArtworkProvider
 
     [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
     [JsonSerializable(typeof(TmdbImagesResponse))]
+    [JsonSerializable(typeof(TmdbFindResponse))]
     private partial class TmdbArtworkJsonContext : JsonSerializerContext;
 
     #endregion

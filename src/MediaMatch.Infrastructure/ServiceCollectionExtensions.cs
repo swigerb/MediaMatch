@@ -1,4 +1,5 @@
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Actions;
@@ -414,7 +415,25 @@ public static class ServiceCollectionExtensions
                 sp.GetRequiredService<ILogger<JellyfinRefreshAction>>(),
                 sp.GetRequiredService<ILiveProviderConfiguration>());
         });
+        services.AddSingleton<IAddedFileWriter, AddedFileWriter>();
         services.AddSingleton<IPostProcessAction, ThumbnailGenerateAction>();
+        services.AddSingleton<IPostProcessAction>(sp =>
+            new NfoSaveAction(
+                sp.GetRequiredService<IArtworkProvider>(),
+                sp.GetServices<IMovieProvider>().OfType<TmdbMovieProvider>().First(),
+                sp.GetServices<IEpisodeProvider>().OfType<TmdbEpisodeProvider>().First(),
+                sp.GetRequiredService<IAddedFileWriter>(),
+                sp.GetRequiredService<ILogger<NfoSaveAction>>()));
+        foreach (var type in new[] { ArtworkType.Poster, ArtworkType.Fanart })
+        {
+            services.AddSingleton<IPostProcessAction>(sp =>
+                new ArtworkSaveAction(
+                    type,
+                    sp.GetRequiredService<IArtworkProvider>(),
+                    ProviderHttpClients.CreateClient(sp, ProviderHttpClientNames.Tmdb),
+                    sp.GetRequiredService<IAddedFileWriter>(),
+                    sp.GetRequiredService<ILogger<ArtworkSaveAction>>()));
+        }
         services.AddSingleton<IMediaServerConnectionTester, MediaServerConnectionTester>();
 
         // Network path detection (Windows P/Invoke)

@@ -742,7 +742,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 or RenameAction.Reflink
                 or RenameAction.Clone)
             {
-                if (!_fileSystem.FileExists(entry.OriginalPath))
+                if (!entry.IsAddedFile && !_fileSystem.FileExists(entry.OriginalPath))
                     return (
                         Result(
                             entry,
@@ -801,7 +801,9 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                     Result(
                         entry,
                         true,
-                        "Removed the unchanged destination; original preserved."),
+                        entry.IsAddedFile
+                            ? "Removed the unchanged added file."
+                            : "Removed the unchanged destination; original preserved."),
                     true);
             }
 

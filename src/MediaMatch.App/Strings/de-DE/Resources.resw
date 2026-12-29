@@ -2055,6 +2055,12 @@
   <data name="HomeAskPolicy" xml:space="preserve">
     <value>„Nachfragen“ ist die Standardregel zum Schutz vor Überschreiben. Die bisherige Auswahl der Zeilen bleibt erhalten.</value>
   </data>
+  <data name="HomeSavedFilesWarning" xml:space="preserve">
+    <value>Einige NFO-Dateien, Poster oder Hintergrundbilder konnten nicht gespeichert werden. Prüfen Sie Ihren TMDB-API-Schlüssel und Ihre Verbindung.</value>
+  </data>
+  <data name="HomeSavingFiles" xml:space="preserve">
+    <value>Dateien werden neben den Videos gespeichert…</value>
+  </data>
   <data name="HomeAuditWarning" xml:space="preserve">
     <value>Das Überwachungsprotokoll für Umbenennungen konnte nicht geschrieben werden. Überprüfen Sie die Ordnerberechtigungen.</value>
   </data>
@@ -4433,6 +4439,9 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="PanelProviderDailyLimit" xml:space="preserve">
     <value>Tageslimit für Downloads bei {0} erreicht. Versuchen Sie es nach dem Zurücksetzen erneut.</value>
   </data>
+  <data name="PanelProviderReplyTooLarge" xml:space="preserve">
+    <value>{0} hat mehr Daten als erwartet gesendet. Die Antwort wurde daher nicht verwendet.</value>
+  </data>
   <data name="PanelDownloadsRemaining" xml:space="preserve">
     <value>Verbleibende Downloads bei {0}: {1}.</value>
   </data>
@@ -5234,6 +5243,9 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="ReviewCopied" xml:space="preserve">
     <value>Kopiert</value>
   </data>
+  <data name="ReviewAdded" xml:space="preserve">
+    <value>Hinzugefügt</value>
+  </data>
   <data name="ReviewHardlinked" xml:space="preserve">
     <value>Hardlink erstellt</value>
   </data>
@@ -5257,6 +5269,9 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="ReviewUndoCopy" xml:space="preserve">
     <value>Löscht die Kopien. Die Originaldateien bleiben unverändert.</value>
+  </data>
+  <data name="ReviewUndoAdded" xml:space="preserve">
+    <value>Löscht die hinzugefügten Dateien. Die Videos bleiben unverändert.</value>
   </data>
   <data name="ReviewUndoHardlink" xml:space="preserve">
     <value>Entfernt nur die neuen Hardlinks. Die Originaldateien bleiben erhalten.</value>
@@ -5773,6 +5788,51 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageHelperToolsGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Einstellungen für Hilfsprogramme</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesCard.Description" xml:space="preserve">
+    <value>Nach dem Umbenennen eine NFO-Datei mit Titel, Handlung und IDs für Kodi und Jellyfin speichern. Vorhandene Dateien bleiben immer erhalten.</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesCard.Header" xml:space="preserve">
+    <value>NFO-Dateien speichern</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.OffContent" xml:space="preserve">
+    <value>Aus</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.OnContent" xml:space="preserve">
+    <value>Ein</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>NFO-Dateien neben Videos speichern</value>
+  </data>
+  <data name="SettingsPageSavePostersCard.Description" xml:space="preserve">
+    <value>Nach dem Umbenennen ein Poster für Plex, Jellyfin und Kodi speichern. Benötigt Ihren TMDB-API-Schlüssel. Vorhandene Bilder bleiben immer erhalten.</value>
+  </data>
+  <data name="SettingsPageSavePostersCard.Header" xml:space="preserve">
+    <value>Poster speichern</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.OffContent" xml:space="preserve">
+    <value>Aus</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.OnContent" xml:space="preserve">
+    <value>Ein</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Poster neben Videos speichern</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsCard.Description" xml:space="preserve">
+    <value>Nach dem Umbenennen ein Hintergrundbild für Plex, Jellyfin und Kodi speichern. Benötigt Ihren TMDB-API-Schlüssel. Vorhandene Bilder bleiben immer erhalten.</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsCard.Header" xml:space="preserve">
+    <value>Hintergrundbilder speichern</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.OffContent" xml:space="preserve">
+    <value>Aus</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.OnContent" xml:space="preserve">
+    <value>Ein</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Hintergrundbilder neben Videos speichern</value>
   </data>
   <data name="SettingsPageRemoveEmptyFoldersCard.Description" xml:space="preserve">
     <value>Nach dem Verschieben Ordner entfernen, die dadurch leer sind. Von Ihnen hinzugefügte Ordner bleiben immer erhalten.</value>

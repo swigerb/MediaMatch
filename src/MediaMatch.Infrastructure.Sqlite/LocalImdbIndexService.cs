@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using MediaMatch.Core.Paths;
 using MediaMatch.Core.Services;
+using MediaMatch.Infrastructure.Http;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -18,6 +19,7 @@ public sealed class LocalImdbIndexService : ILocalImdbIndexService, IDisposable
 
     public const int CurrentSchemaVersion = 1;
 
+    private const string DatasetSource = "IMDb";
     private const int ProgressInterval = 5_000;
     private static readonly HashSet<string> MovieTypes =
         ["movie", "tvMovie"];
@@ -53,6 +55,10 @@ public sealed class LocalImdbIndexService : ILocalImdbIndexService, IDisposable
 
     /// <inheritdoc />
     public bool IsInstalled => File.Exists(DatabasePath);
+
+    internal long MaxDownloadBytes { get; init; } = HttpResponseLimits.ImdbDownload;
+
+    internal long MaxContentBytes { get; init; } = HttpResponseLimits.ImdbContent;
 
     internal string DatabasePath => Path.Combine(_indexRoot, "imdb.db");
 
@@ -103,11 +109,17 @@ public sealed class LocalImdbIndexService : ILocalImdbIndexService, IDisposable
                     ct)
                 .ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentLength > MaxDownloadBytes)
+                throw HttpResponseLimits.CreateException(DatasetSource, MaxDownloadBytes);
             await using var responseStream = await response.Content
                 .ReadAsStreamAsync(ct)
                 .ConfigureAwait(false);
-            await using var downloadStream = new ProgressReadStream(
+            await using var limitedStream = new LimitedReadStream(
                 responseStream,
+                DatasetSource,
+                MaxDownloadBytes);
+            await using var downloadStream = new ProgressReadStream(
+                limitedStream,
                 response.Content.Headers.ContentLength,
                 bytes => ReportDownloadProgress(progress, bytes));
 
@@ -281,8 +293,13 @@ public sealed class LocalImdbIndexService : ILocalImdbIndexService, IDisposable
             compressedStream,
             CompressionMode.Decompress,
             leaveOpen: true);
-        using var reader = new StreamReader(
+        await using var content = new LimitedReadStream(
             gzip,
+            DatasetSource,
+            MaxContentBytes,
+            HttpResponseLimits.ImdbLine);
+        using var reader = new StreamReader(
+            content,
             Encoding.UTF8,
             detectEncodingFromByteOrderMarks: true,
             bufferSize: 8 * 1024,

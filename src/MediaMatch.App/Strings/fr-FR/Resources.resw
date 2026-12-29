@@ -2055,6 +2055,12 @@
   <data name="HomeAskPolicy" xml:space="preserve">
     <value>Demander est la règle par défaut qui empêche l’écrasement. Les choix des lignes n’ont pas été modifiés.</value>
   </data>
+  <data name="HomeSavedFilesWarning" xml:space="preserve">
+    <value>Certains fichiers NFO, affiches ou arrière-plans n’ont pas pu être enregistrés. Vérifiez votre clé d’API TMDB et votre connexion.</value>
+  </data>
+  <data name="HomeSavingFiles" xml:space="preserve">
+    <value>Enregistrement des fichiers à côté des vidéos…</value>
+  </data>
   <data name="HomeAuditWarning" xml:space="preserve">
     <value>Impossible d’écrire dans le journal d’audit du renommage. Vérifiez les autorisations du dossier.</value>
   </data>
@@ -4433,6 +4439,9 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="PanelProviderDailyLimit" xml:space="preserve">
     <value>Limite quotidienne de téléchargements {0} atteinte. Réessayez après sa réinitialisation.</value>
   </data>
+  <data name="PanelProviderReplyTooLarge" xml:space="preserve">
+    <value>{0} a envoyé plus de données que prévu. La réponse n’a donc pas été utilisée.</value>
+  </data>
   <data name="PanelDownloadsRemaining" xml:space="preserve">
     <value>Téléchargements restants sur {0} : {1}.</value>
   </data>
@@ -5234,6 +5243,9 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="ReviewCopied" xml:space="preserve">
     <value>Copié</value>
   </data>
+  <data name="ReviewAdded" xml:space="preserve">
+    <value>Ajouté</value>
+  </data>
   <data name="ReviewHardlinked" xml:space="preserve">
     <value>Lien physique créé</value>
   </data>
@@ -5257,6 +5269,9 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   </data>
   <data name="ReviewUndoCopy" xml:space="preserve">
     <value>Supprime les copies sans modifier les fichiers d’origine.</value>
+  </data>
+  <data name="ReviewUndoAdded" xml:space="preserve">
+    <value>Supprime les fichiers ajoutés sans modifier les vidéos.</value>
   </data>
   <data name="ReviewUndoHardlink" xml:space="preserve">
     <value>Supprime uniquement les nouveaux liens physiques. Les fichiers d’origine restent en place.</value>
@@ -5773,6 +5788,51 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageHelperToolsGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Paramètres des outils auxiliaires</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesCard.Description" xml:space="preserve">
+    <value>Après un renommage, enregistre un fichier NFO avec le titre, le résumé et les identifiants pour Kodi et Jellyfin. Les fichiers existants sont toujours conservés.</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesCard.Header" xml:space="preserve">
+    <value>Enregistrer les fichiers NFO</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.OffContent" xml:space="preserve">
+    <value>Désactivé</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.OnContent" xml:space="preserve">
+    <value>Activé</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Enregistrer les fichiers NFO à côté des vidéos</value>
+  </data>
+  <data name="SettingsPageSavePostersCard.Description" xml:space="preserve">
+    <value>Après un renommage, enregistre une affiche pour Plex, Jellyfin et Kodi. Nécessite votre clé d’API TMDB. Les images existantes sont toujours conservées.</value>
+  </data>
+  <data name="SettingsPageSavePostersCard.Header" xml:space="preserve">
+    <value>Enregistrer les affiches</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.OffContent" xml:space="preserve">
+    <value>Désactivé</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.OnContent" xml:space="preserve">
+    <value>Activé</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Enregistrer les affiches à côté des vidéos</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsCard.Description" xml:space="preserve">
+    <value>Après un renommage, enregistre un arrière-plan pour Plex, Jellyfin et Kodi. Nécessite votre clé d’API TMDB. Les images existantes sont toujours conservées.</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsCard.Header" xml:space="preserve">
+    <value>Enregistrer les arrière-plans</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.OffContent" xml:space="preserve">
+    <value>Désactivé</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.OnContent" xml:space="preserve">
+    <value>Activé</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Enregistrer les arrière-plans à côté des vidéos</value>
   </data>
   <data name="SettingsPageRemoveEmptyFoldersCard.Description" xml:space="preserve">
     <value>Après un déplacement, supprimer les dossiers devenus vides. Les dossiers que vous avez ajoutés sont toujours conservés.</value>
