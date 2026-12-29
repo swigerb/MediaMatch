@@ -1,4 +1,5 @@
 using FluentAssertions;
+using System.Reflection;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -935,6 +936,11 @@ public sealed class ProductionWorkflowWiringTests
             });
 
             provider.GetRequiredService<HomeViewModel>().HasFiles.Should().BeFalse();
+            // Without it, the app silently ignores the choices to save files beside videos in Settings.
+            typeof(HomeViewModel)
+                .GetField("_postProcessPipeline", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(provider.GetRequiredService<HomeViewModel>())
+                .Should().BeSameAs(provider.GetRequiredService<PostProcessPipeline>());
             provider.GetRequiredService<IMutationBoundary>().Should()
                 .BeSameAs(provider.GetRequiredService<IMutationBoundary>());
             provider.GetRequiredService<ICommandExecutor>().Should()
