@@ -57,6 +57,11 @@ public sealed class SubtitleDownloadCommandHandler(
             return CommandExecutionResult.Failure(request.Command,
                 new ProviderFailure(provider.Name, ProviderFailureKind.QuotaExceeded, ex.StatusCode).Message);
         }
+        catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.ConfigurationLimitExceeded)
+        {
+            return CommandExecutionResult.Failure(request.Command,
+                new ProviderFailure(provider.Name, ProviderFailureKind.ReplyTooLarge).Message);
+        }
         catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException
                                     or InvalidOperationException or InvalidDataException)
         {
