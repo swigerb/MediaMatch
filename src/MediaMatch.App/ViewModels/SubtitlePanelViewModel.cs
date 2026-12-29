@@ -715,6 +715,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
             UiText.Format("PanelProviderAuthentication", failure.ProviderName, (int)code, failure.ConfigurationKey),
         ProviderFailureKind.Throttled => UiText.Format("PanelProviderThrottled", failure.ProviderName),
         ProviderFailureKind.QuotaExceeded => UiText.Format("PanelProviderDailyLimit", failure.ProviderName),
+        ProviderFailureKind.ReplyTooLarge => UiText.Format("PanelProviderReplyTooLarge", failure.ProviderName),
         ProviderFailureKind.ServerError when failure.HttpStatusCode is { } code =>
             UiText.Format("PanelProviderServerError", failure.ProviderName, (int)code),
         ProviderFailureKind.RequestError when failure.HttpStatusCode is { } code =>

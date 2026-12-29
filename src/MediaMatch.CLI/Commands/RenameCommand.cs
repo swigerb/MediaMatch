@@ -109,7 +109,7 @@ internal sealed class RenameSettings
     public string? Action { get; set; }
 
     /// <summary>Gets or sets explicit comma-separated post-process actions.</summary>
-    [Description("Comma-separated supported actions: plex-refresh, jellyfin-refresh, thumbnail")]
+    [Description("Comma-separated supported actions: plex-refresh, jellyfin-refresh, thumbnail, nfo, poster, background")]
     public string? Apply { get; set; }
 
     /// <summary>Gets or sets the path for a reviewed preview plan to save.</summary>
@@ -628,17 +628,23 @@ internal sealed class RenameCommand
         }
 
         var plans = new List<FileOrganizationPlan>();
-        foreach (var group in files.GroupBy(
-                     file => (requestPlan.Targets[file].Pattern, requestPlan.Targets[file].OutputRoot)))
-        {
-            var previewPlan = await ParsedMetadataRenamePreviewInvoker.PreviewPlanAsync(
+        var groups = files
+            .GroupBy(file => (requestPlan.Targets[file].Pattern, requestPlan.Targets[file].OutputRoot))
+            .ToArray();
+        var batchOptions = CreateMatchingOptions(settings) with { PreviewBatch = new PreviewBatch() };
+        var previewPlans = await PreviewBatch.PreviewGroupsAsync(
+            groups,
+            (group, token) => ParsedMetadataRenamePreviewInvoker.PreviewPlanAsync(
                 _previewService,
                 group.ToList(),
                 group.Key.Pattern,
                 group.Key.OutputRoot,
                 action,
-                CreateMatchingOptions(settings),
-                cancellationToken).ConfigureAwait(false);
+                batchOptions,
+                token),
+            cancellationToken).ConfigureAwait(false);
+        foreach (var (group, previewPlan) in groups.Zip(previewPlans))
+        {
             if (settings.Batch || settings.Interaction is null)
             {
                 plans.Add(previewPlan);

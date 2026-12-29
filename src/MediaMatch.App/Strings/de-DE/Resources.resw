@@ -240,6 +240,12 @@
   <data name="ConfigAmbiguous" xml:space="preserve">
     <value>Bei mehrdeutiger Übereinstimmung ist eine manuelle Auswahl erforderlich</value>
   </data>
+  <data name="ConfigAcoustIdCredit" xml:space="preserve">
+    <value>Klangerkennung von Titeln mit AcoustID, lizenziert unter CC BY-SA 3.0.</value>
+  </data>
+  <data name="ConfigMusicBrainzCredit" xml:space="preserve">
+    <value>Titeldaten von MusicBrainz, verfügbar unter CC0 1.0 (gemeinfrei).</value>
+  </data>
   <data name="ConfigAniDbCredit" xml:space="preserve">
     <value>Metadaten von AniDB.</value>
   </data>
@@ -2067,6 +2073,12 @@
   <data name="HomeAskPolicy" xml:space="preserve">
     <value>„Nachfragen“ ist die Standardregel zum Schutz vor Überschreiben. Die bisherige Auswahl der Zeilen bleibt erhalten.</value>
   </data>
+  <data name="HomeSavedFilesWarning" xml:space="preserve">
+    <value>Einige NFO-Dateien, Poster oder Hintergrundbilder konnten nicht gespeichert werden. Prüfen Sie Ihren TMDB-API-Schlüssel und Ihre Verbindung.</value>
+  </data>
+  <data name="HomeSavingFiles" xml:space="preserve">
+    <value>Dateien werden neben den Videos gespeichert…</value>
+  </data>
   <data name="HomeAuditWarning" xml:space="preserve">
     <value>Das Überwachungsprotokoll für Umbenennungen konnte nicht geschrieben werden. Überprüfen Sie die Ordnerberechtigungen.</value>
   </data>
@@ -2519,6 +2531,72 @@
   </data>
   <data name="HomePageChooseMatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Treffer wählen</value>
+  </data>
+  <data name="HomePageSuggestMatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Mit KI einen Treffer vorschlagen</value>
+  </data>
+  <data name="SuggestAsking" xml:space="preserve">
+    <value>{0} wird zu {1} befragt...</value>
+  </data>
+  <data name="SuggestNotSetUp" xml:space="preserve">
+    <value>Wählen Sie zuerst in den Einstellungen einen KI-Dienst aus.</value>
+  </data>
+  <data name="SuggestNoIdea" xml:space="preserve">
+    <value>{0} erkennt {1} nicht. Versuchen Sie es stattdessen mit einer Titelsuche.</value>
+  </data>
+  <data name="SuggestNotConfirmed" xml:space="preserve">
+    <value>{0} hat {1} vorgeschlagen, aber keine Datenbank bestätigt das. Daher wird es nicht als Treffer angeboten.</value>
+  </data>
+  <data name="SuggestCouldNotCheck" xml:space="preserve">
+    <value>{0} hat {1} vorgeschlagen, aber die Datenbanken waren zur Prüfung nicht erreichbar. Versuchen Sie es später erneut.</value>
+  </data>
+  <data name="SuggestFailed" xml:space="preserve">
+    <value>Es konnte kein Treffer vorgeschlagen werden: {0}</value>
+  </data>
+  <data name="SuggestOllamaUnreachable" xml:space="preserve">
+    <value>Ollama antwortet unter {0} nicht. Starten Sie Ollama, und versuchen Sie es erneut.</value>
+  </data>
+  <data name="SuggestUnreachable" xml:space="preserve">
+    <value>{0} ist unter {1} nicht erreichbar. Prüfen Sie Ihre Internetverbindung und die Adresse in den Einstellungen.</value>
+  </data>
+  <data name="SuggestTimedOut" xml:space="preserve">
+    <value>{0} hat zu lange für die Antwort gebraucht. Versuchen Sie es erneut.</value>
+  </data>
+  <data name="SuggestKeyRefused" xml:space="preserve">
+    <value>{0} hat den API-Schlüssel abgelehnt. Prüfen Sie ihn in den Einstellungen.</value>
+  </data>
+  <data name="SuggestOllamaModelMissing" xml:space="preserve">
+    <value>Ollama hat das Modell {0} nicht. Laden Sie es mit diesem Befehl herunter: ollama pull {0}</value>
+  </data>
+  <data name="SuggestModelNotFound" xml:space="preserve">
+    <value>{0} findet das Modell oder die Bereitstellung nicht. Prüfen Sie den Namen in den Einstellungen.</value>
+  </data>
+  <data name="SuggestLimitReached" xml:space="preserve">
+    <value>{0} meldet, dass ein Nutzungslimit erreicht oder Ihr Guthaben aufgebraucht ist. Prüfen Sie Ihr Konto dort.</value>
+  </data>
+  <data name="SuggestRequestRefused" xml:space="preserve">
+    <value>{0} hat die Anfrage abgelehnt (Fehler {1}). Ein anderes Modell funktioniert möglicherweise.</value>
+  </data>
+  <data name="SuggestServerError" xml:space="preserve">
+    <value>Bei {0} ist ein Problem aufgetreten (Fehler {1}). Versuchen Sie es später erneut.</value>
+  </data>
+  <data name="SuggestUnusableAnswer" xml:space="preserve">
+    <value>{0} hat eine unbrauchbare Antwort gegeben. Versuchen Sie es erneut, oder wählen Sie ein anderes Modell.</value>
+  </data>
+  <data name="SuggestConsentTitle" xml:space="preserve">
+    <value>Diesen Dateinamen an {0} senden?</value>
+  </data>
+  <data name="SuggestConsentPrompt" xml:space="preserve">
+    <value>Um einen Treffer vorzuschlagen, sendet Media Match diesen Dateinamen an {0} ({1}):</value>
+  </data>
+  <data name="SuggestConsentDetails" xml:space="preserve">
+    <value>Das Video und sein Ordner werden nicht gesendet. Es gelten die Datenschutzbestimmungen von {0}, und Ihrem Konto können Kosten entstehen.</value>
+  </data>
+  <data name="SuggestConsentRemember" xml:space="preserve">
+    <value>Für {0} nicht mehr fragen</value>
+  </data>
+  <data name="SuggestConsentSend" xml:space="preserve">
+    <value>Dateinamen senden</value>
   </data>
   <data name="HomePageClearCompletedButton.Content" xml:space="preserve">
     <value>Erledigte entfernen</value>
@@ -4493,6 +4571,9 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="PanelProviderDailyLimit" xml:space="preserve">
     <value>Tageslimit für Downloads bei {0} erreicht. Versuchen Sie es nach dem Zurücksetzen erneut.</value>
   </data>
+  <data name="PanelProviderReplyTooLarge" xml:space="preserve">
+    <value>{0} hat mehr Daten als erwartet gesendet. Die Antwort wurde daher nicht verwendet.</value>
+  </data>
   <data name="PanelDownloadsRemaining" xml:space="preserve">
     <value>Verbleibende Downloads bei {0}: {1}.</value>
   </data>
@@ -4925,6 +5006,15 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="ReviewChooseMatch" xml:space="preserve">
     <value>Treffer für {0} auswählen</value>
   </data>
+  <data name="ReviewSuggestMatch" xml:space="preserve">
+    <value>Mit KI einen Treffer für {0} vorschlagen</value>
+  </data>
+  <data name="ReviewSuggestedMatch" xml:space="preserve">
+    <value>Vorgeschlagenen Treffer prüfen</value>
+  </data>
+  <data name="ReviewSuggestedNote" xml:space="preserve">
+    <value>{0} hat diese Titel anhand des Dateinamens vorgeschlagen, und eine Online-Datenbank bestätigt, dass es sie gibt. Prüfen Sie, ob einer davon wirklich zu Ihrer Datei passt.</value>
+  </data>
   <data name="ReviewClear" xml:space="preserve">
     <value>Löschen</value>
   </data>
@@ -5294,6 +5384,9 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="ReviewCopied" xml:space="preserve">
     <value>Kopiert</value>
   </data>
+  <data name="ReviewAdded" xml:space="preserve">
+    <value>Hinzugefügt</value>
+  </data>
   <data name="ReviewHardlinked" xml:space="preserve">
     <value>Hardlink erstellt</value>
   </data>
@@ -5317,6 +5410,9 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="ReviewUndoCopy" xml:space="preserve">
     <value>Löscht die Kopien. Die Originaldateien bleiben unverändert.</value>
+  </data>
+  <data name="ReviewUndoAdded" xml:space="preserve">
+    <value>Löscht die hinzugefügten Dateien. Die Videos bleiben unverändert.</value>
   </data>
   <data name="ReviewUndoHardlink" xml:space="preserve">
     <value>Entfernt nur die neuen Hardlinks. Die Originaldateien bleiben erhalten.</value>
@@ -5573,6 +5669,129 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageEditSeriesExpression.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Serienausdruck bearbeiten</value>
   </data>
+  <data name="AiServiceOff" xml:space="preserve">
+    <value>Aus</value>
+  </data>
+  <data name="AiServiceSends" xml:space="preserve">
+    <value>Dateinamen gehen an {0} ({1}).</value>
+  </data>
+  <data name="AiServiceAddress" xml:space="preserve">
+    <value>Geben Sie eine Adresse ein, die mit http:// oder https:// beginnt</value>
+  </data>
+  <data name="AiServiceHttpsAddress" xml:space="preserve">
+    <value>Geben Sie eine Adresse ein, die mit https:// beginnt</value>
+  </data>
+  <data name="AiServiceAsks" xml:space="preserve">
+    <value>Media Match fragt, bevor ein Dateiname an {0} geht.</value>
+  </data>
+  <data name="AiServiceDoesNotAsk" xml:space="preserve">
+    <value>Wenn Sie einen Treffer vorschlagen lassen, gehen Dateinamen ohne Nachfrage an {0}.</value>
+  </data>
+  <data name="AiServiceSaveFailed" xml:space="preserve">
+    <value>Die Einstellungen für den KI-Dienst konnten nicht gespeichert werden. Die bisherigen Einstellungen bleiben aktiv.</value>
+  </data>
+  <data name="AiServiceTurnedOff" xml:space="preserve">
+    <value>KI-Vorschläge sind ausgeschaltet.</value>
+  </data>
+  <data name="AiServiceCleared" xml:space="preserve">
+    <value>KI-Vorschläge sind ausgeschaltet, und alle Einstellungen und Schlüssel der KI-Dienste wurden gelöscht.</value>
+  </data>
+  <data name="SettingsPageAiGroup.Header" xml:space="preserve">
+    <value>KI-Vorschläge</value>
+  </data>
+  <data name="SettingsPageAiGroup.Description" xml:space="preserve">
+    <value>Optional. Lassen Sie einen KI-Dienst Treffer für Dateien vorschlagen, die Media Match nicht erkennt.</value>
+  </data>
+  <data name="SettingsPageAiGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Einstellungen für KI-Vorschläge</value>
+  </data>
+  <data name="SettingsPageAiServiceCard.Header" xml:space="preserve">
+    <value>KI-Dienst</value>
+  </data>
+  <data name="SettingsPageAiServiceDescription.Text" xml:space="preserve">
+    <value>Es wird nur der Dateiname verwendet, und nur wenn Sie einen Treffer vorschlagen lassen. OpenAI und Azure OpenAI nutzen Ihr eigenes Konto und können Kosten verursachen. Ollama ist kostenlos und kann auf diesem Computer laufen.</value>
+  </data>
+  <data name="SettingsPageAiServiceSelector.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>KI-Dienst</value>
+  </data>
+  <data name="SettingsPageOpenAiKeyBox.Header" xml:space="preserve">
+    <value>API-Schlüssel</value>
+  </data>
+  <data name="SettingsPageOpenAiKeyBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>OpenAI-API-Schlüssel</value>
+  </data>
+  <data name="SettingsPageOpenAiModelBox.Header" xml:space="preserve">
+    <value>Modell</value>
+  </data>
+  <data name="SettingsPageOpenAiModelBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>OpenAI-Modell</value>
+  </data>
+  <data name="SettingsPageOpenAiKeyLink.Content" xml:space="preserve">
+    <value>Schlüssel anfordern ↗</value>
+  </data>
+  <data name="SettingsPageOpenAiKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>OpenAI-Website für API-Schlüssel öffnen</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiEndpointBox.Header" xml:space="preserve">
+    <value>Endpunkt</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiEndpointBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Azure OpenAI-Endpunkt</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiKeyBox.Header" xml:space="preserve">
+    <value>API-Schlüssel</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiKeyBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Azure OpenAI-API-Schlüssel</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiDeploymentBox.Header" xml:space="preserve">
+    <value>Bereitstellungsname</value>
+  </data>
+  <data name="SettingsPageAzureOpenAiDeploymentBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Azure OpenAI-Bereitstellungsname</value>
+  </data>
+  <data name="SettingsPageOllamaEndpointBox.Header" xml:space="preserve">
+    <value>Adresse</value>
+  </data>
+  <data name="SettingsPageOllamaEndpointBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ollama-Adresse</value>
+  </data>
+  <data name="SettingsPageOllamaModelBox.Header" xml:space="preserve">
+    <value>Modell</value>
+  </data>
+  <data name="SettingsPageOllamaModelBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ollama-Modell</value>
+  </data>
+  <data name="SettingsPageOllamaLink.Content" xml:space="preserve">
+    <value>Ollama herunterladen ↗</value>
+  </data>
+  <data name="SettingsPageOllamaLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ollama-Downloadseite öffnen</value>
+  </data>
+  <data name="SettingsPageSaveAiService.Content" xml:space="preserve">
+    <value>Speichern</value>
+  </data>
+  <data name="SettingsPageSaveAiService.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>KI-Dienst speichern</value>
+  </data>
+  <data name="SettingsPageClearAiService.Content" xml:space="preserve">
+    <value>Leeren</value>
+  </data>
+  <data name="SettingsPageClearAiService.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Alle KI-Dienste ausschalten und löschen</value>
+  </data>
+  <data name="SettingsPageAiConsentCard.Header" xml:space="preserve">
+    <value>Vor dem Senden eines Dateinamens fragen</value>
+  </data>
+  <data name="SettingsPageAiConsentToggle.OffContent" xml:space="preserve">
+    <value>Aus</value>
+  </data>
+  <data name="SettingsPageAiConsentToggle.OnContent" xml:space="preserve">
+    <value>Ein</value>
+  </data>
+  <data name="SettingsPageAiConsentToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Vor dem Senden eines Dateinamens an den KI-Dienst fragen</value>
+  </data>
   <data name="SettingsPageExplorerMenuCard.Description" xml:space="preserve">
     <value>Klicken Sie mit der rechten Maustaste auf Dateien oder Ordner und wählen Sie „Weitere Optionen anzeigen“ &gt; „In Media Match öffnen“.</value>
   </data>
@@ -5660,6 +5879,114 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageProvidersGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Anbietereinstellungen</value>
   </data>
+  <data name="ConfigHelperToolFpcalcNotFound" xml:space="preserve">
+    <value>Nicht gefunden. Installieren Sie Chromaprint (fpcalc) oder wählen Sie die Datei aus.</value>
+  </data>
+  <data name="ConfigMusicToolMissing" xml:space="preserve">
+    <value>Die Tags dieses Titels sind unvollständig. Um Titel am Klang zu erkennen, installieren Sie fpcalc (Chromaprint) oder wählen Sie es in den Einstellungen aus.</value>
+  </data>
+  <data name="ConfigMusicUserKeyMissing" xml:space="preserve">
+    <value>Die Tags dieses Titels sind unvollständig. Um Titel am Klang zu erkennen, fügen Sie in den Einstellungen Ihren kostenlosen AcoustID-Schlüssel hinzu.</value>
+  </data>
+  <data name="ConfigMusicApplicationKeyMissing" xml:space="preserve">
+    <value>Die Tags dieses Titels sind unvollständig, und diese Version von Media Match kann Titel nicht am Klang erkennen.</value>
+  </data>
+  <data name="ConfigMusicKeyRejected" xml:space="preserve">
+    <value>AcoustID hat die Anfrage abgelehnt. Prüfen Sie Ihren AcoustID-Schlüssel in den Einstellungen.</value>
+  </data>
+  <data name="ConfigMusicUnreadable" xml:space="preserve">
+    <value>Der Klang dieser Datei konnte nicht gelesen werden.</value>
+  </data>
+  <data name="ConfigMusicNotRecognized" xml:space="preserve">
+    <value>Kein bekannter Titel klingt wie diese Datei.</value>
+  </data>
+  <data name="ConfigMusicUnavailable" xml:space="preserve">
+    <value>Der Titel konnte nicht erkannt werden, weil ein Online-Musikdienst nicht geantwortet hat. Versuchen Sie es später erneut.</value>
+  </data>
+  <data name="SettingsPageMusicGroup.Header" xml:space="preserve">
+    <value>Musik</value>
+  </data>
+  <data name="SettingsPageMusicGroup.Description" xml:space="preserve">
+    <value>Titel werden nach ihren Tags benannt. Mit fpcalc und einem AcoustID-Schlüssel werden Titel ohne vollständige Tags am Klang erkannt.</value>
+  </data>
+  <data name="SettingsPageMusicGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Musikeinstellungen</value>
+  </data>
+  <data name="SettingsPageMusicFpcalcCard.Header" xml:space="preserve">
+    <value>Klang-Fingerabdrücke (fpcalc)</value>
+  </data>
+  <data name="SettingsPageMusicFpcalcPath.PlaceholderText" xml:space="preserve">
+    <value>Automatisch gesucht</value>
+  </data>
+  <data name="SettingsPageMusicFpcalcPath.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ausgewählter Speicherort von fpcalc</value>
+  </data>
+  <data name="SettingsPageMusicBrowseFpcalc.Content" xml:space="preserve">
+    <value>Durchsuchen…</value>
+  </data>
+  <data name="SettingsPageMusicBrowseFpcalc.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>fpcalc auswählen</value>
+  </data>
+  <data name="SettingsPageMusicClearFpcalc.Content" xml:space="preserve">
+    <value>Leeren</value>
+  </data>
+  <data name="SettingsPageMusicClearFpcalc.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>fpcalc automatisch suchen</value>
+  </data>
+  <data name="SettingsPageMusicKeyCard.Header" xml:space="preserve">
+    <value>AcoustID-Schlüssel</value>
+  </data>
+  <data name="SettingsPageMusicKeyCard.Description" xml:space="preserve">
+    <value>Ihr eigener kostenloser Schlüssel von acoustid.org. Media Match sendet den Klang-Fingerabdruck und die Länge eines Titels, nie den Titel selbst.</value>
+  </data>
+  <data name="SettingsPageMusicKey.PlaceholderText" xml:space="preserve">
+    <value>AcoustID-Schlüssel eingeben</value>
+  </data>
+  <data name="SettingsPageMusicKey.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ihr AcoustID-Schlüssel</value>
+  </data>
+  <data name="SettingsPageMusicSaveKey.Content" xml:space="preserve">
+    <value>Speichern</value>
+  </data>
+  <data name="SettingsPageMusicSaveKey.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>AcoustID-Schlüssel speichern</value>
+  </data>
+  <data name="SettingsPageMusicClearKey.Content" xml:space="preserve">
+    <value>Leeren</value>
+  </data>
+  <data name="SettingsPageMusicClearKey.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>AcoustID-Schlüssel löschen</value>
+  </data>
+  <data name="SettingsPageMusicKeyLink.Content" xml:space="preserve">
+    <value>Schlüssel anfordern ↗</value>
+  </data>
+  <data name="SettingsPageMusicKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>AcoustID-Schlüsselseite öffnen</value>
+  </data>
+  <data name="SettingsPageMusicFolderCard.Header" xml:space="preserve">
+    <value>Musikordner</value>
+  </data>
+  <data name="SettingsPageMusicFolderCard.Description" xml:space="preserve">
+    <value>Für Musiktitel. Voreinstellungen haben Vorrang.</value>
+  </data>
+  <data name="SettingsPageMusicFolderPath.PlaceholderText" xml:space="preserve">
+    <value>Im ursprünglichen Ordner belassen</value>
+  </data>
+  <data name="SettingsPageMusicFolderPath.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Pfad zum Musikordner</value>
+  </data>
+  <data name="SettingsPageMusicBrowseFolder.Content" xml:space="preserve">
+    <value>Durchsuchen…</value>
+  </data>
+  <data name="SettingsPageMusicBrowseFolder.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Musikordner auswählen</value>
+  </data>
+  <data name="SettingsPageMusicClearFolder.Content" xml:space="preserve">
+    <value>Leeren</value>
+  </data>
+  <data name="SettingsPageMusicClearFolder.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Musikordner löschen</value>
+  </data>
   <data name="SettingsPageRefreshLibrariesCard.Description" xml:space="preserve">
     <value>Nach jedem Umbenennen durchsucht jeder oben gespeicherte Server seine Bibliothek einmal.</value>
   </data>
@@ -5725,6 +6052,51 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageHelperToolsGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Einstellungen für Hilfsprogramme</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesCard.Description" xml:space="preserve">
+    <value>Nach dem Umbenennen eine NFO-Datei mit Titel, Handlung und IDs für Kodi und Jellyfin speichern. Vorhandene Dateien bleiben immer erhalten.</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesCard.Header" xml:space="preserve">
+    <value>NFO-Dateien speichern</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.OffContent" xml:space="preserve">
+    <value>Aus</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.OnContent" xml:space="preserve">
+    <value>Ein</value>
+  </data>
+  <data name="SettingsPageSaveNfoFilesToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>NFO-Dateien neben Videos speichern</value>
+  </data>
+  <data name="SettingsPageSavePostersCard.Description" xml:space="preserve">
+    <value>Nach dem Umbenennen ein Poster für Plex, Jellyfin und Kodi speichern. Benötigt Ihren TMDB-API-Schlüssel. Vorhandene Bilder bleiben immer erhalten.</value>
+  </data>
+  <data name="SettingsPageSavePostersCard.Header" xml:space="preserve">
+    <value>Poster speichern</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.OffContent" xml:space="preserve">
+    <value>Aus</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.OnContent" xml:space="preserve">
+    <value>Ein</value>
+  </data>
+  <data name="SettingsPageSavePostersToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Poster neben Videos speichern</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsCard.Description" xml:space="preserve">
+    <value>Nach dem Umbenennen ein Hintergrundbild für Plex, Jellyfin und Kodi speichern. Benötigt Ihren TMDB-API-Schlüssel. Vorhandene Bilder bleiben immer erhalten.</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsCard.Header" xml:space="preserve">
+    <value>Hintergrundbilder speichern</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.OffContent" xml:space="preserve">
+    <value>Aus</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.OnContent" xml:space="preserve">
+    <value>Ein</value>
+  </data>
+  <data name="SettingsPageSaveBackgroundsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Hintergrundbilder neben Videos speichern</value>
   </data>
   <data name="SettingsPageRemoveEmptyFoldersCard.Description" xml:space="preserve">
     <value>Nach dem Verschieben Ordner entfernen, die dadurch leer sind. Von Ihnen hinzugefügte Ordner bleiben immer erhalten.</value>

@@ -1312,7 +1312,7 @@ public sealed partial class MediaMatchCommandLineTests
     }
 
     [Fact]
-    public async Task InvokeAsync_ExplicitDomainConflictAndUnsupportedMusic_AreRejectedBeforeExecution()
+    public async Task InvokeAsync_ExplicitDomainConflict_IsRejectedBeforeExecution()
     {
         using var directory = TempDirectory.Create();
         var executor = new RecordingExecutor();
@@ -1335,20 +1335,8 @@ public sealed partial class MediaMatchCommandLineTests
             new RecordingOutput(),
             new RecordingInteraction(),
             directory.Path);
-        var music = await runner.InvokeAsync(
-            [
-                "match",
-                "--path",
-                directory.Path,
-                "--media",
-                "music"
-            ],
-            new RecordingOutput(),
-            new RecordingInteraction(),
-            directory.Path);
 
         conflict.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
-        music.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
         executor.Request.Should().BeNull();
     }
 

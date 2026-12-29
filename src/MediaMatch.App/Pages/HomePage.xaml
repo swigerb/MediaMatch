@@ -1454,35 +1454,51 @@
                                                     AutomationProperties.AutomationId="ReviewStatusText" />
                                             </controls:StatusPill>
                                         </Grid>
+                                        <!-- Beside the other actions, so that three of them don't make the row taller. -->
                                         <StackPanel
                                             Grid.Column="1"
                                             Grid.RowSpan="2"
                                             VerticalAlignment="Center"
+                                            Orientation="Horizontal"
                                             Visibility="{x:Bind ShowMatchActions, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                                             <Button
-                                                x:Uid="HomePageChooseMatchButton"
+                                                x:Uid="HomePageSuggestMatchButton"
                                                 Width="32"
                                                 Height="32"
                                                 Padding="0"
-                                                Click="ChooseMatch_Click"
-                                                Visibility="{x:Bind CanChooseMatch, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
-                                                ToolTipService.ToolTip="Choose match"
-                                                AutomationProperties.Name="{x:Bind ChooseMatchAutomationName, Mode=OneWay}"
-                                                AutomationProperties.AutomationId="ChooseMatchButton">
-                                                <FontIcon Glyph="&#xE8F2;" FontSize="14" />
+                                                Click="SuggestMatch_Click"
+                                                Visibility="{x:Bind CanSuggestMatch, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                                ToolTipService.ToolTip="Suggest a match with AI"
+                                                AutomationProperties.Name="{x:Bind SuggestMatchAutomationName, Mode=OneWay}"
+                                                AutomationProperties.AutomationId="SuggestMatchButton">
+                                                <FontIcon Glyph="&#xE82F;" FontSize="14" />
                                             </Button>
-                                            <Button
-                                                Width="32"
-                                                Height="32"
-                                                Padding="0"
-                                                Click="MatchByProviderId_Click"
-                                                Visibility="{x:Bind CanMatchByProviderId, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
-                                                ToolTipService.ToolTip="{x:Bind MatchByProviderIdHelpText, Mode=OneWay}"
-                                                AutomationProperties.Name="{x:Bind MatchByProviderIdAutomationName, Mode=OneWay}"
-                                                AutomationProperties.HelpText="{x:Bind MatchByProviderIdHelpText, Mode=OneWay}"
-                                                AutomationProperties.AutomationId="MatchByProviderIdButton">
-                                                <FontIcon Glyph="&#xE8EC;" FontSize="14" />
-                                            </Button>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <Button
+                                                    x:Uid="HomePageChooseMatchButton"
+                                                    Width="32"
+                                                    Height="32"
+                                                    Padding="0"
+                                                    Click="ChooseMatch_Click"
+                                                    Visibility="{x:Bind CanChooseMatch, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                                    ToolTipService.ToolTip="Choose match"
+                                                    AutomationProperties.Name="{x:Bind ChooseMatchAutomationName, Mode=OneWay}"
+                                                    AutomationProperties.AutomationId="ChooseMatchButton">
+                                                    <FontIcon Glyph="&#xE8F2;" FontSize="14" />
+                                                </Button>
+                                                <Button
+                                                    Width="32"
+                                                    Height="32"
+                                                    Padding="0"
+                                                    Click="MatchByProviderId_Click"
+                                                    Visibility="{x:Bind CanMatchByProviderId, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                                    ToolTipService.ToolTip="{x:Bind MatchByProviderIdHelpText, Mode=OneWay}"
+                                                    AutomationProperties.Name="{x:Bind MatchByProviderIdAutomationName, Mode=OneWay}"
+                                                    AutomationProperties.HelpText="{x:Bind MatchByProviderIdHelpText, Mode=OneWay}"
+                                                    AutomationProperties.AutomationId="MatchByProviderIdButton">
+                                                    <FontIcon Glyph="&#xE8EC;" FontSize="14" />
+                                                </Button>
+                                            </StackPanel>
                                         </StackPanel>
                                         <TextBlock
                                             Grid.ColumnSpan="3"

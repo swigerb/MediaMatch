@@ -30,6 +30,12 @@
             <Run FontWeight="SemiBold" Text="{x:Bind ViewModel.FileName, Mode=OneWay}" />
         </TextBlock>
 
+        <TextBlock
+            Text="{x:Bind ViewModel.SuggestionNote, Mode=OneWay}"
+            TextWrapping="Wrap"
+            Visibility="{x:Bind HasText(ViewModel.SuggestionNote), Mode=OneWay}"
+            AutomationProperties.AutomationId="MatchSuggestionNote" />
+
         <Grid
             x:Name="ManualSearchPanel"
             ColumnSpacing="8"

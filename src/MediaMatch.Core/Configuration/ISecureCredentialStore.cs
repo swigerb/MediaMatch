@@ -28,6 +28,7 @@ public static class SecureCredentialKeys
     public const string TvdbPin = "providers.tvdb.pin";
     public const string OpenSubtitlesApiKey = "providers.opensubtitles.api_key";
     public const string AcoustIdApiKey = "providers.acoustid.api_key";
+    public const string AcoustIdUserKey = "providers.acoustid.user_key";
     public const string PlexToken = "integrations.plex.token";
     public const string JellyfinApiKey = "integrations.jellyfin.api_key";
     public const string OpenAiApiKey = "llm.openai.api_key";

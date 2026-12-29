@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Application.Expressions;
+using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Expressions;
@@ -740,6 +741,13 @@ public partial class ExpressionEditorViewModel : ViewModelBase
             "Ambiguous match requires explicit manual selection" => UiText.Get("ConfigAmbiguous"),
             "Low confidence or incomplete match requires explicit manual approval" => UiText.Get("ConfigApproveMatch"),
             "No match found from any provider" => UiText.Get("ConfigNoMatch"),
+            MusicMatchExplanation.ToolMissing => UiText.Get("ConfigMusicToolMissing"),
+            MusicMatchExplanation.UserKeyMissing => UiText.Get("ConfigMusicUserKeyMissing"),
+            MusicMatchExplanation.ApplicationKeyMissing => UiText.Get("ConfigMusicApplicationKeyMissing"),
+            MusicMatchExplanation.KeyRejected => UiText.Get("ConfigMusicKeyRejected"),
+            MusicMatchExplanation.Unreadable => UiText.Get("ConfigMusicUnreadable"),
+            MusicMatchExplanation.NotRecognized => UiText.Get("ConfigMusicNotRecognized"),
+            MusicMatchExplanation.Unavailable => UiText.Get("ConfigMusicUnavailable"),
             "Pattern produced empty result" => UiText.Get("ConfigEmptyResult"),
             "Output root is required." => UiText.Get("ConfigOutputRequired"),
             "Pattern produced an empty destination." => UiText.Get("ConfigEmptyDestination"),

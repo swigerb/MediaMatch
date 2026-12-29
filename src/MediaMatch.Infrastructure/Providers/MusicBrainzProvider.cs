@@ -1,9 +1,10 @@
-using System.Net.Http.Json;
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
+using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -11,35 +12,31 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace MediaMatch.Infrastructure.Providers;
 
 /// <summary>
-/// Music metadata provider backed by the MusicBrainz REST API.
-/// Rate limited to 1 request/second with User-Agent identification.
+/// Music metadata provider backed by the MusicBrainz REST API. The named HTTP client identifies Media Match and
+/// keeps to the one request a second that MusicBrainz allows.
 /// </summary>
-public sealed class MusicBrainzProvider : IMusicProvider, IProviderCapabilitySource
+public sealed partial class MusicBrainzProvider : IMusicProvider, IProviderCapabilitySource
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
+    private const string BaseUrl = "https://musicbrainz.org/ws/2/";
 
-    private readonly HttpClient _http;
+    private readonly MediaMatchHttpClient _http;
+    private readonly MetadataCache _cache;
     private readonly ILogger<MusicBrainzProvider> _logger;
-    private readonly SemaphoreSlim _rateLimiter = new(1, 1);
-    private DateTimeOffset _lastRequest = DateTimeOffset.MinValue;
 
     /// <inheritdoc />
     public string Name => "MusicBrainz";
 
+    /// <inheritdoc />
     public ProviderCapability Capability => new("musicbrainz", Name, MediaKinds.Music, ProviderAuthMode.Keyless, true);
 
     /// <summary>Initializes a new instance of the <see cref="MusicBrainzProvider"/> class.</summary>
-    /// <param name="http">The HTTP client used for MusicBrainz API requests.</param>
-    /// <param name="logger">The logger instance.</param>
-    public MusicBrainzProvider(HttpClient http, ILogger<MusicBrainzProvider>? logger = null)
+    public MusicBrainzProvider(
+        MediaMatchHttpClient http,
+        MetadataCache cache,
+        ILogger<MusicBrainzProvider>? logger = null)
     {
         _http = http;
-        _http.BaseAddress ??= new Uri("https://musicbrainz.org/ws/2/");
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaMatch/0.1.0 (https://github.com/swigerb/MediaMatch)");
-        _http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+        _cache = cache;
         _logger = logger ?? NullLogger<MusicBrainzProvider>.Instance;
     }
 
@@ -53,91 +50,145 @@ public sealed class MusicBrainzProvider : IMusicProvider, IProviderCapabilitySou
     /// <inheritdoc />
     public async Task<IReadOnlyList<MusicTrack>> SearchAsync(string artist, string title, CancellationToken ct = default)
     {
-        await RateLimitAsync(ct).ConfigureAwait(false);
-
         var query = Uri.EscapeDataString($"artist:\"{artist}\" AND recording:\"{title}\"");
-        var url = $"recording?query={query}&fmt=json&limit=5";
-
         _logger.LogDebug("MusicBrainz search: artist={Artist} title={Title}", artist, title);
 
         try
         {
-            using var response = await _http.GetAsync(url, ct).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-
-            var result = await response.Content.ReadFromJsonAsync<MbRecordingSearchResponse>(JsonOptions, ct).ConfigureAwait(false);
-            if (result?.Recordings is null or { Count: 0 })
-                return Array.Empty<MusicTrack>();
-
-            return result.Recordings
-                .Select(MapToMusicTrack)
-                .Where(t => t is not null)
-                .Cast<MusicTrack>()
-                .ToList();
+            var result = await _http
+                .GetAsync(
+                    $"{BaseUrl}recording?query={query}&fmt=json&limit=5",
+                    MusicBrainzJsonContext.Default.MbRecordingSearchResponse,
+                    ct)
+                .ConfigureAwait(false);
+            return result?.Recordings?
+                .Select(recording => ToTrack(recording, album: null))
+                .OfType<MusicTrack>()
+                .ToList() ?? [];
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is HttpRequestException or JsonException)
         {
             _logger.LogWarning(
                 SensitiveDataRedactor.RedactException(ex),
                 "MusicBrainz search failed for {Artist} - {Title}",
                 artist,
                 title);
-            return Array.Empty<MusicTrack>();
+            return [];
         }
     }
 
-    private static MusicTrack? MapToMusicTrack(MbRecording recording)
+    /// <summary>Gets a song with its album, track and disc number.</summary>
+    /// <param name="recordingId">The MusicBrainz recording ID.</param>
+    /// <param name="album">The album the song probably belongs to; decides between several albums.</param>
+    /// <param name="ct">A cancellation token.</param>
+    /// <returns>The song, or <see langword="null"/> when MusicBrainz doesn't know the ID.</returns>
+    /// <exception cref="HttpRequestException">MusicBrainz didn't answer.</exception>
+    internal async Task<MusicTrack?> GetTrackAsync(string recordingId, string? album, CancellationToken ct)
     {
-        var artist = recording.ArtistCredit?.FirstOrDefault()?.Artist?.Name;
-        if (string.IsNullOrWhiteSpace(artist) || string.IsNullOrWhiteSpace(recording.Title))
+        if (!Guid.TryParse(recordingId, out var id))
             return null;
 
-        var release = recording.Releases?.FirstOrDefault();
-        int? year = null;
-        if (release?.Date is { Length: >= 4 } dateStr && int.TryParse(dateStr[..4], out var y))
-            year = y;
-
-        int? trackNumber = null;
-        int? discNumber = null;
-        if (release?.Media is { Count: > 0 })
+        MbRecording recording;
+        // Genres are left out: unlike the rest, MusicBrainz licenses them for noncommercial use only.
+        try
         {
-            var media = release.Media[0];
-            discNumber = media.Position;
-            var track = media.Track?.FirstOrDefault();
-            if (track?.Position is not null)
-                trackNumber = track.Position;
+            recording = await _cache.GetOrCreateAsync(
+                new MetadataCacheKey("musicbrainz", "recording", id.ToString("D"), "none", "1"),
+                async token => await _http.GetAsync(
+                        $"{BaseUrl}recording/{id:D}?inc=artist-credits+releases+release-groups+media&fmt=json",
+                        MusicBrainzJsonContext.Default.MbRecording,
+                        token)
+                    .ConfigureAwait(false) ??
+                    throw new HttpRequestException("MusicBrainz is busy.", null, HttpStatusCode.TooManyRequests),
+                MusicBrainzJsonContext.Default.MbRecording,
+                ct: ct).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
         }
 
+        return ToTrack(recording, album);
+    }
+
+    private static MusicTrack? ToTrack(MbRecording recording, string? album)
+    {
+        var (artist, featured) = SplitCredit(recording.ArtistCredit);
+        if (artist.Length == 0 || string.IsNullOrWhiteSpace(recording.Title))
+            return null;
+
+        var release = ChooseRelease(recording.Releases ?? [], album);
+        var medium = release?.Media?.FirstOrDefault(value => value.FirstTrack is not null) ??
+            release?.Media?.FirstOrDefault();
+        var (albumArtist, _) = SplitCredit(release?.ArtistCredit);
         return new MusicTrack(
             Title: recording.Title,
             Artist: artist,
             Album: release?.Title,
-            AlbumArtist: recording.ArtistCredit?.FirstOrDefault()?.Artist?.Name,
-            TrackNumber: trackNumber,
-            DiscNumber: discNumber,
-            Genre: null,
-            Year: year,
+            AlbumArtist: albumArtist.Length > 0 ? albumArtist : artist,
+            TrackNumber: medium?.FirstTrack?.Position,
+            DiscNumber: medium?.Position,
+            Year: ParseYear(release?.ReleaseGroup?.FirstReleaseDate) ?? ParseYear(release?.Date),
+            FeaturedArtists: featured.Count > 0 ? featured : null,
             MusicBrainzId: recording.Id,
-            Duration: recording.Length.HasValue ? recording.Length.Value / 1000 : null);
+            Duration: recording.Length / 1000);
     }
 
-    private async Task RateLimitAsync(CancellationToken ct)
+    // The same recording is often on a single, the album and many compilations.
+    private static MbRelease? ChooseRelease(IEnumerable<MbRelease> releases, string? album)
     {
-        await _rateLimiter.WaitAsync(ct).ConfigureAwait(false);
-        try
+        var wanted = MusicText.Normalize(album);
+        return releases
+            .OrderBy(release => MatchesAlbum(release.Title) ? 0 : 1)
+            .ThenBy(release => release.Status is null or "Official" ? 0 : 1)
+            .ThenBy(release => release.ReleaseGroup switch
+            {
+                { PrimaryType: "Album", SecondaryTypes: null or { Count: 0 } } => 0,
+                { PrimaryType: "EP" } => 1,
+                { PrimaryType: "Single" } => 2,
+                { PrimaryType: "Album" } => 3,
+                _ => 4
+            })
+            .ThenBy(release => release.Date is { Length: >= 4 } date ? date : "9999", StringComparer.Ordinal)
+            .ThenBy(release => release.Id, StringComparer.Ordinal)
+            .FirstOrDefault();
+
+        // The hint can be a folder name such as "1975 - A Night at the Opera [FLAC]".
+        bool MatchesAlbum(string? title)
         {
-            var elapsed = DateTimeOffset.UtcNow - _lastRequest;
-            if (elapsed.TotalMilliseconds < 1000)
-                await Task.Delay(1000 - (int)elapsed.TotalMilliseconds, ct).ConfigureAwait(false);
-            _lastRequest = DateTimeOffset.UtcNow;
-        }
-        finally
-        {
-            _rateLimiter.Release();
+            var name = MusicText.Normalize(title);
+            return name.Length > 0 && (name == wanted || name.Length >= 4 && wanted.Contains(name, StringComparison.Ordinal));
         }
     }
 
-    // ── Private DTOs ────────────────────────────────────────────
+    // "Queen & David Bowie" is one name; the names after "feat." are guests.
+    private static (string Artist, List<string> Featured) SplitCredit(IReadOnlyList<MbArtistCredit>? credits)
+    {
+        var artist = string.Empty;
+        var featured = new List<string>();
+        var isGuest = false;
+        foreach (var credit in credits ?? [])
+        {
+            var name = credit.Name ?? credit.Artist?.Name;
+            if (string.IsNullOrWhiteSpace(name))
+                continue;
+
+            var startsGuests =
+                credit.JoinPhrase?.Trim().TrimEnd('.').ToLowerInvariant() is "feat" or "ft" or "featuring";
+            if (isGuest)
+                featured.Add(name);
+            else
+                artist += name + (startsGuests ? string.Empty : credit.JoinPhrase);
+            isGuest |= startsGuests;
+        }
+
+        return (artist.Trim(), featured);
+    }
+
+    private static int? ParseYear(string? date) =>
+        date is { Length: >= 4 } && int.TryParse(date[..4], out var year) ? year : null;
+
+    // ── Response ────────────────────────────────────────────────
 
     private sealed class MbRecordingSearchResponse
     {
@@ -151,7 +202,7 @@ public sealed class MusicBrainzProvider : IMusicProvider, IProviderCapabilitySou
         public string? Id { get; set; }
 
         [JsonPropertyName("title")]
-        public string Title { get; set; } = string.Empty;
+        public string? Title { get; set; }
 
         [JsonPropertyName("length")]
         public int? Length { get; set; }
@@ -165,6 +216,12 @@ public sealed class MusicBrainzProvider : IMusicProvider, IProviderCapabilitySou
 
     private sealed class MbArtistCredit
     {
+        [JsonPropertyName("name")]
+        public string? Name { get; set; }
+
+        [JsonPropertyName("joinphrase")]
+        public string? JoinPhrase { get; set; }
+
         [JsonPropertyName("artist")]
         public MbArtist? Artist { get; set; }
     }
@@ -177,23 +234,55 @@ public sealed class MusicBrainzProvider : IMusicProvider, IProviderCapabilitySou
 
     private sealed class MbRelease
     {
+        [JsonPropertyName("id")]
+        public string? Id { get; set; }
+
         [JsonPropertyName("title")]
         public string? Title { get; set; }
+
+        [JsonPropertyName("status")]
+        public string? Status { get; set; }
 
         [JsonPropertyName("date")]
         public string? Date { get; set; }
 
+        [JsonPropertyName("artist-credit")]
+        public List<MbArtistCredit>? ArtistCredit { get; set; }
+
+        [JsonPropertyName("release-group")]
+        public MbReleaseGroup? ReleaseGroup { get; set; }
+
         [JsonPropertyName("media")]
-        public List<MbMedia>? Media { get; set; }
+        public List<MbMedium>? Media { get; set; }
     }
 
-    private sealed class MbMedia
+    private sealed class MbReleaseGroup
+    {
+        [JsonPropertyName("primary-type")]
+        public string? PrimaryType { get; set; }
+
+        [JsonPropertyName("secondary-types")]
+        public List<string>? SecondaryTypes { get; set; }
+
+        [JsonPropertyName("first-release-date")]
+        public string? FirstReleaseDate { get; set; }
+    }
+
+    private sealed class MbMedium
     {
         [JsonPropertyName("position")]
         public int? Position { get; set; }
 
+        /// <summary>The recording's own track, in a lookup.</summary>
+        [JsonPropertyName("tracks")]
+        public List<MbTrack>? Tracks { get; set; }
+
+        /// <summary>The recording's own track, in a search.</summary>
         [JsonPropertyName("track")]
         public List<MbTrack>? Track { get; set; }
+
+        [JsonIgnore]
+        public MbTrack? FirstTrack => (Tracks ?? Track)?.FirstOrDefault();
     }
 
     private sealed class MbTrack
@@ -201,4 +290,8 @@ public sealed class MusicBrainzProvider : IMusicProvider, IProviderCapabilitySou
         [JsonPropertyName("position")]
         public int? Position { get; set; }
     }
+
+    [JsonSerializable(typeof(MbRecordingSearchResponse))]
+    [JsonSerializable(typeof(MbRecording))]
+    private sealed partial class MusicBrainzJsonContext : JsonSerializerContext;
 }

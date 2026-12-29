@@ -71,6 +71,33 @@ public sealed class HelperToolSettingsTests
         viewModel.FfmpegStatus.Should().StartWith("The chosen file can't be used.");
     }
 
+    [Fact]
+    public async Task MusicSettings_FpcalcKeyAndFolder_AreSavedAndCleared()
+    {
+        var viewModel = await LoadAsync("fpcalc version 1.6.2");
+        viewModel.FpcalcStatus.Should().Contain("Chromaprint");
+        viewModel.SaveAcoustIdUserKeyCommand.CanExecute(null).Should().BeFalse();
+
+        await viewModel.SaveHelperToolAsync(HelperTool.Fpcalc, Program);
+        viewModel.AcoustIdUserKey = " my-key ";
+        await viewModel.SaveAcoustIdUserKeyCommand.ExecuteAsync(null);
+        await viewModel.SaveMusicOutputFolderAsync("/music");
+
+        _settings.HelperTools.FpcalcPath.Should().Be(Program);
+        _settings.ApiKeys.AcoustIdUserKey.Should().Be("my-key");
+        _settings.OutputFolders.MusicRoot.Should().Be("/music");
+        viewModel.HasMusicOutputFolder.Should().BeTrue();
+        viewModel.SaveAcoustIdUserKeyCommand.CanExecute(null).Should().BeFalse();
+
+        await viewModel.ClearFpcalcCommand.ExecuteAsync(null);
+        await viewModel.ClearAcoustIdUserKeyCommand.ExecuteAsync(null);
+        await viewModel.ClearMusicOutputFolderCommand.ExecuteAsync(null);
+
+        _settings.HelperTools.FpcalcPath.Should().BeEmpty();
+        _settings.ApiKeys.AcoustIdUserKey.Should().BeEmpty();
+        _settings.OutputFolders.MusicRoot.Should().BeEmpty();
+    }
+
     private async Task<SettingsViewModel> LoadAsync(string output)
     {
         _runner

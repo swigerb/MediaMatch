@@ -24,6 +24,9 @@ public static class ProviderHttpClients
         ApiConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
+        // Covers every factory client that lets HttpClient buffer the reply. Streamed downloads set their own limit.
+        services.ConfigureHttpClientDefaults(builder => builder.ConfigureHttpClient(
+            client => client.MaxResponseContentBufferSize = HttpResponseLimits.Metadata));
         services.AddSingleton<ProviderRateLimiterRegistry>();
         services.TryAddSingleton(sp => new ProviderOutageTracker(
             sp.GetService<TimeProvider>(),
@@ -41,7 +44,9 @@ public static class ProviderHttpClients
             ProviderHttpClientNames.Tvdb,
             ProviderHttpClientNames.OpenSubtitles,
             ProviderHttpClientNames.AniDb,
-            ProviderHttpClientNames.ImdbDatasets
+            ProviderHttpClientNames.ImdbDatasets,
+            ProviderHttpClientNames.AcoustId,
+            ProviderHttpClientNames.MusicBrainz
         })
         {
             var clientBuilder = services.AddHttpClient(
@@ -211,8 +216,11 @@ public static class ProviderHttpClients
             return false;
         }
 
-        if (response?.Headers.Contains(QueueOverflowHeader) == true)
+        if (response?.Headers.Contains(QueueOverflowHeader) == true ||
+            HttpResponseLimits.IsExceeded(exception))
+        {
             return false;
+        }
 
         var statusCode = response is null ? 0 : (int)response.StatusCode;
         return statusCode is >= 500 and <= 599 ||
@@ -275,8 +283,10 @@ public static class ProviderHttpClients
         var queueBudget = provider.ToLowerInvariant() switch
         {
             ProviderHttpClientNames.TvMaze => TimeSpan.FromSeconds(60),
-            ProviderHttpClientNames.Wikidata => TimeSpan.FromSeconds(30),
-            ProviderHttpClientNames.Jikan or ProviderHttpClientNames.AniDb =>
+            // Two requests run at once, so another file can first wait for a slow answer.
+            ProviderHttpClientNames.Wikidata => TimeSpan.FromSeconds(60),
+            ProviderHttpClientNames.AcoustId => TimeSpan.FromSeconds(30),
+            ProviderHttpClientNames.Jikan or ProviderHttpClientNames.AniDb or ProviderHttpClientNames.MusicBrainz =>
                 TimeSpan.FromMinutes(2),
             ProviderHttpClientNames.AniList => TimeSpan.FromMinutes(4),
             _ => TimeSpan.Zero

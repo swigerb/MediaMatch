@@ -1,3 +1,4 @@
+using MediaMatch.Application.Detection;
 using MediaMatch.Core.Enums;
 
 namespace MediaMatch.Application.Matching;
@@ -93,6 +94,9 @@ public sealed record MatchSelection
     /// <summary>Gets an optional explicit media type for the exact lookup.</summary>
     public MediaType? MediaType { get; }
 
+    /// <summary>Gets the episode to use when the file name doesn't identify one.</summary>
+    public SeasonEpisodeMatch? FallbackEpisode { get; private init; }
+
     /// <summary>Gets whether this selection restricts normal search to one provider.</summary>
     public bool IsProviderOnly => ProviderId is null && CandidateIndex is null;
 
@@ -116,6 +120,17 @@ public sealed record MatchSelection
             title: identity.Title,
             year: identity.Year,
             mediaType: identity.MediaType);
+    }
+
+    /// <summary>
+    /// Creates a selection from a reviewed suggestion, whose episode counts when the file name has none.
+    /// </summary>
+    public static MatchSelection FromSuggestion(Core.Models.MatchIdentity identity)
+    {
+        var selection = FromIdentity(identity);
+        return identity is { Season: { } season, EpisodeNumber: { } episode }
+            ? selection with { FallbackEpisode = new SeasonEpisodeMatch(season, episode, identity.EndEpisode) }
+            : selection;
     }
 }
 

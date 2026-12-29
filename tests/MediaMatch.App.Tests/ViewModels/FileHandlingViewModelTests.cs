@@ -23,13 +23,17 @@ public sealed class FileHandlingViewModelTests
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
         viewModel.RenameCompanionFiles.Should().BeTrue();
         viewModel.RemoveEmptySourceFolders.Should().BeFalse();
+        settings.SavedFiles.GetActionNames().Should().BeEmpty();
 
         viewModel.RenameCompanionFiles = false;
         viewModel.RemoveEmptySourceFolders = true;
+        viewModel.SaveNfoFiles = true;
+        viewModel.SaveBackgrounds = true;
         await viewModel.WaitForPendingSettingsSavesAsync();
 
         settings.RenameCompanionFiles.Should().BeFalse();
         settings.RemoveEmptySourceFolders.Should().BeTrue();
+        settings.SavedFiles.GetActionNames().Should().BeEquivalentTo("nfo", "background");
     }
 
     [Fact]
@@ -44,6 +48,24 @@ public sealed class FileHandlingViewModelTests
 
         session.DisplayEntries.Single(entry => entry.NewFileName == "a.mkv").IsChecked = false;
         session.CheckedEntries.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void HistorySession_AddedFile_FollowsItsVideoButCanBeCheckedAlone()
+    {
+        var added = new UndoEntry("/library/a.mkv", "/library/a.jpg", DateTimeOffset.UtcNow, MediaType.Movie,
+            EntryId: Guid.NewGuid(), SessionId: _session, Action: RenameAction.Copy, IsAddedFile: true);
+        var session = new HistorySessionViewModel(
+            [Entry("a.mkv", Guid.Empty), added, Entry("b.mkv", Guid.Empty)]);
+        var picture = session.DisplayEntries.Single(entry => entry.NewFileName == "a.jpg");
+        var video = session.DisplayEntries.Single(entry => entry.NewFileName == "a.mkv");
+
+        picture.IsChecked = true;
+        session.CheckedEntries.Should().Equal(picture);
+
+        picture.IsChecked = false;
+        video.IsChecked = true;
+        session.CheckedEntries.Select(entry => entry.NewFileName).Should().BeEquivalentTo("a.mkv", "a.jpg");
     }
 
     [Fact]

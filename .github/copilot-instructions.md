@@ -54,7 +54,7 @@ All metadata providers follow this shape:
 3. Use `MetadataCache` for response caching
 4. Map API-specific DTOs (private nested classes) to Core domain models
 5. Handle errors by logging and returning null/empty — never throw from search methods
-6. LLM providers use raw `HttpClient` + `System.Text.Json` (no SDK), with `ILlmProvider` interface and `IsAvailable` config check
+6. LLM providers use raw `HttpClient` + `System.Text.Json` (no SDK), through `LlmHttp`, and throw `LlmServiceException` instead of returning null. Only `MatchSuggestionService` may call them, because it checks the user's consent
 
 ### HTTP and Serialization
 

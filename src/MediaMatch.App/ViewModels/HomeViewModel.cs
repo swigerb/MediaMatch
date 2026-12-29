@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Text.RegularExpressions;
+using System.Threading.Channels;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Application.Detection;
@@ -377,11 +378,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private readonly IBatchOperationService? _batchService;
     private readonly IUndoService? _undoService;
     private readonly IRenameAuditLog? _auditLog;
+    private readonly PostProcessPipeline? _postProcessPipeline;
     private readonly IMediaServerRefresher? _mediaServerRefresher;
     private readonly IMatchingPipeline? _matchingPipeline;
     private readonly IRenamePreviewService? _previewService;
     private readonly IProviderFailureDiagnostics? _failureDiagnostics;
     private readonly ISettingsRepository? _settingsRepository;
+    private readonly IMatchSuggestionService? _matchSuggestionService;
+    private bool _isSuggestionServiceReady;
     private readonly INavigationService? _navigationService;
     private readonly DatasourceMenuCatalog _datasourceCatalog;
     private readonly MediaFileDiscovery _mediaFileDiscovery;
@@ -871,6 +875,12 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     /// <summary>Optional presenter for the fully populated native chooser model.</summary>
     internal Func<MatchSelectionViewModel, Task<MatchSelection?>>? MatchDialogPresenter { get; set; }
+
+    /// <summary>
+    /// Asks before a file name is sent to an AI service on another computer. Production uses the
+    /// native dialog when this hook is not supplied.
+    /// </summary>
+    internal Func<string, LlmDestination, Task<SuggestionConsent>>? SuggestionConsentPrompt { get; set; }
 
     /// <summary>Optional review hook for testing same-series batch propagation.</summary>
     public Func<
@@ -1409,6 +1419,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// <param name="mediaFileDiscovery">The production media scanner.</param>
     /// <param name="workflowSettings">The production preset and pattern resolver.</param>
     /// <param name="confirmUndoSession">Optional session-revert confirmation used by tests.</param>
+    /// <param name="postProcessPipeline">Saves the files chosen in Settings beside renamed videos.</param>
+    /// <param name="matchSuggestionService">Suggests matches with the AI service set up by the user.</param>
     public HomeViewModel(
         IBatchOperationService? batchService,
         IUndoService? undoService,
@@ -1426,7 +1438,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         Func<int, Task<bool>>? confirmReplace = null,
         IRenameAuditLog? auditLog = null,
         IMediaServerRefresher? mediaServerRefresher = null,
-        IProviderFailureDiagnostics? failureDiagnostics = null
+        IProviderFailureDiagnostics? failureDiagnostics = null,
+        PostProcessPipeline? postProcessPipeline = null,
+        IMatchSuggestionService? matchSuggestionService = null
 #if !MEDIAMATH_TESTS
         , IDialogService? dialogService = null
 #endif
@@ -1437,8 +1451,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _auditLog = auditLog;
         _mediaServerRefresher = mediaServerRefresher;
         _failureDiagnostics = failureDiagnostics;
+        _postProcessPipeline = postProcessPipeline;
         _matchingPipeline = matchingPipeline;
         _settingsRepository = settingsRepository;
+        _matchSuggestionService = matchSuggestionService;
         _navigationService = navigationService;
         _checksumService = checksumService ?? new ChecksumService();
         _mediaInfoService = mediaInfoService;
@@ -2059,11 +2075,37 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             ct.ThrowIfCancellationRequested();
             var options = CreatePreviewOptions(input.Datasource, handoff);
             var planItems = new List<FileOrganizationResult>();
-            foreach (var group in filePaths.GroupBy(
-                         path => (Pattern: configuration.Patterns[path], OutputRoot: configuration.RootFor(path))))
+            var groups = filePaths
+                .GroupBy(path => (Pattern: configuration.Patterns[path], OutputRoot: configuration.RootFor(path)))
+                .ToArray();
+            var operationPreview = _previewService as IOptionsRenamePreviewService;
+            // A handoff already has its episodes, so it needs no lookups that could make rows wait.
+            var livePlans = operationPreview is not null && handoff is null
+                ? await PreviewWithLiveRowsAsync(
+                    groups.SelectMany(group => group).ToArray(),
+                    batch => PreviewBatch.PreviewGroupsAsync(
+                        groups,
+                        (group, token) => operationPreview.PreviewPlanAsync(
+                            group.ToList(),
+                            group.Key.Pattern,
+                            group.Key.OutputRoot,
+                            input.Action,
+                            options with { PreviewBatch = batch },
+                            token),
+                        ct),
+                    configuration,
+                    operation,
+                    input)
+                : null;
+            for (var index = 0; index < groups.Length; index++)
             {
+                var group = groups[index];
                 FileOrganizationPlan groupPlan;
-                if (_previewService is IOptionsRenamePreviewService operationPreview)
+                if (livePlans is not null)
+                {
+                    groupPlan = livePlans[index];
+                }
+                else if (operationPreview is not null)
                 {
                     groupPlan = await operationPreview.PreviewPlanAsync(
                         group.ToList(),
@@ -2210,6 +2252,74 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             _notificationService?.ShowError(StatusMessage);
         }
         return null;
+    }
+
+    /// <summary>
+    /// Shows each file's match as soon as it is ready. The rows can't be checked or applied until the
+    /// caller installs the review, after the conflict checks of the whole batch. Every update runs here,
+    /// on the caller's UI context, so a row can't outlive the operation that owns it.
+    /// </summary>
+    private async Task<IReadOnlyList<FileOrganizationPlan>> PreviewWithLiveRowsAsync(
+        IReadOnlyList<string> orderedPaths,
+        Func<PreviewBatch, Task<IReadOnlyList<FileOrganizationPlan>>> startPreview,
+        PreviewConfiguration configuration,
+        Operation operation,
+        PreviewInput input)
+    {
+        var arrivals = Channel.CreateUnbounded<FileOrganizationResult>();
+        var preview = startPreview(new PreviewBatch(new ChannelProgress(arrivals.Writer)));
+        _ = preview.ContinueWith(
+            _ => arrivals.Writer.TryComplete(),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var order = new Dictionary<string, int>(comparer);
+        foreach (var path in orderedPaths)
+            order.TryAdd(path, order.Count);
+
+        while (!preview.IsCompleted && await arrivals.Reader.WaitToReadAsync())
+        {
+            ShowArrivals();
+            // Pages with many quick matches stay responsive when rows arrive in groups.
+            await Task.WhenAny(preview, Task.Delay(LiveRowInterval));
+        }
+
+        ShowArrivals();
+        return await preview;
+
+        void ShowArrivals()
+        {
+            using var transition = new Transition(this);
+            while (arrivals.Reader.TryRead(out var arrived))
+            {
+                // A companion gets its row from its video, once the plan is complete.
+                if (!operation.IsCurrent || !input.Matches(this) ||
+                    !order.TryGetValue(arrived.OriginalPath, out var position) ||
+                    MatchedFiles.Any(row => comparer.Equals(row.FilePath, arrived.OriginalPath)) ||
+                    CompanionFileMatcher.FindOwningPrimary(arrived.OriginalPath, orderedPaths) is { } owner &&
+                    !comparer.Equals(owner, arrived.OriginalPath))
+                {
+                    continue;
+                }
+
+                var index = MatchedFiles.Count;
+                while (index > 0 && order.GetValueOrDefault(MatchedFiles[index - 1].FilePath) > position)
+                    index--;
+                MatchedFiles.Insert(index, FileItemViewModel.FromPreview(
+                    configuration.ResolveDestination(arrived),
+                    OriginalFiles.FirstOrDefault(file => comparer.Equals(file.FilePath, arrived.OriginalPath)),
+                    action: input.Action));
+            }
+        }
+    }
+
+    private static readonly TimeSpan LiveRowInterval = TimeSpan.FromMilliseconds(100);
+
+    private sealed class ChannelProgress(ChannelWriter<FileOrganizationResult> writer)
+        : IProgress<FileOrganizationResult>
+    {
+        public void Report(FileOrganizationResult value) => writer.TryWrite(value);
     }
 
     private static MatchingOptions CreatePreviewOptions(
@@ -2494,6 +2604,21 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         TryResolveRecoveryTarget(plan, item.OriginalPath, out var primary) &&
         PathsReferToSameLocation(primary.OriginalPath, item.OriginalPath);
 
+    private static MatchSuggestion ToMatchSuggestion(MatchIdentity identity) => new(
+        identity.ProviderSource,
+        identity.Confidence ?? 0,
+        identity.Title,
+        identity.Year ?? identity.PremiereYear,
+        identity.DisplayText,
+        identity.ProviderId,
+        identity.Network,
+        identity.Country,
+        identity.Synopsis,
+        identity.PosterUrl,
+        identity.ProviderKey,
+        identity.Status,
+        identity.EpisodeTitle);
+
     private async Task<ReviewedMatchSelection?> SelectMatchSelectionAsync(
         string filePath,
         IReadOnlyList<MatchIdentity> candidates,
@@ -2539,20 +2664,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             }
 
             var suggestions = candidates
-                .Select(identity => new MatchSuggestion(
-                    identity.ProviderSource,
-                    identity.Confidence ?? 0,
-                    identity.Title,
-                    identity.Year ?? identity.PremiereYear,
-                    identity.DisplayText,
-                    identity.ProviderId,
-                    identity.Network,
-                    identity.Country,
-                    identity.Synopsis,
-                    identity.PosterUrl,
-                    identity.ProviderKey,
-                    identity.Status,
-                    identity.EpisodeTitle))
+                .Select(ToMatchSuggestion)
                 .ToList();
             return await ShowReviewedMatchSelectionDialogAsync(
                 filePath,
@@ -2578,6 +2690,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     [RelayCommand(CanExecute = nameof(CanMatchByProviderId))]
     private Task MatchByProviderIdAsync(FileItemViewModel? row) =>
         RecoverMatchAsync(row, providerIdOnly: true);
+
+    [RelayCommand(CanExecute = nameof(CanSuggestMatch))]
+    private Task SuggestMatchAsync(FileItemViewModel? row) =>
+        RecoverMatchAsync(row, providerIdOnly: false, suggest: true);
 
     [RelayCommand(CanExecute = nameof(CanEditReviewedMatch))]
     private Task EditMatchAsync(FileItemViewModel? row) =>
@@ -3230,7 +3346,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private async Task RecoverMatchAsync(
         FileItemViewModel? row,
-        bool providerIdOnly)
+        bool providerIdOnly,
+        bool suggest = false)
     {
         if (!CanStart) return;
         if (row is null ||
@@ -3253,25 +3370,39 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
         try
         {
-            var selection = await SelectMatchSelectionAsync(
-                    primary.OriginalPath,
-                    candidates,
-                    primary.MediaType,
-                    ct,
-                    providerIdOnly)
+            var selection = await (suggest
+                    ? SuggestMatchSelectionAsync(primary, operation, failureScope)
+                    : SelectMatchSelectionAsync(
+                        primary.OriginalPath,
+                        candidates,
+                        primary.MediaType,
+                        ct,
+                        providerIdOnly))
                 .ConfigureAwait(true);
             if (!operation.IsCurrent || selection is null) return;
+
+            var configuration = review.Configuration;
+            if (selection.Selection.MediaType is { } selectedType &&
+                (selectedType == MediaType.Movie) != (primary.MediaType == MediaType.Movie))
+            {
+                // A suggestion can turn a supposed movie into an episode, which has its own pattern and folder.
+                configuration = configuration.With(
+                    primary.OriginalPath,
+                    await GetPreviewConfigurationAsync(
+                        new[] { primary.OriginalPath }, review.Input.Preset, ct, selectedType).ConfigureAwait(true));
+                pattern = configuration.Patterns[primary.OriginalPath];
+            }
 
             var exactPreview = await selectionPreview
                 .PreviewSelectedAsync(
                     primary.OriginalPath,
                     selection.Selection,
                     pattern,
-                    review.Configuration.RootFor(primary.OriginalPath),
+                    configuration.RootFor(primary.OriginalPath),
                     ct)
                 .ConfigureAwait(true);
             if (!operation.IsCurrent || !ReferenceEquals(_review, review) || !HasCurrentReview) return;
-            exactPreview = review.Configuration.ResolveDestination(exactPreview);
+            exactPreview = configuration.ResolveDestination(exactPreview);
             var propagatedPreviews = new List<(FileOrganizationResult Target, FileOrganizationResult Preview)>();
             if (selection.ApplySeriesChoice &&
                 exactPreview.Success &&
@@ -3341,7 +3472,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
             var validated = ValidatePlanSafety(updatedPlan);
             // A match chosen by hand is no longer one of the episodes sent from the Episodes panel.
-            _review = review with { Plan = validated.Plan, Alignment = null };
+            _review = review with { Plan = validated.Plan, Configuration = configuration, Alignment = null };
             RefreshPreviewRows(validated.Plan, allResetPaths);
             if (!operation.IsCurrent) return;
             StatusMessage =
@@ -3376,6 +3507,132 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _previewService is IMatchSelectionPreviewService &&
         TryResolveRecoveryTarget(row, out var primary) &&
         primary.Candidates is { Count: > 0 };
+
+    private bool CanSuggestMatch(FileItemViewModel? row) =>
+        row is { CanSuggestMatch: true } &&
+        !IsProcessing &&
+        _matchSuggestionService is not null &&
+        _previewService is IMatchSelectionPreviewService &&
+        TryResolveRecoveryTarget(row, out _);
+
+    /// <summary>Offers suggestions when an AI service is set up, which Settings may have changed.</summary>
+    public async Task RefreshSuggestionServiceAsync()
+    {
+        if (_settingsRepository is null || _matchSuggestionService is null) return;
+        try
+        {
+            SetSuggestionServiceReady(await _settingsRepository.LoadAsync().ConfigureAwait(true));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "The AI service settings could not be read");
+        }
+    }
+
+    private void SetSuggestionServiceReady(AppSettings settings)
+    {
+        _isSuggestionServiceReady =
+            _matchSuggestionService is not null && settings.LlmSettings.GetDestination() is not null;
+        foreach (var row in MatchedFiles)
+            row.IsSuggestionServiceReady = _isSuggestionServiceReady;
+        SuggestMatchCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>
+    /// Asks the AI service about one file and lets the user review what the metadata providers
+    /// confirmed. Returns <see langword="null"/>, with a message, when there is nothing to review.
+    /// </summary>
+    private async Task<ReviewedMatchSelection?> SuggestMatchSelectionAsync(
+        FileOrganizationResult primary,
+        Operation operation,
+        IProviderFailureScope? failureScope)
+    {
+        var ct = operation.Token;
+        var fileName = Path.GetFileName(primary.OriginalPath);
+        var previousStatus = StatusMessage;
+        var configuration = (await _settingsRepository!.LoadAsync(ct).ConfigureAwait(true)).LlmSettings;
+        if (!operation.IsCurrent) return null;
+        if (configuration.GetDestination() is not { } destination)
+        {
+            await RefreshSuggestionServiceAsync().ConfigureAwait(true);
+            if (operation.IsCurrent) ReportSuggestionProblem(UiText.Get("SuggestNotSetUp"));
+            return null;
+        }
+
+        if (!configuration.Allows(destination))
+        {
+            var consent = await (SuggestionConsentPrompt ?? AskToSendFileNameAsync)(fileName, destination)
+                .ConfigureAwait(true);
+            if (!operation.IsCurrent || !consent.Send) return null;
+            if (consent.Remember)
+                await RememberConsentAsync(destination).ConfigureAwait(true);
+        }
+
+        MatchSuggestionResult result;
+        var asking = UiText.Format("SuggestAsking", destination.ServiceName, fileName);
+        StatusMessage = asking;
+        try
+        {
+            result = await _matchSuggestionService!
+                .SuggestAsync(primary.OriginalPath, destination, ct).ConfigureAwait(true);
+        }
+        catch (LlmServiceException ex) when (operation.IsCurrent)
+        {
+            _logger.LogWarning(ex, "{Service} suggested nothing: {Problem}", destination.ServiceName, ex.Problem);
+            ReportSuggestionProblem(SuggestionText.Describe(ex, destination, configuration));
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && operation.IsCurrent)
+        {
+            _logger.LogError(ex, "Asking {Service} for a match failed", destination.ServiceName);
+            ReportSuggestionProblem(UiText.Format("SuggestFailed", FailureText.Describe(ex)));
+            return null;
+        }
+
+        if (!operation.IsCurrent) return null;
+        if (result.Matches.Count == 0)
+        {
+            var titles = string.Join(", ", result.SuggestedTitles);
+            var message = result switch
+            {
+                { SuggestedTitles.Count: 0 } =>
+                    UiText.Format("SuggestNoIdea", result.ServiceName, fileName),
+                { CouldNotCheck: true } =>
+                    UiText.Format("SuggestCouldNotCheck", result.ServiceName, titles),
+                _ => UiText.Format("SuggestNotConfirmed", result.ServiceName, titles)
+            };
+            ReportSuggestionProblem(WithSkippedServices(message, failureScope));
+            return null;
+        }
+
+        StatusMessage = previousStatus;
+        return await ShowReviewedMatchSelectionDialogAsync(
+            primary.OriginalPath,
+            fileName,
+            result.Matches.Select(identity => ToMatchSuggestion(identity) with { Identity = identity }),
+            primary.MediaType,
+            suggestedBy: result.ServiceName).ConfigureAwait(true);
+    }
+
+    private void ReportSuggestionProblem(string message)
+    {
+        StatusMessage = message;
+        _notificationService?.ShowWarning(message);
+    }
+
+    private async Task RememberConsentAsync(LlmDestination destination)
+    {
+        try
+        {
+            await _settingsRepository!.UpdateAsync(
+                settings => settings.LlmSettings.AllowedDestination = destination.ConsentKey).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            // This file was still approved; the next one asks again.
+            _logger.LogWarning(ex, "The consent for {Service} could not be saved", destination.ServiceName);
+        }
+    }
 
     private bool CanResolveReviewedConflict(FileItemViewModel? row) =>
         row is not null &&
@@ -3464,6 +3721,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 CanRecoverPlanItem(plan, preview.OriginalPath),
                 resetSelection: resetPaths?.Contains(preview.OriginalPath) == true,
                 action: plan.Action);
+            row.IsSuggestionServiceReady = _isSuggestionServiceReady;
             orderedRows.Add(row);
             if (row.IsConflict && row.TryBeginConflictComparison())
             {
@@ -3483,7 +3741,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             if (initialSelection is not null)
                 desired.IsSelected = initialSelection.Contains(desired.FilePath) &&
                     (desired.UnitId == Guid.Empty ||
-                     !MatchedFiles.Any(row => row.UnitId == desired.UnitId && !row.IsSelected));
+                     !MatchedFiles.Any(row => row.UnitId == desired.UnitId && row != desired && !row.IsSelected));
             if (index < MatchedFiles.Count &&
                 ReferenceEquals(MatchedFiles[index], desired))
             {
@@ -4367,6 +4625,11 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 }
             }
 
+            // The rename must be in History first, so that the added files join its entry.
+            var descriptionsSaved = !canTrustCompletedItems ||
+                job.Status != BatchStatus.Completed ||
+                await SaveDescriptiveFilesAsync(approvedPlan, successfulResults, operation.Token);
+
             foreach (var result in job.Files)
             {
                 var previewItem = MatchedFiles.FirstOrDefault(file =>
@@ -4476,6 +4739,13 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 _notificationService?.ShowInfo(StatusMessage);
             else if (job.Status == BatchStatus.Failed)
                 _notificationService?.ShowError(UiText.Get("HomeBatchNotApplied"));
+
+            if (!descriptionsSaved)
+            {
+                var warning = UiText.Get("HomeSavedFilesWarning");
+                StatusMessage += " " + warning;
+                _notificationService?.ShowWarning(warning);
+            }
         }
         catch (Exception ex)
         {
@@ -4526,6 +4796,52 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             }
 
             StatusMessage = testPlan ? UiText.Get("HomeTestNotStarted") : UiText.Get("HomeApplyNotStarted");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Saves the NFO files, posters and backgrounds chosen in Settings. A problem here never turns
+    /// a finished rename into a failed one.
+    /// </summary>
+    /// <returns>Whether everything that was chosen went well.</returns>
+    private async Task<bool> SaveDescriptiveFilesAsync(
+        FileOrganizationPlan plan,
+        IReadOnlyList<BatchFileItem> renamed,
+        CancellationToken ct)
+    {
+        if (_postProcessPipeline is null || _settingsRepository is null || renamed.Count == 0)
+            return true;
+
+        try
+        {
+            var actions = (await _settingsRepository.LoadAsync(ct)).SavedFiles.GetActionNames();
+            if (actions.Count == 0)
+                return true;
+
+            StatusMessage = UiText.Get("HomeSavingFiles");
+            var succeeded = true;
+            foreach (var file in renamed)
+            {
+                var item = plan.Items.FirstOrDefault(item =>
+                    PathsReferToSameLocation(item.OriginalPath, file.FilePath));
+                if (item is null)
+                    continue;
+
+                var outcomes = await _postProcessPipeline.ExecuteAsync(
+                    item with { NewPath = file.NewPath }, actions, ct);
+                succeeded &= outcomes.All(outcome => outcome.Success);
+            }
+
+            return succeeded;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not save files beside the renamed videos");
             return false;
         }
     }
@@ -5225,6 +5541,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         MatchSelection Selection,
         bool ApplySeriesChoice);
 
+    /// <summary>The answer to whether a file name may be sent to an AI service.</summary>
+    internal readonly record struct SuggestionConsent(bool Send, bool Remember);
+
     private sealed record PreviewConfiguration(
         IReadOnlyDictionary<string, string> Patterns, RenameDestinations Destinations,
         bool IncludeCompanions, bool RemoveEmptyFolders)
@@ -5273,6 +5592,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             ? new AppSettings()
             : await _settingsRepository.LoadAsync();
         ct.ThrowIfCancellationRequested();
+        SetSuggestionServiceReady(settings);
         var plan = _workflowSettings.Plan(settings, filePaths, new(preset, mediaType));
         var patterns = plan.Targets.ToDictionary(
             pair => pair.Key, pair => pair.Value.Pattern,
@@ -5594,6 +5914,49 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
         return await GetDialogService().ShowAsync(dialog) == ContentDialogResult.Primary;
     }
+
+    private async Task<SuggestionConsent> AskToSendFileNameAsync(string fileName, LlmDestination destination)
+    {
+        var remember = new CheckBox
+        {
+            Content = new TextBlock
+            {
+                Text = UiText.Format("SuggestConsentRemember", destination.ServiceName),
+                TextWrapping = TextWrapping.Wrap
+            }
+        };
+        AutomationProperties.SetName(remember, UiText.Format("SuggestConsentRemember", destination.ServiceName));
+        AutomationProperties.SetAutomationId(remember, "SuggestConsentRemember");
+        var content = new StackPanel { Spacing = 12 };
+        content.Children.Add(new TextBlock
+        {
+            Text = UiText.Format("SuggestConsentPrompt", destination.ServiceName, destination.Host),
+            TextWrapping = TextWrapping.Wrap
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = fileName,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = UiText.Format("SuggestConsentDetails", destination.ServiceName),
+            TextWrapping = TextWrapping.Wrap
+        });
+        content.Children.Add(remember);
+        var dialog = new ContentDialog
+        {
+            Title = UiText.Format("SuggestConsentTitle", destination.ServiceName),
+            Content = new ScrollViewer { Content = content },
+            PrimaryButtonText = UiText.Get("SuggestConsentSend"),
+            CloseButtonText = UiText.Get("HomeCancel"),
+            DefaultButton = ContentDialogButton.Close
+        };
+        AutomationProperties.SetAutomationId(dialog, "SuggestConsentDialog");
+        var isAllowed = await GetDialogService().ShowAsync(dialog) == ContentDialogResult.Primary;
+        return new SuggestionConsent(isAllowed, isAllowed && remember.IsChecked == true);
+    }
 #endif
 
     /// <summary>
@@ -5604,7 +5967,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         string displayName,
         IEnumerable<MatchSuggestion> suggestions,
         MediaType mediaType,
-        bool providerIdOnly = false)
+        bool providerIdOnly = false,
+        string? suggestedBy = null)
     {
         var vm = new MatchSelectionViewModel();
         vm.LoadSuggestions(
@@ -5612,7 +5976,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             suggestions,
             mediaType,
             GetExactIdProviderNames(),
-            providerIdOnly);
+            providerIdOnly,
+            suggestedBy);
         if (!providerIdOnly &&
             _matchingPipeline is IManualMatchSearchPipeline manualSearch)
         {
@@ -5662,6 +6027,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private static Task<bool> ConfirmUndoSessionAsync(HistorySessionViewModel session) =>
         Task.FromResult(false);
+
+    private static Task<SuggestionConsent> AskToSendFileNameAsync(string fileName, LlmDestination destination) =>
+        Task.FromResult(default(SuggestionConsent));
 #endif
 
     // ── Preset support ──────────────────────────────────────────────
@@ -5762,6 +6130,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         MatchCommand.NotifyCanExecuteChanged();
         ChooseMatchCommand.NotifyCanExecuteChanged();
         MatchByProviderIdCommand.NotifyCanExecuteChanged();
+        SuggestMatchCommand.NotifyCanExecuteChanged();
         EditDestinationFileNameCommand.NotifyCanExecuteChanged();
         ChooseDestinationFolderCommand.NotifyCanExecuteChanged();
         SkipReviewedUnitCommand.NotifyCanExecuteChanged();

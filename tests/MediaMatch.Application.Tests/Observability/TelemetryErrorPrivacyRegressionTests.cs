@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using FluentAssertions;
+using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
+using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Observability;
 using MediaMatch.Core.Services;
 using Moq;
@@ -18,7 +20,7 @@ public sealed class TelemetryRegressionCollection
 public sealed class TelemetryErrorPrivacyRegressionTests
 {
     [Fact]
-    public async Task AiRenameProviderThrowsMarkerException_SpanStatusAndEventsContainNoMarker()
+    public async Task AiServiceThrowsMarkerException_SpanStatusAndEventsContainNoMarker()
     {
         const string marker = "marker-exception-secret";
         var stopped = new ConcurrentBag<Activity>();
@@ -36,33 +38,26 @@ public sealed class TelemetryErrorPrivacyRegressionTests
         root.Should().NotBeNull();
 
         var provider = new Mock<ILlmProvider>();
-        provider.SetupGet(item => item.Name).Returns("Failing");
-        provider.SetupGet(item => item.IsAvailable).Returns(true);
+        provider.SetupGet(item => item.Type).Returns(LlmProviderType.Ollama);
         provider
-            .Setup(item => item.GenerateRenameAsync(
-                It.IsAny<string>(),
-                It.IsAny<MediaContext>(),
-                It.IsAny<CancellationToken>()))
+            .Setup(item => item.AskAsync(
+                It.IsAny<LlmConfiguration>(), It.IsAny<LlmQuestion>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException(marker));
+        var settings = new Mock<ISettingsRepository>();
+        settings.Setup(item => item.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings { LlmSettings = { Provider = LlmProviderType.Ollama } });
 
-        var service = new AiRenameService([provider.Object]);
-        var result = await service.SuggestRenameAsync(new MediaContext(
-            "marker-private.mkv",
-            "Movie",
-            "Marker Private Title",
-            null,
-            null,
-            2024,
-            "1080p",
-            "RARBG"));
+        var service = new MatchSuggestionService(
+            [provider.Object], settings.Object, Mock.Of<ISuggestedTitleSearchPipeline>());
+        await service.Invoking(item => item.SuggestAsync("marker-private.mkv"))
+            .Should().ThrowAsync<InvalidOperationException>();
 
-        result.Should().BeNull();
         var span = stopped.Single(activity =>
             activity.TraceId == root!.TraceId &&
-            activity.OperationName == "mediamatch.ai.rename");
+            activity.OperationName == "mediamatch.ai.suggest");
 
         span.StatusDescription.Should().BeNull();
-        span.StatusDescription.Should().NotContain(marker);
+        span.TagObjects.Should().NotContain(tag => $"{tag.Value}".Contains("marker"));
         span.Events.SelectMany(eventData =>
                 eventData.Tags.Select(tag => $"{tag.Key}={tag.Value}")
                     .Append(eventData.Name))

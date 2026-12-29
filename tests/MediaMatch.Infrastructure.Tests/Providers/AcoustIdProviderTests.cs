@@ -1,7 +1,11 @@
 using System.Net;
 using FluentAssertions;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Services;
+using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Providers;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Moq.Protected;
@@ -10,8 +14,13 @@ namespace MediaMatch.Infrastructure.Tests.Providers;
 
 public sealed class AcoustIdProviderTests
 {
-    private static ApiKeySettings WithKey => new() { AcoustIdApiKey = "test-key" };
-    private static ApiKeySettings NoKey => new() { AcoustIdApiKey = "" };
+    private static ApiKeySettings WithKey => new() { AcoustIdApiKey = "test-key", AcoustIdUserKey = "user-key" };
+    private static ApiKeySettings NoKey => new() { AcoustIdApiKey = "", AcoustIdUserKey = "user-key" };
+
+    private static AcoustIdProvider CreateProvider(Mock<HttpMessageHandler> handler, ApiKeySettings keys) => new(
+        new MediaMatchHttpClient(new HttpClient(handler.Object), NullLogger<MediaMatchHttpClient>.Instance, maxRetries: 0),
+        new MetadataCache(new MemoryCache(new MemoryCacheOptions())),
+        keys);
 
     private static Mock<HttpMessageHandler> CreateHandler(string responseContent, HttpStatusCode status = HttpStatusCode.OK)
     {
@@ -30,9 +39,7 @@ public sealed class AcoustIdProviderTests
     public void Name_ShouldBeAcoustID()
     {
         var handler = CreateHandler("{}");
-        var provider = new AcoustIdProvider(
-            new HttpClient(handler.Object) { BaseAddress = new Uri("https://api.acoustid.org/v2/") },
-            WithKey);
+        var provider = CreateProvider(handler, WithKey);
         provider.Name.Should().Be("AcoustID");
     }
 
@@ -60,9 +67,7 @@ public sealed class AcoustIdProviderTests
         """;
 
         var handler = CreateHandler(json);
-        var provider = new AcoustIdProvider(
-            new HttpClient(handler.Object) { BaseAddress = new Uri("https://api.acoustid.org/v2/") },
-            WithKey);
+        var provider = CreateProvider(handler, WithKey);
 
         var result = await provider.LookupAsync("fingerprint123", 480);
         result.Should().NotBeNull();
@@ -78,9 +83,7 @@ public sealed class AcoustIdProviderTests
     {
         var json = """{ "results": [] }""";
         var handler = CreateHandler(json);
-        var provider = new AcoustIdProvider(
-            new HttpClient(handler.Object) { BaseAddress = new Uri("https://api.acoustid.org/v2/") },
-            WithKey);
+        var provider = CreateProvider(handler, WithKey);
 
         var result = await provider.LookupAsync("fp", 100);
         result.Should().BeNull();
@@ -91,9 +94,7 @@ public sealed class AcoustIdProviderTests
     {
         var json = """{ "results": [ { "score": 0.9, "recordings": [] } ] }""";
         var handler = CreateHandler(json);
-        var provider = new AcoustIdProvider(
-            new HttpClient(handler.Object) { BaseAddress = new Uri("https://api.acoustid.org/v2/") },
-            WithKey);
+        var provider = CreateProvider(handler, WithKey);
 
         var result = await provider.LookupAsync("fp", 100);
         result.Should().BeNull();
@@ -103,9 +104,7 @@ public sealed class AcoustIdProviderTests
     public async Task LookupAsync_NoApiKey_ReturnsNull()
     {
         var handler = CreateHandler("should not be called");
-        var provider = new AcoustIdProvider(
-            new HttpClient(handler.Object) { BaseAddress = new Uri("https://api.acoustid.org/v2/") },
-            NoKey);
+        var provider = CreateProvider(handler, NoKey);
 
         var result = await provider.LookupAsync("fp", 100);
         result.Should().BeNull();
@@ -120,9 +119,7 @@ public sealed class AcoustIdProviderTests
     public async Task LookupAsync_HttpError_ReturnsNull()
     {
         var handler = CreateHandler("error", HttpStatusCode.InternalServerError);
-        var provider = new AcoustIdProvider(
-            new HttpClient(handler.Object) { BaseAddress = new Uri("https://api.acoustid.org/v2/") },
-            WithKey);
+        var provider = CreateProvider(handler, WithKey);
 
         var result = await provider.LookupAsync("fp", 100);
         result.Should().BeNull();
@@ -151,9 +148,7 @@ public sealed class AcoustIdProviderTests
         """;
 
         var handler = CreateHandler(json);
-        var provider = new AcoustIdProvider(
-            new HttpClient(handler.Object) { BaseAddress = new Uri("https://api.acoustid.org/v2/") },
-            WithKey);
+        var provider = CreateProvider(handler, WithKey);
 
         var result = await provider.LookupAsync("fp", 200);
         result!.Title.Should().Be("Right Song");
@@ -163,11 +158,54 @@ public sealed class AcoustIdProviderTests
     public async Task SearchAsync_ReturnsEmpty()
     {
         var handler = CreateHandler("{}");
-        var provider = new AcoustIdProvider(
-            new HttpClient(handler.Object) { BaseAddress = new Uri("https://api.acoustid.org/v2/") },
-            WithKey);
+        var provider = CreateProvider(handler, WithKey);
 
         var results = await provider.SearchAsync("Artist", "Title");
         results.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task FindAsync_WithKeys_SendsThemInHeadersOnly()
+    {
+        HttpRequestMessage? sent = null;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .Callback((HttpRequestMessage request, CancellationToken _) => sent = request)
+            .ReturnsAsync(() => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{ "status": "ok", "results": [] }""")
+            });
+
+        var (status, _) = await CreateProvider(handler, WithKey).FindAsync("fp", 100, default);
+
+        status.Should().Be(MusicIdentificationStatus.NotRecognized);
+        sent!.Headers.GetValues("Acoustid-App-Key").Should().Equal("test-key");
+        sent.Headers.GetValues("Acoustid-User-Key").Should().Equal("user-key");
+        sent.RequestUri!.ToString().Should().NotContain("test-key").And.NotContain("user-key");
+    }
+
+    [Fact]
+    public async Task FindAsync_WithoutUserKey_SaysWhichKeyIsMissing()
+    {
+        var handler = CreateHandler("should not be called");
+
+        var (status, matches) = await CreateProvider(handler, new() { AcoustIdApiKey = "test-key" })
+            .FindAsync("fp", 100, default);
+
+        status.Should().Be(MusicIdentificationStatus.UserKeyMissing);
+        matches.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, MusicIdentificationStatus.KeyRejected)]
+    [InlineData(HttpStatusCode.Unauthorized, MusicIdentificationStatus.KeyRejected)]
+    [InlineData(HttpStatusCode.InternalServerError, MusicIdentificationStatus.Unavailable)]
+    public async Task FindAsync_HttpError_SaysWhy(HttpStatusCode code, MusicIdentificationStatus expected)
+    {
+        var (status, _) = await CreateProvider(CreateHandler("{}", code), WithKey).FindAsync("fp", 100, default);
+
+        status.Should().Be(expected);
     }
 }

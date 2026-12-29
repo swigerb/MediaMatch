@@ -15,6 +15,8 @@ namespace MediaMatch.Core.Models;
 /// <param name="MovieInfo">The matched detailed movie metadata, if applicable.</param>
 /// <param name="EndEpisode">The last episode in a matched multi-episode range, if applicable.</param>
 /// <param name="Candidates">The retained top-confidence identities, including all tied candidates.</param>
+/// <param name="Music">The song, from its tags or its sound, if applicable.</param>
+/// <param name="Explanation">Why no better match was possible and what the user can do about it, if known.</param>
 public sealed record MatchResult(
     MediaType MediaType,
     float Confidence,
@@ -28,7 +30,9 @@ public sealed record MatchResult(
     IReadOnlyList<ExternalIdConflict>? ExternalIdConflicts = null,
     MetadataResolutionStatus? ResolutionStatus = null,
     string? ResolutionProviderId = null,
-    string? ProviderKey = null)
+    string? ProviderKey = null,
+    MusicTrack? Music = null,
+    string? Explanation = null)
 {
     /// <summary>Gets a value indicating whether a match was found.</summary>
     public bool IsMatch => Confidence > 0f;
@@ -41,7 +45,8 @@ public sealed record MatchResult(
         !IsAmbiguous &&
         Confidence >= 0.85f &&
         (Movie is not null ||
-         Episode is not null);
+         Episode is not null ||
+         Music is not null);
 
     /// <summary>Creates a <see cref="MatchResult"/> representing no match for the specified media type.</summary>
     /// <param name="mediaType">The media type that failed to match.</param>

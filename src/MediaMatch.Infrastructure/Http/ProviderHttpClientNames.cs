@@ -13,6 +13,8 @@ public static class ProviderHttpClientNames
     public const string OpenSubtitles = "opensubtitles";
     public const string AniDb = "anidb";
     public const string ImdbDatasets = "imdb-datasets";
+    public const string AcoustId = "acoustid";
+    public const string MusicBrainz = "musicbrainz";
 
     /// <summary>Gets the name that people know a provider by.</summary>
     public static string GetDisplayName(string providerId) => providerId switch
@@ -26,6 +28,8 @@ public static class ProviderHttpClientNames
         Tvdb => "TheTVDB",
         OpenSubtitles => "OpenSubtitles",
         AniDb => "AniDB",
+        AcoustId => "AcoustID",
+        MusicBrainz => "MusicBrainz",
         _ => providerId
     };
 }
