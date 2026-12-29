@@ -131,6 +131,7 @@ public sealed partial class TmdbEpisodeProvider :
         var effectiveTtl = MetadataCachePolicy.GetSeriesTtl(
             series.Status,
             TimeSpan.FromMinutes(config.CacheTtlMinutes));
+        var isPartial = false;
         try
         {
             var cachedEpisodes = await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(cacheKey, async token =>
@@ -162,7 +163,12 @@ public sealed partial class TmdbEpisodeProvider :
                     TmdbEpisodeJsonContext.Default.TmdbSeasonDetail,
                     token).ConfigureAwait(false);
 
-                if (seasonDetail?.Episodes is null) continue;
+                if (seasonDetail?.Episodes is null)
+                {
+                    // A rate-limited season has no answer. Don't keep a list with a hole in it.
+                    isPartial = true;
+                    continue;
+                }
 
                 foreach (var ep in seasonDetail.Episodes.OrderBy(e => e.EpisodeNumber))
                 {
@@ -192,7 +198,7 @@ public sealed partial class TmdbEpisodeProvider :
                 MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Episode>>(),
                 ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
                 ct: ct,
-                isCacheable: static results => results.Count > 0,
+                isCacheable: results => results.Count > 0 && !isPartial,
                 ttlSelector: _ => effectiveTtl).ConfigureAwait(false);
             return cachedEpisodes
                 .Select(episode => episode with { SeriesName = series.Name })

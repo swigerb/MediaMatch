@@ -148,6 +148,33 @@
     <PrunePackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
   </ItemGroup>
 
+  <!-- Ship framework text only for the languages in Strings. Regional variants stay, because someone with Spanish
+       (Mexico) as their Windows language gets the app in Spanish. -->
+  <PropertyGroup>
+    <SatelliteResourceLanguages>en;de;es;fr;ja</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <Target Name="ExcludeUnofferedWindowsAppSdkLanguages"
+          BeforeTargets="AddMicrosoftWindowsAppSDKPayloadFilesFromComponents"
+          DependsOnTargets="GetWindowsAppSDKNativePlatform">
+    <ItemGroup>
+      <_WindowsAppSdkLanguageFile Include="%(WindowsAppSdkComponentPackages.Identity)runtimes-framework\win-$(NativePlatform)\native\**\*.mui" />
+      <MicrosoftWindowsAppSDKFilesExcluded Include="@(_WindowsAppSdkLanguageFile)"
+        Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('%(RecursiveDir)', '^(en|de|es|fr|ja)-', RegexOptions.IgnoreCase))" />
+    </ItemGroup>
+  </Target>
+
+  <!-- These .NET files only serve debuggers and crash dump tools. Release builds leave them out; Debug builds keep
+       them because Visual Studio needs them to debug a self-contained app. -->
+  <Target Name="ExcludeDotNetDebuggingFiles" AfterTargets="ResolveRuntimePackAssets"
+          Condition="'$(Configuration)' == 'Release'">
+    <ItemGroup>
+      <_DotNetDebuggingFile Include="@(RuntimePackAsset)"
+        Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)', '^(createdump|mscordaccore.*|mscordbi|Microsoft[.]DiaSymReader[.]Native[.].+)$'))" />
+      <RuntimePackAsset Remove="@(_DotNetDebuggingFile)" />
+      <ReferenceCopyLocalPaths Remove="@(_DotNetDebuggingFile)" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <ProjectReference Include="..\MediaMatch.Application\MediaMatch.Application.csproj" />
     <ProjectReference Include="..\MediaMatch.Commands\MediaMatch.Commands.csproj" />

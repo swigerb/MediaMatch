@@ -1479,6 +1479,24 @@
   <data name="EpisodesPanelFindEpisodesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Find episodes</value>
   </data>
+  <data name="EpisodesPanelFindMissingEpisodesButton.Content" xml:space="preserve">
+    <value>Find missing episodes...</value>
+  </data>
+  <data name="EpisodesPanelFindMissingEpisodesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Find missing episodes in a folder</value>
+  </data>
+  <data name="EpisodesPanelFindMissingEpisodesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Choose a folder and list the aired episodes that its shows lack.</value>
+  </data>
+  <data name="EpisodesPanelIncludeSpecials.Content" xml:space="preserve">
+    <value>Include specials</value>
+  </data>
+  <data name="EpisodesPanelIncludeSpecials.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Include missing specials</value>
+  </data>
+  <data name="EpisodesPanelMissingEpisodesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Missing episodes</value>
+  </data>
   <data name="EpisodesPanelScrollViewerEpisodeSelectorControls.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Episode selector controls</value>
   </data>
@@ -4399,6 +4417,54 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="PanelMusic" xml:space="preserve">
     <value>Music</value>
+  </data>
+  <data name="PanelMissingChecking" xml:space="preserve">
+    <value>Checking {0} ({1} of {2})...</value>
+  </data>
+  <data name="PanelMissingDatasource" xml:space="preserve">
+    <value>{0} can't be used to find missing episodes. Choose TheMovieDB, TheTVDB or TVmaze.</value>
+  </data>
+  <data name="PanelMissingDvdOrder" xml:space="preserve">
+    <value>Only TheTVDB has DVD order. Choose it or another order.</value>
+  </data>
+  <data name="PanelMissingError" xml:space="preserve">
+    <value>Couldn't check for missing episodes: {0}</value>
+  </data>
+  <data name="PanelMissingFound" xml:space="preserve">
+    <value>Missing episodes: {0}. Shows compared: {1} of {2}.</value>
+  </data>
+  <data name="PanelMissingMismatch" xml:space="preserve">
+    <value>Not compared: none of the files fit the episode list. Try another episode order.</value>
+  </data>
+  <data name="PanelMissingNoList" xml:space="preserve">
+    <value>Not compared: {0} has no episode list in this order.</value>
+  </data>
+  <data name="PanelMissingNone" xml:space="preserve">
+    <value>No missing episodes. Shows compared: {0}.</value>
+  </data>
+  <data name="PanelMissingNoShows" xml:space="preserve">
+    <value>No TV episodes found in this folder.</value>
+  </data>
+  <data name="PanelMissingReading" xml:space="preserve">
+    <value>Reading the folder...</value>
+  </data>
+  <data name="PanelMissingSameName" xml:space="preserve">
+    <value>Several shows have this name, so this may be the wrong one. Add the year to the folder name.</value>
+  </data>
+  <data name="PanelMissingTitle" xml:space="preserve">
+    <value>Missing episodes</value>
+  </data>
+  <data name="PanelMissingUnavailable" xml:space="preserve">
+    <value>Not compared: {0} didn't answer. Try again in a few minutes.</value>
+  </data>
+  <data name="PanelMissingUnknownShow" xml:space="preserve">
+    <value>Not compared: {0} has no show with this name.</value>
+  </data>
+  <data name="PanelMissingUnmatched" xml:space="preserve">
+    <value>Files that fit no episode: {0}. Some gaps may be wrong. Try another episode order.</value>
+  </data>
+  <data name="PanelMissingWholeSeason" xml:space="preserve">
+    <value>Whole season missing. Episodes: {0}.</value>
   </data>
   <data name="PanelNo" xml:space="preserve">
     <value>No</value>

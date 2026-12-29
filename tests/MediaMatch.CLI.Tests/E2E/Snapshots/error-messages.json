@@ -28,6 +28,8 @@
   "lookup-movie-unknown-provider": "Provider 'nosuch' cannot search movies. Valid IDs: imdb-local, omdb, tmdb, wikidata.",
   "lookup-series-blocked": "TVmaze lookup failed (HttpRequestException). Check connectivity and 'mediamatch providers test tvmaze'.",
   "match-missing-path": "Path not found: <root>/missing",
+  "missing-blocked": "Offline Show was not checked. Provider 'tvmaze' is unavailable.",
+  "missing-dvd-order": "Only TheTVDB has DVD order. Configure it and use --provider tvdb, or choose another --order.",
   "no-input-clear-refused": "history clear removes the ability to undo; re-run with --yes (or --confirm) in non-interactive mode.",
   "output-env-invalid": "Error: MEDIAMATCH_OUTPUT must be table, json, or json-compact.",
   "output-format-alias-invalid": "--output-format must be table, json, or json-compact.",
