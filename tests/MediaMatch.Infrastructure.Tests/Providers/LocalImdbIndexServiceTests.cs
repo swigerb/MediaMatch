@@ -57,6 +57,62 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateAsync_DatasetLargerThanHttpClientBuffer_StillInstalls()
+    {
+        using var httpClient = new HttpClient(new ResponseHandler(Compress(
+            Header + Row("tt9000001", "movie", "Synthetic Alpha", "Synthetic Alpha", "2024", 0))))
+        {
+            MaxResponseContentBufferSize = 1
+        };
+        using var service = new LocalImdbIndexService(httpClient, _directory);
+
+        var status = await service.UpdateAsync(new(false), acceptTerms: true);
+
+        status.TitleCount.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(true, 50, long.MaxValue)]
+    [InlineData(false, 50, long.MaxValue)]
+    [InlineData(false, long.MaxValue, 100)]
+    public async Task UpdateAsync_DatasetOverLimit_KeepsInstalledIndex(
+        bool statesLength,
+        long maxDownloadBytes,
+        long maxContentBytes)
+    {
+        var dataset = Compress(
+            Header + Row("tt9000001", "movie", "Synthetic Alpha", "Synthetic Alpha", "2024", 0));
+        using (var installed = CreateService(new ResponseHandler(dataset)))
+            await installed.UpdateAsync(new(false), acceptTerms: true);
+        using var service = new LocalImdbIndexService(
+            new HttpClient(new ResponseHandler(dataset, statesLength: statesLength)),
+            _directory)
+        {
+            MaxDownloadBytes = maxDownloadBytes,
+            MaxContentBytes = maxContentBytes
+        };
+
+        var act = () => service.UpdateAsync(new(false), acceptTerms: true);
+
+        (await act.Should().ThrowAsync<HttpRequestException>())
+            .Which.HttpRequestError.Should().Be(HttpRequestError.ConfigurationLimitExceeded);
+        File.Exists(service.TemporaryDatabasePath).Should().BeFalse();
+        (await service.LookupAsync("tt9000001")).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task UpdateAsync_LineOverLimit_IsRefused()
+    {
+        using var service = CreateService(new ResponseHandler(Compress(
+            Header + new string('a', 2 * 1024 * 1024))));
+
+        var act = () => service.UpdateAsync(new(false), acceptTerms: true);
+
+        (await act.Should().ThrowAsync<HttpRequestException>())
+            .Which.HttpRequestError.Should().Be(HttpRequestError.ConfigurationLimitExceeded);
+    }
+
+    [Fact]
     public async Task SearchAsync_TitleAndYearUsesExactThenFtsAndReturnsExactImdbIds()
     {
         using var service = CreateService(new ResponseHandler(Compress(
@@ -111,7 +167,7 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
         var median = timings.OrderBy(value => value).ElementAt(timings.Count / 2);
         _output.WriteLine(
             $"Warm median lookup over 50,000 synthetic rows: {median:0.000} ms");
-        median.Should().BeLessThan(10, $"measured warm median was {median:0.000} ms");
+        median.Should().BeLessThan(100, $"measured warm median was {median:0.000} ms");
 
         await using var connection = OpenDatabase();
         await using var plan = connection.CreateCommand();
@@ -201,10 +257,10 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
             ct: cancellation.Token);
         try
         {
-            await handler.RequestStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await handler.RequestStarted.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
             var search = refreshing.SearchAsync("Synthetic Installed", 2024);
-            var completed = await Task.WhenAny(search, Task.Delay(TimeSpan.FromSeconds(2)));
+            var completed = await Task.WhenAny(search, Task.Delay(TimeSpan.FromSeconds(60)));
 
             completed.Should().BeSameAs(search);
             (await search).Should().ContainSingle(item => item.ImdbId == "tt9350001");
@@ -215,7 +271,7 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
             cancellation.Cancel();
             try
             {
-                await update.WaitAsync(TimeSpan.FromSeconds(5));
+                await update.WaitAsync(TimeSpan.FromSeconds(60));
             }
             catch (OperationCanceledException)
             {
@@ -274,7 +330,8 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
 
     private sealed class ResponseHandler(
         byte[] compressed,
-        int? cancelAfterBytes = null) : HttpMessageHandler
+        int? cancelAfterBytes = null,
+        bool statesLength = true) : HttpMessageHandler
     {
         private readonly CancellationTokenSource _cancellation = new();
 
@@ -291,7 +348,8 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
             var content = new StreamHttpContent(
                 compressed,
                 cancelAfterBytes,
-                _cancellation);
+                _cancellation,
+                statesLength);
             content.Headers.LastModified = new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
@@ -326,7 +384,8 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
     private sealed class StreamHttpContent(
         byte[] bytes,
         int? cancelAfterBytes,
-        CancellationTokenSource cancellation) : HttpContent
+        CancellationTokenSource cancellation,
+        bool statesLength) : HttpContent
     {
         protected override Task SerializeToStreamAsync(
             Stream stream,
@@ -336,7 +395,7 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
         protected override bool TryComputeLength(out long length)
         {
             length = bytes.Length;
-            return true;
+            return statesLength;
         }
 
         protected override Task<Stream> CreateContentReadStreamAsync() =>

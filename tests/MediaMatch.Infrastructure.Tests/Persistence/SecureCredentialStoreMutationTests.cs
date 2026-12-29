@@ -275,10 +275,10 @@ public sealed class SecureCredentialStoreMutationTests
                 FileAccess.ReadWrite,
                 FileShare.None);
             var loadTask = store.LoadAsync();
-            await Task.Delay(TimeSpan.FromMilliseconds(40));
+            // The first read has already failed here. The store gives up after about 75 ms, so release the file at once.
             holder.Close();
 
-            var loaded = await loadTask.WaitAsync(TimeSpan.FromSeconds(2));
+            var loaded = await loadTask.WaitAsync(TimeSpan.FromSeconds(60));
 
             loaded[SecureCredentialKeys.OmdbApiKey].Should().Be("RETRY-SUCCESS");
             Directory.GetFiles(directory, "credentials.unreadable-*.dat")

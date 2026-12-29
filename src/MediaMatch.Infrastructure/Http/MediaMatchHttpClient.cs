@@ -36,6 +36,7 @@ public sealed class MediaMatchHttpClient
     private readonly bool _useInternalTransportPolicies;
     private readonly IProviderFailureDiagnostics? _failureDiagnostics;
     private readonly IProviderHealthMonitor? _healthMonitor;
+    private readonly ProviderOutageTracker? _outages;
     private readonly string _providerName;
     private const int RateLimitWindow = 10;
 
@@ -53,6 +54,7 @@ public sealed class MediaMatchHttpClient
     /// Whether retry and rate limiting are performed by this wrapper. Factory-backed production clients disable this
     /// to avoid multiplying resilience attempts.
     /// </param>
+    /// <param name="outages">Skips requests while the provider is known to be down.</param>
     public MediaMatchHttpClient(
         HttpClient http,
         ILogger<MediaMatchHttpClient> logger,
@@ -64,7 +66,8 @@ public sealed class MediaMatchHttpClient
         bool useInternalTransportPolicies = true,
         IProviderFailureDiagnostics? failureDiagnostics = null,
         string providerName = "metadata provider",
-        IProviderHealthMonitor? healthMonitor = null)
+        IProviderHealthMonitor? healthMonitor = null,
+        ProviderOutageTracker? outages = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxRetries);
         ArgumentOutOfRangeException.ThrowIfLessThan(rateLimitMax, 1);
@@ -75,6 +78,7 @@ public sealed class MediaMatchHttpClient
         _useInternalTransportPolicies = useInternalTransportPolicies;
         _failureDiagnostics = failureDiagnostics;
         _healthMonitor = healthMonitor;
+        _outages = outages;
         _providerName = string.IsNullOrWhiteSpace(providerName)
             ? "metadata provider"
             : providerName;
@@ -177,8 +181,10 @@ public sealed class MediaMatchHttpClient
     /// <summary>
     /// Sends a GET request and buffers the response body into an owned stream.
     /// </summary>
+    /// <param name="maxBytes">The largest accepted body, from <see cref="HttpResponseLimits"/>.</param>
     public Task<Stream?> GetStreamAsync(
         string url,
+        long maxBytes,
         CancellationToken ct = default,
         bool throwOnRateLimit = false) =>
         SendAsync(
@@ -186,7 +192,8 @@ public sealed class MediaMatchHttpClient
             () => new HttpRequestMessage(HttpMethod.Get, url),
             ReadStreamAsync,
             ct,
-            throwOnRateLimit: throwOnRateLimit);
+            throwOnRateLimit: throwOnRateLimit,
+            maxBytes: maxBytes);
 
     /// <summary>
     /// Sends a POST request with a JSON body and deserialises the response.
@@ -278,14 +285,15 @@ public sealed class MediaMatchHttpClient
         Func<HttpContent, CancellationToken, Task<T?>> readResponse,
         CancellationToken ct,
         Func<CancellationToken, Task>? beforeAttempt = null,
-        bool throwOnRateLimit = false)
+        bool throwOnRateLimit = false,
+        long maxBytes = HttpResponseLimits.Metadata)
     {
         using var deadline = new CancellationTokenSource(_operationTimeout, _timeProvider);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         try
         {
             return await SendCoreAsync(
-                    url, createRequest, readResponse, cancellation.Token, beforeAttempt, throwOnRateLimit)
+                    url, createRequest, readResponse, ct, cancellation.Token, beforeAttempt, throwOnRateLimit, maxBytes)
                 .ConfigureAwait(false);
         }
         catch (Exception ex) when (
@@ -299,6 +307,7 @@ public sealed class MediaMatchHttpClient
                 SensitiveDataRedactor.RedactUrl(url));
             RecordUnavailableFailure(statusCode: null);
             RecordHealth(new ProviderHealth(true, TimedOut: true));
+            RecordSkipIfPaused(url);
             var message = $"{_providerName} did not respond in time.";
             throw new HttpRequestException(message, new TimeoutException(message));
         }
@@ -313,13 +322,16 @@ public sealed class MediaMatchHttpClient
         string url,
         Func<HttpRequestMessage> createRequest,
         Func<HttpContent, CancellationToken, Task<T?>> readResponse,
+        CancellationToken callerToken,
         CancellationToken token,
         Func<CancellationToken, Task>? beforeAttempt,
-        bool throwOnRateLimit)
+        bool throwOnRateLimit,
+        long maxBytes)
     {
         for (var attempt = 0; ; attempt++)
         {
             token.ThrowIfCancellationRequested();
+            ThrowIfPaused(url);
             if (_useInternalTransportPolicies)
                 await EnforceRateLimitAsync(token).ConfigureAwait(false);
             if (beforeAttempt is not null)
@@ -328,7 +340,10 @@ public sealed class MediaMatchHttpClient
             try
             {
                 using var request = createRequest();
-                using var response = await _http.SendAsync(request, token).ConfigureAwait(false);
+                request.Options.Set(ProviderOutageHandler.CallerToken, callerToken);
+                using var response = await _http
+                    .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token)
+                    .ConfigureAwait(false);
 
                 if (response.StatusCode == HttpStatusCode.TooManyRequests && attempt < _maxRetries)
                 {
@@ -357,10 +372,28 @@ public sealed class MediaMatchHttpClient
                 else
                 {
                     response.EnsureSuccessStatusCode();
+                    await BufferAsync(response.Content, maxBytes, token).ConfigureAwait(false);
                     var result = await readResponse(response.Content, token).ConfigureAwait(false);
                     RecordHealth(ProviderHealth.Healthy);
                     return result;
                 }
+            }
+            catch (ProviderPausedException)
+            {
+                RecordSkip();
+                throw;
+            }
+            catch (HttpRequestException ex) when (HttpResponseLimits.IsExceeded(ex))
+            {
+                _logger.LogWarning(
+                    "{Provider} sent a reply that is larger than {MaxBytes} bytes for {Url}; it was not read further.",
+                    _providerName,
+                    maxBytes,
+                    SensitiveDataRedactor.RedactUrl(url));
+                var displayName = ProviderHttpClientNames.GetDisplayName(_providerName);
+                _failureDiagnostics?.RecordReplyTooLarge(displayName);
+                RecordHealth(new ProviderHealth(true));
+                throw HttpResponseLimits.CreateException(displayName, maxBytes);
             }
             catch (HttpRequestException ex) when (attempt < _maxRetries && IsTransient(ex))
             {
@@ -380,9 +413,24 @@ public sealed class MediaMatchHttpClient
                 RecordHealth(ex.StatusCode == HttpStatusCode.NotFound
                     ? ProviderHealth.Healthy
                     : new ProviderHealth(true, StatusCode: ex.StatusCode));
+                RecordSkipIfPaused(url);
                 throw SensitiveDataRedactor.RedactException(ex);
             }
             await Task.Delay(delay, _timeProvider, token).ConfigureAwait(false);
+        }
+    }
+
+    // Stops at the limit whether or not the reply states its length.
+    private static async Task BufferAsync(HttpContent content, long maxBytes, CancellationToken token)
+    {
+        try
+        {
+            await content.LoadIntoBufferAsync(maxBytes, token).ConfigureAwait(false);
+        }
+        catch (HttpRequestException) when (token.IsCancellationRequested)
+        {
+            // Cancelling can surface as a broken connection.
+            throw new OperationCanceledException(token);
         }
     }
 
@@ -430,6 +478,35 @@ public sealed class MediaMatchHttpClient
 
     private void RecordUnavailableFailure(HttpStatusCode? statusCode) =>
         _failureDiagnostics?.RecordUnavailable(_providerName, statusCode);
+
+    private void ThrowIfPaused(string url)
+    {
+        if (!IsPaused(url))
+            return;
+        RecordSkip();
+        throw new ProviderPausedException(_providerName);
+    }
+
+    // The failure that starts a pause also counts as skipped, so that a single file explains itself.
+    private void RecordSkipIfPaused(string url)
+    {
+        if (IsPaused(url))
+            RecordSkipped();
+    }
+
+    private bool IsPaused(string url) =>
+        _outages is not null &&
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+        _outages.IsPaused(_providerName, uri);
+
+    private void RecordSkip()
+    {
+        RecordUnavailableFailure(statusCode: null);
+        RecordSkipped();
+    }
+
+    private void RecordSkipped() =>
+        _failureDiagnostics?.RecordSkipped(ProviderHttpClientNames.GetDisplayName(_providerName));
 
     private void RecordHealth(ProviderHealth health) => _healthMonitor?.Record(_providerName, health);
 

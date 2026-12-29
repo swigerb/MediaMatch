@@ -49,6 +49,17 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void MainWindow_TitleBarTemplate_IsAppliedBeforeTheWindowCanBeMinimized()
+    {
+        var code = Read("src/MediaMatch.App/MainWindow.xaml.cs");
+        var constructor = code[code.IndexOf("public MainWindow()", StringComparison.Ordinal)..
+            code.IndexOf("GetDpiForWindow(nint", StringComparison.Ordinal)];
+
+        constructor.Should().Contain("AppTitleBar.ApplyTemplate();",
+            "WinUI ends the app when it applies this template in a minimized window");
+    }
+
+    [Fact]
     public void HomePage_PairedReviewAndMinimumLayoutKeepUsableBounds()
     {
         var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
@@ -106,7 +117,7 @@ public sealed class WinUiSafetyRegressionTests
         ((int?)inclusion.Attribute("Grid.RowSpan")).Should().Be(2);
         proposal.Descendants().Where(element => element.Name.LocalName == "Button")
             .Select(element => ((int?)element.Attribute("Width"), (int?)element.Attribute("Height")))
-            .Should().HaveCount(4).And.OnlyContain(size => size.Item1 == 32 && size.Item2 == 32);
+            .Should().HaveCount(5).And.OnlyContain(size => size.Item1 == 32 && size.Item2 == 32);
 
         // MinHeight alone missed the measured 88 px pitch: both cards added vertical padding.
         const double sourceContent = 20 + 16; // Body + caption, taller than one 32 DIP input.
@@ -1634,7 +1645,7 @@ public sealed class WinUiSafetyRegressionTests
             .And.NotContain("SaveSettingsCommand");
         document.Descendants()
             .Where(element => element.Name.LocalName == "PasswordBox")
-            .Should().HaveCount(5)
+            .Should().HaveCount(10)
             .And.OnlyContain(box =>
                 (string?)box.Attribute("PasswordRevealMode") == "Peek");
         document.Descendants()
@@ -1644,7 +1655,7 @@ public sealed class WinUiSafetyRegressionTests
                     .StartsWith(
                         "SettingsSave",
                         StringComparison.Ordinal) == true)
-            .Should().HaveCount(4);
+            .Should().HaveCount(8);
 
         xaml.IndexOf(
                 "SettingsNamingStyleCard",
@@ -4290,7 +4301,9 @@ public sealed class WinUiSafetyRegressionTests
             "TmdbKeyTestResult",
             "OmdbKeyTestResult",
             "TvdbKeyTestResult",
-            "OpenSubtitlesKeyTestResult"
+            "OpenSubtitlesKeyTestResult",
+            "PlexServerTestResult",
+            "JellyfinServerTestResult"
         ]);
         var liveRegions = xamlFiles
             .SelectMany(path =>
@@ -4302,7 +4315,7 @@ public sealed class WinUiSafetyRegressionTests
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
 
-        liveRegions.Should().HaveCount(33);
+        liveRegions.Should().HaveCount(36);
         liveRegions.Select(region =>
                 (string?)region.Attribute(xamlNamespace + "Name"))
             .Should().OnlyContain(name => name != null,
@@ -5018,7 +5031,7 @@ public sealed class WinUiSafetyRegressionTests
             Read("src/MediaMatch.App/MediaMatch.App.csproj"));
         var version = project.Descendants("PackageReference")
             .Single(element =>
-                (string?)element.Attribute("Include") == "Microsoft.WindowsAppSDK")
+                (string?)element.Attribute("Include") == "Microsoft.WindowsAppSDK.WinUI")
             .Attribute("Version")!
             .Value;
         var packageRoot = Environment.GetEnvironmentVariable("NUGET_PACKAGES")

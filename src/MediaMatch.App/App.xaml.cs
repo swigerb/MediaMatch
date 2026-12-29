@@ -24,6 +24,7 @@ public partial class App : Microsoft.UI.Xaml.Application
 {
     private static IServiceProvider _serviceProvider = null!;
     private static ThemeSettings? _themeSettings;
+    private static FolderWatchNotifier? _folderWatchNotifier;
     private static readonly SettingsCloseFlushGate _settingsCloseFlushGate = new();
 
     /// <summary>
@@ -42,9 +43,14 @@ public partial class App : Microsoft.UI.Xaml.Application
     public App()
     {
         UnhandledException += OnUnhandledException;
+#if DEBUG
         DebugSettings.IsBindingTracingEnabled = true;
         DebugSettings.BindingFailed += (_, args) =>
             Log.Warning("XAML binding failed: {BindingMessage}", SensitiveDataRedactor.RedactText(args.Message));
+#else
+        // Tracing is on unless it is turned off.
+        DebugSettings.IsBindingTracingEnabled = false;
+#endif
         Log.Information("Startup phase {StartupPhase}", "XAML resources");
         InitializeComponent();
         Log.Information("Startup phase {StartupPhase}", "Service composition");
@@ -59,6 +65,8 @@ public partial class App : Microsoft.UI.Xaml.Application
         MainWindow.AppWindow.Closing += OnMainWindowClosing;
         MainWindow.Closed += OnMainWindowClosed;
         MainWindow.Activate();
+        if (IsStartedByWindows())
+            MainWindow.Minimize();
         _themeSettings = ThemeSettings.CreateForWindowId(MainWindow.AppWindow.Id);
         _themeSettings.Changed += OnThemeSettingsChanged;
 
@@ -114,6 +122,57 @@ public partial class App : Microsoft.UI.Xaml.Application
             await MainWindow.WhenCurrentPageLoadedAsync();
             await GetService<HomeViewModel>().AddExplorerSelectionAsync(paths);
         }
+
+        StartFolderWatch();
+    }
+
+    // Windows starts the app with this argument when someone clicks a notification while it is closed. For the
+    // Store edition it is in Package.appxmanifest; otherwise the Windows App SDK registers it.
+    private static bool IsOpenedByNotification() =>
+        Environment.GetCommandLineArgs().Skip(1).Any(argument =>
+            argument.StartsWith("----AppNotificationActivated", StringComparison.Ordinal));
+
+    private static bool IsStartedByWindows()
+    {
+#if MEDIAMATCH_STORE
+        // After a click on a notification, GetActivatedEventArgs ends the app unless it has registered for
+        // notifications. The app does that later, and such a start is never the one at sign-in.
+        if (IsOpenedByNotification())
+            return false;
+        try
+        {
+            return Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs().Kind ==
+                Microsoft.Windows.AppLifecycle.ExtendedActivationKind.StartupTask;
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Could not find out how the app was started");
+            return false;
+        }
+#else
+        return Environment.GetCommandLineArgs() is [_, RunKeyStartup.Argument];
+#endif
+    }
+
+    private static void StartFolderWatch()
+    {
+        var watch = GetService<FolderWatchService>();
+        _folderWatchNotifier = new FolderWatchNotifier(
+            () => MainWindow.DispatcherQueue.TryEnqueue(MainWindow.BringToFront),
+            GetService<ILogger<FolderWatchNotifier>>());
+        // Windows waits for the app to take the click that opened it, even if this window won't watch.
+        if (IsOpenedByNotification())
+            _folderWatchNotifier.Listen();
+        MainWindow.WatchedFiles.Follow(update => MainWindow.DispatcherQueue.TryEnqueue(() => update()));
+        // A low priority lets the window finish first.
+        watch.WatchingStarted += () => MainWindow.DispatcherQueue.TryEnqueue(
+            Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _folderWatchNotifier?.Listen());
+        watch.NewsArrived += news => MainWindow.DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!MainWindow.IsInForeground)
+                _folderWatchNotifier?.Show(WatchedFilesViewModel.Describe(news.Waiting, news.Renamed));
+        });
+        watch.Start();
     }
 
     private static void OnThemeSettingsChanged(ThemeSettings sender, object args) =>
@@ -160,10 +219,46 @@ public partial class App : Microsoft.UI.Xaml.Application
         }
         finally
         {
+            await StopFolderWatchAsync();
             _settingsCloseFlushGate.AllowClose();
             MainWindow.Close();
         }
     }
+
+    private static async Task StopFolderWatchAsync()
+    {
+        try
+        {
+            _folderWatchNotifier?.Dispose();
+            await _serviceProvider.GetRequiredService<FolderWatchService>().DisposeAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Could not stop watching the folder before closing");
+        }
+    }
+
+#if !MEDIAMATCH_STORE
+    // Closing the window from code skips OnMainWindowClosing, so save here.
+    private static async Task CloseForUpdateAsync()
+    {
+        try
+        {
+            await _serviceProvider.GetRequiredService<SettingsPersistenceCoordinator>().FlushAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Could not finish pending settings saves before the update");
+        }
+
+        await StopFolderWatchAsync();
+        MainWindow.DispatcherQueue.TryEnqueue(() =>
+        {
+            _settingsCloseFlushGate.AllowClose();
+            MainWindow.Close();
+        });
+    }
+#endif
 
     private static void ApplySavedAppearance(AppSettings settings)
     {
@@ -229,6 +324,10 @@ public partial class App : Microsoft.UI.Xaml.Application
 
 #if !MEDIAMATCH_STORE
         services.AddSingleton<ThumbnailService>();
+        services.AddSingleton<IExplorerMenu>(ExplorerMenu.ForCurrentApp());
+        services.AddSingleton<IStartupRegistration>(RunKeyStartup.ForCurrentApp());
+#else
+        services.AddSingleton<IStartupRegistration, StoreStartupTask>();
 #endif
 
         // Notification service
@@ -248,6 +347,12 @@ public partial class App : Microsoft.UI.Xaml.Application
             .AddTypedClient<IReleaseFeed>(client => new GitHubReleaseFeed(client, userAgentProduct: "MediaMatch-GUI"));
         services.AddTransient<IUpdateCheckService, UpdateCheckService>();
         services.AddTransient<UpdateViewModel>();
+        services.AddSingleton<IAppUpdater>(sp => new AppUpdater(
+            new VerifiedUpdateManager(AppUpdater.CreateSource()),
+            sp.GetRequiredService<IMutationBoundary>(),
+            isBusy: () => MainWindow.IsCommandRunning || sp.GetRequiredService<HomeViewModel>().ShellIsBusy,
+            closeApp: CloseForUpdateAsync,
+            logger: sp.GetRequiredService<ILogger<AppUpdater>>()));
 #endif
 
         return services.BuildServiceProvider(new ServiceProviderOptions

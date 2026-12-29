@@ -54,6 +54,12 @@ foreach ($manifest in $assetManifests) {
     }
 }
 
+$smallUpdates = @($fileNames | Where-Object { $_ -like '*-delta.nupkg' })
+if ($smallUpdates.Count -gt 1) {
+    throw "Expected at most one small update, found $($smallUpdates.Count)."
+}
+$packageNames = @($fileNames | Where-Object { $_ -like '*.nupkg' })
+
 $releaseManifests = @(Get-ChildItem -LiteralPath $ReleaseDirectory -File |
     Where-Object Name -like 'releases.*.json')
 if ($releaseManifests.Count -ne 1) {
@@ -68,6 +74,18 @@ foreach ($manifest in $releaseManifests) {
     }
     foreach ($asset in $assets) {
         Assert-Reference -Source $manifest.Name -Name ([string]$asset.FileName)
+    }
+    # The updater reads only this list, so a package missing here would never be offered.
+    $listed = @($assets | ForEach-Object { [string]$_.FileName } | Sort-Object -Unique)
+    if (($listed -join "`n") -cne ($packageNames -join "`n")) {
+        throw "$($manifest.Name) must list every package once: $($packageNames -join ', ')."
+    }
+    foreach ($name in $smallUpdates) {
+        $entry = @($assets | Where-Object FileName -CEQ $name)
+        $actual = (Get-FileHash -LiteralPath (Join-Path $ReleaseDirectory $name) -Algorithm SHA256).Hash
+        if ($entry.Count -ne 1 -or $entry[0].Type -cne 'Delta' -or $entry[0].SHA256 -ne $actual) {
+            throw "$($manifest.Name) does not describe the small update $name."
+        }
     }
 }
 

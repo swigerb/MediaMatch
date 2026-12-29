@@ -125,6 +125,7 @@ public sealed partial class HomePage : Page
         RebuildPresetsFlyout();
         HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
         HomeContentGrid.LayoutUpdated += HomeContentGrid_LayoutUpdated;
+        _ = ViewModel.RefreshSuggestionServiceAsync();
     }
 
     private void HomePage_Unloaded(object sender, RoutedEventArgs e)
@@ -904,6 +905,20 @@ public sealed partial class HomePage : Page
 
         var request = _focusReturn.Capture(button);
         await ViewModel.ChooseMatchCommand.ExecuteAsync(row);
+        RestoreReviewFocus(request, pair);
+    }
+
+    private async void SuggestMatch_Click(object sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: PairedReviewItemViewModel pair } button ||
+            pair.Review is not { } row ||
+            !ViewModel.SuggestMatchCommand.CanExecute(row))
+        {
+            return;
+        }
+
+        var request = _focusReturn.Capture(button);
+        await ViewModel.SuggestMatchCommand.ExecuteAsync(row);
         RestoreReviewFocus(request, pair);
     }
 

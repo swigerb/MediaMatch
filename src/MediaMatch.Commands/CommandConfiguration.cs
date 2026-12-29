@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
+using MediaMatch.Core.Services;
 
 namespace MediaMatch.Commands;
 
@@ -18,6 +19,7 @@ public static class CommandConfigurationKeys
         "tvdb_pin",
         "opensubtitles_api_key",
         "acoustid_api_key",
+        "acoustid_user_key",
         "movie_pattern",
         "series_pattern",
         "anime_pattern",
@@ -25,8 +27,12 @@ public static class CommandConfigurationKeys
         "music_pattern",
         "movies_root",
         "series_root",
+        "music_root",
         "rename_companions",
         "remove_empty_folders",
+        "ffprobe_path",
+        "ffmpeg_path",
+        "fpcalc_path",
         "cache_duration_minutes",
         "plex_url",
         "plex_token",
@@ -74,10 +80,36 @@ public static class CommandConfigurationKeys
         "tvdb_pin" or
         "opensubtitles_api_key" or
         "acoustid_api_key" or
+        "acoustid_user_key" or
         "plex_token" or
         "jellyfin_api_key" or
         "openai_api_key" or
         "azure_openai_api_key";
+
+    /// <summary>Gets the helper tool whose location a key holds, or null for any other key.</summary>
+    public static HelperTool? GetHelperTool(string key) => Normalize(key) switch
+    {
+        "ffprobe_path" => HelperTool.Ffprobe,
+        "ffmpeg_path" => HelperTool.Ffmpeg,
+        "fpcalc_path" => HelperTool.Fpcalc,
+        _ => null
+    };
+
+    /// <summary>Starts a chosen helper tool to confirm that it works before it is saved.</summary>
+    /// <exception cref="ArgumentException">The value isn't a working copy of the tool.</exception>
+    public static async Task CheckHelperToolAsync(
+        string key,
+        string value,
+        IHelperToolRunner runner,
+        CancellationToken ct = default)
+    {
+        if (GetHelperTool(key) is not { } tool || string.IsNullOrWhiteSpace(value))
+            return;
+
+        ValidateHelperToolPath(key, value);
+        if (!await HelperToolCheck.WorksAsync(runner, tool, value.Trim(), ct).ConfigureAwait(false))
+            throw new ArgumentException($"'{key}' is not a working {HelperToolCheck.GetName(tool)}: {value.Trim()}");
+    }
 
     /// <summary>Formats a configuration value without exposing a credential.</summary>
     public static string Display(string key, string value, bool reveal) =>
@@ -118,6 +150,7 @@ public static class CommandConfigurationKeys
             "tvdb_pin" => settings.ApiKeys.TvdbPin,
             "opensubtitles_api_key" => settings.ApiKeys.OpenSubtitlesApiKey,
             "acoustid_api_key" => settings.ApiKeys.AcoustIdApiKey,
+            "acoustid_user_key" => settings.ApiKeys.AcoustIdUserKey,
             "movie_pattern" => settings.RenamePatterns.MoviePattern,
             "series_pattern" => settings.RenamePatterns.SeriesPattern,
             "anime_pattern" => settings.RenamePatterns.AnimePattern,
@@ -127,8 +160,12 @@ public static class CommandConfigurationKeys
             "music_pattern" => settings.MusicRenamePattern,
             "movies_root" => settings.OutputFolders.MoviesRoot,
             "series_root" => settings.OutputFolders.SeriesRoot,
+            "music_root" => settings.OutputFolders.MusicRoot,
             "rename_companions" => Boolean(settings.RenameCompanionFiles),
             "remove_empty_folders" => Boolean(settings.RemoveEmptySourceFolders),
+            "ffprobe_path" => settings.HelperTools.FfprobePath,
+            "ffmpeg_path" => settings.HelperTools.FfmpegPath,
+            "fpcalc_path" => settings.HelperTools.FpcalcPath,
             "cache_duration_minutes" => settings.CacheDurationMinutes.ToString(
                 CultureInfo.InvariantCulture),
             "plex_url" => settings.Plex.Url,
@@ -199,6 +236,9 @@ public static class CommandConfigurationKeys
             case "acoustid_api_key":
                 settings.ApiKeys.AcoustIdApiKey = value;
                 break;
+            case "acoustid_user_key":
+                settings.ApiKeys.AcoustIdUserKey = value;
+                break;
             case "movie_pattern":
                 ValidateRenamePattern(key, value);
                 settings.RenamePatterns.MoviePattern = value;
@@ -233,11 +273,18 @@ public static class CommandConfigurationKeys
             case "series_root":
                 settings.OutputFolders.SeriesRoot = value;
                 break;
+            case "music_root":
+                settings.OutputFolders.MusicRoot = value;
+                break;
             case "rename_companions":
                 settings.RenameCompanionFiles = ParseBoolean(key, value);
                 break;
             case "remove_empty_folders":
                 settings.RemoveEmptySourceFolders = ParseBoolean(key, value);
+                break;
+            case "ffprobe_path" or "ffmpeg_path" or "fpcalc_path":
+                ValidateHelperToolPath(key, value);
+                settings.HelperTools.SetPath(GetHelperTool(key)!.Value, value.Trim());
                 break;
             case "cache_duration_minutes":
                 if (!int.TryParse(
@@ -401,6 +448,9 @@ public static class CommandConfigurationKeys
 
         switch (normalized)
         {
+            case "ffprobe_path" or "ffmpeg_path" or "fpcalc_path":
+                throw new ArgumentException(
+                    $"'{normalized}' applies to this computer. Save it with 'config set' instead of a configuration file.");
             case "batch" or "verbose" or "no_style" or "quiet" or "recursive" or
                 "lower" or "scene" or "no_guess" or "no_overwrite" or "dry_run" or
                 "require_confirm_noninteractive":
@@ -482,6 +532,12 @@ public static class CommandConfigurationKeys
         return new ArgumentException(
             directiveMessage ??
             $"Unsupported configuration key '{key}'. Supported keys: {string.Join(", ", Keys)}.");
+    }
+
+    private static void ValidateHelperToolPath(string key, string value)
+    {
+        if (!string.IsNullOrWhiteSpace(value) && !HelperToolCheck.IsProgram(value.Trim()))
+            throw new ArgumentException($"'{key}' must be the full path of an existing program, or empty.");
     }
 
     private static bool ParseBoolean(string key, string value)
@@ -985,6 +1041,9 @@ public static class CommandConfigurationResolver
         settings.OutputFolders.SeriesRoot = ResolveOptionalPath(
             workingDirectory,
             settings.OutputFolders.SeriesRoot);
+        settings.OutputFolders.MusicRoot = ResolveOptionalPath(
+            workingDirectory,
+            settings.OutputFolders.MusicRoot);
         if (settings.CommandDefaults.OutputRoot is not null)
         {
             settings.CommandDefaults.OutputRoot = ResolvePath(

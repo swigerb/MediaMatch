@@ -13,6 +13,13 @@ namespace MediaMatch.App.Pages;
 public sealed partial class SettingsPage : Page
 {
     public SettingsViewModel ViewModel { get; }
+
+    // The page binds to these directly: they are never null, so the bindings need no fallback values.
+    public MediaServerConnectionViewModel Plex => ViewModel.Plex;
+    public MediaServerConnectionViewModel Jellyfin => ViewModel.Jellyfin;
+    public AiServiceViewModel AiService => ViewModel.AiService;
+    public FolderWatchViewModel FolderWatch => ViewModel.FolderWatch;
+
     private readonly Button _retryLoadSettingsButton;
     private readonly PageFocusReturn _providerFocus;
 
@@ -21,12 +28,18 @@ public sealed partial class SettingsPage : Page
         ViewModel = App.GetService<SettingsViewModel>();
         InitializeComponent();
         _providerFocus = new PageFocusReturn(this);
-        Loaded += (_, _) => ViewModel.StartProviderHealthUpdates(
-            update => DispatcherQueue.TryEnqueue(() => update()));
+        Loaded += (_, _) =>
+        {
+            ViewModel.StartProviderHealthUpdates(update => DispatcherQueue.TryEnqueue(() => update()));
+            FolderWatch.Follow(update => DispatcherQueue.TryEnqueue(() => update()));
+            ViewModel.StartAppUpdateProgress(update => DispatcherQueue.TryEnqueue(() => update()));
+        };
         Unloaded += (_, _) =>
         {
             _providerFocus.Cancel();
             ViewModel.StopProviderHealthUpdates();
+            FolderWatch.StopFollowing();
+            ViewModel.StopAppUpdateProgress();
         };
         _retryLoadSettingsButton = new Button
         {
@@ -61,6 +74,8 @@ public sealed partial class SettingsPage : Page
 
             AnnounceProviderTestResult(e.PropertyName);
         };
+        AnnounceServerTestResult(Plex, PlexServerTestResult);
+        AnnounceServerTestResult(Jellyfin, JellyfinServerTestResult);
         UpdateLoadState();
     }
 
@@ -180,6 +195,15 @@ public sealed partial class SettingsPage : Page
         };
         LiveRegionAnnouncer.Raise(region, text);
     }
+
+    private static void AnnounceServerTestResult(
+        MediaServerConnectionViewModel server,
+        TextBlock region) =>
+        server.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MediaServerConnectionViewModel.TestStatus))
+                LiveRegionAnnouncer.Raise(region, server.TestStatus);
+        };
 
     private async void EditMoviePattern_Click(object sender, RoutedEventArgs e) =>
         await EditPatternAsync(

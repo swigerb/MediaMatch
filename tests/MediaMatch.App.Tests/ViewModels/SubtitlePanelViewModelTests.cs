@@ -321,6 +321,53 @@ public sealed class SubtitlePanelViewModelTests
     }
 
     [Fact]
+    public async Task ExactMatch_IsListedFirstAndMarked_UntilTheQueryIsEdited()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_subtitle_exact_").FullName;
+        try
+        {
+            var video = Path.Combine(root, "Movie.mkv");
+            var content = new byte[200_003];
+            new Random(1).NextBytes(content);
+            await File.WriteAllBytesAsync(video, content);
+            var byName = new SubtitleDescriptor("Release", "en", SubtitleFormat.SubRip, "OpenSubtitles", "1");
+            var other = byName with { Name = "Other", DownloadUrl = "2" };
+            var secondExact = byName with { Name = "Second", DownloadUrl = "3", IsExactMatch = true };
+            var provider = new Mock<ISubtitleProvider>();
+            provider.SetupGet(service => service.IsAvailable).Returns(true);
+            provider.Setup(service => service.SearchByHashAsync(
+                    It.IsAny<string>(), content.Length, "all", It.IsAny<CancellationToken>()))
+                .ReturnsAsync([byName with { IsExactMatch = true }, secondExact]);
+            provider.Setup(service => service.SearchAsync(
+                    It.IsAny<string>(), "all", It.IsAny<CancellationToken>()))
+                .ReturnsAsync([other, byName]);
+            var vm = CreateViewModel(provider.Object);
+
+            await vm.LoadDroppedVideosAsync([video]);
+
+            vm.Results.Select(result => (result.Title, result.IsExactMatch))
+                .Should().Equal(("Release", true), ("Second", true), ("Other", false));
+            vm.Results[0].SelectionAutomationName.Should().EndWith("Exact match for your video");
+            vm.Results[2].SelectionAutomationName.Should().NotContain("Exact match");
+
+            await vm.FindCommand.ExecuteAsync(null);
+            vm.Results[0].IsExactMatch.Should().BeTrue();
+
+            vm.SearchQuery = "Another title";
+            await vm.FindCommand.ExecuteAsync(null);
+
+            vm.Results.Should().HaveCount(2).And.OnlyContain(result => !result.IsExactMatch);
+            provider.Verify(service => service.SearchByHashAsync(
+                It.IsAny<string>(), It.IsAny<long>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+                Times.Exactly(2));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void UseLoadedFilesCommand_IsAvailableOnlyWhileRenameHoldsASupportedVideo()
     {
         var vm = CreateViewModel(provider: null);
@@ -835,7 +882,7 @@ public sealed class SubtitlePanelViewModelTests
                 result.IsSelected = true;
 
             var downloadTask = vm.DownloadSelectedCommand.ExecuteAsync(null);
-            await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(60));
             await vm.ChooseDestinationCommand.ExecuteAsync(null);
             releaseFirst.SetResult();
             await downloadTask;
@@ -913,7 +960,7 @@ public sealed class SubtitlePanelViewModelTests
             vm.Results.Single().IsSelected = true;
 
             var oldDownload = vm.DownloadSelectedCommand.ExecuteAsync(null);
-            await downloadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await downloadStarted.Task.WaitAsync(TimeSpan.FromSeconds(60));
             await vm.LoadDroppedVideosAsync([newVideo]);
             await oldDownload;
 

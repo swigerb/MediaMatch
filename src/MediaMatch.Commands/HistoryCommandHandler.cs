@@ -43,7 +43,7 @@ public sealed class HistoryCommandHandler
                 undoableCount = batch.UndoableCount,
                 mediaType = batch.MediaType.ToString().ToLowerInvariant(),
                 actions = batch.Entries
-                    .Select(entry => entry.Action.ToString().ToLowerInvariant())
+                    .Select(entry => entry.GetActionName().ToLowerInvariant())
                     .Distinct(StringComparer.Ordinal)
                     .ToArray()
             })
@@ -90,7 +90,7 @@ public sealed class HistoryCommandHandler
             {
                 entryId = entry.EntryId == Guid.Empty ? null : entry.EntryId.ToString("D"),
                 timestamp = entry.Timestamp,
-                action = entry.Action.ToString().ToLowerInvariant(),
+                action = entry.GetActionName().ToLowerInvariant(),
                 state = entry.State.ToString().ToLowerInvariant(),
                 mediaType = entry.MediaType.ToString().ToLowerInvariant(),
                 originalPath = entry.OriginalPath,

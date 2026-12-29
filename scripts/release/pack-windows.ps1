@@ -7,7 +7,9 @@ param(
     [string]$SourceSha,
     [string]$ArtifactRoot,
     [ValidateSet('win-x64', 'win-arm64')]
-    [string]$RuntimeIdentifier = 'win-x64'
+    [string]$RuntimeIdentifier = 'win-x64',
+    # The full package of the previous release. With it, the output also has a small update from that version.
+    [string]$PreviousPackage
 )
 
 Set-StrictMode -Version Latest
@@ -147,6 +149,48 @@ function Assert-NoForbiddenImdbData {
     }
 }
 
+function Assert-NoUnusedWindowsAppSdkFiles {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Directory
+    )
+
+    # These come from the all-in-one Microsoft.WindowsAppSDK package, which the app must not reference.
+    $unused = @(Get-ChildItem -LiteralPath $Directory -File -Recurse | Where-Object {
+        $_.Name -match ('^(?:DirectML|DWriteCore|onnxruntime.*|Microsoft\.ML\..+|' +
+            'Microsoft\.Windows\.(?:AI|Search|SemanticSearch|Widgets|Workloads)(?:\..+)?)\.(?:dll|winmd|pri)$')
+    })
+    if ($unused.Count -ne 0) {
+        throw "Published payload contains unused Windows App SDK components: $(
+            ($unused | Select-Object -ExpandProperty Name) -join ', ')"
+    }
+}
+
+function Assert-NoLeftoverFrameworkFiles {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Directory
+    )
+
+    $root = (Get-Item -LiteralPath $Directory).FullName
+    $leftovers = @(Get-ChildItem -LiteralPath $Directory -File -Recurse | Where-Object {
+        $_.Name -match '^(?:createdump\.exe|mscordaccore.*\.dll|mscordbi\.dll|Microsoft\.DiaSymReader\.Native\..+\.dll)$' -or
+        ($_.Directory.FullName -ne $root -and $_.Name -match '\.(?:mui|resources\.dll)$' -and
+            $_.Directory.Name -notmatch '^(?:en|de|es|fr|ja)(?:-|$)')
+    })
+    if ($leftovers.Count -ne 0) {
+        throw "Published payload contains debugging files or languages the app does not offer: $(
+            ($leftovers | ForEach-Object { "$($_.Directory.Name)/$($_.Name)" }) -join ', ')"
+    }
+
+    # Without its .mui file, WinUI shows its own text (menus, screen reader names) in English.
+    foreach ($language in 'en-us', 'de-DE', 'es-ES', 'fr-FR', 'ja-JP') {
+        if (-not (Test-Path -LiteralPath (Join-Path $Directory "$language/Microsoft.ui.xaml.dll.mui") -PathType Leaf)) {
+            throw "Published payload is missing the interface framework's $language text."
+        }
+    }
+}
+
 foreach ($toolPath in @($DotNetPath, $VpkPath)) {
     if (-not (Test-Path -LiteralPath $toolPath -PathType Leaf)) {
         throw "Required tool not found: $toolPath"
@@ -241,6 +285,7 @@ Invoke-Checked -Path $DotNetPath -Arguments @(
     $ProjectPath,
     '--runtime',
     $RuntimeIdentifier,
+    '-p:MediaMatchVelopack=true',
     '--source',
     $NuGetSource
 )
@@ -267,6 +312,11 @@ Invoke-Checked -Path $DotNetPath -Arguments @(
 $mainExecutable = Join-Path $PublishDirectory 'MediaMatch.App.exe'
 if (-not (Test-Path -LiteralPath $mainExecutable -PathType Leaf)) {
     throw "Published payload is missing the expected entry point: $mainExecutable"
+}
+
+$explorerMenu = Join-Path $PublishDirectory 'MediaMatch.ExplorerMenu.dll'
+if (-not (Test-Path -LiteralPath $explorerMenu -PathType Leaf)) {
+    throw "Published payload is missing the File Explorer menu: $explorerMenu"
 }
 
 $mainExecutableMetadata = [Diagnostics.FileVersionInfo]::GetVersionInfo($mainExecutable)
@@ -350,6 +400,16 @@ foreach ($sourceFile in $thirdPartyLicenseFiles) {
 }
 
 Assert-NoForbiddenImdbData -Directory $PublishDirectory
+Assert-NoUnusedWindowsAppSdkFiles -Directory $PublishDirectory
+Assert-NoLeftoverFrameworkFiles -Directory $PublishDirectory
+
+$hasSmallUpdate = -not [string]::IsNullOrWhiteSpace($PreviousPackage)
+if ($hasSmallUpdate) {
+    # vpk builds a small update from the older package in its output directory.
+    $updaterPath = Join-Path (Split-Path -Parent $VpkPath) (
+        ".store\vpk\$vpkVersionText\vpk\$vpkVersionText\vendor\update.exe")
+    $basePackage = (Copy-Item -LiteralPath $PreviousPackage -Destination $OutputDirectory -PassThru).FullName
+}
 
 Invoke-Checked -Path $VpkPath -Arguments @(
     'pack',
@@ -382,6 +442,15 @@ Invoke-Checked -Path $VpkPath -Arguments @(
     '--outputDir',
     $OutputDirectory
 )
+
+if ($hasSmallUpdate) {
+    & (Join-Path $PSScriptRoot 'Complete-SmallUpdate.ps1') `
+        -UpdaterPath $updaterPath `
+        -OutputDirectory $OutputDirectory `
+        -BasePackage $basePackage `
+        -Version $projectVersion `
+        -Channel $channel
+}
 
 $fullPackage = @(Get-ChildItem -LiteralPath $OutputDirectory -File -Filter '*-full.nupkg')
 if ($fullPackage.Count -ne 1) {
@@ -671,6 +740,9 @@ if ($portableFiles.Count -ne 1) {
 
 Copy-Item -LiteralPath $setupFiles[0].FullName -Destination $ReleaseDirectory
 Copy-Item -LiteralPath $fullPackage[0].FullName -Destination $ReleaseDirectory
+if ($hasSmallUpdate) {
+    Copy-Item -Path (Join-Path $OutputDirectory '*-delta.nupkg') -Destination $ReleaseDirectory
+}
 Copy-Item -LiteralPath $portableFiles[0].FullName -Destination $ReleaseDirectory
 foreach ($manifestFile in $manifestFiles) {
     Copy-Item -LiteralPath $manifestFile.FullName -Destination $ReleaseDirectory

@@ -242,31 +242,6 @@ Describe 'Windows Velopack release channel' {
         }
     }
 
-    It 'accepts the exact 0xAA64 file in each real x64 layout' {
-        foreach ($relativePath in @(
-            'Microsoft.Windows.Workloads.Resources_ec.dll'
-            'lib/app/Microsoft.Windows.Workloads.Resources_ec.dll'
-            'current/Microsoft.Windows.Workloads.Resources_ec.dll'
-        )) {
-            $testRoot = Join-Path $env:TEMP `
-                "MediaMatch-tests/pe-x64-allow-$([guid]::NewGuid())"
-            New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
-            try {
-                $path = Join-Path $testRoot $relativePath
-                New-ExecutablePe -Path $path -Machine 0xAA64
-
-                $result = @(& $script:PeArchitectureScript `
-                    -Directory $testRoot `
-                    -RuntimeIdentifier 'win-x64')
-                $result.Count | Should -Be 1
-                $result[0].path | Should -BeExactly $relativePath
-            }
-            finally {
-                Remove-Item -LiteralPath $testRoot -Recurse -Force
-            }
-        }
-    }
-
     It 'accepts x64 native PE and architecture-neutral IL in an x64 payload' {
         $testRoot = Join-Path $env:TEMP "MediaMatch-tests/pe-x64-valid-$([guid]::NewGuid())"
         New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
@@ -285,66 +260,6 @@ Describe 'Windows Velopack release channel' {
                 -RuntimeIdentifier 'win-x64')
             $result.Count | Should -Be 2
             @($result | Where-Object managedIl).Count | Should -Be 1
-        }
-        finally {
-            Remove-Item -LiteralPath $testRoot -Recurse -Force
-        }
-    }
-
-    It 'rejects 0xAA64 files with any non-exact allowlist name in x64' {
-        $testRoot = Join-Path $env:TEMP "MediaMatch-tests/pe-x64-name-$([guid]::NewGuid())"
-        New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
-        try {
-            $path = Join-Path `
-                $testRoot `
-                'Microsoft.Windows.Workloads.Resources_ec.backup.dll'
-            New-ResourceOnlyPe -Path $path -Machine 0xAA64
-
-            {
-                & $script:PeArchitectureScript `
-                    -Directory $testRoot `
-                    -RuntimeIdentifier 'win-x64'
-            } | Should -Throw '*0xAA64*'
-        }
-        finally {
-            Remove-Item -LiteralPath $testRoot -Recurse -Force
-        }
-    }
-
-    It 'rejects the allowlisted 0xAA64 file at an unexpected x64 subdirectory' {
-        $testRoot = Join-Path $env:TEMP "MediaMatch-tests/pe-x64-path-$([guid]::NewGuid())"
-        New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
-        try {
-            $path = Join-Path `
-                $testRoot `
-                'extra/Microsoft.Windows.Workloads.Resources_ec.dll'
-            New-ExecutablePe -Path $path -Machine 0xAA64
-
-            {
-                & $script:PeArchitectureScript `
-                    -Directory $testRoot `
-                    -RuntimeIdentifier 'win-x64'
-            } | Should -Throw '*extra/Microsoft.Windows.Workloads.Resources_ec.dll*'
-        }
-        finally {
-            Remove-Item -LiteralPath $testRoot -Recurse -Force
-        }
-    }
-
-    It 'rejects case changes in an allowlisted x64 path' {
-        $testRoot = Join-Path $env:TEMP "MediaMatch-tests/pe-x64-case-$([guid]::NewGuid())"
-        New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
-        try {
-            $path = Join-Path `
-                $testRoot `
-                'LIB/APP/Microsoft.Windows.Workloads.Resources_ec.dll'
-            New-ExecutablePe -Path $path -Machine 0xAA64
-
-            {
-                & $script:PeArchitectureScript `
-                    -Directory $testRoot `
-                    -RuntimeIdentifier 'win-x64'
-            } | Should -Throw '*LIB/APP/Microsoft.Windows.Workloads.Resources_ec.dll*'
         }
         finally {
             Remove-Item -LiteralPath $testRoot -Recurse -Force
@@ -383,26 +298,6 @@ Describe 'Windows Velopack release channel' {
                 -Path $path `
                 -Machine 0x014C `
                 -AdditionalCorFlags 0x00000002
-
-            {
-                & $script:PeArchitectureScript `
-                    -Directory $testRoot `
-                    -RuntimeIdentifier 'win-x64'
-            } | Should -Throw '*0x014C*'
-        }
-        finally {
-            Remove-Item -LiteralPath $testRoot -Recurse -Force
-        }
-    }
-
-    It 'rejects a wrong machine at an allowlisted x64 path' {
-        $testRoot = Join-Path $env:TEMP "MediaMatch-tests/pe-x64-machine-$([guid]::NewGuid())"
-        New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
-        try {
-            $path = Join-Path `
-                $testRoot `
-                'current/Microsoft.Windows.Workloads.Resources_ec.dll'
-            New-ExecutablePe -Path $path -Machine 0x014C
 
             {
                 & $script:PeArchitectureScript `

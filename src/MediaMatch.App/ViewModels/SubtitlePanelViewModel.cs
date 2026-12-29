@@ -351,12 +351,15 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         if (string.IsNullOrWhiteSpace(SearchQuery)) return;
 
         SetSourceVideos(_sourceVideoPaths);
+        var sourceVideo = _sourceVideoPaths.Count == 1 ? _sourceVideoPaths[0] : null;
         await SearchQueriesAsync(
             new[]
             {
+                // An edited query may be for another title, so it searches by name only.
                 new SubtitleSearchRequest(
                     SearchQuery,
-                    _sourceVideoPaths.Count == 1 ? _sourceVideoPaths[0] : null)
+                    sourceVideo,
+                    MatchFile: SearchQuery == Path.GetFileNameWithoutExtension(sourceVideo))
             },
             SearchMode.Query);
     }
@@ -427,6 +430,15 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
                          StringComparer.OrdinalIgnoreCase))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                var exactMatches = new List<IReadOnlyList<SubtitleDescriptor>>();
+                foreach (var request in queryGroup)
+                {
+                    exactMatches.Add(request is { MatchFile: true, SourceVideoPath: { } videoPath }
+                        ? await SubtitleSearch.FindExactAsync(
+                            _subtitleProvider, videoPath, language, cancellationToken)
+                        : []);
+                }
+
                 var subtitles = await _subtitleProvider.SearchAsync(
                     queryGroup.Key,
                     language,
@@ -434,9 +446,9 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
                 if (!IsCurrentOperation(operationId, cancellationToken))
                     return;
 
-                foreach (var request in queryGroup)
+                foreach (var (request, exact) in queryGroup.Zip(exactMatches))
                 {
-                    foreach (var sub in subtitles)
+                    foreach (var sub in SubtitleSearch.Combine(exact, subtitles))
                     {
                         var resultKey = string.Join(
                             "|",
@@ -703,6 +715,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
             UiText.Format("PanelProviderAuthentication", failure.ProviderName, (int)code, failure.ConfigurationKey),
         ProviderFailureKind.Throttled => UiText.Format("PanelProviderThrottled", failure.ProviderName),
         ProviderFailureKind.QuotaExceeded => UiText.Format("PanelProviderDailyLimit", failure.ProviderName),
+        ProviderFailureKind.ReplyTooLarge => UiText.Format("PanelProviderReplyTooLarge", failure.ProviderName),
         ProviderFailureKind.ServerError when failure.HttpStatusCode is { } code =>
             UiText.Format("PanelProviderServerError", failure.ProviderName, (int)code),
         ProviderFailureKind.RequestError when failure.HttpStatusCode is { } code =>
@@ -824,7 +837,8 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
 
     private sealed record SubtitleSearchRequest(
         string Query,
-        string? SourceVideoPath);
+        string? SourceVideoPath,
+        bool MatchFile = true);
 
 }
 
@@ -865,11 +879,20 @@ public partial class SubtitleResultViewModel : ViewModelBase
     /// <summary>Gets or sets the source video associated with this search result.</summary>
     public string SourceVideoPath { get; init; } = string.Empty;
 
+    /// <summary>Gets whether the subtitle was made for the source video file itself.</summary>
+    public bool IsExactMatch => Descriptor is { IsExactMatch: true };
+
     /// <summary>Gets the accessible name for selecting this result.</summary>
-    public string SelectionAutomationName =>
-        string.IsNullOrWhiteSpace(SourceVideoPath)
-            ? UiText.Format("PanelSelectSubtitleName", Title, Language)
-            : UiText.Format("PanelSelectSourceSubtitleName", Title, Language, SourceVideoPath);
+    public string SelectionAutomationName
+    {
+        get
+        {
+            var name = string.IsNullOrWhiteSpace(SourceVideoPath)
+                ? UiText.Format("PanelSelectSubtitleName", Title, Language)
+                : UiText.Format("PanelSelectSourceSubtitleName", Title, Language, SourceVideoPath);
+            return IsExactMatch ? $"{name}. {UiText.Get("PanelExactMatch")}" : name;
+        }
+    }
 
     /// <summary>Gets the visible source-video association for this result.</summary>
     public string SourceLabel =>

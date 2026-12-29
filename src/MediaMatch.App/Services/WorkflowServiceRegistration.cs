@@ -25,6 +25,11 @@ internal static class WorkflowServiceRegistration
         services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
         services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
         services.AddSingleton<IRenamePreviewService, RenamePreviewService>();
+        services.AddSingleton<IMatchSuggestionService>(sp => new MatchSuggestionService(
+            sp.GetServices<ILlmProvider>(),
+            sp.GetRequiredService<ISettingsRepository>(),
+            (ISuggestedTitleSearchPipeline)sp.GetRequiredService<IMatchingPipeline>(),
+            sp.GetService<ILogger<MatchSuggestionService>>()));
         services.AddSingleton<IFileSystem, PhysicalFileSystem>();
         services.AddSingleton<IFileOrganizationService, FileOrganizationService>();
         services.AddSingleton<IBatchOperationService, BatchOperationService>();
@@ -37,6 +42,11 @@ internal static class WorkflowServiceRegistration
             new RenameAuditLog(sp.GetRequiredService<MediaMatchPaths>().SettingsDirectory));
         services.AddSingleton<MetadataProviderChain>();
         services.AddSingleton<MusicDetector>();
+        services.AddSingleton<IMediaServerRefresher>(sp => new MediaServerRefresher(
+            sp.GetRequiredService<ISettingsRepository>(),
+            (IInvocationSettingsContext)sp.GetRequiredService<IMetadataRequestContext>(),
+            sp.GetServices<IPostProcessAction>(),
+            sp.GetRequiredService<ILogger<PostProcessPipeline>>()));
         services.AddSingleton<ISubtitleDownloadService, SubtitleDownloadService>();
         services.AddSingleton<IMediaInfoService, MediaInfoService>();
         services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();
@@ -62,11 +72,34 @@ internal static class WorkflowServiceRegistration
             navigationService: sp.GetService<INavigationService>(),
             checksumService: sp.GetRequiredService<IChecksumService>(),
             mediaInfoService: sp.GetRequiredService<IMediaInfoService>(),
-            auditLog: sp.GetRequiredService<IRenameAuditLog>()
+            auditLog: sp.GetRequiredService<IRenameAuditLog>(),
+            mediaServerRefresher: sp.GetRequiredService<IMediaServerRefresher>(),
+            failureDiagnostics: sp.GetService<IProviderFailureDiagnostics>(),
+            postProcessPipeline: sp.GetRequiredService<PostProcessPipeline>(),
+            matchSuggestionService: sp.GetRequiredService<IMatchSuggestionService>()
 #if !MEDIAMATH_TESTS
             , dialogService: sp.GetRequiredService<IDialogService>()
 #endif
             ));
+        services.AddSingleton<IWatchedFileProcessor>(sp => new WatchedFileProcessor(
+            (IOptionsRenamePreviewService)sp.GetRequiredService<IRenamePreviewService>(),
+            sp.GetRequiredService<IRenameRequestPlanner>(),
+            sp.GetRequiredService<IBatchOperationService>(),
+            sp.GetRequiredService<PostProcessPipeline>(),
+            sp.GetRequiredService<IMediaServerRefresher>(),
+            sp.GetRequiredService<IRenameAuditLog>(),
+            sp.GetRequiredService<ILogger<WatchedFileProcessor>>(),
+            sp.GetService<IProviderFailureDiagnostics>()));
+        services.AddSingleton<FolderWatchService>(sp => new FolderWatchService(
+            sp.GetRequiredService<ISettingsRepository>(),
+            sp.GetRequiredService<IUndoService>(),
+            sp.GetRequiredService<IWatchedFileProcessor>(),
+            sp.GetRequiredService<MediaMatchPaths>(),
+            sp.GetRequiredService<ILogger<FolderWatchService>>()));
+        services.AddSingleton<WatchedFilesViewModel>(sp => new WatchedFilesViewModel(
+            sp.GetRequiredService<FolderWatchService>(),
+            sp.GetRequiredService<HomeViewModel>(),
+            sp.GetService<INavigationService>()));
         services.AddTransient<SettingsViewModel>();
         if (services.Any(descriptor =>
                 descriptor.ServiceType == typeof(ILocalImdbIndexService)))

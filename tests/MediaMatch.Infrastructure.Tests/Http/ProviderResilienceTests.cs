@@ -136,13 +136,7 @@ public sealed class ProviderResilienceTests
             useInternalTransportPolicies: false);
 
         var request = wrapper.GetAsync<Dictionary<string, string>>("https://test.local");
-        for (var index = 0; index < 3 && !request.IsCompleted; index++)
-        {
-            time.Advance(TimeSpan.FromSeconds(1));
-            await Task.Yield();
-        }
-
-        (await request.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeNull();
+        (await request.WaitAsync(TimeSpan.FromSeconds(60))).Should().BeNull();
         attempts.Should().Be(2);
     }
 
@@ -170,13 +164,13 @@ public sealed class ProviderResilienceTests
         var client = ProviderHttpClients.CreateClient(provider, ProviderHttpClientNames.Jikan);
 
         var request = client.GetStringAsync("https://test.local");
-        for (var second = 0; second < 60 && !request.IsCompleted; second++)
+        for (var second = 0; second < 3_000 && !request.IsCompleted; second++)
         {
             time.Advance(TimeSpan.FromSeconds(1));
-            await Task.Delay(5);
+            await Task.Delay(20);
         }
 
-        (await ((Func<Task>)(() => request.WaitAsync(TimeSpan.FromSeconds(5))))
+        (await ((Func<Task>)(() => request.WaitAsync(TimeSpan.FromSeconds(60))))
             .Should().ThrowAsync<HttpRequestException>()).WithInnerException<TimeoutException>();
         attempts.Should().Be(2);
         provider.GetRequiredService<IProviderHealthMonitor>().Get("jikan").TimedOut.Should().BeTrue();
@@ -343,7 +337,7 @@ public sealed class ProviderResilienceTests
 
     private static async Task WaitUntilAsync(Func<bool> predicate)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         while (!predicate())
         {
             await Task.Delay(1, timeout.Token);

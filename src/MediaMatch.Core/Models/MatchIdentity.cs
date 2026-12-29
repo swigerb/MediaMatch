@@ -24,7 +24,8 @@ public sealed record MatchIdentity(
     [property: JsonIgnore] int? PremiereYear = null,
     [property: JsonIgnore] string? Status = null,
     ExternalIds? ExternalIds = null,
-    string? ProviderKey = null)
+    string? ProviderKey = null,
+    [property: JsonIgnore] SimpleDate? AirDate = null)
 {
     /// <summary>Creates identity evidence from the exact provider match used by preview.</summary>
     public static MatchIdentity From(MatchResult result)
@@ -71,8 +72,12 @@ public sealed record MatchIdentity(
                 result.SeriesInfo?.StartDate?.Year,
                 result.SeriesInfo?.Status,
                 result.SeriesInfo?.ExternalIds,
-                result.ProviderKey);
+                result.ProviderKey,
+                result.Episode.AirDate);
         }
+
+        if (result.Music is not null)
+            return From(result.Music, result.ProviderSource, result.ProviderKey, result.Confidence);
 
         return new MatchIdentity(
             result.MediaType,
@@ -84,6 +89,24 @@ public sealed record MatchIdentity(
             result.ProviderSource,
             null);
     }
+
+    /// <summary>Creates identity evidence for a song, which is known by its artist and title.</summary>
+    public static MatchIdentity From(
+        MusicTrack track,
+        string providerSource,
+        string? providerKey,
+        float confidence) =>
+        new(
+            MediaType.Music,
+            string.IsNullOrWhiteSpace(track.Artist) ? track.Title : $"{track.Artist} - {track.Title}",
+            track.Year,
+            null,
+            null,
+            null,
+            providerSource,
+            track.MusicBrainzId,
+            Confidence: confidence,
+            ProviderKey: providerKey);
 
     /// <summary>Gets the concise human-readable identity shown for review.</summary>
     public string DisplayText

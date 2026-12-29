@@ -109,7 +109,7 @@ internal sealed class RenameSettings
     public string? Action { get; set; }
 
     /// <summary>Gets or sets explicit comma-separated post-process actions.</summary>
-    [Description("Comma-separated supported actions: plex-refresh, jellyfin-refresh, thumbnail")]
+    [Description("Comma-separated supported actions: plex-refresh, jellyfin-refresh, thumbnail, nfo, poster, background")]
     public string? Apply { get; set; }
 
     /// <summary>Gets or sets the path for a reviewed preview plan to save.</summary>
@@ -436,6 +436,7 @@ internal sealed class RenameCommand
         var providerErrors = failureScope?.Failures
             .Select(failure => failure.Message)
             .ToArray() ?? [];
+        var warnings = ProviderSkipNotice.GetWarnings(failureScope);
         if (settings.SavePlan is not null)
         {
             try
@@ -459,10 +460,12 @@ internal sealed class RenameCommand
                     dryRun: true,
                     applied: false,
                     settings.SavePlan,
-                    providerErrors);
+                    providerErrors,
+                    warnings);
             else
             {
                 RenderPlan(plan, savedExecutionResults, applied: false);
+                CliConsoleOutput.WriteWarnings(warnings);
                 WriteProviderErrors(providerErrors);
             }
 
@@ -494,10 +497,11 @@ internal sealed class RenameCommand
             .ConfigureAwait(false);
 
         if (isJson)
-            WriteJson(executionResults, isDryRun, providerErrors);
+            WriteJson(executionResults, isDryRun, providerErrors, warnings);
         else
         {
             RenderTable(executionResults, isDryRun);
+            CliConsoleOutput.WriteWarnings(warnings);
             WriteProviderErrors(providerErrors);
         }
 
@@ -624,17 +628,23 @@ internal sealed class RenameCommand
         }
 
         var plans = new List<FileOrganizationPlan>();
-        foreach (var group in files.GroupBy(
-                     file => (requestPlan.Targets[file].Pattern, requestPlan.Targets[file].OutputRoot)))
-        {
-            var previewPlan = await ParsedMetadataRenamePreviewInvoker.PreviewPlanAsync(
+        var groups = files
+            .GroupBy(file => (requestPlan.Targets[file].Pattern, requestPlan.Targets[file].OutputRoot))
+            .ToArray();
+        var batchOptions = CreateMatchingOptions(settings) with { PreviewBatch = new PreviewBatch() };
+        var previewPlans = await PreviewBatch.PreviewGroupsAsync(
+            groups,
+            (group, token) => ParsedMetadataRenamePreviewInvoker.PreviewPlanAsync(
                 _previewService,
                 group.ToList(),
                 group.Key.Pattern,
                 group.Key.OutputRoot,
                 action,
-                CreateMatchingOptions(settings),
-                cancellationToken).ConfigureAwait(false);
+                batchOptions,
+                token),
+            cancellationToken).ConfigureAwait(false);
+        foreach (var (group, previewPlan) in groups.Zip(previewPlans))
+        {
             if (settings.Batch || settings.Interaction is null)
             {
                 plans.Add(previewPlan);
@@ -912,7 +922,8 @@ internal sealed class RenameCommand
         bool dryRun,
         bool applied,
         string? savedPlanPath = null,
-        IReadOnlyList<string>? errors = null) =>
+        IReadOnlyList<string>? errors = null,
+        IReadOnlyList<string>? warnings = null) =>
         WritePlanJson(
             plan.Id,
             plan.OutputRoot,
@@ -921,7 +932,8 @@ internal sealed class RenameCommand
             dryRun,
             applied,
             savedPlanPath,
-            errors);
+            errors,
+            warnings);
 
     private static void WritePlanJson(
         Guid planId,
@@ -931,7 +943,8 @@ internal sealed class RenameCommand
         bool dryRun,
         bool applied,
         string? savedPlanPath = null,
-        IReadOnlyList<string>? errors = null)
+        IReadOnlyList<string>? errors = null,
+        IReadOnlyList<string>? warnings = null)
     {
         var failed = results.Count(result => !result.OverallSuccess);
         CliJsonOutput.Write(
@@ -952,7 +965,8 @@ internal sealed class RenameCommand
                 dryRun,
                 items = results.Select(result => CreateJsonItem(result, dryRun)).ToArray()
             },
-            errors: errors);
+            errors: errors,
+            warnings: warnings);
     }
 
     private static MatchingOptions CreateMatchingOptions(
@@ -1021,7 +1035,8 @@ internal sealed class RenameCommand
     private static void WriteJson(
         IReadOnlyList<RenameExecutionResult> results,
         bool dryRun,
-        IReadOnlyList<string> errors)
+        IReadOnlyList<string> errors,
+        IReadOnlyList<string> warnings)
     {
         var items = results.Select(result => CreateJsonItem(result, dryRun)).ToArray();
         var failed = results.Count(result => !result.OverallSuccess);
@@ -1034,7 +1049,8 @@ internal sealed class RenameCommand
                     ? CliExitCodes.Success
                     : CliExitCodes.Failure,
             items,
-            errors);
+            errors,
+            warnings: warnings);
     }
 
     private static void WriteProviderErrors(IReadOnlyList<string> errors)

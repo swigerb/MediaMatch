@@ -104,14 +104,16 @@ public sealed partial class OpenSubtitlesProvider :
             return [];
         }
 
-        var url = $"{BaseUrl}/subtitles?moviehash={Uri.EscapeDataString(movieHash)}";
+        // Without "only", the API also returns other releases of the same title.
+        var url = $"{BaseUrl}/subtitles?moviehash={Uri.EscapeDataString(movieHash)}&moviehash_match=only";
         if (!string.IsNullOrWhiteSpace(language) &&
             !string.Equals(language, "all", StringComparison.OrdinalIgnoreCase))
         {
             url += $"&languages={Uri.EscapeDataString(language)}";
         }
 
-        return await SearchInternalAsync(url, apiKey, ct).ConfigureAwait(false);
+        var results = await SearchInternalAsync(url, apiKey, ct).ConfigureAwait(false);
+        return results.Where(subtitle => subtitle.IsExactMatch).ToArray();
     }
 
     /// <inheritdoc />
@@ -160,6 +162,7 @@ public sealed partial class OpenSubtitlesProvider :
 
             var stream = await _http.GetStreamAsync(
                 response.Link,
+                HttpResponseLimits.Subtitle,
                 ct,
                 throwOnRateLimit: true).ConfigureAwait(false);
             if (stream is not null)
@@ -179,7 +182,7 @@ public sealed partial class OpenSubtitlesProvider :
         }
         catch (HttpRequestException ex)
         {
-            RecordRequestFailure(ex.StatusCode);
+            RecordHttpFailure(ex);
             throw;
         }
         catch (JsonException ex)
@@ -227,9 +230,9 @@ public sealed partial class OpenSubtitlesProvider :
                     Format: SubtitleFormat.SubRip,
                     ProviderName: "OpenSubtitles",
                     DownloadUrl: file?.FileId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    Hash: attrs.MovieHashMatch is true ? "hash-match" : null,
                     Downloads: attrs.DownloadCount,
-                    FileName: ToSrtFileName(file?.FileName)));
+                    FileName: ToSrtFileName(file?.FileName),
+                    IsExactMatch: attrs.MovieHashMatch is true));
             }
 
             _logger.LogDebug(
@@ -240,7 +243,7 @@ public sealed partial class OpenSubtitlesProvider :
         }
         catch (HttpRequestException ex)
         {
-            RecordRequestFailure(ex.StatusCode);
+            RecordHttpFailure(ex);
             _logger.LogWarning(
                 "OpenSubtitles search failed for {Url}: {Error}",
                 SensitiveDataRedactor.RedactUrl(url),
@@ -265,6 +268,14 @@ public sealed partial class OpenSubtitlesProvider :
                 SensitiveDataRedactor.RedactUrl(url));
             return [];
         }
+    }
+
+    private void RecordHttpFailure(HttpRequestException exception)
+    {
+        if (HttpResponseLimits.IsExceeded(exception))
+            _failureDiagnostics?.Record(new ProviderFailure(Name, ProviderFailureKind.ReplyTooLarge));
+        else
+            RecordRequestFailure(exception.StatusCode);
     }
 
     private void RecordRequestFailure(HttpStatusCode? statusCode)

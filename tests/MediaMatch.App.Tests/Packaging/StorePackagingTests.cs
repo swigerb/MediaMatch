@@ -190,7 +190,7 @@ public sealed class StorePackagingTests : IDisposable
                     manifest.Descendants().Single(e => (string?)e.Attribute("Type") == "Directory")
                         .Elements().Single().SetAttributeValue("Clsid", Guid.Empty);
                 else
-                    manifest.Descendants().Single(e => e.Name.LocalName == "Class")
+                    manifest.Descendants().Single(e => e.Name.LocalName == "Class" && e.Attribute("Path") is not null)
                         .SetAttributeValue("Path", "MediaMatch.App.dll");
                 stream.SetLength(0);
                 manifest.Save(stream);
@@ -359,7 +359,7 @@ public sealed class StorePackagingTests : IDisposable
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("pwsh did not start.");
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         try
         {
             await process.WaitForExitAsync(timeout.Token);

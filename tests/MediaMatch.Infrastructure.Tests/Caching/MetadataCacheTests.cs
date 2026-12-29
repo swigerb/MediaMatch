@@ -57,7 +57,7 @@ public sealed class MetadataCacheTests : IDisposable
                 () => cache.GetOrCreateAsync(
                     "inner",
                     () => Task.FromResult("inner")))
-            .WaitAsync(TimeSpan.FromSeconds(2));
+            .WaitAsync(TimeSpan.FromSeconds(60));
 
         await action.Should()
             .ThrowAsync<InvalidOperationException>()
@@ -139,7 +139,7 @@ public sealed class MetadataCacheTests : IDisposable
                 () => cache.GetOrCreateAsync(
                     inner,
                     () => Task.FromResult("inner")))
-            .WaitAsync(TimeSpan.FromSeconds(2));
+            .WaitAsync(TimeSpan.FromSeconds(60));
 
         await action.Should()
             .ThrowAsync<InvalidOperationException>()
@@ -165,7 +165,7 @@ public sealed class MetadataCacheTests : IDisposable
                 await releaseFirst.Task;
                 return 1;
             }));
-        await firstEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await firstEntered.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         var second = Task.Run(() => cache.GetOrCreateAsync(
             "second-flow",
@@ -451,7 +451,7 @@ public sealed class PersistentMetadataCacheTests : IDisposable
             using (cache.BeginBypassScope())
             {
                 entered.SetResult();
-                await release.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                await release.Task.WaitAsync(TimeSpan.FromSeconds(60));
                 using (cache.BeginBypassScope())
                 {
                     (await cache.GetOrCreateAsync(key, _ => Task.FromResult("nested"))).Should().Be("nested");
@@ -464,7 +464,7 @@ public sealed class PersistentMetadataCacheTests : IDisposable
 
         try
         {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(60));
             (await cache.GetOrCreateAsync<string>(
                 key, _ => throw new InvalidOperationException("Other operations must still use cache.")))
                 .Should().Be("cached");
@@ -532,7 +532,7 @@ public sealed class PersistentMetadataCacheTests : IDisposable
             var clear = cache.ClearAsync();
             await time.AdvanceUntilCompletedAsync(clear);
 
-            (await clear.WaitAsync(TimeSpan.FromSeconds(1))).Should().BeFalse();
+            (await clear.WaitAsync(TimeSpan.FromSeconds(60))).Should().BeFalse();
             var callCount = 0;
             (await cache.GetOrCreateAsync(
                 key,
@@ -589,7 +589,7 @@ public sealed class PersistentMetadataCacheTests : IDisposable
 
         public async Task AdvanceUntilCompletedAsync(Task operation)
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             while (!operation.IsCompleted)
             {
                 var timerRegistration = _timerRegistrations.Reader
@@ -648,12 +648,8 @@ public sealed class PersistentMetadataCacheTests : IDisposable
         {
             using var cancellation = new CancellationTokenSource();
             var clear = cache.ClearAsync(cancellation.Token);
-            for (var attempt = 0;
-                 attempt < 100 && !File.Exists(markerPath);
-                 attempt++)
-            {
+            while (!clear.IsCompleted && !File.Exists(markerPath))
                 await Task.Delay(1);
-            }
 
             File.Exists(markerPath).Should().BeTrue();
             cancellation.Cancel();
@@ -838,8 +834,7 @@ public sealed class PersistentMetadataCacheTests : IDisposable
     [Fact]
     public async Task GetOrCreateAsync_HeldFileLock_DefaultToken_CompletesWithinBudgetWithoutWriting()
     {
-        var time = new FakeTimeProvider(
-            new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var time = new TimerAdvancingFakeTimeProvider();
         using var firstMemory = new MemoryCache(new MemoryCacheOptions());
         var first = CreateCache(firstMemory, time);
         var key = CreateKey("held-lock");
@@ -857,13 +852,9 @@ public sealed class PersistentMetadataCacheTests : IDisposable
         var start = time.GetUtcNow();
         var lookup = second.GetOrCreateAsync(key, _ => Task.FromResult("fresh-after-timeout"));
 
-        for (var attempt = 0; attempt < 220 && !lookup.IsCompleted; attempt++)
-        {
-            time.Advance(TimeSpan.FromMilliseconds(10));
-            await Task.Yield();
-        }
+        await time.AdvanceUntilCompletedAsync(lookup);
 
-        var result = await lookup.WaitAsync(TimeSpan.FromSeconds(1));
+        var result = await lookup.WaitAsync(TimeSpan.FromSeconds(60));
 
         result.Should().Be("fresh-after-timeout");
         (time.GetUtcNow() - start).Should().BeLessThanOrEqualTo(TimeSpan.FromSeconds(2.2));

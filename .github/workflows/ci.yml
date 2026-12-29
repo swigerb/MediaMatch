@@ -18,7 +18,7 @@ jobs:
     name: PowerShell UX gates
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Run CI Pester tests
         shell: pwsh
@@ -73,12 +73,12 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Setup .NET 11
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '11.0.101'
 
@@ -152,6 +152,27 @@ jobs:
             -MarkdownSummaryPath (Join-Path $env:RUNNER_TEMP 'dependency-validation-matrix.md') `
             -FullPublishMatrix:$${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
+      - name: Exercise the installed File Explorer menu
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem "$env:RUNNER_TEMP\dependency-validation-matrix\package\release" -File -Filter '*-Setup.exe'
+          .\scripts\validation\Test-ExplorerMenu.ps1 -SetupPath $setup.FullName -DisposableProfileAcknowledged
+
+      - name: Update an older version from inside the app
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $oldApp = Join-Path $env:RUNNER_TEMP 'older-app'
+          $kit = Join-Path $env:RUNNER_TEMP 'update-test'
+          dotnet build src/MediaMatch.App -c Release -r win-x64 -p:Platform=x64 -p:MediaMatchVelopack=true `
+            -p:Version=1.0.0 -o $oldApp
+          .\scripts\validation\New-InAppUpdateTest.ps1 `
+            -ReleaseDirectory "$env:RUNNER_TEMP\dependency-validation-matrix\package\release" `
+            -OldAssembly (Join-Path $oldApp 'MediaMatch.App.dll') `
+            -VpkPath (Join-Path $HOME '.dotnet\tools\vpk.exe') `
+            -Destination $kit
+          & (Join-Path $kit 'Test-InAppUpdate.ps1')
+
       - name: Add dependency validation summary
         if: always()
         shell: pwsh
@@ -162,7 +183,7 @@ jobs:
           }
 
       - name: Upload machine-readable dependency matrix
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: dependency-validation-matrix

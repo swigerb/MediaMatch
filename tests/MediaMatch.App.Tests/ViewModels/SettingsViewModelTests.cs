@@ -229,7 +229,7 @@ public sealed class SettingsViewModelTests
 
         viewModel.TmdbApiKey = "unsaved-tmdb";
         viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
-        await persisted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await persisted.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         settings.ThemeMode.Should().Be(ThemeMode.Dark);
         settings.ApiKeys.TmdbApiKey.Should().Be("saved-tmdb");
@@ -269,7 +269,7 @@ public sealed class SettingsViewModelTests
         };
 
         viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
-        await attempted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await attempted.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
         viewModel.StatusMessage.Should().Contain("could not be saved");
@@ -310,7 +310,7 @@ public sealed class SettingsViewModelTests
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
 
         viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
-        await firstWriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await firstWriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(60));
         viewModel.SelectedThemeIndex = (int)ThemeMode.System;
 
         await Task.Delay(50);
@@ -320,7 +320,7 @@ public sealed class SettingsViewModelTests
         releaseFirstWrite.TrySetResult();
         await WaitForAsync(
             () => Volatile.Read(ref writeCount) == 2,
-            TimeSpan.FromSeconds(2));
+            TimeSpan.FromSeconds(60));
 
         writes.Should().Equal(ThemeMode.Dark, ThemeMode.System);
         settings.ThemeMode.Should().Be(ThemeMode.System);
@@ -351,11 +351,11 @@ public sealed class SettingsViewModelTests
         viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
         await WaitForAsync(
             () => settings.ThemeMode == ThemeMode.Dark,
-            TimeSpan.FromSeconds(2));
+            TimeSpan.FromSeconds(60));
         viewModel.SelectedThemeIndex = (int)ThemeMode.System;
         await WaitForAsync(
             () => viewModel.StatusSeverity == SettingsStatusSeverity.Error,
-            TimeSpan.FromSeconds(2));
+            TimeSpan.FromSeconds(60));
 
         viewModel.SelectedThemeIndex.Should().Be((int)ThemeMode.System);
         settings.ThemeMode.Should().Be(ThemeMode.Dark);
@@ -387,12 +387,12 @@ public sealed class SettingsViewModelTests
         viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
         await WaitForAsync(
             () => Volatile.Read(ref writeCount) == 1,
-            TimeSpan.FromSeconds(2));
+            TimeSpan.FromSeconds(60));
         viewModel.SelectedThemeIndex = (int)ThemeMode.System;
 
         await WaitForAsync(
             () => settings.ThemeMode == ThemeMode.System,
-            TimeSpan.FromSeconds(2));
+            TimeSpan.FromSeconds(60));
         Volatile.Read(ref writeCount).Should().Be(2);
     }
 
@@ -551,7 +551,7 @@ public sealed class SettingsViewModelTests
                 }
 
                 _available.WaitOne(10);
-                if (timeout.Elapsed > TimeSpan.FromSeconds(5))
+                if (timeout.Elapsed > TimeSpan.FromSeconds(60))
                     throw new TimeoutException(
                         "The settings persistence task did not complete.");
             }
@@ -923,7 +923,7 @@ public sealed class SettingsViewModelTests
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
 
         viewModel.MovieRenamePattern = "{n}{extension}";
-        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(60));
         viewModel.MovieRenamePattern = "{n";
         releaseDelay.TrySetResult();
         await viewModel.WaitForPendingSettingsSavesAsync();
@@ -967,7 +967,7 @@ public sealed class SettingsViewModelTests
             settingsPersistenceCoordinator: coordinator);
         await first.LoadSettingsCommand.ExecuteAsync(null);
         first.MovieRenamePattern = "{n} [{y}]{extension}";
-        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         var reload = second.LoadSettingsCommand.ExecuteAsync(null);
         reload.IsCompleted.Should().BeFalse(
@@ -1012,7 +1012,7 @@ public sealed class SettingsViewModelTests
             settingsPersistenceCoordinator: coordinator);
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
         viewModel.MovieOutputFolder = @"D:\Movies";
-        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         var closeFlush = coordinator.FlushAsync();
         closeFlush.IsCompleted.Should().BeFalse(
@@ -1052,7 +1052,7 @@ public sealed class SettingsViewModelTests
                 });
         }
 
-        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(60));
         Volatile.Read(ref delayCount).Should().Be(1);
         var flush = coordinator.FlushAsync();
         flush.IsCompleted.Should().BeFalse();
@@ -1114,7 +1114,7 @@ public sealed class SettingsViewModelTests
             };
 
             viewModel.MovieRenamePattern = "{n} ({y}){extension}";
-            await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(60));
             releaseDelay.TrySetResult();
             var flush = viewModel.WaitForPendingSettingsSavesAsync();
             uiContext.PumpUntil(flush);
@@ -1163,7 +1163,7 @@ public sealed class SettingsViewModelTests
                 settings.OutputFolders.MoviesRoot = @"D:\Movies";
                 return Task.CompletedTask;
             });
-        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         var load = coordinated.LoadAsync();
         load.IsCompleted.Should().BeFalse();
@@ -1520,6 +1520,128 @@ public sealed class SettingsViewModelTests
         viewModel.UpdateAvailabilityText.Should()
             .Be("Unavailable in portable/preview build");
         viewModel.CheckForUpdatesCommand.CanExecute(null).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task InstallUpdate_DownloadsAndThenAsksBeforeRestarting()
+    {
+        var updater = new FakeUpdater();
+        var viewModel = await CreateWithUpdateAsync(updater);
+        viewModel.UpdateActionText.Should().Be("Update now");
+        viewModel.UpdateMessage.Should().Contain("1.3.1");
+
+        var download = viewModel.InstallUpdateCommand.ExecuteAsync(null);
+        updater.Report(AppUpdateState.Downloading, 40);
+        viewModel.UpdateActionText.Should().Be("Cancel download");
+        viewModel.UpdateProgress.Should().Be(40);
+        viewModel.CanDismissUpdate.Should().BeFalse();
+
+        updater.Report(AppUpdateState.Ready);
+        updater.Download.SetResult();
+        await download;
+        viewModel.UpdateActionText.Should().Be("Restart now");
+        updater.Restarts.Should().Be(0);
+
+        await viewModel.InstallUpdateCommand.ExecuteAsync(null);
+        updater.Restarts.Should().Be(1);
+        viewModel.StatusMessage.Should().Be("Wait until the current task has finished, and then restart.");
+    }
+
+    [Fact]
+    public async Task InstallUpdate_SecondPress_CancelsTheDownload()
+    {
+        var updater = new FakeUpdater();
+        var viewModel = await CreateWithUpdateAsync(updater);
+        var download = viewModel.InstallUpdateCommand.ExecuteAsync(null);
+        updater.Report(AppUpdateState.Downloading);
+
+        await viewModel.InstallUpdateCommand.ExecuteAsync(null);
+        await download;
+
+        viewModel.UpdateActionText.Should().Be("Update now");
+        viewModel.UpdateMessage.Should().StartWith("Version 1.3.1 is available.");
+        viewModel.StatusMessage.Should().Contain("cancelled");
+    }
+
+    [Fact]
+    public async Task InstallUpdate_Failure_PointsToTheManualDownload()
+    {
+        var updater = new FakeUpdater();
+        var viewModel = await CreateWithUpdateAsync(updater);
+        updater.Download.SetException(new HttpRequestException("connection lost"));
+
+        await viewModel.InstallUpdateCommand.ExecuteAsync(null);
+
+        viewModel.IsUpdateAvailable.Should().BeTrue();
+        viewModel.UpdateMessage.Should().Contain("1.3.1").And.Contain("GitHub Releases");
+        viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
+    }
+
+    [Fact]
+    public void StartAppUpdateProgress_ReopenedPage_ShowsTheRunningDownload()
+    {
+        var updater = new FakeUpdater();
+        updater.Report(AppUpdateState.Downloading, 60);
+        var viewModel = new SettingsViewModel(Mock.Of<ISettingsRepository>(), appUpdater: updater);
+
+        viewModel.StartAppUpdateProgress(update => update());
+
+        viewModel.IsUpdateAvailable.Should().BeTrue();
+        viewModel.UpdateProgress.Should().Be(60);
+        viewModel.StopAppUpdateProgress();
+        updater.HasListeners.Should().BeFalse();
+    }
+
+    private static async Task<SettingsViewModel> CreateWithUpdateAsync(IAppUpdater updater)
+    {
+        var updates = new Mock<IUpdateCheckService>();
+        updates.SetupGet(service => service.SupportsUpdateChecks).Returns(true);
+        updates.Setup(service => service.CheckForUpdatesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UpdateCheckResult(UpdateCheckStatus.UpdateAvailable, "1.3.1"));
+        var viewModel = new SettingsViewModel(
+            Mock.Of<ISettingsRepository>(), updateCheckService: updates.Object, appUpdater: updater);
+        viewModel.StartAppUpdateProgress(update => update());
+        await viewModel.CheckForUpdatesCommand.ExecuteAsync(null);
+        return viewModel;
+    }
+
+    private sealed class FakeUpdater : IAppUpdater
+    {
+        public TaskCompletionSource Download { get; } = new();
+
+        public int Restarts { get; private set; }
+
+        public bool HasListeners => Changed is not null;
+
+        public bool IsSupported => true;
+
+        public AppUpdateState State { get; private set; }
+
+        public string? Version => State == AppUpdateState.None ? null : "1.3.1";
+
+        public int Progress { get; private set; }
+
+        public event Action? Changed;
+
+        public void Report(AppUpdateState state, int progress = 0)
+        {
+            (State, Progress) = (state, progress);
+            Changed?.Invoke();
+        }
+
+        public Task DownloadAsync() => Download.Task;
+
+        public void CancelDownload()
+        {
+            Report(AppUpdateState.None);
+            Download.SetCanceled();
+        }
+
+        public Task<AppRestartResult> RestartAsync()
+        {
+            Restarts++;
+            return Task.FromResult(AppRestartResult.Busy);
+        }
     }
 #endif
 

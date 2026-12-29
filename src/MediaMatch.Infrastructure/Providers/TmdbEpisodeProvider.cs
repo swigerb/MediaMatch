@@ -131,6 +131,7 @@ public sealed partial class TmdbEpisodeProvider :
         var effectiveTtl = MetadataCachePolicy.GetSeriesTtl(
             series.Status,
             TimeSpan.FromMinutes(config.CacheTtlMinutes));
+        var isPartial = false;
         try
         {
             var cachedEpisodes = await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(cacheKey, async token =>
@@ -162,7 +163,12 @@ public sealed partial class TmdbEpisodeProvider :
                     TmdbEpisodeJsonContext.Default.TmdbSeasonDetail,
                     token).ConfigureAwait(false);
 
-                if (seasonDetail?.Episodes is null) continue;
+                if (seasonDetail?.Episodes is null)
+                {
+                    // A rate-limited season has no answer. Don't keep a list with a hole in it.
+                    isPartial = true;
+                    continue;
+                }
 
                 foreach (var ep in seasonDetail.Episodes.OrderBy(e => e.EpisodeNumber))
                 {
@@ -192,7 +198,7 @@ public sealed partial class TmdbEpisodeProvider :
                 MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Episode>>(),
                 ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
                 ct: ct,
-                isCacheable: static results => results.Count > 0,
+                isCacheable: results => results.Count > 0 && !isPartial,
                 ttlSelector: _ => effectiveTtl).ConfigureAwait(false);
             return cachedEpisodes
                 .Select(episode => episode with { SeriesName = series.Name })
@@ -289,6 +295,29 @@ public sealed partial class TmdbEpisodeProvider :
         }
     }
 
+    /// <summary>Gets the plot, air date and rating of one episode.</summary>
+    /// <param name="seriesId">The TMDb identifier of the series.</param>
+    /// <param name="season">The season number.</param>
+    /// <param name="episode">The episode number.</param>
+    /// <param name="ct">A cancellation token.</param>
+    /// <returns>The details, or <c>null</c> without an API key or when TMDb returns nothing.</returns>
+    internal async Task<TmdbEpisodeDetail?> GetEpisodeDetailAsync(
+        int seriesId,
+        int season,
+        int episode,
+        CancellationToken ct = default)
+    {
+        var config = GetConfiguration();
+        if (string.IsNullOrWhiteSpace(config.TmdbApiKey))
+            return null;
+
+        var url = $"{config.TmdbBaseUrl}/tv/{seriesId}/season/{season}/episode/{episode}" +
+            $"?api_key={config.TmdbApiKey}&language={GetLanguage(config)}";
+        return await _http
+            .GetAsync(url, TmdbEpisodeJsonContext.Default.TmdbEpisodeDetail, ct)
+            .ConfigureAwait(false);
+    }
+
     private ApiConfiguration GetConfiguration() => _liveConfiguration?.Current.Api ?? _config;
 
     private string GetLanguage(ApiConfiguration config) =>
@@ -364,6 +393,17 @@ public sealed partial class TmdbEpisodeProvider :
         public List<TmdbEpisode>? Episodes { get; set; }
     }
 
+    internal sealed class TmdbEpisodeDetail
+    {
+        public string? Name { get; set; }
+        public string? Overview { get; set; }
+        [JsonPropertyName("air_date")]
+        public string? AirDate { get; set; }
+        [JsonPropertyName("vote_average")]
+        public double? VoteAverage { get; set; }
+        public int? Runtime { get; set; }
+    }
+
     private sealed class TmdbEpisode
     {
         [JsonPropertyName("episode_number")]
@@ -385,6 +425,7 @@ public sealed partial class TmdbEpisodeProvider :
     [JsonSerializable(typeof(TmdbTvSearchResponse))]
     [JsonSerializable(typeof(TmdbTvDetail))]
     [JsonSerializable(typeof(TmdbSeasonDetail))]
+    [JsonSerializable(typeof(TmdbEpisodeDetail))]
     private partial class TmdbEpisodeJsonContext : JsonSerializerContext;
 
     #endregion

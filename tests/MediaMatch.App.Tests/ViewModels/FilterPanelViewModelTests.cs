@@ -376,7 +376,7 @@ public sealed class FilterPanelViewModelTests
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
-        for (var attempt = 0; attempt < 100; attempt++)
+        for (var attempt = 0; attempt < 6_000; attempt++)
         {
             if (condition())
                 return;

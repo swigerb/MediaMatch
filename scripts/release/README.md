@@ -9,8 +9,8 @@ Run the default Windows 11 x64 Velopack packaging route from PowerShell at the r
 The script restores through `https://packagefeedproxy.microsoft.io/nuget/v3/index.json`, publishes
 an unpackaged self-contained WinUI payload and selects the Velopack channel from the shared
 `<Version>` property in `Directory.Build.props`. Versions with a prerelease label use
-`win-x64-preview`; label-less stable versions use `win-x64`. The `1.2.0` identity
-therefore uses `artifacts\1.2.0\publish\win-x64`, `artifacts\1.2.0\velopack`, and stable
+`win-x64-preview`; label-less stable versions use `win-x64`. The `1.3.0` identity
+therefore uses `artifacts\1.3.0\publish\win-x64`, `artifacts\1.3.0\velopack`, and stable
 `win-x64` artifact names when a package is built.
 
 Pass `-RuntimeIdentifier win-arm64` to produce the separate native ARM64 channel
@@ -53,9 +53,18 @@ remain included in the installed payload.
 The script expects `dotnet.exe` under `$env:ProgramFiles\dotnet` and `vpk.exe` under
 `$env:USERPROFILE\.dotnet\tools`. Both paths can be overridden with `-DotNetPath` and `-VpkPath`.
 The `vpk` major/minor/build version must exactly match the pinned `Velopack` package reference;
-the script stops before restore or publish when the tool and library differ.
+the script stops before restore or publish when the tool and library differ. The File Explorer
+menu DLL also needs the Visual Studio C++ tools for the target architecture.
 
-The Velopack route disables trimming and ReadyToRun for WinUI/CsWinRT runtime compatibility. It does
+Release builds leave out the .NET debugging files (`createdump`, `mscordaccore`, `mscordbi`, and
+`Microsoft.DiaSymReader.Native`), and framework text for languages the app does not offer. Packaging
+fails if they return, or if the text for an offered language is missing. When you add a language to
+`Strings`, also add it to `MediaMatch.App.csproj` and to `Assert-NoLeftoverFrameworkFiles` in
+`pack-windows.ps1`.
+
+The app is published with ReadyToRun (precompiled code) for a faster start, except for
+`Microsoft.Windows.SDK.NET.dll`, which would add about 9 MB. Trimming stays off for WinUI/CsWinRT
+runtime compatibility. The Velopack route does
 not remove or modify the MSIX manifest; the existing MSIX route remains the default. The installer
 is unsigned and may trigger a Windows SmartScreen warning. Do not install certificates or bypass
 that warning.
@@ -107,19 +116,43 @@ closed on API errors, duplicate tags, an existing draft or a published release. 
 separately. Existing drafts are never deleted or replaced, and release upload never uses clobber
 mode.
 
-Binaries remain local to that single job. No `upload-artifact` or `download-artifact` transfer is
-used: the original Velopack filenames are uploaded to a newly created draft (prerelease or stable,
-as selected), downloaded back with the same job token, and compared by filename, size, SHA-256 and
-payload manifest. The workflow verifies the release identity, target SHA, exact tag,
-draft/prerelease flags and exact
-asset set before and after transfer. Because GitHub's release listing is eventually consistent,
-post-mutation checks poll for at most 120 seconds only while the draft is absent or the uploaded
-asset set is still a strict subset. Other observed changes fail immediately. The upload and
-download commands use the same bound and retry only an explicit `release not found` response.
-Its installer remains `NotSigned`; the inner application ProductVersion must include the exact
-source SHA.
+For a stable draft, the workflow first runs `cli-packages.yml` for the same commit. The Windows job
+starts only when every CLI check has passed, so a missing macOS runner delays the draft instead of
+leaving it incomplete; re-run the failed jobs. The four CLI archives, `install.sh` and `SHA256SUMS`
+are checked and placed beside the Windows files. Prerelease drafts contain only the Windows files,
+because the WinGet and Homebrew metadata accepts stable versions only.
 
-The workflow deliberately has no signing, Store, WinGet or publication step. The original-name
+From 1.3.0, a stable release also has a small update (`*-delta.nupkg`) from the newest published
+stable release for each architecture. `Get-PreviousWindowsPackages.ps1` downloads the previous full
+packages and requires their build records. `Complete-SmallUpdate.ps1` applies each small update with
+Velopack's own updater and requires exactly the files of the new package. Previews, and the first
+release that can update itself, have no small update.
+
+- Keep every published stable release and its files. The app needs each small update in between, and
+  otherwise downloads the full package.
+- Publish versions in order. The workflow refuses a version that isn't newer than the published one.
+- `release-verification*.json` is part of the update: the app compares a version built from small
+  updates with its `payloadFiles`.
+
+`scripts\validation\Test-InAppUpdate.ps1` updates an installed and a portable copy through the buttons
+in **Settings**, as a temporary Windows user. `New-InAppUpdateTest.ps1` makes the files it needs, and
+`ci.yml` runs both on x64.
+
+Before the draft is created, `actions/attest` signs one build record that covers every release file.
+After the download, `Assert-BuildAttestation.ps1` requires each file to have a record from this
+workflow and the exact source SHA.
+
+Windows binaries remain local to that single job: the original Velopack filenames are uploaded to a
+newly created draft (prerelease or stable, as selected), downloaded back with the same job token,
+and compared by filename, size, SHA-256 and payload manifest. The workflow verifies the release
+identity, target SHA, exact tag, draft/prerelease flags and exact asset set before and after
+transfer. Because GitHub's release listing is eventually consistent, post-mutation checks poll for
+at most 120 seconds only while the draft is absent or the uploaded asset set is still a strict
+subset. Other observed changes fail immediately. The upload and download commands use the same bound
+and retry only an explicit `release not found` response. Its installer remains `NotSigned`; the
+inner application ProductVersion must include the exact source SHA.
+
+The workflow deliberately has no code signing, Store, WinGet or publication step. The original-name
 Velopack installer is verified as `NotSigned`; Windows Smart App Control or SmartScreen can block an
 unsigned installer. The workflow also does not launch the GUI on the hosted runner because that
 runner is not native Windows 11 designer sign-off.
@@ -132,12 +165,13 @@ label-less stable version must be prepared separately and dispatched with `prere
 version with a prerelease label.
 
 1. Prepare the stable version and its `docs\releases\windows-<Version>.md` notes in the held
-   release lane. Explain the unsigned SmartScreen warning and manual upgrades. The GitHub
-   build can check for a release on request but does not install it.
+   release lane. Set the effective date on `site/privacy.html` (search for `RELEASE DATE`) before `dev`
+   goes to `main`, because that merge publishes the page. Explain the unsigned SmartScreen warning. Builds from 1.3.0
+   update themselves on request; older ones need the installer.
 2. Dispatch the Windows candidate workflow for the exact source SHA with `create_draft=true` and
    `prerelease=false`. The workflow creates a private draft containing both the unchanged
    `win-x64` channel and the separate `win-arm64` channel (Setup installer, portable ZIP,
-   full package, update feeds and checksums for each); it never publishes it.
+   full package, small update, update feeds and checksums for each); it never publishes it.
 3. Confirm the local and downloaded-candidate verification results, the exact tag and source SHA,
    the expected draft/non-prerelease flags, and the release asset set.
 4. Obtain independent code review and the required native maintainer checks, including the
@@ -145,16 +179,27 @@ version with a prerelease label.
    D-Q5 (stable `win-x64` channel), and D-Q7 (unsigned installer) decisions.
 5. Before publishing, verify that the draft target still matches the approved integrated source.
    The maintainer publishes the verified draft by hand only after all required gates pass, for
-   example `gh release edit v1.2.0 --draft=false --latest`. NAS and WinGet packaging remain
-   separate explicit dispatches after that publication.
+   example `gh release edit v1.3.0 --draft=false --latest`. Wait for a green workflow run first: a
+   published release can't receive missing files. To include the Store or NAS packages, dispatch
+   `store-package.yml` or `nas-build.yml` with `release_tag` from the same `main` commit while the
+   release is still a draft. `winget-publish.yml` remains a separate explicit dispatch after
+   publication.
 
 After independent review, any native Windows 11 sign-off, and maintainer approval, publish the draft
 from the GitHub Releases page or with an explicit maintainer command. Publishing does not trigger
-NAS or WinGet automation. The maintainer must explicitly dispatch `nas-build.yml` or
-`winget-publish.yml` with a label-less stable release tag after deciding their artifacts are ready.
+Homebrew or WinGet automation. The maintainer must explicitly dispatch `winget-publish.yml` with the
+label-less stable release tag. It verifies the published files, updates the Homebrew tap and prepares
+the WinGet manifests; it never changes the release.
 The release workflow never performs that transition or dispatch. Roll back an unwanted candidate
 before publication by deleting that specific draft release manually. The workflow does not perform
 deletion or mutate an existing release.
+
+### Immutable releases
+
+No workflow changes a release after publication, so **Settings > General > Releases > Enable release
+immutability** can stay on. It protects only releases published after it is turned on. GitHub then
+locks the tag and every file, so a mistake needs a new version: a deleted immutable release never
+frees its tag name. Release notes can still be edited.
 
 ## Store upload package
 
@@ -177,12 +222,14 @@ gh variable set MEDIAMATCH_STORE_DISPLAY_NAME           --body '<Package/Propert
 gh variable set MEDIAMATCH_STORE_PUBLISHER_DISPLAY_NAME --body '<Package/Properties/PublisherDisplayName>'
 gh variable set MEDIAMATCH_STORE_PACKAGE_FAMILY_NAME    --body '<Package family name>'
 gh variable set MEDIAMATCH_STORE_ID                     --body '<12-character Store ID>'
-gh workflow run store-package.yml --repo swigerb/MediaMatch --ref main -f store_version=1.2.0.0
+gh workflow run store-package.yml --repo swigerb/MediaMatch --ref main -f store_version=1.3.0.0
 ```
 
 `pack-store-bundle.ps1` recomputes the package family name from the supplied name and publisher and
 refuses a mismatch, so a mistyped value cannot produce a package. The optional `release_tag` input
-attaches the assets to that existing GitHub release (the only job with `contents: write`). The
+attaches the assets to that GitHub release (the only job with `contents: write`). The release must
+still be a draft that targets the dispatched commit. A separate job signs a build record for every
+Store file. The
 workflow never calls Partner Center: uploading the `.msixupload` and importing the listing remain
 manual owner steps, described in [Store submission](../../docs/distribution/store-submission.md).
 

@@ -7,19 +7,22 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace MediaMatch.Infrastructure.Actions;
 
 /// <summary>
-/// Post-process action that triggers a Jellyfin library refresh via HTTP.
+/// Post-process action that triggers a Jellyfin library refresh via HTTP, once per rename run.
 /// </summary>
-public sealed class JellyfinRefreshAction : IPostProcessAction
+public sealed class JellyfinRefreshAction : IBatchPostProcessAction
 {
     private readonly HttpClient _http;
     private readonly JellyfinSettings _settings;
+    private readonly ILiveProviderConfiguration? _liveConfiguration;
     private readonly ILogger<JellyfinRefreshAction> _logger;
 
     /// <inheritdoc />
     public string Name => "jellyfin-refresh";
 
     /// <inheritdoc />
-    public bool IsAvailable => !string.IsNullOrWhiteSpace(_settings.Url) && !string.IsNullOrWhiteSpace(_settings.ApiKey);
+    public bool IsAvailable => IsConfigured(Settings);
+
+    private JellyfinSettings Settings => _liveConfiguration?.Current.Jellyfin ?? _settings;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="JellyfinRefreshAction"/> class.
@@ -27,36 +30,41 @@ public sealed class JellyfinRefreshAction : IPostProcessAction
     /// <param name="http">The HTTP client for sending refresh requests.</param>
     /// <param name="settings">Jellyfin connection settings.</param>
     /// <param name="logger">Optional logger for diagnostics.</param>
-    public JellyfinRefreshAction(HttpClient http, JellyfinSettings settings, ILogger<JellyfinRefreshAction>? logger = null)
+    /// <param name="liveConfiguration">Supplies the current settings instead of <paramref name="settings"/>.</param>
+    public JellyfinRefreshAction(
+        HttpClient http,
+        JellyfinSettings settings,
+        ILogger<JellyfinRefreshAction>? logger = null,
+        ILiveProviderConfiguration? liveConfiguration = null)
     {
+        _liveConfiguration = liveConfiguration;
         _http = http;
         _settings = settings;
         _logger = logger ?? NullLogger<JellyfinRefreshAction>.Instance;
     }
 
     /// <inheritdoc />
-    public async Task ExecuteAsync(FileOrganizationResult result, CancellationToken ct = default)
+    public Task ExecuteAsync(FileOrganizationResult result, CancellationToken ct = default) =>
+        ExecuteBatchAsync([result], ct);
+
+    /// <inheritdoc />
+    public async Task ExecuteBatchAsync(
+        IReadOnlyList<FileOrganizationResult> results,
+        CancellationToken ct = default)
     {
-        if (!IsAvailable)
+        var settings = Settings;
+        if (!IsConfigured(settings))
         {
             _logger.LogWarning("Jellyfin refresh skipped — URL or API key not configured");
             return;
         }
 
-        var baseUrl = _settings.Url.TrimEnd('/');
-        var url = $"{baseUrl}/Library/Refresh";
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, url);
-        request.Headers.Add("X-Emby-Authorization", $"MediaBrowser Token=\"{_settings.ApiKey}\"");
-
-        try
-        {
-            using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
-            _logger.LogInformation("Jellyfin library refresh: {Status}", response.StatusCode);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Jellyfin library refresh failed");
-        }
+        using var request = MediaServerRequest.CreateJellyfin(
+            HttpMethod.Post, settings.Url, "/Library/Refresh", settings.ApiKey);
+        var status = await MediaServerRequest.SendAsync(_http, request, "Jellyfin", ct).ConfigureAwait(false);
+        _logger.LogInformation("Jellyfin library refresh accepted: {Status}", status);
     }
+
+    private static bool IsConfigured(JellyfinSettings settings) =>
+        !string.IsNullOrWhiteSpace(settings.Url) && !string.IsNullOrWhiteSpace(settings.ApiKey);
 }

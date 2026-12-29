@@ -34,7 +34,7 @@ and approves the submission.
 | Channel | Role and availability | Signing | Updates |
 | --- | --- | --- | --- |
 | Microsoft Store MSIX (`MightyB`) | Official; 1.0.0.0 published | Microsoft signs the package after certification | Managed by the Microsoft Store |
-| GitHub Releases Velopack (`MediaMatch.Desktop`) | Direct-download alternative for x64 and native ARM64 | Unsigned | Manual: download and run the new `Setup.exe` |
+| GitHub Releases Velopack (`MediaMatch.Desktop`) | Direct-download alternative for x64 and native ARM64 | Unsigned | On request in **Settings** from 1.3.0; earlier versions need the new `Setup.exe` |
 
 Neither channel updates the other. Store guidance must never tell users to run
 `Setup.exe` to update, and an unsigned GitHub build must never be described as
@@ -101,7 +101,10 @@ For MSIX builds on an x64 Windows host, install the Visual Studio **Desktop deve
 with C++** tools and Windows 11 SDK. Include the x64 compiler and **MSVC ARM64 build
 tools** for the two-architecture bundle. The native File Explorer command uses the
 static C++ runtime and is built for each package architecture. The unpackaged
-Velopack build does not build or register it.
+Velopack build needs the same tools: it compiles that source as
+`MediaMatch.ExplorerMenu.dll`, a separate COM class that the app registers for the
+current user under **Show more options**. File Explorer leaves out per-user commands when it
+runs elevated, for example when User Account Control is off for an administrator.
 
 The Store property group in `src\MediaMatch.App\MediaMatch.App.csproj`:
 

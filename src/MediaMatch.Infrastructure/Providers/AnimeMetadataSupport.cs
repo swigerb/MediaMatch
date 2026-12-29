@@ -25,7 +25,9 @@ internal static partial class AnimeMetadataSupport
         if (string.IsNullOrWhiteSpace(value))
             return null;
 
-        var decoded = WebUtility.HtmlDecode(Tag().Replace(value, " "));
+        // Only tags that start a new line leave a space: "<i>Title</i>, a show" has none before the comma.
+        var decoded = WebUtility.HtmlDecode(Tag().Replace(
+            value, match => match.Groups[1].Success ? " " : string.Empty));
         return string.Join(
             ' ',
             decoded.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
@@ -102,7 +104,7 @@ internal static partial class AnimeMetadataSupport
         };
     }
 
-    [GeneratedRegex("<[^>]+>", RegexOptions.Compiled)]
+    [GeneratedRegex(@"</?(?:(p|br|div|li)\b|[a-z])[^<>]*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Tag();
 
     [GeneratedRegex(

@@ -265,7 +265,7 @@ public sealed class UxAuditHookTests
         }
         var program = File.ReadAllText(Path.Combine(RepoRoot, "src", "MediaMatch.App", "Program.cs"));
         program.IndexOf("if (!UxCaptureProfile.Confirm())", StringComparison.Ordinal)
-            .Should().BeInRange(0, program.IndexOf("VelopackApp.Build().Run()", StringComparison.Ordinal) - 1);
+            .Should().BeInRange(0, program.IndexOf("VelopackApp.Build()", StringComparison.Ordinal) - 1);
     }
 
     [Fact]
@@ -1424,7 +1424,7 @@ public sealed class UxAuditHookTests
         public JsonDocument ReadState(string sessionId) =>
             JsonDocument.Parse(File.ReadAllText(SessionFile(sessionId, "state.json")));
 
-        public JsonDocument WaitForResult(string sessionId, int timeoutMilliseconds = 15000)
+        public JsonDocument WaitForResult(string sessionId, int timeoutMilliseconds = 60000)
         {
             const int sharingViolation = unchecked((int)0x80070020);
             var path = SessionFile(sessionId, "result.json");

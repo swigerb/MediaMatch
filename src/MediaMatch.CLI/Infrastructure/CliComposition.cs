@@ -1,5 +1,6 @@
 using MediaMatch.Application.Expressions;
 using MediaMatch.Application.Metadata;
+using MediaMatch.Application.MissingEpisodes;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.Commands;
@@ -12,6 +13,7 @@ using MediaMatch.Infrastructure.Sqlite;
 using MediaMatch.Infrastructure.Unix.FileSystem;
 using MediaMatch.Infrastructure.Unix.Persistence;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 using Serilog;
@@ -101,7 +103,6 @@ internal static class CliComposition
                 .AddHttpClientInstrumentation());
 
         services.AddMediaMatchInfrastructure(
-            llmConfig: settings.LlmSettings,
             appSettings: settings,
             persistentCacheDirectory: paths.CacheDirectory);
         if (!OperatingSystem.IsWindows())
@@ -113,6 +114,9 @@ internal static class CliComposition
         services.AddSingleton<IMediaProviderRegistry, MediaProviderRegistry>();
         services.AddSingleton<IProviderCatalog>(sp => sp.GetRequiredService<IMediaProviderRegistry>());
         services.AddSingleton<TieredMetadataResolver>();
+        services.TryAddSingleton<MediaPathFilter>();
+        services.TryAddSingleton<MediaFileDiscovery>();
+        services.AddSingleton<IMissingEpisodesService, MissingEpisodesService>();
         services.AddMediaMatchSqliteCache(
             paths.CacheDirectory);
         services.AddMediaMatchLocalImdbIndex(paths.SettingsDirectory);
@@ -144,7 +148,11 @@ internal static class CliComposition
             new RenameHistoryService(sp.GetRequiredService<IUndoService>()));
         services.AddSingleton<IRenameAuditLog>(new RenameAuditLog(paths.SettingsDirectory));
         services.AddSingleton<IReleaseFeed>(_ => new MediaMatch.Infrastructure.Http.GitHubReleaseFeed(
-            new HttpClient { Timeout = TimeSpan.FromSeconds(15) }));
+            new HttpClient
+            {
+                Timeout = TimeSpan.FromSeconds(15),
+                MaxResponseContentBufferSize = MediaMatch.Infrastructure.Http.HttpResponseLimits.Metadata
+            }));
         services.AddSingleton<IFileOrganizationService>(sp => new FileOrganizationService(
             sp.GetRequiredService<IRenamePreviewService>(),
             sp.GetRequiredService<IFileSystem>(),

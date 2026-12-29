@@ -44,13 +44,28 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
+  # A published release may be immutable, so the CLI files must be ready before the draft exists.
+  # Their WinGet and Homebrew metadata accepts stable versions only.
+  cli:
+    name: CLI files
+    if: github.ref == 'refs/heads/main' && inputs.create_draft && !inputs.prerelease
+    uses: ./.github/workflows/cli-packages.yml
+    with:
+      commit: ${{ github.sha }}
+
   release:
     name: Build and verify Windows candidate
-    if: github.ref == 'refs/heads/main'
+    needs: cli
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (needs.cli.result == 'success' ||
+      (needs.cli.result == 'skipped' && (inputs.prerelease || !inputs.create_draft)))
     runs-on: windows-latest
     permissions:
       contents: write
       actions: read
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout exact dispatched main source
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -221,6 +236,17 @@ jobs:
             throw "Installed vpk $installed does not equal $env:VPK_VERSION."
           }
 
+      - name: Download the packages that small updates start from
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          .\scripts\release\Get-PreviousWindowsPackages.ps1 `
+            -Repository $env:GITHUB_REPOSITORY `
+            -Version $env:RELEASE_VERSION `
+            -Destination (Join-Path $env:RUNNER_TEMP 'windows-release\previous')
+
       - name: Pack unsigned Windows release candidates
         shell: pwsh
         env:
@@ -233,6 +259,7 @@ jobs:
           $x64Root = Join-Path $env:RUNNER_TEMP 'windows-release\x64'
           $arm64Root = Join-Path $env:RUNNER_TEMP 'windows-release\arm64'
           $releaseDirectory = Join-Path $env:RUNNER_TEMP 'windows-release\release'
+          $previous = Join-Path $env:RUNNER_TEMP 'windows-release\previous\*'
           .\scripts\release\pack-windows.ps1 `
             -DotNetPath (Get-Command dotnet).Source `
             -VpkPath (Join-Path $HOME '.dotnet\tools\vpk.exe') `
@@ -240,7 +267,8 @@ jobs:
             -Version $env:RELEASE_VERSION `
             -SourceSha $env:RELEASE_SOURCE_SHA `
             -RuntimeIdentifier 'win-x64' `
-            -ArtifactRoot $x64Root
+            -ArtifactRoot $x64Root `
+            -PreviousPackage (Get-Item $previous -Include '*-win-x64-full.nupkg')
           .\scripts\release\pack-windows.ps1 `
             -DotNetPath (Get-Command dotnet).Source `
             -VpkPath (Join-Path $HOME '.dotnet\tools\vpk.exe') `
@@ -248,7 +276,8 @@ jobs:
             -Version $env:RELEASE_VERSION `
             -SourceSha $env:RELEASE_SOURCE_SHA `
             -RuntimeIdentifier 'win-arm64' `
-            -ArtifactRoot $arm64Root
+            -ArtifactRoot $arm64Root `
+            -PreviousPackage (Get-Item $previous -Include '*-win-arm64-full.nupkg')
 
           New-Item -ItemType Directory -Force -Path $releaseDirectory | Out-Null
           foreach ($architectureRoot in @($x64Root, $arm64Root)) {
@@ -305,6 +334,30 @@ jobs:
               -SourceSha $env:RELEASE_SOURCE_SHA `
               -Version $env:RELEASE_VERSION
           }
+
+      - name: Download the verified CLI files
+        if: ${{ inputs.create_draft && !inputs.prerelease }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: cli-distribution
+          path: ${{ runner.temp }}\windows-release\cli
+
+      - name: Stage the CLI files beside the Windows files
+        if: ${{ inputs.create_draft && !inputs.prerelease }}
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          .\scripts\release\Add-CliReleaseAssets.ps1 `
+            -Source (Join-Path $env:RUNNER_TEMP 'windows-release\cli\assets') `
+            -Destination (Join-Path $env:RUNNER_TEMP 'windows-release\release') `
+            -Version $env:RELEASE_VERSION
+
+      - name: Sign a build record for every release file
+        if: ${{ inputs.create_draft }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}\windows-release\release\*
 
       - name: Create private draft release
         id: create-release
@@ -481,3 +534,9 @@ jobs:
               -SourceSha $env:RELEASE_SOURCE_SHA `
               -Version $env:RELEASE_VERSION
           }
+
+          .\scripts\release\Assert-BuildAttestation.ps1 `
+            -Directory $downloaded `
+            -Repository $env:GITHUB_REPOSITORY `
+            -SourceSha $env:RELEASE_SOURCE_SHA `
+            -SignerWorkflow '.github/workflows/release-windows.yml'

@@ -49,7 +49,8 @@ on one line. `MEDIAMATCH_OUTPUT=json` sets the default; a flag wins.
 ```
 
 `status` is success, error, partial, or cancelled. Partial results are not success.
-Read `errors` and per-file `warnings` in `items`; redact private paths in reports.
+A top-level `warnings` array appears only when an online service that isn't responding was
+skipped; it doesn't change the exit code. Read `errors` and per-file `warnings` in `items`; redact private paths in reports.
 
 ## Exit codes
 
@@ -180,6 +181,10 @@ mediamatch subtitle download --path <video> --lang en --file-id 123 --to <folder
 mediamatch subtitle download --path <video> --lang en --file-id 123 --to <folder> --yes
 ```
 
+The search looks for subtitles made for the exact video file first, then by its
+name. Prefer results with `exactMatch: true`, which are listed first: their
+timing should fit. Searching uses none of the daily downloads.
+
 Preview is offline and checks the request, not availability. After confirmation,
 the CLI searches again, requires one matching ID and language, and saves to the
 existing folder without overwriting. Each download uses one of the OpenSubtitles
@@ -229,12 +234,29 @@ These commands are read-only:
 mediamatch lookup movie "<title>" [--year <yyyy>] [--provider <id>] [--hits <n>]
 mediamatch lookup series "<title>" [--provider <id>] [--hits <n>]
 mediamatch lookup episodes <series-id> --provider <id> [--season <n>]
+mediamatch missing <folder> [--provider tmdb|tvdb|tvmaze] [--series-id <id>] [--order airdate|dvd|absolute] [--specials] [--to <new-file>] [--export-format json|csv]
 mediamatch template test "<template>" [--sample movie|episode|music|<file-name>]
 mediamatch preset list
 mediamatch preset show "<name>"
 ```
 
 `template test` needs no network. An invalid template exits 2.
+
+`missing` compares the videos in a library folder, including subfolders, with each show's
+episode list:
+
+- Episodes that haven't aired are left out. Specials are left out unless you pass `--specials`.
+- A file that holds several episodes counts for each of them. Files named by date or by absolute
+  number are recognized.
+- `--order` states the order that the file names follow. Only TheTVDB has DVD order.
+- Each show has a `status`: `complete`, `hasGaps`, `notIdentified`, `noEpisodeList`,
+  `numberingMismatch` or `serviceUnavailable`. Only `hasGaps` lists missing episodes. A `note`
+  explains anything to check, such as `unmatchedFiles` that fit no episode.
+- If the service doesn't answer, the show is `serviceUnavailable`, never missing, and the command
+  exits 1 with status `partial` or `error`.
+- If the wrong show is found, add the year or an ID such as `{tvdb-81189}` to its folder name, or
+  check that folder alone with `--provider` and `--series-id`.
+- `--to` saves the list as JSON or CSV. It never overwrites a file.
 
 ### Completion
 

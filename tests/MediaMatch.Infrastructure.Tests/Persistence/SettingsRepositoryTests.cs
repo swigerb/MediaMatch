@@ -77,6 +77,31 @@ public sealed class SettingsRepositoryTests
         mock.Verify(e => e.Decrypt("ENC:secret"), Times.Once);
     }
 
+    [Theory]
+    [InlineData(0, "gpt-6-luna", "gemma4:e2b")]
+    [InlineData(1, "gpt-4o", "llama3")]
+    public async Task LoadAsync_OldAiModelDefaults_AreReplacedOnlyWhileNoServiceIsChosen(
+        int provider, string openAiModel, string ollamaModel)
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(dir, "settings.json"),
+                $$$"""{"llmSettings":{"provider":{{{provider}}},"openAiModel":"gpt-4o","ollamaModel":"llama3","maxTokens":500}}""");
+            using var repo = new SettingsRepository(new PassthroughEncryption(), dir);
+
+            var settings = await repo.LoadAsync();
+
+            settings.LlmSettings.OpenAiModel.Should().Be(openAiModel);
+            settings.LlmSettings.OllamaModel.Should().Be(ollamaModel);
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
     [Fact]
     public async Task LoadAsync_MigratesPresetShortcutsAndSeedsMissingStarters()
     {
@@ -772,7 +797,7 @@ public sealed class SettingsRepositoryTests
                 FileMode.OpenOrCreate,
                 FileAccess.ReadWrite,
                 FileShare.None);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 
             var act = () => repo.UpdateAsync(_ => { }, timeout.Token);
 

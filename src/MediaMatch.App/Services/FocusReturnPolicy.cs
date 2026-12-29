@@ -108,7 +108,7 @@ internal sealed class FocusReturnPolicy
     public static bool IsReviewFallback(PairedReviewItemViewModel? affectedRow, string? automationId) =>
         affectedRow is { CanResolveConflict: true }
             ? automationId is "EditConflictFileNameButton" or "ResolveConflictButton"
-            : automationId is "ChooseMatchButton" or "MatchByProviderIdButton" or "PairedInclusionCheckBox";
+            : automationId is "ChooseMatchButton" or "MatchByProviderIdButton" or "SuggestMatchButton" or "PairedInclusionCheckBox";
 
     public static bool IsUsableFocusedElement(
         bool hasElement,

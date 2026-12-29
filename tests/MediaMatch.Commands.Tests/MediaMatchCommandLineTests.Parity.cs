@@ -164,6 +164,7 @@ public sealed partial class MediaMatchCommandLineTests
     [InlineData("lookup movie Dune --year 2021", typeof(LookupRequest), "lookup movie")]
     [InlineData("lookup series \"Breaking Bad\"", typeof(LookupRequest), "lookup series")]
     [InlineData("lookup episodes 169 --provider tvmaze --season 1", typeof(LookupRequest), "lookup episodes")]
+    [InlineData("missing . --provider tvdb --order dvd --specials --to gaps.csv", typeof(MissingEpisodesCommandRequest), "missing")]
     [InlineData("info", typeof(InfoRequest), "info")]
     [InlineData("context clear", typeof(ContextUnsetRequest), "context clear")]
     [InlineData("upgrade --check", typeof(UpgradeRequest), "upgrade")]

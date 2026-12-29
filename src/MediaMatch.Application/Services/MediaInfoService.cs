@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using System.Collections.Concurrent;
 using System.Text.Json;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
@@ -11,17 +11,33 @@ namespace MediaMatch.Application.Services;
 /// Extracts complete raw media properties from files by running ffprobe.
 /// Parses ALL properties from every stream into dictionaries, enabling
 /// expression bindings like {video[0].DisplayAspectRatioString}.
+/// Details are remembered until the file or the chosen ffprobe changes. Safe for concurrent use.
 /// </summary>
 public sealed class MediaInfoService : IMediaInfoService
 {
+    // Long enough for a sleeping disk or a slow network share.
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(30);
+
+    private const int MaximumRememberedFiles = 2000;
+
+    private readonly ConcurrentDictionary<string, RememberedDetails> _remembered = new(StringComparer.Ordinal);
+    private readonly IHelperToolLocator _tools;
+    private readonly IHelperToolRunner _runner;
     private readonly ILogger<MediaInfoService> _logger;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MediaInfoService"/> class.
     /// </summary>
+    /// <param name="tools">Finds ffprobe.</param>
+    /// <param name="runner">Starts ffprobe.</param>
     /// <param name="logger">Optional logger instance.</param>
-    public MediaInfoService(ILogger<MediaInfoService>? logger = null)
+    public MediaInfoService(
+        IHelperToolLocator tools,
+        IHelperToolRunner runner,
+        ILogger<MediaInfoService>? logger = null)
     {
+        _tools = tools;
+        _runner = runner;
         _logger = logger ?? NullLogger<MediaInfoService>.Instance;
     }
 
@@ -34,78 +50,94 @@ public sealed class MediaInfoService : IMediaInfoService
             return null;
         }
 
-        var json = await RunFfprobeAsync(filePath, ct).ConfigureAwait(false);
-        if (json is null)
+        if (_tools.Find(HelperTool.Ffprobe) is not { } ffprobe)
+        {
+            _logger.LogDebug("ffprobe not found");
             return null;
+        }
 
-        return ParseFfprobeJson(filePath, json);
+        // Read before the probe, so a file that changes meanwhile is probed again next time.
+        var fullPath = Path.GetFullPath(filePath);
+        var version = ReadVersion(fullPath, ffprobe);
+        if (version is not null &&
+            _remembered.TryGetValue(fullPath, out var remembered) &&
+            remembered.Version == version)
+        {
+            return remembered.Details;
+        }
+
+        var json = await RunFfprobeAsync(ffprobe, fullPath, ct).ConfigureAwait(false);
+        var details = json is null ? null : ParseFfprobeJson(filePath, json);
+
+        // A failure can be temporary, such as a sleeping disk, so only real details are kept.
+        if (version is not null && details is not null)
+            Remember(fullPath, new RememberedDetails(version, details));
+        return details;
     }
 
     /// <inheritdoc/>
-    public async Task<bool> IsAvailableAsync(CancellationToken ct = default)
+    public Task<bool> IsAvailableAsync(CancellationToken ct = default) =>
+        HelperToolCheck.WorksAsync(_runner, HelperTool.Ffprobe, _tools.Find(HelperTool.Ffprobe), ct);
+
+    private void Remember(string fullPath, RememberedDetails details)
+    {
+        // Dropping one arbitrary file keeps most of a larger library remembered between previews.
+        if (_remembered.Count >= MaximumRememberedFiles && !_remembered.ContainsKey(fullPath))
+        {
+            foreach (var entry in _remembered)
+            {
+                _remembered.TryRemove(entry);
+                break;
+            }
+        }
+
+        _remembered[fullPath] = details;
+    }
+
+    private static FileVersion? ReadVersion(string fullPath, string ffprobe)
     {
         try
         {
-            var psi = new ProcessStartInfo
-            {
-                FileName = "ffprobe",
-                Arguments = "-version",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
+            var file = new FileInfo(fullPath);
 
-            using var process = Process.Start(psi);
-            if (process is null) return false;
-
-            await process.WaitForExitAsync(ct).ConfigureAwait(false);
-            return process.ExitCode == 0;
+            // A link has its own size and time, which stay the same when the video behind it changes.
+            if (file.LinkTarget is not null)
+                file = (FileInfo)file.ResolveLinkTarget(returnFinalTarget: true)!;
+            return new FileVersion(file.Length, file.LastWriteTimeUtc, ffprobe);
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return false;
+            return null;
         }
     }
 
-    private async Task<string?> RunFfprobeAsync(string filePath, CancellationToken ct)
+    private sealed record FileVersion(long Length, DateTime LastWriteTimeUtc, string Ffprobe);
+
+    private sealed record RememberedDetails(FileVersion Version, MediaInfoResult Details);
+
+    private async Task<string?> RunFfprobeAsync(string ffprobe, string fullPath, CancellationToken ct)
     {
-        var psi = new ProcessStartInfo
-        {
-            FileName = "ffprobe",
-            Arguments = $"-v quiet -print_format json -show_streams -show_format \"{filePath}\"",
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
+        var result = await _runner.RunAsync(
+            new HelperToolRequest(
+                ffprobe,
+                [
+                    "-v", "quiet",
+                    "-print_format", "json",
+                    "-show_streams",
+                    "-show_format",
+                    "-i", fullPath
+                ],
+                ProbeTimeout),
+            ct).ConfigureAwait(false);
+        if (result.Succeeded && !string.IsNullOrWhiteSpace(result.Output))
+            return result.Output;
 
-        try
-        {
-            using var process = new Process { StartInfo = psi };
-            process.Start();
-
-            var output = await process.StandardOutput.ReadToEndAsync(ct).ConfigureAwait(false);
-            await process.WaitForExitAsync(ct).ConfigureAwait(false);
-
-            if (process.ExitCode != 0 || string.IsNullOrWhiteSpace(output))
-            {
-                _logger.LogDebug("ffprobe returned exit code {Code} for {File}", process.ExitCode, filePath);
-                return null;
-            }
-
-            return output;
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-            _logger.LogDebug("ffprobe not found on PATH");
-            return null;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "ffprobe execution failed for {File}", filePath);
-            return null;
-        }
+        _logger.LogDebug(
+            "ffprobe gave no details for {File}: {Outcome}, exit code {Code}",
+            fullPath,
+            result.Outcome,
+            result.ExitCode);
+        return null;
     }
 
     private MediaInfoResult? ParseFfprobeJson(string filePath, string json)

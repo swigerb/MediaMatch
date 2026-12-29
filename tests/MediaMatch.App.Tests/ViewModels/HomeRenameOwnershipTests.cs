@@ -20,6 +20,7 @@ public sealed class HomeRenameOwnershipTests : IDisposable
     private readonly string _b;
     private readonly Mock<IBatchOperationService> _batch = new();
     private readonly Mock<IUndoService> _undo = new();
+    private readonly Mock<IMediaServerRefresher> _servers = new();
     private readonly Mock<IMatchSelectionPreviewService> _exact;
     private readonly List<FileOrganizationPlan> _executions = [];
     private readonly List<string[]> _previews = [];
@@ -98,14 +99,58 @@ public sealed class HomeRenameOwnershipTests : IDisposable
                     }).ToList()
                 };
             });
-        _home = new HomeViewModel(_batch.Object, _undo.Object, null, null, settings.Object, preview.Object)
+        _home = new HomeViewModel(_batch.Object, _undo.Object, null, null, settings.Object, preview.Object,
+            mediaServerRefresher: _servers.Object)
         {
             SelectedFolder = folder,
             SelectedRenameActionIndex = 1
         };
+        _servers.Setup(servers => servers.RefreshAsync(
+                It.IsAny<IReadOnlyList<FileOrganizationResult>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
         _home.AddFiles([_a]);
         _home.SetOriginalFilesSelected(true);
         _handoff = new RenamePanelHandoff(_home, () => _navigations++);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Apply_LibraryRefresh_ReportsItsResultWithoutFailingTheRename(bool succeeds)
+    {
+        var answer = new TaskCompletionSource<IReadOnlyList<PostProcessActionOutcome>>();
+        _servers.Setup(servers => servers.RefreshAsync(
+                It.IsAny<IReadOnlyList<FileOrganizationResult>>(), It.IsAny<CancellationToken>()))
+            .Returns(answer.Task);
+        var notifications = new NotificationService();
+        _home.SetNotificationService(notifications);
+        await _home.MatchCommand.ExecuteAsync(null);
+        foreach (var row in _home.PairedReviewRows)
+            row.IsReviewSelected = true;
+
+        await _home.TestPlanCommand.ExecuteAsync(null);
+        _servers.Invocations.Should().BeEmpty("a test changes no files");
+        foreach (var row in _home.PairedReviewRows)
+            row.IsReviewSelected = true;
+        await _home.RenameCommand.ExecuteAsync(null);
+
+        _home.RenameCommand.IsRunning.Should().BeFalse("a slow server must not hold up the next rename");
+        var renamed = _home.StatusMessage;
+        answer.SetResult([new(
+            MediaServerRefresher.PlexAction, succeeds, null,
+            succeeds ? null : new MediaServerFailure(MediaServerProblem.SignInRefused, 401))]);
+        await _home.LibraryRefresh;
+
+        var expected = succeeds
+            ? "Library refresh started: Plex."
+            : "The files were renamed, but a library wasn't refreshed. " +
+              "Plex refused the sign-in. Check its token or API key.";
+        notifications.PublishedMessages.Should().EndWith(expected);
+        _home.StatusMessage.Should().Be($"{renamed} {expected}");
+        _home.MatchedFiles.Should().OnlyContain(file => file.IsCompleted);
+        _servers.Invocations.Should().ContainSingle().Which.Arguments[0]
+            .Should().BeAssignableTo<IReadOnlyList<FileOrganizationResult>>()
+            .Which.Should().ContainSingle(item => item.OriginalPath == _a);
     }
 
     [Fact]
@@ -1085,7 +1130,7 @@ public sealed class HomeRenameOwnershipTests : IDisposable
             : _home.RefreshCommand.ExecuteAsync(null));
         try
         {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(60));
             var status = _home.StatusMessage;
             _home.CanEditInput.Should().BeFalse();
             _home.CanAcceptDrop.Should().Be(drop);

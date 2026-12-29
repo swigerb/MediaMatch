@@ -10,13 +10,68 @@ public sealed class LlmConfigurationTests
     {
         var config = new LlmConfiguration();
         config.Provider.Should().Be(LlmProviderType.None);
-        config.OpenAiModel.Should().Be("gpt-4o");
+        config.OpenAiModel.Should().Be("gpt-6-luna");
         config.OllamaEndpoint.Should().Be("http://localhost:11434");
-        config.OllamaModel.Should().Be("llama3");
-        config.MaxTokens.Should().Be(500);
-        config.TimeoutSeconds.Should().Be(30);
-        config.SystemPrompt.Should().NotBeEmpty();
-        config.AzureOpenAiApiVersion.Should().Be("2024-02-01");
+        config.OllamaModel.Should().Be("gemma4:e2b");
+        config.AllowedDestination.Should().BeEmpty();
+        config.GetDestination().Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("http://localhost:11434", "gemma4:e2b", "localhost:11434", false)]
+    [InlineData("http://127.0.0.1:11434/", "gemma4:e2b", "127.0.0.1:11434", false)]
+    [InlineData("http://192.168.1.20:11434", "gemma4:e2b", "192.168.1.20:11434", true)]
+    [InlineData("http://localhost:11434", "gemma4:cloud", "ollama.com", true)]
+    [InlineData("http://localhost:11434", "gpt-oss:120b-cloud", "ollama.com", true)]
+    public void GetDestination_Ollama_NamesWhoReceivesTheFileName(
+        string endpoint, string model, string host, bool leavesComputer)
+    {
+        var config = new LlmConfiguration
+        {
+            Provider = LlmProviderType.Ollama, OllamaEndpoint = endpoint, OllamaModel = model
+        };
+
+        var destination = config.GetDestination();
+
+        destination.Should().Be(new LlmDestination("Ollama", host, leavesComputer));
+        config.Allows(destination!).Should().Be(!leavesComputer);
+    }
+
+    [Theory]
+    [InlineData("", "deployment", "key")]
+    [InlineData("http://example.openai.azure.com", "deployment", "key")]
+    [InlineData("https://user:password@example.openai.azure.com", "deployment", "key")]
+    [InlineData("https://example.openai.azure.com", " ", "key")]
+    [InlineData("https://example.openai.azure.com", "deployment", "")]
+    public void GetDestination_IncompleteAzureSetup_IsOff(string endpoint, string deployment, string key) =>
+        new LlmConfiguration
+        {
+            Provider = LlmProviderType.AzureOpenAI,
+            AzureOpenAiEndpoint = endpoint,
+            AzureOpenAiDeployment = deployment,
+            AzureOpenAiApiKey = key
+        }.GetDestination().Should().BeNull();
+
+    [Fact]
+    public void Allows_AnotherServiceOrAddress_NeedsNewConsent()
+    {
+        var config = new LlmConfiguration
+        {
+            Provider = LlmProviderType.AzureOpenAI,
+            AzureOpenAiEndpoint = "https://first.openai.azure.com",
+            AzureOpenAiDeployment = "deployment",
+            AzureOpenAiApiKey = "key",
+            OpenAiApiKey = "key"
+        };
+        config.Allows(config.GetDestination()!).Should().BeFalse();
+        config.AllowedDestination = config.GetDestination()!.ConsentKey;
+        config.Allows(config.GetDestination()!).Should().BeTrue();
+
+        config.AzureOpenAiEndpoint = "https://second.openai.azure.com";
+        config.Allows(config.GetDestination()!).Should().BeFalse();
+
+        config.Provider = LlmProviderType.OpenAI;
+        config.Allows(config.GetDestination()!).Should().BeFalse();
     }
 
     [Fact]

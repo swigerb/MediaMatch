@@ -16,7 +16,7 @@ public sealed class ProviderFailureDiagnostics : IProviderFailureDiagnostics
     public IProviderFailureScope BeginScope(bool captureUnavailable)
     {
         var previous = _current.Value;
-        var current = new FailureContext(captureUnavailable);
+        var current = new FailureContext(captureUnavailable, previous);
         _current.Value = current;
         return new Scope(this, previous, current);
     }
@@ -61,8 +61,17 @@ public sealed class ProviderFailureDiagnostics : IProviderFailureDiagnostics
         }
     }
 
-    private sealed class FailureContext(bool captureUnavailable)
+    public void RecordReplyTooLarge(string providerName)
     {
+        if (_current.Value?.CaptureUnavailable == true)
+            Record(new ProviderFailure(providerName, ProviderFailureKind.ReplyTooLarge));
+    }
+
+    public void RecordSkipped(string providerName) => _current.Value?.AddSkipped(providerName);
+
+    private sealed class FailureContext(bool captureUnavailable, FailureContext? parent)
+    {
+        private readonly SortedSet<string> _skipped = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<ProviderFailure> _failures = [];
         private readonly Lock _gate = new();
 
@@ -75,6 +84,20 @@ public sealed class ProviderFailureDiagnostics : IProviderFailureDiagnostics
                 if (!_failures.Contains(failure))
                     _failures.Add(failure);
             }
+        }
+
+        // An operation reports the services that its nested operations skipped.
+        public void AddSkipped(string providerName)
+        {
+            lock (_gate)
+                _skipped.Add(providerName);
+            parent?.AddSkipped(providerName);
+        }
+
+        public IReadOnlyList<string> SnapshotSkipped()
+        {
+            lock (_gate)
+                return _skipped.ToArray();
         }
 
         public IReadOnlyList<ProviderFailure> Snapshot()
@@ -90,6 +113,8 @@ public sealed class ProviderFailureDiagnostics : IProviderFailureDiagnostics
         FailureContext current) : IProviderFailureScope
     {
         public IReadOnlyList<ProviderFailure> Failures => current.Snapshot();
+
+        public IReadOnlyList<string> SkippedProviders => current.SnapshotSkipped();
 
         public void Dispose()
         {

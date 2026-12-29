@@ -66,7 +66,8 @@ public sealed class LiveProviderConfiguration : ILiveProviderConfiguration
             TvdbApiKey = settings.ApiKeys.TvdbApiKey,
             TvdbPin = settings.ApiKeys.TvdbPin,
             OpenSubtitlesApiKey = settings.ApiKeys.OpenSubtitlesApiKey,
-            AcoustIdApiKey = settings.ApiKeys.AcoustIdApiKey
+            AcoustIdApiKey = settings.ApiKeys.AcoustIdApiKey,
+            AcoustIdUserKey = settings.ApiKeys.AcoustIdUserKey
         };
         var localImdbIndex = new LocalImdbIndexSettings
         {
@@ -75,6 +76,18 @@ public sealed class LiveProviderConfiguration : ILiveProviderConfiguration
             IncludeAdult = settings.Metadata.LocalImdbIndex.IncludeAdult
         };
 
-        return new ProviderConfiguration(api, keys, localImdbIndex);
+        var plex = new PlexSettings
+        {
+            Url = settings.Plex.Url,
+            Token = settings.Plex.Token,
+            LibrarySectionIds = [.. settings.Plex.LibrarySectionIds]
+        };
+        var jellyfin = new JellyfinSettings
+        {
+            Url = settings.Jellyfin.Url,
+            ApiKey = settings.Jellyfin.ApiKey
+        };
+
+        return new ProviderConfiguration(api, keys, localImdbIndex, plex, jellyfin);
     }
 }

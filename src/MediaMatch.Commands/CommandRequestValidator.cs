@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using MediaMatch.Application.MissingEpisodes;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
 
@@ -41,15 +42,6 @@ public static class CommandRequestValidator
                     dataSources,
                     errors,
                     deferProviderDefaults);
-                if (!match.DetectOnly &&
-                    ProviderSelectionConverter.TryParseMediaType(
-                        match.MediaType,
-                        out var matchMediaType) &&
-                    matchMediaType == MediaMatch.Core.Enums.MediaType.Music)
-                {
-                    errors.Add(
-                        "Music metadata lookup is not supported by match; use --local-only, --legacy, --detect-only, or scan.");
-                }
                 if (match.DetectOnly && match.ProviderSelection is not null)
                     errors.Add(
                         "--local-only, --legacy, and --detect-only cannot be combined with provider selection.");
@@ -64,6 +56,26 @@ public static class CommandRequestValidator
                     errors,
                     deferProviderDefaults,
                     settings);
+                break;
+            case MissingEpisodesCommandRequest missing:
+                ValidatePaths(missing.Paths, workingDirectory, errors);
+                if (!MissingEpisodesCommandHandler.TryParseOrder(missing.Order, out _))
+                    errors.Add($"--order must be one of: {string.Join(", ", MissingEpisodesCommandHandler.OrderNames)}.");
+                if (missing.Provider is not null &&
+                    !MissingEpisodesSupport.ProviderIds.Contains(
+                        missing.Provider.Trim(), StringComparer.OrdinalIgnoreCase))
+                    errors.Add($"--provider must be one of: {string.Join(", ", MissingEpisodesSupport.ProviderIds)}.");
+                if (missing.SeriesId is not null)
+                {
+                    if (missing.Provider is null)
+                        errors.Add("--series-id requires --provider.");
+                    if (!int.TryParse(missing.SeriesId, out var seriesId) || seriesId <= 0)
+                        errors.Add("--series-id must be a positive number.");
+                }
+                if (missing.Destination is not null && string.IsNullOrWhiteSpace(missing.Destination))
+                    errors.Add("--to requires a non-empty file path.");
+                if (missing.ExportFormat is not ("json" or "csv"))
+                    errors.Add("--export-format must be json or csv.");
                 break;
             case SubtitleDownloadCommandRequest download:
                 ValidateSinglePath(download.Path, workingDirectory, mustBeFile: true, errors);
@@ -218,13 +230,6 @@ public static class CommandRequestValidator
             dataSources,
             errors,
             deferProviderDefaults);
-        if (ProviderSelectionConverter.TryParseMediaType(
-                request.MediaType,
-                out var renameMediaType) &&
-            renameMediaType == MediaMatch.Core.Enums.MediaType.Music)
-        {
-            errors.Add("Music metadata lookup is not supported by rename.");
-        }
         ValidateReplacementRules(request.ReplacementsBefore, "--replace-before", errors);
         ValidateReplacementRules(request.ReplacementsAfter, "--replace-after", errors);
     }

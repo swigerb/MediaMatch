@@ -148,6 +148,7 @@ public sealed partial class TvdbEpisodeProvider :
             MetadataCacheKey.SerializeEpisodeIdentity(series.Id, sortOrder),
             GetLanguage(config),
             "1");
+        var isPartial = false;
         try
         {
             var cachedEpisodes = await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(cacheKey, async token =>
@@ -174,7 +175,11 @@ public sealed partial class TvdbEpisodeProvider :
                     token).ConfigureAwait(false);
 
                 if (response?.Data?.Episodes is null || response.Data.Episodes.Count == 0)
+                {
+                    // A rate-limited page has no answer. Don't keep a list that stops halfway.
+                    isPartial = response is null;
                     break;
+                }
 
                 foreach (var ep in response.Data.Episodes)
                 {
@@ -207,7 +212,7 @@ public sealed partial class TvdbEpisodeProvider :
             MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Episode>>(),
             ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
             ct: ct,
-            isCacheable: static results => results.Count > 0,
+            isCacheable: results => results.Count > 0 && !isPartial,
             ttlSelector: _ => MetadataCachePolicy.GetSeriesTtl(
                 series.Status,
                 TimeSpan.FromMinutes(config.CacheTtlMinutes))).ConfigureAwait(false);

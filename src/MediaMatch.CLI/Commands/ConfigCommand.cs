@@ -3,6 +3,7 @@ using MediaMatch.CLI.Infrastructure;
 using MediaMatch.Commands;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Providers;
+using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Providers;
 using Spectre.Console;
 
@@ -104,16 +105,19 @@ internal sealed class ConfigSetCommand
     private readonly ISettingsRepository _repository;
     private readonly ILiveSettingsService _liveSettings;
     private readonly CommandConfigurationSnapshot _configuration;
+    private readonly IHelperToolRunner _helperTools;
 
     /// <summary>Initializes the command with the production settings services.</summary>
     public ConfigSetCommand(
         ISettingsRepository repository,
         ILiveSettingsService liveSettings,
-        CommandConfigurationSnapshot configuration)
+        CommandConfigurationSnapshot configuration,
+        IHelperToolRunner helperTools)
     {
         _repository = repository;
         _liveSettings = liveSettings;
         _configuration = configuration;
+        _helperTools = helperTools;
     }
 
     public async Task<int> ExecuteAsync(
@@ -124,6 +128,9 @@ internal sealed class ConfigSetCommand
         try
         {
             var normalized = CliConfigurationKeys.Normalize(settings.Key);
+            await CommandConfigurationKeys
+                .CheckHelperToolAsync(normalized, settings.Value, _helperTools, cancellationToken)
+                .ConfigureAwait(false);
             await _repository.UpdateAsync(
                 current => CliConfigurationKeys.Set(current, normalized, settings.Value),
                 cancellationToken).ConfigureAwait(false);

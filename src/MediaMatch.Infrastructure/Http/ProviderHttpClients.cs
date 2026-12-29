@@ -4,6 +4,7 @@ using System.Reflection;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Providers;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Logging;
 using Polly;
@@ -23,7 +24,13 @@ public static class ProviderHttpClients
         ApiConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
+        // Covers every factory client that lets HttpClient buffer the reply. Streamed downloads set their own limit.
+        services.ConfigureHttpClientDefaults(builder => builder.ConfigureHttpClient(
+            client => client.MaxResponseContentBufferSize = HttpResponseLimits.Metadata));
         services.AddSingleton<ProviderRateLimiterRegistry>();
+        services.TryAddSingleton(sp => new ProviderOutageTracker(
+            sp.GetService<TimeProvider>(),
+            sp.GetService<ILogger<ProviderOutageTracker>>()));
         services.AddSingleton<IProviderHttpClientFactory, DefaultProviderHttpClientFactory>();
 
         foreach (var provider in new[]
@@ -37,7 +44,9 @@ public static class ProviderHttpClients
             ProviderHttpClientNames.Tvdb,
             ProviderHttpClientNames.OpenSubtitles,
             ProviderHttpClientNames.AniDb,
-            ProviderHttpClientNames.ImdbDatasets
+            ProviderHttpClientNames.ImdbDatasets,
+            ProviderHttpClientNames.AcoustId,
+            ProviderHttpClientNames.MusicBrainz
         })
         {
             var clientBuilder = services.AddHttpClient(
@@ -56,6 +65,8 @@ public static class ProviderHttpClients
                         .GetRequiredService<ILogger<ProviderRateLimiterRegistry>>();
                     var timeProvider = context.ServiceProvider.GetService<TimeProvider>() ??
                         TimeProvider.System;
+                    var outages = context.ServiceProvider
+                        .GetRequiredService<ProviderOutageTracker>();
                     builder.TimeProvider = timeProvider;
                     builder.AddTimeout(new HttpTimeoutStrategyOptions
                     {
@@ -74,6 +85,11 @@ public static class ProviderHttpClients
                         // A provider that stays silent twice won't answer the next attempts either.
                         ShouldHandle = args => ValueTask.FromResult(
                             !(args.Outcome.Exception is TimeoutRejectedException && args.AttemptNumber > 0) &&
+                            !IsSkipped(
+                                outages,
+                                provider,
+                                args.Context.GetRequestMessage(),
+                                args.Outcome.Exception) &&
                             IsRetryable(
                                 provider,
                                 args.Context.GetRequestMessage()?.Method,
@@ -103,6 +119,11 @@ public static class ProviderHttpClients
                     provider,
                     sp.GetRequiredService<ProviderRateLimiterRegistry>(),
                     sp.GetService<TimeProvider>()));
+            clientBuilder.AddHttpMessageHandler(sp =>
+                new ProviderOutageHandler(
+                    provider,
+                    sp.GetRequiredService<ProviderOutageTracker>(),
+                    sp.GetService<TimeProvider>() ?? TimeProvider.System));
             clientBuilder.AddResilienceHandler(
                 "provider-attempt-timeout",
                 (builder, context) =>
@@ -150,7 +171,8 @@ public static class ProviderHttpClients
             useInternalTransportPolicies: false,
             failureDiagnostics: services.GetService<IProviderFailureDiagnostics>(),
             providerName: provider,
-            healthMonitor: services.GetService<IProviderHealthMonitor>());
+            healthMonitor: services.GetService<IProviderHealthMonitor>(),
+            outages: services.GetService<ProviderOutageTracker>());
     }
 
     /// <summary>Returns the versioned User-Agent used for provider requests.</summary>
@@ -164,6 +186,17 @@ public static class ProviderHttpClients
             version = version[..plus];
         return $"MediaMatch/{version} (https://github.com/swigerb/MediaMatch; .NET 11)";
     }
+
+    // Waiting to retry is pointless once the provider is paused, unless the request ignores pauses.
+    private static bool IsSkipped(
+        ProviderOutageTracker outages,
+        string provider,
+        HttpRequestMessage? request,
+        Exception? exception) =>
+        exception is ProviderPausedException ||
+        request is not null &&
+        request.Options.TryGetValue(ProviderOutageHandler.CallerToken, out _) &&
+        outages.IsPaused(provider, request.RequestUri);
 
     internal static bool IsRetryable(
         string provider,
@@ -183,8 +216,11 @@ public static class ProviderHttpClients
             return false;
         }
 
-        if (response?.Headers.Contains(QueueOverflowHeader) == true)
+        if (response?.Headers.Contains(QueueOverflowHeader) == true ||
+            HttpResponseLimits.IsExceeded(exception))
+        {
             return false;
+        }
 
         var statusCode = response is null ? 0 : (int)response.StatusCode;
         return statusCode is >= 500 and <= 599 ||
@@ -247,8 +283,10 @@ public static class ProviderHttpClients
         var queueBudget = provider.ToLowerInvariant() switch
         {
             ProviderHttpClientNames.TvMaze => TimeSpan.FromSeconds(60),
-            ProviderHttpClientNames.Wikidata => TimeSpan.FromSeconds(30),
-            ProviderHttpClientNames.Jikan or ProviderHttpClientNames.AniDb =>
+            // Two requests run at once, so another file can first wait for a slow answer.
+            ProviderHttpClientNames.Wikidata => TimeSpan.FromSeconds(60),
+            ProviderHttpClientNames.AcoustId => TimeSpan.FromSeconds(30),
+            ProviderHttpClientNames.Jikan or ProviderHttpClientNames.AniDb or ProviderHttpClientNames.MusicBrainz =>
                 TimeSpan.FromMinutes(2),
             ProviderHttpClientNames.AniList => TimeSpan.FromMinutes(4),
             _ => TimeSpan.Zero

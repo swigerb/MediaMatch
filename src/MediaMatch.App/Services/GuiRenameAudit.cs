@@ -36,7 +36,7 @@ internal static class GuiRenameAudit
     internal static Task<bool> AppendUndoAsync(
         IRenameAuditLog audit, ILogger logger, HistorySessionViewModel session, UndoSessionResult result)
     {
-        var actions = session.Entries.ToLookup(entry => entry.EntryId, entry => entry.Action.ToString().ToLowerInvariant());
+        var actions = session.Entries.ToLookup(entry => entry.EntryId, entry => entry.GetActionName().ToLowerInvariant());
         return AppendAsync(audit, logger, session.SessionId, RenameAuditEvents.Undo,
             result.Entries.Select(entry => new RenameAuditItem(
                 entry.NewPath, entry.OriginalPath, actions[entry.EntryId].FirstOrDefault() ?? "undo",

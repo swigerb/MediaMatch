@@ -124,16 +124,6 @@ public sealed class MediaInfoExtractorTests
         info.BitDepth.Should().Be("10bit");
     }
 
-    // ── ExtractAsync fallback ────────────────────────────────────
-    [Fact]
-    public async Task ExtractAsync_NonexistentFile_FallsBackToFilename()
-    {
-        var info = await _extractor.ExtractAsync(@"C:\nonexistent\Movie.1080p.x264.AAC.mkv");
-        info.Resolution.Should().Be("1080p");
-        info.VideoCodec.Should().Be("H.264");
-        info.AudioCodec.Should().Be("AAC");
-    }
-
     // ── MediaTechnicalInfo.Unknown ────────────────────────────────
     [Fact]
     public void MediaTechnicalInfo_Unknown_HasDefaults()

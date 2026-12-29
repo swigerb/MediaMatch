@@ -4,6 +4,7 @@ using MediaMatch.Application.Commands;
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
+using MediaMatch.Application.MissingEpisodes;
 using MediaMatch.Application.Services;
 using MediaMatch.Commands;
 using MediaMatch.Core.Configuration;
@@ -65,6 +66,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private readonly IReleaseFeed? _releaseFeed;
     private readonly IExpressionEngine? _expressionEngine;
     private readonly ISubtitleDownloadService? _subtitleDownloads;
+    private readonly IMissingEpisodesService? _missingEpisodes;
+    private readonly IHelperToolRunner? _helperTools;
 
     public ApplicationCommandExecutor(
         IMediaAnalysisService analysisService,
@@ -95,7 +98,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         MediaMatchPaths? paths = null,
         IReleaseFeed? releaseFeed = null,
         IExpressionEngine? expressionEngine = null,
-        ISubtitleDownloadService? subtitleDownloads = null)
+        ISubtitleDownloadService? subtitleDownloads = null,
+        IMissingEpisodesService? missingEpisodes = null,
+        IHelperToolRunner? helperTools = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
@@ -127,6 +132,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         _releaseFeed = releaseFeed;
         _expressionEngine = expressionEngine;
         _subtitleDownloads = subtitleDownloads;
+        _missingEpisodes = missingEpisodes;
+        _helperTools = helperTools;
     }
 
     public async Task<CommandExecutionResult> ExecuteAsync(
@@ -181,7 +188,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             var invocationContext =
                 _metadataRequestContext as IInvocationSettingsContext;
             var requiresInvocationScope = configuration?.RequiresInvocationScope == true &&
-                request is ScanRequest or MatchRequest or RenameRequest or LookupRequest or
+                request is ScanRequest or MatchRequest or RenameRequest or LookupRequest or MissingEpisodesCommandRequest or
                     SubtitleRequest or SubtitleDownloadCommandRequest or CacheClearRequest or CacheStatusRequest or ConfigCheckRequest;
             if (requiresInvocationScope &&
                 invocationContext is null &&
@@ -247,6 +254,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 LookupRequest lookup when _providerRegistry is not null =>
                     await new LookupCommandHandler(_providerRegistry, dataSources, invocationSettings!)
                         .ExecuteAsync(lookup, context, cancellationToken),
+                MissingEpisodesCommandRequest missing when _missingEpisodes is not null =>
+                    await new MissingEpisodesCommandHandler(_missingEpisodes, _discovery, invocationSettings!)
+                        .ExecuteAsync(missing, context, cancellationToken),
                 InfoRequest info => await new InfoCommandHandler(_hostInfo).ExecuteAsync(info, context, cancellationToken),
                 UpgradeRequest upgrade => await new UpgradeCommandHandler(_hostInfo, _releaseFeed)
                     .ExecuteAsync(upgrade, context, cancellationToken),
@@ -770,7 +780,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             try
             {
                 results.AddRange(
-                    await provider.SearchAsync(query, request.Language, ct).ConfigureAwait(false));
+                    await SubtitleSearch.SearchAsync(provider, path, query, request.Language, ct)
+                        .ConfigureAwait(false));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -780,7 +791,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         }
 
         var items = results
-            .OrderByDescending(subtitle => subtitle.Downloads ?? 0)
+            .OrderByDescending(subtitle => subtitle.IsExactMatch)
+            .ThenByDescending(subtitle => subtitle.Downloads ?? 0)
             .Select(CommandSubtitleItem.Create)
             .ToArray();
         var status = errors.Count == 0
@@ -865,6 +877,12 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         CancellationToken ct)
     {
         var normalized = ConsoleConfigurationKeys.Normalize(request.Key);
+        if (_helperTools is not null)
+        {
+            await CommandConfigurationKeys
+                .CheckHelperToolAsync(normalized, request.Value, _helperTools, ct)
+                .ConfigureAwait(false);
+        }
         await _settingsRepository
             .UpdateAsync(
                 settings => ConsoleConfigurationKeys.Set(settings, normalized, request.Value),
@@ -1347,6 +1365,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         CommandExecutionResult result,
         IProviderFailureScope? failureScope)
     {
+        if (ProviderSkipNotice.GetWarnings(failureScope) is { Count: > 0 } warnings)
+            result = result with { Warnings = (result.Warnings ?? []).Concat(warnings).ToArray() };
         if (failureScope is null || failureScope.Failures.Count == 0)
             return result;
 

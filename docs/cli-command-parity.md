@@ -132,7 +132,7 @@ not inferred from help text.
 | `--id-tvmaze` | `--id-tvmaze` | Supported | `P`; `MediaMatch.Commands.Tests.MediaMatchCommandLineTests.InvokeAsync_ExternalIdOnly_InfersCanonicalProvider`. No `--tvmaze-id` alias exists; see Proposed CLI-1 |
 | Historical `--id-tvdb` | `--id-tvdb` | Supported-with-difference | mNamer 2.8.0 deliberately rejects TVDb IDs; MediaMatch retains TVDb as an additional provider. `P` documents the extension rather than claiming 2.8.0 compatibility. No `--tvdb-id` alias exists |
 | `--no-cache` | Same option | Supported-with-difference | Bypasses cache reads/writes for one invocation; it never clears persistent entries. `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.NoCache_ParsedCommand_ReachesProviderCacheWithoutReplacingIt` |
-| `--media` | `auto`, `movie`, `episode`, `series`, `tv`, or `music` | Supported-with-difference | `movie`/episode aliases control detection, provider domain, pattern and output root on both hosts. `music` is scan-only and is rejected for metadata lookup. `MediaMatch.App.Tests.Services.ApplicationCommandExecutorTests.InvokeAsync_MediaOverride_UsesResolvedMediaPatternAndRootThroughNativeParser`; `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.RenameMediaOverride_UsesDistinctConfiguredPatternAndRootThroughProductionEntryPoint` |
+| `--media` | `auto`, `movie`, `episode`, `series`, `tv`, or `music` | Supported-with-difference | `movie`/episode aliases control detection, provider domain, pattern and output root on both hosts. `music` names songs from their tags, or by their sound when `fpcalc` and an AcoustID key are set up; songs go to `music_root`. `MediaMatch.App.Tests.Services.ApplicationCommandExecutorTests.InvokeAsync_MediaOverride_UsesResolvedMediaPatternAndRootThroughNativeParser`; `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.RenameMediaOverride_UsesDistinctConfiguredPatternAndRootThroughProductionEntryPoint` |
 | `--test` | `rename --test` / `--dry-run` / `--action test` | Supported-with-difference | It performs a non-mutating preview and rejects post-actions; terminal/GUI reviewed-plan safety rules still apply. `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.RenameJson_DryRunRejectsPostActions` |
 | `replace_before` config | `--replace-before SEARCH=REPLACEMENT` or typed JSON object | Supported-with-difference | Transform runs on parsed release metadata before provider selection, never on raw physical identity or canonical provider metadata. `P`; `MediaMatch.Application.Tests.Pipeline.MatchingPipelineTests` replacement-query cases |
 | `replace_after` config | `--replace-after SEARCH=REPLACEMENT` or typed JSON object | Supported | `P`; `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.RenameMNamersOptions_ProduceDryRunOnlyContainedScenePaths` |
@@ -182,6 +182,19 @@ invalid cache duration and malformed JSON are errors. File-supplied credentials
 are plaintext input, although display and errors redact values; do not commit
 credential-bearing configuration files. API keys written with `config set`
 still use the shared encrypted store.
+
+`ffprobe_path`, `ffmpeg_path` and `fpcalc_path` hold the full paths of helper tools on this
+computer. Save them with `config set`, which first checks that the program
+works, or in **Settings**. A configuration file can't contain them. An empty
+value, or a selected configuration file, finds the tool automatically: first in
+the absolute folders on `PATH`, then in the standard install folders. A saved
+location that no longer works counts as a missing tool.
+
+`acoustid_user_key` holds your free key from
+[acoustid.org](https://acoustid.org/api-key), which identifying songs by sound
+needs besides `fpcalc`. `acoustid_api_key` replaces the application key built
+into Media Match. `music_root` is the output folder for songs; when it is empty,
+songs stay in their own folder.
 
 Relative configuration paths and output roots resolve against the command's
 invocation directory, not the selected configuration file's directory.
@@ -429,7 +442,7 @@ undo appends an `undo` line to `rename-audit.jsonl`.
 | CLI-3 | History: browse, export, revert, clear | `history list [--limit]`, `history show <batch-id>`, `history export [--export-format json\|csv] [--to <new-file>]`, `history clear [--yes]` over the shared `RenameHistoryService` batch grouping; revert is `undo <batch-id>` | Implemented (#56) |
 | CLI-4 | Symlink and reflink rename actions | `--action` and `rename_action` accept `move`, `copy`, `hardlink`, `clone`, and `test` | Host difference: symlink and reflink stay desktop-only ([#54 E7](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7982606856), #55) |
 | CLI-5 | Subtitle download | `subtitle` searches; `subtitle download --path <video> --lang <code> --file-id <id> --to <folder>` with `--dry-run` or `--yes` | Implemented (#56) |
-| CLI-6 | Series and episode browser | Read-only `lookup movie\|series\|episodes` | Implemented (#56) |
+| CLI-6 | Series and episode browser | Read-only `lookup movie\|series\|episodes`; `missing <folder>` lists the episodes a library lacks | Implemented (#56) |
 | CLI-7 | Format editor with live preview | Offline `template test <expression> [--sample movie\|episode\|music\|<file-name>]` | Implemented (#56) |
 | CLI-8 | Preset editor | `preset list` and `preset show <name>` (read-only) | Implemented (#56) |
 | CLI-9 | Checksum and SFV verification | None | Deferred (P3, outside #55-#60) |

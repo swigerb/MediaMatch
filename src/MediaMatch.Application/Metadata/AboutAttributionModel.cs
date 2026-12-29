@@ -165,6 +165,33 @@ public sealed class AboutAttributionModel
         ];
     }
 
+    /// <summary>The services that identify songs; the registry holds only movie and TV providers.</summary>
+    private static IEnumerable<ProviderAttribution> MusicSources =>
+    [
+        new(
+            "acoustid",
+            "AcoustID",
+            "Songs identified by sound with AcoustID, licensed under CC BY-SA 3.0.",
+            new AttributionLink("AcoustID", "AcoustID website", "AcoustIdSourceLink")
+            {
+                Uri = new Uri("https://acoustid.org/")
+            },
+            new AttributionLink(
+                "AcoustID license, CC BY-SA 3.0", "AcoustID license, CC BY-SA 3.0", "AcoustIdLicenseLink")
+            {
+                Uri = new Uri("https://creativecommons.org/licenses/by-sa/3.0/")
+            }),
+        new(
+            "musicbrainz",
+            "MusicBrainz",
+            "Song details from MusicBrainz, available under CC0 1.0 (public domain).",
+            new AttributionLink("MusicBrainz", "MusicBrainz website", "MusicBrainzSourceLink")
+            {
+                Uri = new Uri("https://musicbrainz.org/")
+            },
+            SecondaryLink: null)
+    ];
+
     public ProviderAttribution TvMaze { get; }
 
     public ProviderAttribution Wikidata { get; }
@@ -190,7 +217,7 @@ public sealed class AboutAttributionModel
     public IReadOnlyList<ProviderAttribution> Sources { get; }
 
     public IReadOnlyList<ProviderAttribution> OptionalSources =>
-        Imdb is null ? [] : [Imdb];
+        Imdb is null ? [.. MusicSources] : [.. MusicSources, Imdb];
 
     private static ProviderAttribution Create(
         IMediaProviderRegistry registry,

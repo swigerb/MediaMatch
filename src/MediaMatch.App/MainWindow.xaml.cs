@@ -43,12 +43,23 @@ public sealed partial class MainWindow : Window
     private bool _shellStatusHasLoadedItems;
     private bool _shellStatusIsError;
 
+    /// <summary>The bar that offers new files from the watched folder.</summary>
+    public WatchedFilesViewModel WatchedFiles { get; } = App.GetService<WatchedFilesViewModel>();
+
+    /// <summary>Gets whether the user has this window in front.</summary>
+    public bool IsInForeground { get; private set; }
+
     public MainWindow()
     {
         InitializeComponent();
+        Activated += (_, args) => IsInForeground = args.WindowActivationState != WindowActivationState.Deactivated;
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        // WinUI's TitleBar throws if its template is applied while the window is minimized, because the
+        // window then reports a negative width for the caption buttons. That ended the app when Windows
+        // started it minimized, or when someone minimized it before the first layout. So apply it now.
+        AppTitleBar.ApplyTemplate();
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon("Assets/AppIcon.ico");
         ApplyMinimumWindowSize();
@@ -193,6 +204,20 @@ public sealed partial class MainWindow : Window
 
     private void CommandConsoleButton_Click(object sender, RoutedEventArgs e) =>
         ToggleConsoleVisibility();
+
+    /// <summary>Opens the window out of the way, with a button on the taskbar.</summary>
+    public void Minimize() => (AppWindow.Presenter as OverlappedPresenter)?.Minimize();
+
+    /// <summary>Brings the window back from the taskbar and in front of others.</summary>
+    public void BringToFront()
+    {
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
+            presenter.Restore();
+        Activate();
+        AppWindow.MoveInZOrderAtTop();
+    }
+
+    public bool IsCommandRunning => ConsolePane.ViewModel.IsBusy;
 
     public bool IsCommandConsoleOpen => ConsolePane.Visibility == Visibility.Visible;
 

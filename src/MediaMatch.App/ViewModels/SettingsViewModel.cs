@@ -59,6 +59,9 @@ public partial class SettingsViewModel : ViewModelBase
     private readonly IMemoryCache? _memoryCache;
     private readonly MetadataCache? _metadataCache;
     private readonly IUpdateCheckService? _updateCheckService;
+    private readonly IAppUpdater? _appUpdater;
+    private Action<Action>? _dispatchAppUpdate;
+    private string? _availableVersion;
     private readonly ILiveSettingsService? _liveSettingsService;
     private readonly INavigationService? _navigationService;
     private readonly IProviderKeyValidator? _providerKeyValidator;
@@ -72,7 +75,12 @@ public partial class SettingsViewModel : ViewModelBase
     private int _patternInputVersion;
     private int _outputFolderSaveVersion;
     private int _fileHandlingSaveVersion;
+    private int _mediaServerRefreshSaveVersion;
     private readonly IProviderHealthMonitor? _providerHealth;
+    private readonly IExplorerMenu? _explorerMenu;
+    private readonly IHelperToolLocator? _helperTools;
+    private readonly IHelperToolRunner? _helperToolRunner;
+    private bool _isReadingExplorerMenu;
     private Action<Action>? _dispatchProviderHealth;
     private int _tmdbTestVersion;
     private int _omdbTestVersion;
@@ -201,6 +209,99 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool RemoveEmptySourceFolders { get; set; }
 
+    /// <summary>Gets or sets whether NFO files are saved beside renamed videos.</summary>
+    [ObservableProperty]
+    public partial bool SaveNfoFiles { get; set; }
+
+    /// <summary>Gets or sets whether posters are saved beside renamed videos.</summary>
+    [ObservableProperty]
+    public partial bool SavePosters { get; set; }
+
+    /// <summary>Gets or sets whether backgrounds are saved beside renamed videos.</summary>
+    [ObservableProperty]
+    public partial bool SaveBackgrounds { get; set; }
+
+    /// <summary>Gets the connection to Plex.</summary>
+    public MediaServerConnectionViewModel Plex { get; }
+
+    /// <summary>Gets the connection to Jellyfin.</summary>
+    public MediaServerConnectionViewModel Jellyfin { get; }
+
+    /// <summary>Gets or sets whether the saved media servers are refreshed after each rename.</summary>
+    [ObservableProperty]
+    public partial bool RefreshMediaServersAfterRename { get; set; }
+
+    /// <summary>Gets the ffprobe the user chose; empty when it is found automatically.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFfprobePath))]
+    public partial string FfprobePath { get; private set; } = string.Empty;
+
+    /// <summary>Gets which ffprobe is in use.</summary>
+    [ObservableProperty]
+    public partial string FfprobeStatus { get; private set; } = string.Empty;
+
+    /// <summary>Gets the ffmpeg the user chose; empty when it is found automatically.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFfmpegPath))]
+    public partial string FfmpegPath { get; private set; } = string.Empty;
+
+    /// <summary>Gets which ffmpeg is in use.</summary>
+    [ObservableProperty]
+    public partial string FfmpegStatus { get; private set; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether the user chose an ffprobe.</summary>
+    public bool HasFfprobePath => FfprobePath.Length > 0;
+
+    /// <summary>Gets a value indicating whether the user chose an ffmpeg.</summary>
+    public bool HasFfmpegPath => FfmpegPath.Length > 0;
+
+    /// <summary>Gets the watched folder.</summary>
+    public FolderWatchViewModel FolderWatch { get; }
+
+    /// <summary>Gets the AI service that suggests matches.</summary>
+    public AiServiceViewModel AiService { get; }
+
+    /// <summary>Gets the fpcalc the user chose; empty when it is found automatically.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFpcalcPath))]
+    public partial string FpcalcPath { get; private set; } = string.Empty;
+
+    /// <summary>Gets which fpcalc is in use.</summary>
+    [ObservableProperty]
+    public partial string FpcalcStatus { get; private set; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether the user chose an fpcalc.</summary>
+    public bool HasFpcalcPath => FpcalcPath.Length > 0;
+
+    /// <summary>Gets or sets the user's own AcoustID key.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveAcoustIdUserKeyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearAcoustIdUserKeyCommand))]
+    public partial string AcoustIdUserKey { get; set; } = string.Empty;
+
+    private string _savedAcoustIdUserKey = string.Empty;
+
+    /// <summary>Gets a value indicating whether the typed AcoustID key can be saved.</summary>
+    public bool CanSaveAcoustIdUserKey => CanSaveProviderCredential(AcoustIdUserKey, _savedAcoustIdUserKey);
+
+    /// <summary>Gets a value indicating whether there is an AcoustID key to clear.</summary>
+    public bool CanClearAcoustIdUserKey => CanClearProviderCredential(AcoustIdUserKey, _savedAcoustIdUserKey);
+
+    /// <summary>Gets the folder for renamed songs; empty keeps them in their own folder.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMusicOutputFolder))]
+    public partial string MusicOutputFolder { get; private set; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether a music folder is configured.</summary>
+    public bool HasMusicOutputFolder => MusicOutputFolder.Length > 0;
+
+    /// <summary>Gets or sets whether File Explorer offers "Open in Media Match" for this copy of the app.</summary>
+    [ObservableProperty]
+    public partial bool ExplorerMenuEnabled { get; set; }
+
+    /// <summary>Gets a value indicating whether the app manages the File Explorer menu itself.</summary>
+    public bool ShowsExplorerMenu => _explorerMenu?.IsAvailable == true;
+
     /// <summary>Gets or sets the live rename preview text.</summary>
     [ObservableProperty]
     public partial string RenamePreview { get; set; } = string.Empty;
@@ -216,6 +317,8 @@ public partial class SettingsViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(ClearOmdbApiKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(ClearTvdbApiKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(ClearOpenSubtitlesApiKeyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveAcoustIdUserKeyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearAcoustIdUserKeyCommand))]
     public partial bool IsLoading { get; set; }
 
     /// <summary>Gets or sets a value indicating whether persisted settings loaded successfully.</summary>
@@ -229,6 +332,8 @@ public partial class SettingsViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(ClearOmdbApiKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(ClearTvdbApiKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(ClearOpenSubtitlesApiKeyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveAcoustIdUserKeyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearAcoustIdUserKeyCommand))]
     public partial bool HasLoadedSettings { get; set; }
 
     /// <summary>Gets or sets a value indicating whether an explicit provider credential write is active.</summary>
@@ -245,6 +350,8 @@ public partial class SettingsViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(ClearOmdbApiKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(ClearTvdbApiKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(ClearOpenSubtitlesApiKeyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveAcoustIdUserKeyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearAcoustIdUserKeyCommand))]
     public partial bool IsSavingProvider { get; set; }
 
     /// <summary>Gets a value indicating whether the TMDB key is configured.</summary>
@@ -421,7 +528,9 @@ public partial class SettingsViewModel : ViewModelBase
 
     /// <summary>Gets the reason update checks are unavailable.</summary>
     public string UpdateAvailabilityText =>
-        CanCheckForUpdates
+        _appUpdater?.IsSupported == true
+            ? UiText.Get("ConfigInAppUpdates")
+            : CanCheckForUpdates
             ? UiText.Get("ConfigManualUpdates")
             : UiText.Get("ConfigPortableUpdates");
 #endif
@@ -452,6 +561,26 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>Gets or sets the update message to display.</summary>
     [ObservableProperty]
     public partial string UpdateMessage { get; set; } = string.Empty;
+
+    /// <summary>Gets whether this copy can install the update itself.</summary>
+    public bool CanInstallUpdate => _appUpdater?.IsSupported == true;
+
+    /// <summary>Gets whether an update is being downloaded.</summary>
+    public bool IsUpdateDownloading => _appUpdater?.State == AppUpdateState.Downloading;
+
+    /// <summary>Gets whether the update notification can be dismissed.</summary>
+    public bool CanDismissUpdate => !IsUpdateDownloading;
+
+    /// <summary>Gets the download progress, from 0 to 100.</summary>
+    public double UpdateProgress => _appUpdater?.Progress ?? 0;
+
+    /// <summary>Gets what the update button does next.</summary>
+    public string UpdateActionText => UiText.Get(_appUpdater?.State switch
+    {
+        AppUpdateState.Downloading => "ConfigUpdateCancel",
+        AppUpdateState.Ready => "ConfigUpdateRestart",
+        _ => "ConfigUpdateNow"
+    });
 
     /// <summary>Selected theme mode index: 0=System, 1=Light, 2=Dark.</summary>
     [ObservableProperty]
@@ -542,6 +671,47 @@ public partial class SettingsViewModel : ViewModelBase
     partial void OnRemoveEmptySourceFoldersChanged(bool value) =>
         QueueFileHandlingPersistence();
 
+    partial void OnSaveNfoFilesChanged(bool value) =>
+        QueueFileHandlingPersistence();
+
+    partial void OnSavePostersChanged(bool value) =>
+        QueueFileHandlingPersistence();
+
+    partial void OnSaveBackgroundsChanged(bool value) =>
+        QueueFileHandlingPersistence();
+
+    partial void OnRefreshMediaServersAfterRenameChanged(bool value) =>
+        QueueMediaServerRefreshPersistence(value);
+
+    partial void OnExplorerMenuEnabledChanged(bool value)
+    {
+        if (_isReadingExplorerMenu || _explorerMenu is null)
+            return;
+
+        try
+        {
+            if (value)
+                _explorerMenu.Enable();
+            else
+                _explorerMenu.Disable();
+            SetStatus(
+                UiText.Get(value ? "ConfigExplorerMenuOn" : "ConfigExplorerMenuOff"),
+                SettingsStatusSeverity.Success);
+        }
+        catch (Exception)
+        {
+            SetStatus(UiText.Get("ConfigExplorerMenuFailed"), SettingsStatusSeverity.Error);
+            ReadExplorerMenu();
+        }
+    }
+
+    private void ReadExplorerMenu()
+    {
+        _isReadingExplorerMenu = true;
+        ExplorerMenuEnabled = ShowsExplorerMenu && _explorerMenu!.IsEnabled;
+        _isReadingExplorerMenu = false;
+    }
+
     partial void OnSelectedThemeIndexChanged(int value)
     {
         ApplyTheme((ThemeMode)value);
@@ -578,6 +748,14 @@ public partial class SettingsViewModel : ViewModelBase
     /// <param name="settingsPersistenceCoordinator">
     /// Coordinates pending preference saves across transient Settings pages.
     /// </param>
+    /// <param name="explorerMenu">Registers the File Explorer menu; the Store edition has none.</param>
+    /// <param name="mediaServerTester">Tests the Plex and Jellyfin connections.</param>
+    /// <param name="helperTools">Finds the helper tools in use.</param>
+    /// <param name="helperToolRunner">Checks that a chosen helper tool works.</param>
+    /// <param name="folderWatch">Watches the chosen folder.</param>
+    /// <param name="folderPicker">Lets the user choose the watched folder.</param>
+    /// <param name="startup">Starts the app with Windows.</param>
+    /// <param name="appUpdater">Downloads and installs updates; the Store edition has none.</param>
     public SettingsViewModel(
         ISettingsRepository settingsRepository,
         IMemoryCache? memoryCache = null,
@@ -589,9 +767,25 @@ public partial class SettingsViewModel : ViewModelBase
         IProviderKeyValidator? providerKeyValidator = null,
         IMediaProviderRegistry? providerRegistry = null,
         SettingsPersistenceCoordinator? settingsPersistenceCoordinator = null,
-        IProviderHealthMonitor? providerHealth = null)
+        IProviderHealthMonitor? providerHealth = null,
+        IExplorerMenu? explorerMenu = null,
+        IMediaServerConnectionTester? mediaServerTester = null,
+        IHelperToolLocator? helperTools = null,
+        IHelperToolRunner? helperToolRunner = null,
+        FolderWatchService? folderWatch = null,
+        IFolderPickerService? folderPicker = null,
+        IStartupRegistration? startup = null,
+        IAppUpdater? appUpdater = null)
     {
+        Plex = new(MediaServerKind.Plex, settingsRepository, mediaServerTester, SetStatus);
+        Jellyfin = new(MediaServerKind.Jellyfin, settingsRepository, mediaServerTester, SetStatus);
+        AiService = new(settingsRepository, SetStatus);
+        FolderWatch = new(settingsRepository, SetStatus, folderWatch, folderPicker, startup);
+        _appUpdater = appUpdater;
         _providerHealth = providerHealth;
+        _explorerMenu = explorerMenu;
+        _helperTools = helperTools;
+        _helperToolRunner = helperToolRunner;
         _settingsRepository = settingsRepository;
         _memoryCache = memoryCache;
         _updateCheckService = updateCheckService;
@@ -604,6 +798,7 @@ public partial class SettingsViewModel : ViewModelBase
             settingsPersistenceCoordinator ?? new SettingsPersistenceCoordinator();
         BuiltInProviders = CreateBuiltInProviders(providerRegistry);
         RefreshCredentialRecoveryNotice();
+        ReadExplorerMenu();
         UpdateRenamePreview();
     }
 
@@ -637,6 +832,50 @@ public partial class SettingsViewModel : ViewModelBase
         }
     });
 
+    /// <summary>Shows a running or finished update download until <see cref="StopAppUpdateProgress"/>.</summary>
+    /// <param name="dispatch">Runs a change on the UI thread; the download reports from other threads.</param>
+    public void StartAppUpdateProgress(Action<Action> dispatch)
+    {
+        ArgumentNullException.ThrowIfNull(dispatch);
+        if (_appUpdater is null) return;
+        StopAppUpdateProgress();
+        _dispatchAppUpdate = dispatch;
+        _appUpdater.Changed += OnAppUpdateChanged;
+        ShowAppUpdate();
+    }
+
+    /// <summary>Stops following the download, so the app-wide updater does not keep this page alive.</summary>
+    public void StopAppUpdateProgress()
+    {
+        _dispatchAppUpdate = null;
+        _appUpdater?.Changed -= OnAppUpdateChanged;
+    }
+
+    private void OnAppUpdateChanged() => _dispatchAppUpdate?.Invoke(() =>
+    {
+        if (_dispatchAppUpdate is not null)
+            ShowAppUpdate();
+    });
+
+    private void ShowAppUpdate()
+    {
+        var state = _appUpdater?.State ?? AppUpdateState.None;
+        _availableVersion = _appUpdater?.Version ?? _availableVersion;
+        IsUpdateAvailable |= state != AppUpdateState.None;
+        if (IsUpdateAvailable)
+            UpdateMessage = UiText.Format(state switch
+            {
+                AppUpdateState.Downloading => "ConfigUpdateDownloading",
+                AppUpdateState.Ready => "ConfigUpdateReady",
+                _ => "ConfigUpdateOffer"
+            }, _availableVersion ?? UiText.Get("ConfigUnknown"));
+
+        OnPropertyChanged(nameof(IsUpdateDownloading));
+        OnPropertyChanged(nameof(CanDismissUpdate));
+        OnPropertyChanged(nameof(UpdateProgress));
+        OnPropertyChanged(nameof(UpdateActionText));
+    }
+
     /// <summary>
     /// Loads settings from disk into the ViewModel properties.
     /// Called when the Settings page is navigated to.
@@ -668,6 +907,18 @@ public partial class SettingsViewModel : ViewModelBase
             SeriesOutputFolder = settings.OutputFolders.SeriesRoot;
             RenameCompanionFiles = settings.RenameCompanionFiles;
             RemoveEmptySourceFolders = settings.RemoveEmptySourceFolders;
+            SaveNfoFiles = settings.SavedFiles.Nfo;
+            SavePosters = settings.SavedFiles.Posters;
+            SaveBackgrounds = settings.SavedFiles.Backgrounds;
+            Plex.Load(settings.Plex.Url, settings.Plex.Token);
+            Jellyfin.Load(settings.Jellyfin.Url, settings.Jellyfin.ApiKey);
+            RefreshMediaServersAfterRename = settings.RefreshMediaServersAfterRename;
+            ShowHelperTools(settings.HelperTools);
+            AiService.Load(settings.LlmSettings);
+            await FolderWatch.LoadAsync(settings.FolderWatch);
+            _savedAcoustIdUserKey = settings.ApiKeys.AcoustIdUserKey;
+            AcoustIdUserKey = _savedAcoustIdUserKey;
+            MusicOutputFolder = settings.OutputFolders.MusicRoot;
 
             SelectedThemeIndex = (int)settings.ThemeMode;
             SelectedFontScaleIndex = (int)settings.FontScale;
@@ -1008,17 +1259,25 @@ public partial class SettingsViewModel : ViewModelBase
             return;
         }
 
-        IsUpdateAvailable = false;
-        UpdateMessage = string.Empty;
+        if (!IsUpdateDownloading)
+        {
+            IsUpdateAvailable = false;
+            UpdateMessage = string.Empty;
+        }
+
         try
         {
             var result = await _updateCheckService.CheckForUpdatesAsync();
-            IsUpdateAvailable = result.Status == UpdateCheckStatus.UpdateAvailable;
+            IsUpdateAvailable = result.Status == UpdateCheckStatus.UpdateAvailable || IsUpdateDownloading;
 
             if (result.Status == UpdateCheckStatus.UpdateAvailable)
             {
                 var version = result.LatestVersion ?? UiText.Get("ConfigUnknown");
-                UpdateMessage = UiText.Format("ConfigUpdateDownload", version);
+                _availableVersion = version;
+                UpdateMessage = UiText.Format(CanInstallUpdate ? "ConfigUpdateOffer" : "ConfigUpdateDownload", version);
+                // A download that runs or is ready has more to say than the offer.
+                if (_appUpdater?.State == AppUpdateState.Downloading || _appUpdater?.Version == version)
+                    ShowAppUpdate();
                 SetStatus(UiText.Format("ConfigUpdateVersion", version), Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
             }
             else if (result.Status == UpdateCheckStatus.UpToDate)
@@ -1027,7 +1286,6 @@ public partial class SettingsViewModel : ViewModelBase
             }
             else
             {
-                UpdateMessage = string.Empty;
                 var message = result.Status == UpdateCheckStatus.Unsupported
                     ? UiText.Get("ConfigUnsupportedUpdates")
                     : UiText.Get("ConfigUpdateUndetermined");
@@ -1040,6 +1298,62 @@ public partial class SettingsViewModel : ViewModelBase
         }
     }
 #endif
+
+    /// <summary>Downloads the update, cancels the download, or restarts into the finished update.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task InstallUpdateAsync()
+    {
+        if (_appUpdater is not { IsSupported: true } updater)
+            return;
+
+        switch (updater.State)
+        {
+            case AppUpdateState.Downloading:
+                updater.CancelDownload();
+                break;
+            case AppUpdateState.Ready:
+                await RestartToUpdateAsync(updater);
+                break;
+            default:
+                await DownloadUpdateAsync(updater);
+                break;
+        }
+    }
+
+    private async Task DownloadUpdateAsync(IAppUpdater updater)
+    {
+        try
+        {
+            await updater.DownloadAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            SetStatus(UiText.Get("ConfigUpdateCancelled"));
+        }
+        catch (Exception)
+        {
+            // The updater logged the reason. The running version is unchanged.
+            UpdateMessage = UiText.Format(
+                "ConfigUpdateDownload", _availableVersion ?? UiText.Get("ConfigUnknown"));
+            SetStatus(UiText.Get("ConfigUpdateFailed"), SettingsStatusSeverity.Error);
+        }
+    }
+
+    private async Task RestartToUpdateAsync(IAppUpdater updater)
+    {
+        try
+        {
+            var result = await updater.RestartAsync();
+            if (result != AppRestartResult.Restarting)
+                SetStatus(
+                    UiText.Get(result == AppRestartResult.Busy ? "ConfigUpdateBusy" : "ConfigUpdateOtherWindows"),
+                    SettingsStatusSeverity.Warning);
+        }
+        catch (Exception)
+        {
+            SetStatus(UiText.Get("ConfigUpdateRestartFailed"), SettingsStatusSeverity.Error);
+        }
+    }
 
     [RelayCommand]
     private void ClearMovieOutputFolder() => MovieOutputFolder = string.Empty;
@@ -1061,6 +1375,138 @@ public partial class SettingsViewModel : ViewModelBase
         if (path is not null) SeriesOutputFolder = path;
     }
 
+    [RelayCommand]
+    private Task BrowseFfprobeAsync() => BrowseHelperToolAsync(HelperTool.Ffprobe);
+
+    [RelayCommand]
+    private Task BrowseFfmpegAsync() => BrowseHelperToolAsync(HelperTool.Ffmpeg);
+
+    [RelayCommand]
+    private Task ClearFfprobeAsync() => SaveHelperToolAsync(HelperTool.Ffprobe, string.Empty);
+
+    [RelayCommand]
+    private Task ClearFfmpegAsync() => SaveHelperToolAsync(HelperTool.Ffmpeg, string.Empty);
+
+    [RelayCommand]
+    private Task BrowseFpcalcAsync() => BrowseHelperToolAsync(HelperTool.Fpcalc);
+
+    [RelayCommand]
+    private Task ClearFpcalcAsync() => SaveHelperToolAsync(HelperTool.Fpcalc, string.Empty);
+
+    [RelayCommand(CanExecute = nameof(CanSaveAcoustIdUserKey))]
+    private async Task SaveAcoustIdUserKeyAsync()
+    {
+        var credential = AcoustIdUserKey.Trim();
+        await SaveProviderCredentialAsync(
+            "AcoustID",
+            () => _settingsRepository.UpdateAsync(
+                settings => settings.ApiKeys.AcoustIdUserKey = credential),
+            () =>
+            {
+                _savedAcoustIdUserKey = credential;
+                if (AcoustIdUserKey.Trim() == credential)
+                    AcoustIdUserKey = credential;
+            });
+    }
+
+    [RelayCommand(CanExecute = nameof(CanClearAcoustIdUserKey))]
+    private async Task ClearAcoustIdUserKeyAsync() =>
+        await ClearProviderCredentialAsync(
+            "AcoustID",
+            () => _savedAcoustIdUserKey.Length == 0,
+            () => _settingsRepository.UpdateAsync(
+                settings => settings.ApiKeys.AcoustIdUserKey = string.Empty),
+            () =>
+            {
+                _savedAcoustIdUserKey = string.Empty;
+                AcoustIdUserKey = string.Empty;
+            });
+
+    [RelayCommand]
+    private async Task BrowseMusicOutputFolderAsync()
+    {
+        if (await PickFolderAsync() is { } path)
+            await SaveMusicOutputFolderAsync(path);
+    }
+
+    [RelayCommand]
+    private Task ClearMusicOutputFolderAsync() => SaveMusicOutputFolderAsync(string.Empty);
+
+    internal async Task SaveMusicOutputFolderAsync(string path)
+    {
+        if (!HasLoadedSettings)
+            return;
+
+        try
+        {
+            await _settingsRepository.UpdateAsync(settings => settings.OutputFolders.MusicRoot = path);
+        }
+        catch (Exception)
+        {
+            SetStatus(UiText.Get("ConfigFoldersFailed"), SettingsStatusSeverity.Error);
+            return;
+        }
+
+        MusicOutputFolder = path;
+        SetStatus(UiText.Get("ConfigFoldersSaved"), SettingsStatusSeverity.Success);
+    }
+
+    private async Task BrowseHelperToolAsync(HelperTool tool)
+    {
+        if (await PickProgramAsync() is { } path)
+            await SaveHelperToolAsync(tool, path);
+    }
+
+    /// <summary>Saves a chosen helper tool after checking that it works; an empty path finds it automatically.</summary>
+    internal async Task SaveHelperToolAsync(HelperTool tool, string path)
+    {
+        if (!HasLoadedSettings || _helperToolRunner is null)
+            return;
+
+        var name = HelperToolCheck.GetName(tool);
+        if (path.Length > 0 && !await HelperToolCheck.WorksAsync(_helperToolRunner, tool, path))
+        {
+            SetStatus(UiText.Format("ConfigHelperToolInvalid", name), SettingsStatusSeverity.Error);
+            return;
+        }
+
+        try
+        {
+            var saved = new HelperToolSettings();
+            await _settingsRepository.UpdateAsync(settings =>
+            {
+                settings.HelperTools.SetPath(tool, path);
+                saved = settings.HelperTools;
+            });
+            ShowHelperTools(saved);
+        }
+        catch (Exception)
+        {
+            SetStatus(UiText.Get("ConfigFileHandlingFailed"), SettingsStatusSeverity.Error);
+            return;
+        }
+
+        SetStatus(UiText.Format("ConfigHelperToolSaved", name), SettingsStatusSeverity.Success);
+    }
+
+    private void ShowHelperTools(HelperToolSettings settings)
+    {
+        _helperTools?.Apply(settings);
+        FfprobePath = settings.FfprobePath;
+        FfmpegPath = settings.FfmpegPath;
+        FfprobeStatus = DescribeHelperTool(HelperTool.Ffprobe, settings);
+        FfmpegStatus = DescribeHelperTool(HelperTool.Ffmpeg, settings);
+        FpcalcPath = settings.FpcalcPath;
+        FpcalcStatus = DescribeHelperTool(HelperTool.Fpcalc, settings);
+    }
+
+    private string DescribeHelperTool(HelperTool tool, HelperToolSettings settings) =>
+        _helperTools?.Find(tool) is { } path
+            ? UiText.Format("ConfigHelperToolInUse", path)
+            : UiText.Get(settings.GetPath(tool).Length > 0
+                ? "ConfigHelperToolChoiceMissing"
+                : tool is HelperTool.Fpcalc ? "ConfigHelperToolFpcalcNotFound" : "ConfigHelperToolNotFound");
+
     private static bool IsValidApiKey(string key)
     {
         if (string.IsNullOrWhiteSpace(key))
@@ -1072,7 +1518,21 @@ public partial class SettingsViewModel : ViewModelBase
 
 #if MEDIAMATH_TESTS
     private static Task<string?> PickFolderAsync() => Task.FromResult<string?>(null);
+
+    private static Task<string?> PickProgramAsync() => Task.FromResult<string?>(null);
 #else
+    private static async Task<string?> PickProgramAsync()
+    {
+        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.ComputerFolder };
+        picker.FileTypeFilter.Add(".exe");
+
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+
+        var file = await picker.PickSingleFileAsync();
+        return file?.Path;
+    }
+
     private static async Task<string?> PickFolderAsync()
     {
         var picker = new FolderPicker();
@@ -1383,6 +1843,12 @@ public partial class SettingsViewModel : ViewModelBase
         var version = ++_fileHandlingSaveVersion;
         var companions = RenameCompanionFiles;
         var removeEmptyFolders = RemoveEmptySourceFolders;
+        var savedFiles = new SavedFileSettings
+        {
+            Nfo = SaveNfoFiles,
+            Posters = SavePosters,
+            Backgrounds = SaveBackgrounds
+        };
         _ = _settingsPersistenceCoordinator.ScheduleAsync(
             SettingsPersistenceScope.FileHandling,
             InstantApplyDelay,
@@ -1397,6 +1863,7 @@ public partial class SettingsViewModel : ViewModelBase
                     {
                         settings.RenameCompanionFiles = companions;
                         settings.RemoveEmptySourceFolders = removeEmptyFolders;
+                        settings.SavedFiles = savedFiles;
                     });
                 }
                 catch (Exception)
@@ -1408,6 +1875,41 @@ public partial class SettingsViewModel : ViewModelBase
 
                 if (version == Volatile.Read(ref _fileHandlingSaveVersion))
                     SetStatus(UiText.Get("ConfigFileHandlingSaved"), SettingsStatusSeverity.Success);
+            });
+    }
+
+    private void QueueMediaServerRefreshPersistence(bool refresh)
+    {
+        if (IsLoading || !HasLoadedSettings)
+            return;
+
+        var version = ++_mediaServerRefreshSaveVersion;
+        _ = _settingsPersistenceCoordinator.ScheduleAsync(
+            SettingsPersistenceScope.MediaServers,
+            InstantApplyDelay,
+            async () =>
+            {
+                if (version != Volatile.Read(ref _mediaServerRefreshSaveVersion))
+                    return;
+
+                try
+                {
+                    await _settingsRepository.UpdateAsync(
+                        settings => settings.RefreshMediaServersAfterRename = refresh);
+                }
+                catch (Exception)
+                {
+                    if (version == Volatile.Read(ref _mediaServerRefreshSaveVersion))
+                        SetStatus(UiText.Get("ConfigFileHandlingFailed"), SettingsStatusSeverity.Error);
+                    return;
+                }
+
+                if (version == Volatile.Read(ref _mediaServerRefreshSaveVersion))
+                {
+                    SetStatus(
+                        UiText.Get(refresh ? "ConfigLibraryRefreshOn" : "ConfigLibraryRefreshOff"),
+                        SettingsStatusSeverity.Success);
+                }
             });
     }
 

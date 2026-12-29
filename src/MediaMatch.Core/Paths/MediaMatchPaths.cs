@@ -68,6 +68,12 @@ public class MediaMatchPaths
     public string LegacyConfigurationPath => Path.Combine(SettingsDirectory, "config.json");
 
     /// <summary>
+    /// Gets the directory for the File Explorer menu DLL. It's outside the install directory because
+    /// File Explorer keeps the DLL loaded, which would block updates and uninstall.
+    /// </summary>
+    public static string ExplorerMenuDirectory => $"{GetDefaultSettingsDirectory()}.ExplorerMenu";
+
+    /// <summary>
     /// Resolves the settings directory while preserving the platform service's
     /// historical platform-specific default.
     /// </summary>
@@ -102,9 +108,12 @@ public class MediaMatchPaths
             defaultDirectory);
     }
 
+    // Without DoNotVerify the result is empty, and so relative, until the folder has been created.
     private static string GetDefaultSettingsDirectory() =>
         Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(
+                Environment.SpecialFolder.LocalApplicationData,
+                Environment.SpecialFolderOption.DoNotVerify),
             "MediaMatch");
 
     private static string ResolveDirectory(string? configured, string defaultDirectory) =>

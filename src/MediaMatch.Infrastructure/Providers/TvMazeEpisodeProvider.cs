@@ -203,7 +203,8 @@ public sealed partial class TvMazeEpisodeProvider :
             "series-info",
             MetadataCacheKey.SerializeIdentity(series.Id, series.Name),
             "none",
-            "1");
+            // Entries of version 1 have HTML in the overview.
+            "2");
 
         return await _cache.GetOrCreateAsync<SeriesInfo>(
             cacheKey,
@@ -231,7 +232,7 @@ public sealed partial class TvMazeEpisodeProvider :
                 return new SeriesInfo(
                     Name: response.Name,
                     Id: response.Id.ToString(CultureInfo.InvariantCulture),
-                    Overview: response.Summary,
+                    Overview: AnimeMetadataSupport.PlainText(response.Summary),
                     Network: response.Network?.Name ?? response.WebChannel?.Name,
                     Status: response.Status,
                     Rating: response.Rating?.Average,

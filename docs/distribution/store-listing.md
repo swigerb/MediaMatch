@@ -1,11 +1,11 @@
 # Media Match Microsoft Store listing
 
 > [Media Match by MightyB](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) is live
-> in the Store. The following listing is for the proposed 1.2.0.0 update, not
+> in the Store. The following listing is for the proposed 1.3.0.0 update, not
 > the current Store version.
 
 The source of truth for the five listings is
-`store-submission/listing-imports/1.2.0/MediaMatch-1.2.0-store-listing/`: one CSV
+`store-submission/listing-imports/1.3.0/MediaMatch-1.3.0-store-listing/`: one CSV
 with `Field,ID,Type (Type),default,en-us,de-de,es-es,fr-fr,ja-jp` columns.
 The listings share ten English UI screenshots under `screenshots/`, each with
 localized captions. In Partner Center add the four new languages, then choose
@@ -26,7 +26,7 @@ claims.
 | Publisher display name | MightyB — confirm against Product identity before the first upload. |
 | Package identity, Store ID, PFN and version | Supplied by the owner as repository variables; see [Submit Media Match to the Microsoft Store](store-submission.md#one-time-setup). Do not infer values. |
 | Short description, description, features, search terms | In the CSV. Plain text, no URLs or HTML. |
-| What's new | The 1.2.0 CSV includes `ReleaseNotes` for the rename cards, the Episodes alignment, multi-episode names, mixed libraries, the new tokens, companion files, available names, the anime fixes and the IMDb index card. Confirm these on the installed package before submission. The screenshots were taken with 1.2.0. |
+| What's new | The 1.3.0 CSV includes `ReleaseNotes` for folder watching, live matching, missing episodes, saved artwork and NFO files, Plex and Jellyfin, songs, AI suggestions, exact subtitles, skipped services and the faster start. It leaves out **Update now** and the **Show more options** menu, which only the GitHub version has. It also doesn't mention naming songs by sound, which needs a separate tool and the user's own key. Confirm these on the installed package before submission. The screenshots were taken with 1.2.0; retake those that changed. |
 | Category | Suggested: Utilities and tools, if available in Partner Center; owner to confirm the exact category and any subcategory. |
 | Languages | English (US), German (Germany), Spanish (Spain), French (France) and Japanese (Japan). Windows selects a supported UI language; English is the fallback. Metadata language is separate. |
 | Windows requirement | Windows 11 x64 or ARM64. The Store manifest declares `Windows.Desktop` minimum `10.0.22000.0`. |
@@ -57,6 +57,16 @@ renames; the app records supported operations for undo. Verify this explanation
 and all declared capabilities against the final binary and Microsoft's current
 requirements. Do not claim `systemAIModels`.
 
+From 1.3.0 the package also declares a startup task (**Start with Windows**, off by default) and a
+notification activator (messages about the watched folder). Neither needs another capability.
+
+## Generative AI disclosure
+
+[Store Policy 11.16](https://learn.microsoft.com/windows/apps/publish/store-policies) applies to the
+optional AI suggestions. The description says that they use generative AI. The owner also declares
+it in Partner Center. The support URL, the public issue tracker, is where users report a bad suggestion.
+Suggestions are off by default, and the app shows only titles that a metadata provider confirms.
+
 ## Reviewer notes draft
 
 Adapt these steps only after testing the exact submission package on the target
@@ -75,8 +85,9 @@ architectures. No account or API key should be needed for the keyless flow.
 
 If the provider is unavailable, the match is ambiguous, or the package differs
 from these steps, record the result and correct the notes before submission.
-AI, music workflows and native acceptance are not release-wide qualified; do
-not present them as guaranteed listing features. Store and GitHub builds do not
+AI suggestions need the user's own service and are off by default, so reviewers can skip them. AI, music
+workflows and native acceptance are not release-wide qualified; do not present them as guaranteed
+listing features. Store and GitHub builds do not
 update one another; migration and coexistence have not been qualified.
 
 ## Owner release gate

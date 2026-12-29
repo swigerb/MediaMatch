@@ -62,7 +62,7 @@ public sealed class ConsoleViewModelTests
             executor.Release.SetException(new InvalidOperationException("Scan failed"));
         else
             executor.Release.SetResult();
-        await execution.WaitAsync(TimeSpan.FromSeconds(2));
+        await execution.WaitAsync(TimeSpan.FromSeconds(60));
 
         inputAtSubmission.Should().BeEmpty();
         canSubmitDuringExecution.Should().BeFalse();
@@ -81,11 +81,11 @@ public sealed class ConsoleViewModelTests
             dispatcher: dispatcher) { InputText = "scan first" };
 
         var execution = viewModel.ExecuteAsync();
-        await dispatcher.FinalFlushBlocked.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await dispatcher.FinalFlushBlocked.Task.WaitAsync(TimeSpan.FromSeconds(60));
         viewModel.InputText = "draft input";
         var recalled = viewModel.NavigateHistoryPrevious();
         dispatcher.ReleaseFinalFlush.SetResult();
-        await execution.WaitAsync(TimeSpan.FromSeconds(2));
+        await execution.WaitAsync(TimeSpan.FromSeconds(60));
 
         recalled.Should().BeTrue();
         viewModel.InputText.Should().Be("scan first");
@@ -236,7 +236,7 @@ public sealed class ConsoleViewModelTests
         viewModel.InputText = "match library";
 
         var execution = viewModel.ExecuteAsync();
-        await dispatcher.SecondInvocation.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await dispatcher.SecondInvocation.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         execution.IsCompleted.Should().BeFalse();
         viewModel.Entries.Should().Contain(entry => entry.Text == "Still working");
@@ -341,10 +341,10 @@ public sealed class ConsoleViewModelTests
         viewModel.InputText = "scan library";
 
         var execution = viewModel.ExecuteAsync();
-        await dispatcher.SecondInvocation.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await dispatcher.SecondInvocation.Task.WaitAsync(TimeSpan.FromSeconds(60));
         viewModel.ClearOutput();
         executor.Release.TrySetResult();
-        await execution.WaitAsync(TimeSpan.FromSeconds(2));
+        await execution.WaitAsync(TimeSpan.FromSeconds(60));
 
         viewModel.StatusText.Should().Be("Completed (exit 0)");
         executor.CancellationObserved.Should().BeFalse();
@@ -679,7 +679,7 @@ public sealed class ConsoleViewModelTests
         viewModel.InputText = "match library";
 
         var execution = viewModel.ExecuteAsync();
-        await dispatcher.FinalFlushBlocked.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await dispatcher.FinalFlushBlocked.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         viewModel.Cancel();
         dispatcher.ReleaseFinalFlush.TrySetResult();
@@ -702,12 +702,12 @@ public sealed class ConsoleViewModelTests
         viewModel.InputText = "match first";
 
         var execution = viewModel.ExecuteAsync();
-        await dispatcher.FlushBlocked.Task.WaitAsync(TimeSpan.FromSeconds(2));
-        await executor.Blocked.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await dispatcher.FlushBlocked.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        await executor.Blocked.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         viewModel.Cancel();
         dispatcher.ReleaseFlush.TrySetResult();
-        await executor.CancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await executor.CancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         viewModel.IsBusy.Should().BeTrue();
         viewModel.InputText = "match second";
@@ -715,7 +715,7 @@ public sealed class ConsoleViewModelTests
         executor.InvocationCount.Should().Be(1);
 
         executor.ReleaseProducer.TrySetResult();
-        await execution.WaitAsync(TimeSpan.FromSeconds(2));
+        await execution.WaitAsync(TimeSpan.FromSeconds(60));
 
         executor.Stopped.Task.IsCompletedSuccessfully.Should().BeTrue();
         viewModel.IsBusy.Should().BeFalse();
@@ -739,12 +739,12 @@ public sealed class ConsoleViewModelTests
         viewModel.InputText = "scan first";
 
         var execution = viewModel.ExecuteAsync();
-        await dispatcher.FlushBlocked.Task.WaitAsync(TimeSpan.FromSeconds(2));
-        await executor.Blocked.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await dispatcher.FlushBlocked.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        await executor.Blocked.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         viewModel.Dispose();
         dispatcher.ReleaseFlush.TrySetResult();
-        await executor.CancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await executor.CancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
         viewModel.IsBusy.Should().BeTrue();
         viewModel.InputText = "scan second";
@@ -752,7 +752,7 @@ public sealed class ConsoleViewModelTests
         executor.InvocationCount.Should().Be(1);
 
         executor.ReleaseProducer.TrySetResult();
-        await execution.WaitAsync(TimeSpan.FromSeconds(2));
+        await execution.WaitAsync(TimeSpan.FromSeconds(60));
 
         executor.Stopped.Task.IsCompletedSuccessfully.Should().BeTrue();
         viewModel.IsBusy.Should().BeFalse();

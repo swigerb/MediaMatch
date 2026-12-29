@@ -1,10 +1,13 @@
-using System.Net.Http.Json;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
+using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -12,17 +15,21 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace MediaMatch.Infrastructure.Providers;
 
 /// <summary>
-/// Music metadata provider backed by the AcoustID fingerprint lookup API.
-/// Takes a Chromaprint fingerprint + duration and returns MusicBrainz recording data.
+/// Finds MusicBrainz recordings by their sound with the AcoustID service.
+/// A lookup names the application and, from 2027, the user it is made for.
 /// </summary>
-public sealed class AcoustIdProvider : IMusicProvider, IProviderCapabilitySource
+public sealed partial class AcoustIdProvider : IMusicProvider, IProviderCapabilitySource
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
+    /// <summary>
+    /// Media Match's own AcoustID application key, from https://acoustid.org/new-application. It identifies the
+    /// application and isn't a secret. Sound lookups stay off while it is empty, unless the user saved a key.
+    /// </summary>
+    internal const string BuiltInApplicationKey = "ncQFe9dvJw";
 
-    private readonly HttpClient _http;
+    private const string LookupUrl = "https://api.acoustid.org/v2/lookup";
+
+    private readonly MediaMatchHttpClient _http;
+    private readonly MetadataCache _cache;
     private readonly ApiKeySettings _apiKeys;
     private readonly ILiveProviderConfiguration? _liveConfiguration;
     private readonly ILogger<AcoustIdProvider> _logger;
@@ -30,25 +37,33 @@ public sealed class AcoustIdProvider : IMusicProvider, IProviderCapabilitySource
     /// <inheritdoc />
     public string Name => "AcoustID";
 
-    private string? ApiKey => _liveConfiguration?.Current.ApiKeys.AcoustIdApiKey ?? _apiKeys.AcoustIdApiKey;
-
+    /// <inheritdoc />
     public ProviderCapability Capability => new(
-        "acoustid", Name, MediaKinds.Music, ProviderAuthMode.ApiKey, !string.IsNullOrWhiteSpace(ApiKey));
+        "acoustid", Name, MediaKinds.Music, ProviderAuthMode.ApiKey, MissingKey is null);
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="AcoustIdProvider"/> class.
-    /// </summary>
-    /// <param name="http">The HTTP client used for AcoustID API requests.</param>
-    /// <param name="apiKeys">API key settings containing the AcoustID key.</param>
-    /// <param name="logger">Optional logger instance.</param>
+    /// <summary>Gets which key is missing, or <see langword="null"/> when lookups can be made.</summary>
+    internal MusicIdentificationStatus? MissingKey =>
+        ApplicationKey.Length == 0 ? MusicIdentificationStatus.ApplicationKeyMissing
+        : UserKey.Length == 0 ? MusicIdentificationStatus.UserKeyMissing
+        : null;
+
+    private ApiKeySettings Keys => _liveConfiguration?.Current.ApiKeys ?? _apiKeys;
+
+    private string ApplicationKey =>
+        string.IsNullOrWhiteSpace(Keys.AcoustIdApiKey) ? BuiltInApplicationKey : Keys.AcoustIdApiKey.Trim();
+
+    private string UserKey => Keys.AcoustIdUserKey.Trim();
+
+    /// <summary>Initializes a new instance of the <see cref="AcoustIdProvider"/> class.</summary>
     public AcoustIdProvider(
-        HttpClient http,
+        MediaMatchHttpClient http,
+        MetadataCache cache,
         ApiKeySettings apiKeys,
         ILogger<AcoustIdProvider>? logger = null,
         ILiveProviderConfiguration? liveConfiguration = null)
     {
         _http = http;
-        _http.BaseAddress ??= new Uri("https://api.acoustid.org/v2/");
+        _cache = cache;
         _apiKeys = apiKeys;
         _liveConfiguration = liveConfiguration;
         _logger = logger ?? NullLogger<AcoustIdProvider>.Instance;
@@ -57,63 +72,20 @@ public sealed class AcoustIdProvider : IMusicProvider, IProviderCapabilitySource
     /// <inheritdoc />
     public async Task<MusicTrack?> LookupAsync(string fingerprint, int duration, CancellationToken ct = default)
     {
-        var apiKey = ApiKey;
-        if (string.IsNullOrWhiteSpace(apiKey))
-        {
-            _logger.LogDebug("AcoustID API key not configured, skipping lookup");
+        var (_, matches) = await FindAsync(fingerprint, duration, ct).ConfigureAwait(false);
+        if (matches is not [{ Recordings: [var recording, ..] }, ..])
             return null;
-        }
 
-        var url = $"lookup?client={Uri.EscapeDataString(apiKey)}&duration={duration}&fingerprint={Uri.EscapeDataString(fingerprint)}&meta=recordings+releasegroups";
-
-        _logger.LogDebug("AcoustID lookup: duration={Duration}", duration);
-
-        try
-        {
-            using var response = await _http.GetAsync(url, ct).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-
-            var result = await response.Content.ReadFromJsonAsync<AcoustIdResponse>(JsonOptions, ct).ConfigureAwait(false);
-            if (result?.Results is null or { Count: 0 })
-                return null;
-
-            // Take the highest-score result with recordings
-            var best = result.Results
-                .Where(r => r.Recordings is { Count: > 0 })
-                .OrderByDescending(r => r.Score)
-                .FirstOrDefault();
-
-            if (best?.Recordings is null or { Count: 0 })
-                return null;
-
-            var recording = best.Recordings[0];
-            var artist = recording.Artists?.FirstOrDefault()?.Name;
-
-            int? year = null;
-            string? album = null;
-            if (recording.ReleaseGroups is { Count: > 0 })
-            {
-                var rg = recording.ReleaseGroups[0];
-                album = rg.Title;
-                if (rg.FirstReleaseDate is { Length: >= 4 } dateStr && int.TryParse(dateStr[..4], out var y))
-                    year = y;
-            }
-
-            return new MusicTrack(
-                Title: recording.Title ?? string.Empty,
-                Artist: artist ?? string.Empty,
-                Album: album,
-                MusicBrainzId: recording.Id,
-                Year: year,
-                Duration: duration);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(
-                SensitiveDataRedactor.RedactException(ex),
-                "AcoustID lookup failed");
-            return null;
-        }
+        var album = recording.ReleaseGroups?.FirstOrDefault();
+        return new MusicTrack(
+            Title: recording.Title!,
+            Artist: recording.ArtistName,
+            Album: album?.Title,
+            MusicBrainzId: recording.Id,
+            Year: album?.FirstReleaseDate is { Length: >= 4 } date && int.TryParse(date[..4], out var year)
+                ? year
+                : null,
+            Duration: duration);
     }
 
     /// <inheritdoc />
@@ -123,50 +95,134 @@ public sealed class AcoustIdProvider : IMusicProvider, IProviderCapabilitySource
         return Task.FromResult<IReadOnlyList<MusicTrack>>(Array.Empty<MusicTrack>());
     }
 
-    // ── Private DTOs ────────────────────────────────────────────
+    /// <summary>
+    /// Finds the fingerprints that match, best first. Each one holds the named recordings linked to it.
+    /// </summary>
+    internal async Task<(MusicIdentificationStatus Status, IReadOnlyList<AcoustIdMatch> Matches)> FindAsync(
+        string fingerprint,
+        int duration,
+        CancellationToken ct)
+    {
+        if (MissingKey is { } missing)
+        {
+            _logger.LogDebug("AcoustID lookup skipped: {Reason}", missing);
+            return (missing, []);
+        }
 
-    private sealed class AcoustIdResponse
+        var sound = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fingerprint)));
+        try
+        {
+            var response = await _cache.GetOrCreateAsync(
+                new MetadataCacheKey("acoustid", "lookup", $"{sound}:{duration}", "none", "1"),
+                async token => await _http.GetAsync(
+                        $"{LookupUrl}?meta=recordings+releasegroups+sources+compress" +
+                        $"&duration={duration}&fingerprint={Uri.EscapeDataString(fingerprint)}",
+                        // Headers keep the keys out of logged addresses.
+                        new Dictionary<string, string>
+                        {
+                            ["Acoustid-App-Key"] = ApplicationKey,
+                            ["Acoustid-User-Key"] = UserKey
+                        },
+                        AcoustIdJsonContext.Default.AcoustIdResponse,
+                        token)
+                    .ConfigureAwait(false) ?? new AcoustIdResponse(),
+                AcoustIdJsonContext.Default.AcoustIdResponse,
+                ct: ct,
+                isCacheable: static value => value.Results is { Count: > 0 }).ConfigureAwait(false);
+            if (response.Results is null)
+                return (MusicIdentificationStatus.Unavailable, []);
+
+            var matches = response.Results
+                .Select(match => match with
+                {
+                    Recordings = match.Recordings?
+                        .Where(recording =>
+                            !string.IsNullOrWhiteSpace(recording.Id) &&
+                            !string.IsNullOrWhiteSpace(recording.Title))
+                        .ToList()
+                })
+                .Where(match => match.Recordings is { Count: > 0 })
+                .OrderByDescending(match => match.Score)
+                .ToList();
+            return (
+                matches.Count > 0
+                    ? MusicIdentificationStatus.Identified
+                    : MusicIdentificationStatus.NotRecognized,
+                matches);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException)
+        {
+            _logger.LogWarning(SensitiveDataRedactor.RedactException(ex), "AcoustID lookup failed");
+            return (
+                ex is HttpRequestException
+                {
+                    StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
+                }
+                    ? MusicIdentificationStatus.KeyRejected
+                    : MusicIdentificationStatus.Unavailable,
+                []);
+        }
+    }
+
+    // ── Response ────────────────────────────────────────────────
+
+    internal sealed record AcoustIdResponse
     {
         [JsonPropertyName("results")]
-        public List<AcoustIdResult>? Results { get; set; }
+        public List<AcoustIdMatch>? Results { get; init; }
     }
 
-    private sealed class AcoustIdResult
+    internal sealed record AcoustIdMatch
     {
         [JsonPropertyName("score")]
-        public double Score { get; set; }
+        public double Score { get; init; }
 
         [JsonPropertyName("recordings")]
-        public List<AcoustIdRecording>? Recordings { get; set; }
+        public List<AcoustIdRecording>? Recordings { get; init; }
     }
 
-    private sealed class AcoustIdRecording
+    internal sealed record AcoustIdRecording
     {
         [JsonPropertyName("id")]
-        public string? Id { get; set; }
+        public string? Id { get; init; }
 
         [JsonPropertyName("title")]
-        public string? Title { get; set; }
+        public string? Title { get; init; }
 
         [JsonPropertyName("artists")]
-        public List<AcoustIdArtist>? Artists { get; set; }
+        public List<AcoustIdArtist>? Artists { get; init; }
 
         [JsonPropertyName("releasegroups")]
-        public List<AcoustIdReleaseGroup>? ReleaseGroups { get; set; }
+        public List<AcoustIdReleaseGroup>? ReleaseGroups { get; init; }
+
+        /// <summary>How many people linked this recording to the sound.</summary>
+        [JsonPropertyName("sources")]
+        public int? Sources { get; init; }
+
+        [JsonIgnore]
+        public string ArtistName => string.Concat(
+            Artists?.Select((artist, index) =>
+                artist.Name + (artist.JoinPhrase ?? (index < Artists.Count - 1 ? ", " : string.Empty))) ?? []);
     }
 
-    private sealed class AcoustIdArtist
+    internal sealed record AcoustIdArtist
     {
         [JsonPropertyName("name")]
-        public string? Name { get; set; }
+        public string? Name { get; init; }
+
+        [JsonPropertyName("joinphrase")]
+        public string? JoinPhrase { get; init; }
     }
 
-    private sealed class AcoustIdReleaseGroup
+    internal sealed record AcoustIdReleaseGroup
     {
         [JsonPropertyName("title")]
-        public string? Title { get; set; }
+        public string? Title { get; init; }
 
         [JsonPropertyName("firstreleasedate")]
-        public string? FirstReleaseDate { get; set; }
+        public string? FirstReleaseDate { get; init; }
     }
+
+    [JsonSerializable(typeof(AcoustIdResponse))]
+    private sealed partial class AcoustIdJsonContext : JsonSerializerContext;
 }

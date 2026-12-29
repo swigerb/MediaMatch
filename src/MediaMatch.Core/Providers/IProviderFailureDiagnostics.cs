@@ -22,6 +22,8 @@ public sealed record ProviderFailure(
             $"{ProviderName} rate-limited the request (HTTP 429). Wait and try again.",
         ProviderFailureKind.QuotaExceeded =>
             $"{ProviderName} daily download limit reached. Try again after it resets.",
+        ProviderFailureKind.ReplyTooLarge =>
+            $"{ProviderName} sent more data than expected, so the reply was not used.",
         ProviderFailureKind.ServerError when HttpStatusCode is { } code =>
             $"{ProviderName} server request failed (HTTP {(int)code}). Try again later.",
         ProviderFailureKind.RequestError =>
@@ -50,7 +52,8 @@ public enum ProviderFailureKind
     RequestError,
     NotConfigured,
     Unavailable,
-    QuotaExceeded
+    QuotaExceeded,
+    ReplyTooLarge
 }
 
 public interface IProviderFailureDiagnostics
@@ -75,9 +78,30 @@ public interface IProviderFailureDiagnostics
     void RecordUnavailable(
         string providerName,
         HttpStatusCode? statusCode = null);
+
+    /// <summary>Records a reply over the size limit when the current scope captures unavailable providers.</summary>
+    void RecordReplyTooLarge(string providerName);
+
+    /// <summary>Records that a provider was left out because it is not responding.</summary>
+    void RecordSkipped(string providerName);
 }
 
 public interface IProviderFailureScope : IDisposable
 {
     IReadOnlyList<ProviderFailure> Failures { get; }
+
+    /// <summary>Gets the display names of the providers that were left out because they are not responding.</summary>
+    IReadOnlyList<string> SkippedProviders { get; }
+}
+
+/// <summary>Explains skipped providers in command output.</summary>
+public static class ProviderSkipNotice
+{
+    /// <summary>Gets one warning for each skipped provider.</summary>
+    public static IReadOnlyList<string> GetWarnings(IProviderFailureScope? scope) =>
+        scope?.SkippedProviders is { Count: > 0 } skipped
+            ? skipped
+                .Select(name => $"Skipped {name} because it is not responding. Try again in a few minutes to include it.")
+                .ToArray()
+            : [];
 }

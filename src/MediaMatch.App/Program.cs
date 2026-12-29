@@ -1,4 +1,7 @@
 using System.Runtime.InteropServices;
+#if !MEDIAMATCH_STORE
+using MediaMatch.App.Services;
+#endif
 using MediaMatch.Infrastructure.Observability;
 using Microsoft.UI.Dispatching;
 using Serilog;
@@ -18,12 +21,50 @@ internal static class Program
             return 1;
 #endif
 #if !MEDIAMATCH_STORE
-        VelopackApp.Build().Run();
+        VelopackApp.Build()
+            .OnAfterInstallFastCallback(_ => TryUpdateExplorerMenu(menu => menu.OnInstalledOrUpdated()))
+            .OnAfterUpdateFastCallback(_ => TryUpdateExplorerMenu(menu => menu.OnUpdated(VelopackStartup.IsPortable)))
+            .OnBeforeUninstallFastCallback(_ =>
+            {
+                TryUpdateExplorerMenu(menu => menu.OnUninstalling());
+                TryRemoveStartup();
+            })
+            // A second window could otherwise install a downloaded update and end the first one.
+            .SetAutoApplyOnStartup(false)
+            .Run();
         return VelopackStartup.ContinueAfterDispatch(args, RunApplication);
 #else
         return RunApplication();
 #endif
     }
+
+#if !MEDIAMATCH_STORE
+    private static void TryUpdateExplorerMenu(Action<ExplorerMenu> update)
+    {
+        try
+        {
+            update(ExplorerMenu.ForCurrentApp());
+        }
+        catch (Exception)
+        {
+            // The menu is optional: never fail an install or uninstall over it. Settings shows its real state.
+        }
+    }
+#endif
+
+#if !MEDIAMATCH_STORE
+    private static void TryRemoveStartup()
+    {
+        try
+        {
+            RunKeyStartup.ForCurrentApp().Remove();
+        }
+        catch (Exception)
+        {
+            // Windows ignores an entry whose program is gone, so an uninstall must not fail over it.
+        }
+    }
+#endif
 
     private static int RunApplication()
     {

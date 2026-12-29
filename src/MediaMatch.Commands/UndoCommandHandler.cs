@@ -154,7 +154,7 @@ public sealed class UndoCommandHandler
                 return new RenameAuditItem(
                     entry.NewPath,
                     entry.OriginalPath,
-                    entry.Action.ToString().ToLowerInvariant(),
+                    entry.GetActionName().ToLowerInvariant(),
                     state);
             })
             .ToArray();
@@ -291,7 +291,8 @@ public sealed class UndoCommandHandler
             return $"Action '{entry.Action}' is not undoable.";
         }
 
-        var originalReparse = FindReparsePoint(entry.OriginalPath);
+        // Undoing an added file never touches its video, which may be a link itself.
+        var originalReparse = entry.IsAddedFile ? null : FindReparsePoint(entry.OriginalPath);
         if (originalReparse is not null)
             return $"Original path traverses a symbolic link or reparse point: {originalReparse}";
 
@@ -386,7 +387,7 @@ public sealed class UndoCommandHandler
             return null;
         }
 
-        if (!_fileSystem.FileExists(entry.OriginalPath))
+        if (!entry.IsAddedFile && !_fileSystem.FileExists(entry.OriginalPath))
             return "Original source is missing; unsafe to delete the destination.";
 
         return null;
