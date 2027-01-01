@@ -2362,7 +2362,7 @@
     <value>Lien physique</value>
   </data>
   <data name="HomeHardlinkHint" xml:space="preserve">
-    <value>Ajoute un second nom pour les mêmes données : aucun espace disque supplémentaire, et une modification apparaît sous les deux noms. Les deux noms doivent se trouver sur le même lecteur. Annuler depuis Historique supprime le nouveau nom.</value>
+    <value>Ajoute un second nom pour les mêmes données : aucun espace disque supplémentaire, et une modification apparaît sous les deux noms. Les deux noms doivent se trouver sur le même lecteur NTFS. Annuler depuis Historique supprime le nouveau nom.</value>
   </data>
   <data name="HomeIdPreviewFailed" xml:space="preserve">
     <value>Échec de l’aperçu par identifiant du fournisseur : {0}</value>

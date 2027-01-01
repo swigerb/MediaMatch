@@ -79,7 +79,7 @@ public sealed class HomeViewModelProductionTests
 
         vm.MoveActionHint.Should().Contain("undo it from History");
         vm.CopyActionHint.Should().Contain("Keeps the original").And.Contain("extra disk space");
-        vm.HardlinkActionHint.Should().Contain("no extra disk space").And.Contain("same drive");
+        vm.HardlinkActionHint.Should().Contain("no extra disk space").And.Contain("same NTFS drive");
         vm.SymlinkActionHint.Should().Contain("original must stay")
             .And.Contain("Developer Mode or administrator rights");
     }
