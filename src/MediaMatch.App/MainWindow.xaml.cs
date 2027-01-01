@@ -11,6 +11,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
@@ -36,7 +37,6 @@ public sealed partial class MainWindow : Window
     private XamlRoot? _observedXamlRoot;
     private bool _isProgrammaticSelection;
     private string _currentHomeMode = "rename";
-    private string _shellStatusPanelName = string.Empty;
     private string _shellStatusMessage = string.Empty;
     private string _shellStatusMetrics = string.Empty;
     private string _shellCompactStatusMetrics = string.Empty;
@@ -48,6 +48,10 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Gets whether the user has this window in front.</summary>
     public bool IsInForeground { get; private set; }
+
+    public string VersionLabel { get; } = AppVersionFormatter.GetFooterVersion(typeof(MainWindow).Assembly);
+    public string VersionDetails { get; } = UiText.Format("ShellVersionAbout",
+        AppVersionFormatter.GetFooterVersion(typeof(MainWindow).Assembly, includeBuild: true));
 
     public MainWindow()
     {
@@ -63,7 +67,15 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon("Assets/AppIcon.ico");
         ApplyMinimumWindowSize();
-        StatusBarGrid.SizeChanged += (_, _) => ApplyShellStatusPresentation();
+        StatusBarGrid.SizeChanged += (_, _) =>
+        {
+            ApplyShellStatusPresentation();
+            if (IsCommandConsoleOpen)
+            {
+                _consoleHeightState.Reflow(AvailableConsoleHeight);
+                ApplyConsoleHeight();
+            }
+        };
         if (Content is FrameworkElement windowContent)
         {
             _windowContent = windowContent;
@@ -204,6 +216,9 @@ public sealed partial class MainWindow : Window
 
     private void CommandConsoleButton_Click(object sender, RoutedEventArgs e) =>
         ToggleConsoleVisibility();
+
+    private void FooterVersion_Click(Hyperlink sender, HyperlinkClickEventArgs args) =>
+        NavigateToPage(typeof(AboutPage));
 
     /// <summary>Opens the window out of the way, with a button on the taskbar.</summary>
     public void Minimize() => (AppWindow.Presenter as OverlappedPresenter)?.Minimize();
@@ -411,7 +426,7 @@ public sealed partial class MainWindow : Window
         ConsolePaneLayoutPolicy.AvailableConsoleHeight(
             ConsoleLayoutGrid.XamlRoot.Size.Height,
             TitleRow.Height.Value,
-            FooterRow.Height.Value,
+            FooterRow.ActualHeight,
             ConsoleSplitter.Height);
 
     private void ConsoleSplitter_ResizeRequested(
@@ -449,6 +464,7 @@ public sealed partial class MainWindow : Window
     private void ApplyConsoleHeight()
     {
         var available = AvailableConsoleHeight;
+        ConsoleContentRow.MinHeight = Math.Min(MinimumConsoleHeight, available);
         ConsoleContentRow.MaxHeight = available;
         ConsoleContentRow.Height = new GridLength(_consoleHeightState.Height);
         ConsolePane.SetHeightExpansionState(_consoleHeightState.IsExpanded);
@@ -699,7 +715,6 @@ public sealed partial class MainWindow : Window
         bool isError,
         bool isBusy)
     {
-        _shellStatusPanelName = panelName;
         _shellStatusMessage = message;
         _shellStatusMetrics = metrics;
         _shellCompactStatusMetrics = compactMetrics;
@@ -726,15 +741,13 @@ public sealed partial class MainWindow : Window
 
     private void ClearShellStatus()
     {
-        _shellStatusPanelName = string.Empty;
         _shellStatusMessage = string.Empty;
         _shellStatusMetrics = string.Empty;
         _shellCompactStatusMetrics = string.Empty;
         _shellStatusHasLoadedItems = false;
         _shellStatusIsError = false;
-        StatusMessageText.Text = string.Empty;
-        StatusMetricsText.Text = string.Empty;
         StatusBusyRing.IsActive = false;
+        ApplyShellStatusPresentation();
         AutomationProperties.SetName(StatusBarGrid, UiText.Get("ShellStatus"));
         AutomationProperties.SetName(StatusMessageText, UiText.Get("ShellStatus"));
         AutomationProperties.SetName(StatusMetricsText, UiText.Get("ShellMetrics"));
@@ -743,9 +756,6 @@ public sealed partial class MainWindow : Window
 
     private void ApplyShellStatusPresentation()
     {
-        if (string.IsNullOrEmpty(_shellStatusPanelName))
-            return;
-
         var presentation = HomeShellStatusLayoutPolicy.GetPresentation(
             StatusBarGrid.ActualWidth,
             _shellStatusMessage,
@@ -755,6 +765,15 @@ public sealed partial class MainWindow : Window
             _shellStatusIsError);
         StatusMessageText.Text = presentation.Message;
         StatusMetricsText.Text = presentation.Metrics;
+        var stacked = StatusBarGrid.ActualWidth < HomeShellStatusLayoutPolicy.FullStatusMinimumWidth &&
+            (presentation.Message.Length > 0 || presentation.Metrics.Length > 0);
+        Grid.SetRow(FooterVersion, stacked ? 1 : 0);
+        Grid.SetColumn(FooterVersion, stacked ? 0 : 1);
+        Grid.SetColumnSpan(FooterVersion, stacked ? 3 : 1);
+        var metricsOnly = stacked && presentation.Message.Length == 0;
+        Grid.SetColumn(StatusMetricsText, metricsOnly ? 0 : 2);
+        Grid.SetColumnSpan(StatusMetricsText, metricsOnly ? 3 : 1);
+        Grid.SetColumnSpan(StatusMessageText, stacked && presentation.Metrics.Length == 0 ? 3 : 1);
     }
 
     private async void LogViewer_Click(object sender, RoutedEventArgs e)

@@ -18,7 +18,7 @@
         <Grid.RowDefinitions>
             <RowDefinition x:Name="TitleRow" Height="48" />
             <RowDefinition Height="*" />
-            <RowDefinition x:Name="FooterRow" Height="40" />
+            <RowDefinition x:Name="FooterRow" Height="Auto" MinHeight="40" />
         </Grid.RowDefinitions>
 
         <TitleBar
@@ -247,11 +247,14 @@
               Padding="8,0"
               AutomationProperties.Name="Application status"
               AutomationProperties.AutomationId="HomeStatusBar">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Button
                 x:Uid="MainWindowConsoleFooterButton"
@@ -264,6 +267,7 @@
                 Padding="6,2"
                 MinWidth="32"
                 MinHeight="32"
+                HorizontalAlignment="Left"
                 VerticalAlignment="Center"
                 AutomationProperties.Name="Toggle command console"
                 AutomationProperties.AcceleratorKey="Control+Shift+C"
@@ -271,43 +275,52 @@
                 <FontIcon Glyph="&#xE756;" FontSize="14"
                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </Button>
-            <Grid
+            <TextBlock
+                x:Name="StatusMessageText"
+                Margin="40,0,68,0"
+                VerticalAlignment="Center"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap"
+                AutomationProperties.LiveSetting="Polite"
+                AutomationProperties.AutomationId="HomeStatusMessage" />
+            <TextBlock
+                x:Name="FooterVersion"
                 Grid.Column="1"
-                MinWidth="0"
-                Margin="8,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock
-                    x:Name="StatusMessageText"
-                    VerticalAlignment="Center"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    TextTrimming="CharacterEllipsis"
-                    AutomationProperties.LiveSetting="Polite"
-                    AutomationProperties.AutomationId="HomeStatusMessage" />
-                <TextBlock
-                    x:Name="StatusMetricsText"
-                    Grid.Column="1"
-                    VerticalAlignment="Center"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Margin="12,0,0,0"
-                    TextTrimming="CharacterEllipsis"
-                    AutomationProperties.AutomationId="HomeStatusMetrics" />
-            </Grid>
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Padding="4,6"
+                TextAlignment="Center"
+                TextWrapping="Wrap"
+                IsTextSelectionEnabled="True"
+                ToolTipService.ToolTip="{x:Bind VersionDetails, Mode=OneTime}"
+                AutomationProperties.Name="{x:Bind VersionDetails, Mode=OneTime}"
+                AutomationProperties.AutomationId="FooterVersion">
+                <Hyperlink Click="FooterVersion_Click" AutomationProperties.Name="{x:Bind VersionDetails, Mode=OneTime}"><Run Text="{x:Bind VersionLabel, Mode=OneTime}" /></Hyperlink>
+            </TextBlock>
+            <TextBlock
+                x:Name="StatusMetricsText"
+                Grid.Column="2"
+                Margin="40,0,68,0"
+                TextAlignment="Right"
+                VerticalAlignment="Center"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap"
+                AutomationProperties.AutomationId="HomeStatusMetrics" />
             <ProgressRing
                 x:Uid="MainWindowStatusBusyRing"
                 x:Name="StatusBusyRing"
                 Grid.Column="2"
                 Width="20"
                 Height="20"
-                Margin="0,0,8,0"
+                HorizontalAlignment="Right"
+                Margin="0,0,40,0"
                 IsActive="False"
                 AutomationProperties.Name="Processing"
                 AutomationProperties.AutomationId="HomeStatusBusy" />
             <Button
                 x:Uid="MainWindowLogViewerButton"
-                Grid.Column="3"
+                Grid.Column="2"
+                HorizontalAlignment="Right"
                 Click="LogViewer_Click"
                 ToolTipService.ToolTip="Logs &amp; Diagnostics"
                 ToolTipService.Placement="Left"

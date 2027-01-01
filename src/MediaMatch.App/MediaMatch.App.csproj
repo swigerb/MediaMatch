@@ -33,6 +33,9 @@
   <PropertyGroup Condition="'$(MediaMatchUxCapture)' == 'true'">
     <DefineConstants>$(DefineConstants);MEDIAMATCH_UX_CAPTURE</DefineConstants>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(MediaMatchVelopack)' == 'true'">
+    <DefineConstants>$(DefineConstants);MEDIAMATCH_VELOPACK</DefineConstants>
+  </PropertyGroup>
   <ItemGroup Condition="'$(MediaMatchUxCapture)' == 'true'">
     <RuntimeHostConfigurationOption Include="MediaMatch.UxCapture" Value="true" />
   </ItemGroup>

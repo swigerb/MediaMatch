@@ -6770,6 +6770,21 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SfvPanelTextBlockToVerifyChecksums.Text" xml:space="preserve">
     <value>zum Prüfen der Prüfsummen.</value>
   </data>
+  <data name="ShellDirectBuild" xml:space="preserve">
+    <value>Direkter Build</value>
+  </data>
+  <data name="ShellProductVersion" xml:space="preserve">
+    <value>Media Match {0} · {1}</value>
+  </data>
+  <data name="ShellStoreBuild" xml:space="preserve">
+    <value>Microsoft Store</value>
+  </data>
+  <data name="ShellVelopackBuild" xml:space="preserve">
+    <value>GitHub (Velopack)</value>
+  </data>
+  <data name="ShellVersionAbout" xml:space="preserve">
+    <value>{0} — Info öffnen</value>
+  </data>
   <data name="ShellMetrics" xml:space="preserve">
     <value>Kennzahlen zum Anwendungsstatus</value>
   </data>

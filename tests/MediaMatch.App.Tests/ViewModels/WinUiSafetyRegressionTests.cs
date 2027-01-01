@@ -30,15 +30,18 @@ public sealed class WinUiSafetyRegressionTests
         rows[0].Attribute("Height").Should().NotBeNull();
         var shellRows = navigation.Parent.Parent!
             .Element(document.Root.Name.Namespace + "Grid.RowDefinitions")!.Elements().ToArray();
-        var fixedHeight = (int)shellRows[0].Attribute("Height")! + (int)shellRows[2].Attribute("Height")!;
+        shellRows[2].Attribute("Height")!.Value.Should().Be("Auto");
+        var minimumChrome = (int)shellRows[0].Attribute("Height")! + (int)shellRows[2].Attribute("MinHeight")!;
         var pageMinimum = (int)rows[0].Attribute("MinHeight")!;
         pageMinimum.Should().BeGreaterThanOrEqualTo(300);
         rows[1].Attribute("Height")!.Value.Should().Be("Auto");
         var splitterHeight = (int)document.Descendants()
             .Single(element => element.Name.LocalName == "GridSplitter").Attribute("Height")!;
         const int consoleMinimum = 220;
-        (fixedHeight + pageMinimum + splitterHeight + consoleMinimum).Should()
+        (minimumChrome + pageMinimum + splitterHeight + consoleMinimum).Should()
             .BeLessThanOrEqualTo(640 - 10, "the minimum window must also fit the non-client frame");
+        Read("src/MediaMatch.App/MainWindow.xaml.cs").Should().Contain("FooterRow.ActualHeight",
+            "the console must reserve the wrapped footer's measured height");
         rows[2].Attribute("Height")!.Value.Should().Be("0");
 
         var logButton = document.Descendants()
@@ -957,7 +960,7 @@ public sealed class WinUiSafetyRegressionTests
             .Element(footer.GetDefaultNamespace() + "Grid.RowDefinitions")!
             .Elements()
             .ElementAt(2)
-            .Attribute("Height")!
+            .Attribute("MinHeight")!
             .Value.Should().Be("40");
 
         var mainCode = Read("src/MediaMatch.App/MainWindow.xaml.cs");
@@ -4190,7 +4193,7 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void ShellStatus_HasOneOwnerAndNoPermanentVersion()
+    public void ShellStatus_HasOneOwnerAndSelectableVersionLinkOutsideThePageFrame()
     {
         var shell = Read("src/MediaMatch.App/MainWindow.xaml");
         var home = Read("src/MediaMatch.App/Pages/HomePage.xaml");
@@ -4199,8 +4202,18 @@ public sealed class WinUiSafetyRegressionTests
             .Should().ContainSingle();
         home.Should().NotContain("HomeStatusBar")
             .And.NotContain("StatusMessageText");
-        shell.Should().NotContain("x:Name=\"VersionText\"")
-            .And.NotContain("MaxWidth=\"280\"")
+        var footer = XDocument.Parse(shell).Descendants()
+            .Single(element => (string?)element.Attribute("AutomationProperties.AutomationId") == "HomeStatusBar");
+        var version = footer.Elements().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "FooterVersion");
+        version.Attribute("IsTextSelectionEnabled")!.Value.Should().Be("True");
+        version.Attribute("HorizontalAlignment")!.Value.Should().Be("Center");
+        version.Attribute("ToolTipService.ToolTip")!.Value.Should().Be("{x:Bind VersionDetails, Mode=OneTime}");
+        version.Descendants().Single(element => element.Name.LocalName == "Hyperlink")
+            .Attribute("Click")!.Value.Should().Be("FooterVersion_Click");
+        footer.Elements().Where(element => element.Name.LocalName == "TextBlock")
+            .Should().OnlyContain(element => (string?)element.Attribute("TextWrapping") == "Wrap");
+        shell.Should().NotContain("MaxWidth=\"280\"")
             .And.Contain("ToolTipService.ToolTip=\"Logs &amp; Diagnostics\"")
             .And.Contain("ToolTipService.Placement=\"Left\"")
             .And.Contain("Glyph=\"&#xE9D9;\"");
