@@ -88,7 +88,7 @@ public sealed partial class TvMazeEpisodeProvider :
                             show.Name!,
                             show.Id,
                             Status: show.Status,
-                            Details: MapShow(show)))
+                            Details: show.HasDetails ? MapShow(show) : null))
                         .ToList()
                         .AsReadOnly();
                 },
@@ -295,6 +295,13 @@ public sealed partial class TvMazeEpisodeProvider :
 
     private sealed class TvMazeShow
     {
+        // A bare ID and title are enough to select a show, but not to replace
+        // the series detail lookup used by matching and Rename.
+        public bool HasDetails => Language is not null || Status is not null || Runtime is not null ||
+            AverageRuntime is not null || Premiered is not null || Ended is not null || Type is not null ||
+            Summary is not null || Genres is not null || Rating is not null || Network is not null ||
+            WebChannel is not null || Image is not null || Externals is not null;
+
         public int Id { get; set; }
         public string? Name { get; set; }
         public string? Language { get; set; }
