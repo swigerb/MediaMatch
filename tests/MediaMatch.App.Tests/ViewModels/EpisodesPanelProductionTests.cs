@@ -57,6 +57,18 @@ public sealed class EpisodesPanelProductionTests
     }
 
     [Fact]
+    public void SeriesCandidate_EndedSeries_KeepsPremiereYearInAccessibleNameAndDisplaysFullRange()
+    {
+        var candidate = new SeriesCandidate(new SearchResult("The Office", 526), new SeriesInfo(
+            "The Office", "526", null, "NBC", "Ended", null, null, [],
+            StartDate: new SimpleDate(2005, 3, 24), Country: "US", YearRange: "2005\u20132013"));
+
+        candidate.AutomationId.Should().Be("SeriesCandidate526");
+        candidate.AutomationName.Should().Be("Load episodes for The Office, 2005 | NBC | US | Ended");
+        candidate.MetadataSummary.Should().Be("2005\u20132013 | NBC | US | Ended");
+    }
+
+    [Fact]
     public void SeriesCandidate_AutomationIds_AreUniqueAndStableAcrossProviderKinds()
     {
         var results = new[]

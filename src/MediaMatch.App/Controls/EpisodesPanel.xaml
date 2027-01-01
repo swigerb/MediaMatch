@@ -266,12 +266,14 @@
                 <ItemsRepeater
                     x:Uid="EpisodesPanelSeriesCandidatesList"
                     ItemsSource="{x:Bind ViewModel.Candidates, Mode=OneWay}"
+                    ElementPrepared="SeriesCandidates_ElementPrepared"
                     AutomationProperties.Name="Series search results"
                     AutomationProperties.AutomationId="SeriesCandidatesList">
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="vm:SeriesCandidate">
                             <Button
                                 Click="LoadEpisodes_Click"
+                                Tag="{x:Bind}"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Stretch"
                                 VerticalContentAlignment="Center"
@@ -279,9 +281,9 @@
                                 Padding="8,6"
                                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                AutomationProperties.Name="{Binding AutomationName}"
+                                AutomationProperties.Name="{x:Bind AutomationName, Mode=OneTime}"
                                 AutomationProperties.HelpText="{x:Bind AutomationHelp, Mode=OneTime}"
-                                AutomationProperties.AutomationId="{Binding AutomationId}">
+                                AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}">
                                 <Grid ColumnSpacing="12">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -305,8 +307,7 @@
                                                 AutomationProperties.AccessibilityView="Raw" />
                                         </Grid>
                                     </Border>
-                                    <Grid Grid.Column="1" VerticalAlignment="Center"
-                                          DataContextChanged="CandidateLayout_DataContextChanged"
+                                    <Grid x:Name="CandidateLayout" Grid.Column="1" VerticalAlignment="Center"
                                           SizeChanged="CandidateLayout_SizeChanged">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -389,6 +390,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:EpisodeColumn">
                                     <Button Content="{x:Bind Header, Mode=OneWay}"
+                                            Tag="{x:Bind}"
                                             Width="{x:Bind Width, Mode=OneWay}" MinWidth="0"
                                             Visibility="{x:Bind IsVisible, Mode=OneWay}"
                                             Style="{ThemeResource SubtleButtonStyle}"
@@ -427,8 +429,8 @@
                                                 <CheckBox
                                                     Width="{StaticResource EpisodeSelectionWidth}" MinWidth="0"
                                                     Padding="8,0" VerticalAlignment="Center"
-                                                    IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                    AutomationProperties.Name="{Binding SelectionAutomationName}" />
+                                                    IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
+                                                    AutomationProperties.Name="{x:Bind SelectionAutomationName, Mode=OneTime}" />
                                                 <ItemsControl ItemsSource="{x:Bind Cells, Mode=OneTime}" IsTabStop="False"
                                                               ItemsPanel="{StaticResource EpisodeFields}" VerticalAlignment="Center">
                                                     <ItemsControl.ItemTemplate>

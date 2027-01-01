@@ -74,26 +74,23 @@ public sealed partial class EpisodesPanel : UserControl
     private void FilterToolbar_SizeChanged(object sender, SizeChangedEventArgs e) =>
         FilterOptions.MaxWidth = Math.Max(0, e.NewSize.Width - (Grid.GetRow(FilterOptions) == 0 ? 440 : 24));
 
-    private void CandidateLayout_DataContextChanged(FrameworkElement sender, DataContextChangedEventArgs args)
+    private void SeriesCandidates_ElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
     {
         // A recycled item can have a different plot without changing size.
-        if (args.NewValue is SeriesCandidate candidate)
-            ArrangeCandidate((Grid)sender, candidate);
+        if (args.Element is Button button && button.FindName("CandidateLayout") is Grid grid)
+            ArrangeCandidate(grid);
     }
 
-    private void CandidateLayout_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        if (sender is Grid { DataContext: SeriesCandidate candidate } grid)
-            ArrangeCandidate(grid, candidate);
-    }
+    private void CandidateLayout_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        ArrangeCandidate((Grid)sender);
 
-    private void ArrangeCandidate(Grid grid, SeriesCandidate candidate)
+    private void ArrangeCandidate(Grid grid)
     {
         if (grid.ActualWidth <= 0 || grid.FindName("CandidatePlot") is not TextBlock plot ||
             grid.FindName("ProviderLabelText") is not TextBlock label)
             return;
 
-        var sideBySide = candidate.HasPlot && grid.ActualWidth >= FontSize * 54;
+        var sideBySide = plot.Visibility == Visibility.Visible && grid.ActualWidth >= FontSize * 54;
         grid.ColumnDefinitions[1].Width = sideBySide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         Grid.SetColumn(plot, sideBySide ? 1 : 0);
         Grid.SetRow(plot, sideBySide ? 0 : 1);
@@ -139,7 +136,7 @@ public sealed partial class EpisodesPanel : UserControl
 
     private void SortEpisodes_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { DataContext: EpisodeColumn column })
+        if (sender is Button { Tag: EpisodeColumn column })
             ViewModel.SortByCommand.Execute(column.Key);
     }
 
@@ -201,7 +198,7 @@ public sealed partial class EpisodesPanel : UserControl
     private async void LoadEpisodes_Click(object sender, RoutedEventArgs e)
     {
         var vm = ViewModel;
-        var candidate = (sender as Button)?.DataContext as SeriesCandidate;
+        var candidate = (sender as Button)?.Tag as SeriesCandidate;
         if (candidate is null && (!ReferenceEquals(sender, FindEpisodesButton) ||
             string.IsNullOrWhiteSpace(vm.SearchQuery)))
             return;

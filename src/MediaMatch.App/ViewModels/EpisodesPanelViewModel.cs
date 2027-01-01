@@ -997,12 +997,15 @@ public sealed class SeriesCandidate
         info ??= result.Details;
         SeriesInfo = info;
         Title = Clean(info?.Name) ?? result.Name;
-        PremiereYear = Clean(info?.YearRange) ?? Clean(result.YearRange) ?? info?.StartDate?.Year.ToString(
-            System.Globalization.CultureInfo.InvariantCulture);
+        PremiereYear = info?.StartDate?.Year.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Network = Clean(info?.Network);
         Country = Clean(info?.Country);
         Status = Clean(info?.Status) ?? Clean(result.Status);
         EpisodeCount = info?.EpisodeCount;
+        MetadataSummary = FormatMetadata(Clean(info?.YearRange) ?? Clean(result.YearRange) ?? PremiereYear);
+        var accessibleSummary = FormatMetadata(PremiereYear);
+        AutomationName = UiText.Format("PanelLoadEpisodes", Title) +
+            (accessibleSummary.Length == 0 ? string.Empty : $", {accessibleSummary}");
         ThumbnailUrl = Clean(info?.PosterUrl) ?? Clean(result.PosterUrl);
         Plot = Clean(info?.Overview) ?? string.Empty;
         ProviderLabel = UiText.Format("EpisodeProviderLabel", result.StableId);
@@ -1053,30 +1056,24 @@ public sealed class SeriesCandidate
     public string AutomationHelp => string.Join(". ", new[] { DetailsSummary, Plot, ProviderLabel }
         .Where(value => value.Length > 0));
 
-    public string MetadataSummary
-    {
-        get
-        {
-            var parts = new List<string>();
-            if (!string.IsNullOrWhiteSpace(PremiereYear))
-                parts.Add(PremiereYear);
-            if (!string.IsNullOrWhiteSpace(Network))
-                parts.Add(Network);
-            if (!string.IsNullOrWhiteSpace(Country))
-                parts.Add(Country);
-            if (!string.IsNullOrWhiteSpace(Status))
-                parts.Add(Status);
-            if (EpisodeCount is > 0)
-                parts.Add(UiText.Format("PanelEpisodeCount", EpisodeCount));
-            return string.Join(" | ", parts);
-        }
-    }
+    public string MetadataSummary { get; }
+    public string AutomationName { get; }
 
-    public string AutomationName =>
-        UiText.Format("PanelLoadEpisodes", Title) +
-        (string.IsNullOrWhiteSpace(MetadataSummary)
-            ? string.Empty
-            : $", {MetadataSummary}");
+    private string FormatMetadata(string? year)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(year))
+            parts.Add(year);
+        if (!string.IsNullOrWhiteSpace(Network))
+            parts.Add(Network);
+        if (!string.IsNullOrWhiteSpace(Country))
+            parts.Add(Country);
+        if (!string.IsNullOrWhiteSpace(Status))
+            parts.Add(Status);
+        if (EpisodeCount is > 0)
+            parts.Add(UiText.Format("PanelEpisodeCount", EpisodeCount));
+        return string.Join(" | ", parts);
+    }
 
     public string AutomationId
     {

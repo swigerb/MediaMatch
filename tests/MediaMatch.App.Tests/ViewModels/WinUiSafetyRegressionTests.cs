@@ -459,7 +459,7 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("AutomationProperties.AutomationId=\"EpisodeLanguageSelector\"")
             .And.Contain("AutomationProperties.AutomationId=\"CopyEpisodeListButton\"")
             .And.Contain("AutomationProperties.AutomationId=\"SendEpisodesToRenameButton\"")
-            .And.Contain("AutomationProperties.AutomationId=\"{Binding AutomationId}\"");
+            .And.Contain("AutomationProperties.AutomationId=\"{x:Bind AutomationId, Mode=OneTime}\"");
         var itemsSource = document.Descendants()
             .Single(element =>
                 (string?)element.Attribute("AutomationProperties.AutomationId") ==
@@ -467,6 +467,34 @@ public sealed class WinUiSafetyRegressionTests
             .Attribute("ItemsSource");
         itemsSource.Should().NotBeNull();
         itemsSource!.Value.Should().Be("{x:Bind ViewModel.DatasourceOptions, Mode=OneWay}");
+    }
+
+    [Fact]
+    public void EpisodesPanel_RecycledTemplates_UseTypedItemsForActionsAndAccessibility()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml"));
+        var templates = document.Descendants()
+            .Where(element => element.Name.LocalName == "ItemsRepeater.ItemTemplate").ToArray();
+        templates.Should().HaveCount(2);
+        templates.Descendants().Attributes().Should().NotContain(attribute =>
+            attribute.Value.StartsWith("{Binding", StringComparison.Ordinal),
+            "compiled repeater templates cannot rely on an inherited item DataContext");
+
+        var candidate = templates.Descendants().Single(element =>
+            (string?)element.Attribute("Click") == "LoadEpisodes_Click");
+        ((string?)candidate.Attribute("Tag")).Should().Be("{x:Bind}");
+        ((string?)candidate.Attribute("AutomationProperties.Name")).Should().Be("{x:Bind AutomationName, Mode=OneTime}");
+        ((string?)candidate.Attribute("AutomationProperties.AutomationId")).Should().Be("{x:Bind AutomationId, Mode=OneTime}");
+        var selection = templates.Descendants().Single(element => element.Name.LocalName == "CheckBox");
+        ((string?)selection.Attribute("IsChecked")).Should().Be("{x:Bind IsSelected, Mode=TwoWay}");
+        ((string?)selection.Attribute("AutomationProperties.Name")).Should().Be("{x:Bind SelectionAutomationName, Mode=OneTime}");
+        var header = document.Descendants().Single(element => (string?)element.Attribute("Click") == "SortEpisodes_Click");
+        ((string?)header.Attribute("Tag")).Should().Be("{x:Bind}");
+
+        var handlers = Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml.cs");
+        handlers.Should().NotContain("DataContext")
+            .And.Contain("Tag as SeriesCandidate")
+            .And.Contain("Tag: EpisodeColumn");
     }
 
     [Fact]
@@ -560,7 +588,7 @@ public sealed class WinUiSafetyRegressionTests
         episodes.Descendants().Where(element => element.Name.LocalName == "CheckBox")
             .Should().Contain(element =>
                 (string?)element.Attribute("IsChecked") ==
-                "{Binding IsSelected, Mode=TwoWay}");
+                "{x:Bind IsSelected, Mode=TwoWay}");
         episodes.Descendants().Where(element => element.Name.LocalName == "Image")
             .Should().HaveCountGreaterThanOrEqualTo(2);
         episodes.Descendants().Where(element => element.Name.LocalName == "Image")
@@ -2678,7 +2706,7 @@ public sealed class WinUiSafetyRegressionTests
         var buttons = panel.Descendants().Where(element =>
             element.Name.LocalName == "Button" &&
             (string?)element.Attribute("AutomationProperties.AutomationId") is
-                "FindEpisodesButton" or "{Binding AutomationId}").ToArray();
+                "FindEpisodesButton" or "{x:Bind AutomationId, Mode=OneTime}").ToArray();
         buttons.Should().HaveCount(2).And.OnlyContain(button =>
             (string?)button.Attribute("Click") == "LoadEpisodes_Click" && button.Attribute("Command") == null,
             "both paths must await a single command before handing off keyboard focus");
