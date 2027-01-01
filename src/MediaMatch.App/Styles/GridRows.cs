@@ -28,6 +28,15 @@ public static class GridRows
             typeof(GridRows),
             new PropertyMetadata(null));
 
+    // The row template's own Background, which the rows that are not shaded get back. A Transparent
+    // background, for example, lets a right-click on the row's empty space open the row's menu.
+    private static readonly DependencyProperty TemplateBackgroundProperty =
+        DependencyProperty.RegisterAttached(
+            "TemplateBackground",
+            typeof(object),
+            typeof(GridRows),
+            new PropertyMetadata(null));
+
     public static Brush? GetAlternateBackground(ListViewBase list) =>
         (Brush?)list.GetValue(AlternateBackgroundProperty);
 
@@ -97,7 +106,7 @@ public static class GridRows
     }
 
     // WinUI's list item presenter does not draw the item's own Background, so the row template's
-    // root element is shaded instead. That root's Background belongs to this behavior.
+    // root element is shaded instead.
     private static void Shade(SelectorItem? container, Brush? brush, int index)
     {
         var shade = brush is not null && index >= 0 && index % 2 == 1 ? brush : null;
@@ -117,9 +126,21 @@ public static class GridRows
 
     private static void Apply(DependencyObject row, DependencyProperty property, Brush? shade)
     {
-        if (shade is null)
-            row.ClearValue(property);
+        // Read before this behavior first paints the row, so it is the template's own value.
+        if (row.GetValue(TemplateBackgroundProperty) is not TemplateBackground template)
+        {
+            template = new TemplateBackground((Brush?)row.GetValue(property));
+            row.SetValue(TemplateBackgroundProperty, template);
+        }
+
+        if ((shade ?? template.Brush) is { } background)
+            row.SetValue(property, background);
         else
-            row.SetValue(property, shade);
+            row.ClearValue(property);
+    }
+
+    private sealed class TemplateBackground(Brush? brush)
+    {
+        public Brush? Brush { get; } = brush;
     }
 }

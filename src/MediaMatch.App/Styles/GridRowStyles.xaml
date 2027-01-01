@@ -8,7 +8,9 @@
           styles:GridRows.AlternateBackground="{ThemeResource GridRowAlternateBackgroundBrush}"
         Give the header Grid GridHeaderRowStyle and each item Grid GridRowStyle, with the same
         ColumnDefinitions in both so the labels sit over their columns. The shading is painted on
-        the item template's root element, so leave that element's Background unset.
+        the item template's root element. A Background set there shows on the rows that are not
+        shaded; keep it a plain brush, such as Transparent so a right-click on the row's empty space
+        opens the row's menu.
     -->
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
