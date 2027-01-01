@@ -52,6 +52,18 @@ public sealed class LocalizationTests
     }
 
     [Fact]
+    public void Resources_FixMatchButton_AccessibleNameContainsItsVisibleLabel()
+    {
+        foreach (var language in new[] { "en-US", "de-DE", "es-ES", "fr-FR", "ja-JP" })
+        {
+            var resources = Load(language);
+            var label = resources["HomePageFixMatchText.Text"].TrimEnd('…');
+            resources["ReviewMatchFileById"].Should().Contain(label,
+                $"{language}: voice control users say the label they see");
+        }
+    }
+
+    [Fact]
     public void Resources_XamlOverrides_MatchRealPropertiesAndEnglishDefaults()
     {
         XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";

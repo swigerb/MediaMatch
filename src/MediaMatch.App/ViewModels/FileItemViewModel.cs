@@ -296,6 +296,9 @@ public partial class FileItemViewModel : ViewModelBase
     /// <summary>Gets localized informational notes, such as safe file naming adjustments, that do not block Apply.</summary>
     public string DisplayPreviewNote => DisplayPreviewLines(notes: true);
 
+    /// <summary>Gets what each safe naming adjustment changed and why, for the note's tooltip.</summary>
+    public string DisplayPreviewNoteDetails => SafeNamingNote.Details(PreviewWarning.Split(Environment.NewLine));
+
     /// <summary>Gets <see cref="DisplayPreviewWarning"/> with file names in place of full paths.</summary>
     public string CompactPreviewWarning => DisplayPreviewLines(notes: false, ShortenPath);
 
@@ -780,6 +783,7 @@ public partial class FileItemViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(DisplayPreviewWarning));
         OnPropertyChanged(nameof(DisplayPreviewNote));
+        OnPropertyChanged(nameof(DisplayPreviewNoteDetails));
         OnPropertyChanged(nameof(AutomationName));
     }
 

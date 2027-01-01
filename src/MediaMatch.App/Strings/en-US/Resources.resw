@@ -2730,6 +2730,9 @@
   <data name="HomePageFileMatchingCommandBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>File matching commands</value>
   </data>
+  <data name="HomePageFixMatchText.Text" xml:space="preserve">
+    <value>Fix match…</value>
+  </data>
   <data name="HomePageInspectRenameFileMediaInfo.Text" xml:space="preserve">
     <value>Inspect MediaInfo</value>
   </data>
@@ -2821,7 +2824,7 @@
     <value>Rebuild this row's proposal with automatic matching</value>
   </data>
   <data name="HomePageRemovePairButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Remove file from list</value>
+    <value>Remove this file from the list. The file on disk is not deleted.</value>
   </data>
   <data name="HomePageRemovePairedFileMenuItem.Text" xml:space="preserve">
     <value>Remove from List</value>
@@ -5079,7 +5082,7 @@ Download: https://ffmpeg.org/download.html</value>
     <value>Choose a configured datasource and enter its exact title ID.</value>
   </data>
   <data name="ReviewChooseIdForUnit" xml:space="preserve">
-    <value>Choose an exact configured provider ID for this reviewed unit</value>
+    <value>Pick a different match for this file, or enter a provider ID such as a TVmaze or TMDb number</value>
   </data>
   <data name="ReviewChooseMatch" xml:space="preserve">
     <value>Choose match for {0}</value>
@@ -5265,7 +5268,7 @@ Download: https://ffmpeg.org/download.html</value>
     <value>Match by provider ID</value>
   </data>
   <data name="ReviewMatchFileById" xml:space="preserve">
-    <value>Match {0} by provider ID</value>
+    <value>Fix match for {0}</value>
   </data>
   <data name="ReviewMatchToPropose" xml:space="preserve">
     <value>Choose Match to create a proposal</value>
@@ -5584,6 +5587,30 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="ReviewRevertedOne" xml:space="preserve">
     <value>Reverted {0} file</value>
+  </data>
+  <data name="ReviewSafeNameChanged" xml:space="preserve">
+    <value>{0} was changed to make a valid file name.</value>
+  </data>
+  <data name="ReviewSafeNameInfo" xml:space="preserve">
+    <value>This is only a note. The file can still be renamed.</value>
+  </data>
+  <data name="ReviewSafeNameNew" xml:space="preserve">
+    <value>New: {0}</value>
+  </data>
+  <data name="ReviewSafeNameOriginal" xml:space="preserve">
+    <value>Original: {0}</value>
+  </data>
+  <data name="ReviewSafeNameReasonCharacters" xml:space="preserve">
+    <value>Windows file names cannot contain \ / : * ? " &lt; &gt; | or control characters.</value>
+  </data>
+  <data name="ReviewSafeNameReasonEnd" xml:space="preserve">
+    <value>Windows file names cannot end with a dot or a space.</value>
+  </data>
+  <data name="ReviewSafeNameReasonReserved" xml:space="preserve">
+    <value>Windows reserves this name for a device, such as CON or NUL.</value>
+  </data>
+  <data name="ReviewSafeNameWhy" xml:space="preserve">
+    <value>Why: {0}</value>
   </data>
   <data name="ReviewSearchDatasource" xml:space="preserve">
     <value>Search datasource</value>

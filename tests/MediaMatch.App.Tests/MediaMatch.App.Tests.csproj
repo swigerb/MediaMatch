@@ -56,6 +56,7 @@
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\HistoryEntryViewModel.cs" Link="LinkedSources\HistoryEntryViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\FileItemViewModel.cs" Link="LinkedSources\FileItemViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\MediaPreviewInfo.cs" Link="LinkedSources\MediaPreviewInfo.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\SafeNamingNote.cs" Link="LinkedSources\SafeNamingNote.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Controls\MediaPreviewPlacement.cs" Link="LinkedSources\MediaPreviewPlacement.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\PairedReviewItemViewModel.cs" Link="LinkedSources\PairedReviewItemViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\HomeViewModel.cs" Link="LinkedSources\HomeViewModel.cs" />

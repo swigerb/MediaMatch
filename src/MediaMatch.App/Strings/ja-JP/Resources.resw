@@ -2730,6 +2730,9 @@
   <data name="HomePageFileMatchingCommandBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ファイル照合コマンド</value>
   </data>
+  <data name="HomePageFixMatchText.Text" xml:space="preserve">
+    <value>照合を修正…</value>
+  </data>
   <data name="HomePageInspectRenameFileMediaInfo.Text" xml:space="preserve">
     <value>MediaInfo で調べる</value>
   </data>
@@ -2821,7 +2824,7 @@
     <value>自動照合でこの行の候補を作り直す</value>
   </data>
   <data name="HomePageRemovePairButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>ファイルを一覧から削除</value>
+    <value>このファイルを一覧から削除します。ディスク上のファイルは削除されません。</value>
   </data>
   <data name="HomePageRemovePairedFileMenuItem.Text" xml:space="preserve">
     <value>一覧から削除</value>
@@ -5079,7 +5082,7 @@
     <value>設定済みのデータ ソースを選択し、正確なタイトル ID を入力してください。</value>
   </data>
   <data name="ReviewChooseIdForUnit" xml:space="preserve">
-    <value>この確認済みグループに対し、設定済みのプロバイダーの正確な ID を選択してください</value>
+    <value>このファイルに別の照合候補を選択するか、TVmaze や TMDb の番号などのプロバイダー ID を入力します</value>
   </data>
   <data name="ReviewChooseMatch" xml:space="preserve">
     <value>{0} の照合候補を選択</value>
@@ -5265,7 +5268,7 @@
     <value>プロバイダー ID で照合</value>
   </data>
   <data name="ReviewMatchFileById" xml:space="preserve">
-    <value>{0} をプロバイダー ID で照合</value>
+    <value>{0} の照合を修正</value>
   </data>
   <data name="ReviewMatchToPropose" xml:space="preserve">
     <value>「照合」を選択して候補を作成</value>
@@ -5584,6 +5587,30 @@
   </data>
   <data name="ReviewRevertedOne" xml:space="preserve">
     <value>{0} 個のファイルを元に戻しました</value>
+  </data>
+  <data name="ReviewSafeNameChanged" xml:space="preserve">
+    <value>有効なファイル名にするため、{0}を変更しました。</value>
+  </data>
+  <data name="ReviewSafeNameInfo" xml:space="preserve">
+    <value>これはお知らせです。ファイルの名前は変更できます。</value>
+  </data>
+  <data name="ReviewSafeNameNew" xml:space="preserve">
+    <value>変更後: {0}</value>
+  </data>
+  <data name="ReviewSafeNameOriginal" xml:space="preserve">
+    <value>変更前: {0}</value>
+  </data>
+  <data name="ReviewSafeNameReasonCharacters" xml:space="preserve">
+    <value>Windows のファイル名には \ / : * ? " &lt; &gt; | や制御文字を使用できません。</value>
+  </data>
+  <data name="ReviewSafeNameReasonEnd" xml:space="preserve">
+    <value>Windows のファイル名の末尾にピリオドや空白は使用できません。</value>
+  </data>
+  <data name="ReviewSafeNameReasonReserved" xml:space="preserve">
+    <value>この名前は CON や NUL などのデバイス用に Windows で予約されています。</value>
+  </data>
+  <data name="ReviewSafeNameWhy" xml:space="preserve">
+    <value>理由: {0}</value>
   </data>
   <data name="ReviewSearchDatasource" xml:space="preserve">
     <value>データ ソースを検索</value>

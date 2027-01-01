@@ -2730,6 +2730,9 @@
   <data name="HomePageFileMatchingCommandBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Comandos de identificación de archivos</value>
   </data>
+  <data name="HomePageFixMatchText.Text" xml:space="preserve">
+    <value>Corregir coincidencia…</value>
+  </data>
   <data name="HomePageInspectRenameFileMediaInfo.Text" xml:space="preserve">
     <value>Inspeccionar con MediaInfo</value>
   </data>
@@ -2821,7 +2824,7 @@
     <value>Volver a generar la propuesta de esta fila con la búsqueda automática</value>
   </data>
   <data name="HomePageRemovePairButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Quitar archivo de la lista</value>
+    <value>Quitar este archivo de la lista. El archivo del disco no se elimina.</value>
   </data>
   <data name="HomePageRemovePairedFileMenuItem.Text" xml:space="preserve">
     <value>Quitar de la lista</value>
@@ -5079,7 +5082,7 @@ Descarga: https://ffmpeg.org/download.html</value>
     <value>Elija una fuente de datos configurada e introduzca el ID exacto del título.</value>
   </data>
   <data name="ReviewChooseIdForUnit" xml:space="preserve">
-    <value>Elija un ID exacto de un proveedor configurado para este grupo revisado</value>
+    <value>Elija otra coincidencia para este archivo o escriba un ID de proveedor, como un número de TVmaze o TMDb</value>
   </data>
   <data name="ReviewChooseMatch" xml:space="preserve">
     <value>Elegir coincidencia para {0}</value>
@@ -5265,7 +5268,7 @@ Descarga: https://ffmpeg.org/download.html</value>
     <value>Buscar coincidencias por ID de proveedor</value>
   </data>
   <data name="ReviewMatchFileById" xml:space="preserve">
-    <value>Buscar coincidencias para {0} por ID de proveedor</value>
+    <value>Corregir coincidencia de {0}</value>
   </data>
   <data name="ReviewMatchToPropose" xml:space="preserve">
     <value>Elija «Buscar coincidencias» para crear una propuesta</value>
@@ -5584,6 +5587,30 @@ Descarga: https://ffmpeg.org/download.html</value>
   </data>
   <data name="ReviewRevertedOne" xml:space="preserve">
     <value>Se ha revertido {0} archivo</value>
+  </data>
+  <data name="ReviewSafeNameChanged" xml:space="preserve">
+    <value>Se ha cambiado {0} para que el nombre de archivo sea válido.</value>
+  </data>
+  <data name="ReviewSafeNameInfo" xml:space="preserve">
+    <value>Es solo una nota. El archivo se puede cambiar de nombre igualmente.</value>
+  </data>
+  <data name="ReviewSafeNameNew" xml:space="preserve">
+    <value>Nuevo: {0}</value>
+  </data>
+  <data name="ReviewSafeNameOriginal" xml:space="preserve">
+    <value>Original: {0}</value>
+  </data>
+  <data name="ReviewSafeNameReasonCharacters" xml:space="preserve">
+    <value>Los nombres de archivo de Windows no pueden contener \ / : * ? " &lt; &gt; | ni caracteres de control.</value>
+  </data>
+  <data name="ReviewSafeNameReasonEnd" xml:space="preserve">
+    <value>Los nombres de archivo de Windows no pueden terminar en un punto ni en un espacio.</value>
+  </data>
+  <data name="ReviewSafeNameReasonReserved" xml:space="preserve">
+    <value>Windows reserva este nombre para un dispositivo, como CON o NUL.</value>
+  </data>
+  <data name="ReviewSafeNameWhy" xml:space="preserve">
+    <value>Motivo: {0}</value>
   </data>
   <data name="ReviewSearchDatasource" xml:space="preserve">
     <value>Buscar en la fuente de datos</value>

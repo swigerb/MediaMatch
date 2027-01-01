@@ -29,6 +29,9 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="HorizontalAlignment" Value="Right" />
         </Style>
+        <!-- Caps the Source Files column so the matched name sits next to the source name on a wide window (#356).
+             The header and the rows share it, so the headings stay over their columns. -->
+        <x:Double x:Key="PairedSourceColumnMaxWidth">560</x:Double>
         <!-- One tone drives the rail and the badge. The badge's icon and text carry the state without color. -->
         <Style x:Key="ReviewRailStyle" TargetType="controls:StatusPill">
             <Setter Property="IsTabStop" Value="False" />
@@ -112,10 +115,11 @@
                             </VisualStateManager.VisualStateGroups>
                             <Border
                                 x:Name="BadgeChrome"
-                                Padding="6,0"
+                                MinHeight="24"
+                                Padding="8,2"
                                 Background="{ThemeResource SystemFillColorNeutralBackgroundBrush}"
                                 CornerRadius="{ThemeResource ControlCornerRadius}">
-                                <Grid ColumnSpacing="4">
+                                <Grid ColumnSpacing="6">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
@@ -123,7 +127,7 @@
                                     <FontIcon
                                         x:Name="BadgeIcon"
                                         VerticalAlignment="Center"
-                                        FontSize="12"
+                                        FontSize="14"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Glyph="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
                                         AutomationProperties.AccessibilityView="Raw" />
@@ -930,7 +934,7 @@
                 Margin="5,0"
                 ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" MaxWidth="{StaticResource PairedSourceColumnMaxWidth}" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
@@ -1092,10 +1096,6 @@
                                     AllowDrop="True"
                                     DragOver="PairedReviewRow_DragOver"
                                     Drop="PairedReviewRow_Drop"
-                                    PointerEntered="PairedReviewRow_PointerEntered"
-                                    PointerExited="PairedReviewRow_PointerExited"
-                                    GotFocus="PairedReviewRow_GotFocus"
-                                    LostFocus="PairedReviewRow_LostFocus"
                                     AutomationProperties.Name="{x:Bind ReviewAutomationName, Mode=OneWay}"
                                     AutomationProperties.AutomationId="PairedReviewRow">
                                     <Grid.ContextFlyout>
@@ -1222,7 +1222,7 @@
                                         </MenuFlyout>
                                     </Grid.ContextFlyout>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" MaxWidth="{StaticResource PairedSourceColumnMaxWidth}" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
@@ -1246,7 +1246,8 @@
                                         x:Name="PairedSourceCard"
                                         Grid.ColumnSpan="{x:Bind ReviewLayout.CardSpan, Mode=OneWay}"
                                         Tag="source"
-                                        Padding="8,3,8,0"
+                                        Padding="8,2,8,1"
+                                        VerticalAlignment="Center"
                                         Background="Transparent"
                                         CanDrag="{x:Bind CanMoveSource, Mode=OneWay}"
                                         DragStarting="AlignmentCard_DragStarting"
@@ -1266,7 +1267,7 @@
                                             Grid.RowSpan="2"
                                             MinWidth="32"
                                             MinHeight="32"
-                                            VerticalAlignment="Top"
+                                            VerticalAlignment="Center"
                                             IsChecked="{x:Bind IsIncluded, Mode=TwoWay}"
                                             IsEnabled="{x:Bind CanChangeInclusion, Mode=OneWay}"
                                             AutomationProperties.Name="{x:Bind InclusionAutomationName, Mode=OneWay}"
@@ -1293,7 +1294,7 @@
                                             Width="32"
                                             Height="32"
                                             Padding="0"
-                                            VerticalAlignment="Top"
+                                            VerticalAlignment="Center"
                                             Visibility="{x:Bind CanMoveSource, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                                             ToolTipService.ToolTip="Drag this side to another row, or press Alt+Up or Alt+Down"
                                             AutomationProperties.Name="{x:Bind MoveSourceAutomationName, Mode=OneWay}"
@@ -1343,7 +1344,7 @@
                                         Height="46"
                                         Margin="{x:Bind local:HomePage.ArtworkMargin(ReviewLayout.IsWide), Mode=OneWay}"
                                         HorizontalAlignment="Left"
-                                        VerticalAlignment="Top"
+                                        VerticalAlignment="{x:Bind local:HomePage.ArtworkVerticalAlignment(ReviewLayout.IsWide), Mode=OneWay}"
                                         Preview="{x:Bind PreviewInfo, Mode=OneWay}"
                                         AutomationProperties.AutomationId="PairedArtwork">
                                         <Border
@@ -1371,15 +1372,18 @@
                                         Grid.ColumnSpan="{x:Bind ReviewLayout.CardSpan, Mode=OneWay}"
                                         Margin="40,0,0,0"
                                         Tag="review"
-                                        Padding="8,4,8,0"
+                                        Padding="8,2,8,2"
+                                        VerticalAlignment="Center"
                                         Background="Transparent"
                                         CanDrag="{x:Bind CanMoveEpisode, Mode=OneWay}"
                                         DragStarting="AlignmentCard_DragStarting"
                                         DropCompleted="AlignmentCard_DropCompleted"
                                         ColumnSpacing="8"
                                         AutomationProperties.Name="{x:Bind ReviewAutomationName, Mode=OneWay}">
+                                        <!-- The status and the buttons span every line, so they stay on the row's vertical center (#353, #357). -->
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
@@ -1404,7 +1408,6 @@
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <Border
                                                 x:Name="OperationPill"
@@ -1443,25 +1446,25 @@
                                                 TextTrimming="CharacterEllipsis"
                                                 ToolTipService.ToolTip="{x:Bind DestinationSecondaryDisplay, Mode=OneWay}"
                                                 AutomationProperties.Name="{x:Bind DestinationSecondaryDisplay, Mode=OneWay}" />
-                                            <controls:StatusPill
-                                                x:Name="ReviewStatusBadge"
-                                                Margin="8,0,0,0"
-                                                Grid.Column="2"
-                                                VerticalAlignment="Center"
-                                                Style="{StaticResource ReviewStatusBadgeStyle}"
-                                                Tag="{x:Bind ReviewStateGlyph, Mode=OneWay}"
-                                                Tone="{x:Bind ReviewTone, Mode=OneWay}">
-                                                <TextBlock
-                                                    Text="{x:Bind ReviewStatusLabel, Mode=OneWay}"
-                                                    Style="{StaticResource CaptionTextBlockStyle}"
-                                                    TextWrapping="NoWrap"
-                                                    AutomationProperties.AutomationId="ReviewStatusText" />
-                                            </controls:StatusPill>
                                         </Grid>
+                                        <controls:StatusPill
+                                            x:Name="ReviewStatusBadge"
+                                            Grid.Column="1"
+                                            Grid.RowSpan="5"
+                                            VerticalAlignment="Center"
+                                            Style="{StaticResource ReviewStatusBadgeStyle}"
+                                            Tag="{x:Bind ReviewStateGlyph, Mode=OneWay}"
+                                            Tone="{x:Bind ReviewTone, Mode=OneWay}">
+                                            <TextBlock
+                                                Text="{x:Bind ReviewStatusLabel, Mode=OneWay}"
+                                                Style="{StaticResource BodyTextBlockStyle}"
+                                                TextWrapping="NoWrap"
+                                                AutomationProperties.AutomationId="ReviewStatusText" />
+                                        </controls:StatusPill>
                                         <!-- Beside the other actions, so that three of them don't make the row taller. -->
                                         <StackPanel
-                                            Grid.Column="1"
-                                            Grid.RowSpan="2"
+                                            Grid.Column="2"
+                                            Grid.RowSpan="5"
                                             VerticalAlignment="Center"
                                             Orientation="Horizontal"
                                             Visibility="{x:Bind ShowMatchActions, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
@@ -1490,22 +1493,33 @@
                                                     AutomationProperties.AutomationId="ChooseMatchButton">
                                                     <FontIcon Glyph="&#xE8F2;" FontSize="14" />
                                                 </Button>
+                                                <!-- The label says what the button is for; the tooltip explains how (#357). -->
                                                 <Button
-                                                    Width="32"
+                                                    MinWidth="32"
                                                     Height="32"
-                                                    Padding="0"
+                                                    Padding="8,0"
                                                     Click="MatchByProviderId_Click"
                                                     Visibility="{x:Bind CanMatchByProviderId, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                                                     ToolTipService.ToolTip="{x:Bind MatchByProviderIdHelpText, Mode=OneWay}"
                                                     AutomationProperties.Name="{x:Bind MatchByProviderIdAutomationName, Mode=OneWay}"
                                                     AutomationProperties.HelpText="{x:Bind MatchByProviderIdHelpText, Mode=OneWay}"
                                                     AutomationProperties.AutomationId="MatchByProviderIdButton">
-                                                    <FontIcon Glyph="&#xE8EC;" FontSize="14" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <FontIcon
+                                                            VerticalAlignment="Center"
+                                                            Glyph="&#xE8EC;"
+                                                            FontSize="14"
+                                                            AutomationProperties.AccessibilityView="Raw" />
+                                                        <TextBlock
+                                                            x:Uid="HomePageFixMatchText"
+                                                            VerticalAlignment="Center"
+                                                            Text="Fix match…"
+                                                            TextWrapping="NoWrap" />
+                                                    </StackPanel>
                                                 </Button>
                                             </StackPanel>
                                         </StackPanel>
                                         <TextBlock
-                                            Grid.ColumnSpan="3"
                                             Grid.Row="2"
                                             Text="{x:Bind CompactPreviewWarning, Mode=OneWay}"
                                             ToolTipService.ToolTip="{x:Bind PreviewWarning, Mode=OneWay}"
@@ -1515,13 +1529,21 @@
                                             TextWrapping="Wrap"
                                             TextTrimming="None"
                                             Visibility="{x:Bind HasPreviewWarning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
-                                        <!-- A safe naming adjustment is information, not a blocking error. -->
+                                        <!-- A safe naming adjustment is information, not a blocking error.
+                                             It takes focus so keyboard users can read the details in its tooltip (#355). -->
                                         <Grid
                                             x:Name="PreviewNotePanel"
-                                            Grid.ColumnSpan="3"
                                             Grid.Row="3"
+                                            Margin="0,2,0,0"
                                             ColumnSpacing="4"
-                                            Visibility="{x:Bind HasPreviewNote, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                            Background="Transparent"
+                                            IsTabStop="True"
+                                            UseSystemFocusVisuals="True"
+                                            Visibility="{x:Bind HasPreviewNote, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                            ToolTipService.ToolTip="{x:Bind PreviewNoteDetails, Mode=OneWay}"
+                                            AutomationProperties.Name="{x:Bind PreviewNote, Mode=OneWay}"
+                                            AutomationProperties.HelpText="{x:Bind PreviewNoteDetails, Mode=OneWay}"
+                                            AutomationProperties.AutomationId="PreviewNotePanel">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
@@ -1545,7 +1567,6 @@
                                                 AutomationProperties.AutomationId="PreviewNoteText" />
                                         </Grid>
                                         <Grid
-                                            Grid.ColumnSpan="3"
                                             Grid.Row="4"
                                             Margin="0,2,0,0"
                                             ColumnSpacing="12"
@@ -1574,29 +1595,30 @@
                                                     TextWrapping="WrapWholeWords" />
                                             </StackPanel>
                                         </Grid>
+                                        <!-- Always shown, so keyboard, touch and mouse users all find it (#358). -->
                                         <Button
                                             x:Uid="HomePageRemovePairButton"
                                             x:Name="RemovePairButton"
-                                            Grid.Column="2"
-                                            Grid.RowSpan="2"
+                                            Grid.Column="3"
+                                            Grid.RowSpan="5"
                                             Width="32"
                                             Height="32"
                                             Padding="0"
-                                            Opacity="0"
+                                            VerticalAlignment="Center"
                                             Click="RemovePair_Click"
-                                            ToolTipService.ToolTip="Remove file from list"
+                                            ToolTipService.ToolTip="Remove this file from the list. The file on disk is not deleted."
                                             AutomationProperties.Name="{x:Bind RemoveAutomationName, Mode=OneWay}"
                                             AutomationProperties.AutomationId="RemovePairedFileButton">
                                             <FontIcon Glyph="&#xE711;" FontSize="12" />
                                         </Button>
                                         <Button
                                             x:Uid="HomePageMoveEpisodeButton"
-                                            Grid.Column="3"
-                                            Grid.RowSpan="2"
+                                            Grid.Column="4"
+                                            Grid.RowSpan="5"
                                             Width="32"
                                             Height="32"
                                             Padding="0"
-                                            VerticalAlignment="Top"
+                                            VerticalAlignment="Center"
                                             Visibility="{x:Bind CanMoveEpisode, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                                             ToolTipService.ToolTip="Drag this side to another row, or press Alt+Up or Alt+Down"
                                             AutomationProperties.Name="{x:Bind MoveEpisodeAutomationName, Mode=OneWay}"

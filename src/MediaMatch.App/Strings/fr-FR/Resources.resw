@@ -2730,6 +2730,9 @@
   <data name="HomePageFileMatchingCommandBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Commandes d’identification des fichiers</value>
   </data>
+  <data name="HomePageFixMatchText.Text" xml:space="preserve">
+    <value>Corriger la correspondance…</value>
+  </data>
   <data name="HomePageInspectRenameFileMediaInfo.Text" xml:space="preserve">
     <value>Examiner avec MediaInfo</value>
   </data>
@@ -2821,7 +2824,7 @@
     <value>Recréer la proposition de cette ligne par recherche automatique</value>
   </data>
   <data name="HomePageRemovePairButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Retirer le fichier de la liste</value>
+    <value>Retirer ce fichier de la liste. Le fichier sur le disque n’est pas supprimé.</value>
   </data>
   <data name="HomePageRemovePairedFileMenuItem.Text" xml:space="preserve">
     <value>Retirer de la liste</value>
@@ -5079,7 +5082,7 @@ Téléchargement : https://ffmpeg.org/download.html</value>
     <value>Choisissez une source de données configurée et saisissez l’ID exact du titre.</value>
   </data>
   <data name="ReviewChooseIdForUnit" xml:space="preserve">
-    <value>Choisissez un ID exact d’un fournisseur configuré pour ce groupe vérifié</value>
+    <value>Choisissez une autre correspondance pour ce fichier ou saisissez un ID de fournisseur, par exemple un numéro TVmaze ou TMDb</value>
   </data>
   <data name="ReviewChooseMatch" xml:space="preserve">
     <value>Choisir une correspondance pour {0}</value>
@@ -5265,7 +5268,7 @@ Téléchargement : https://ffmpeg.org/download.html</value>
     <value>Rechercher par ID de fournisseur</value>
   </data>
   <data name="ReviewMatchFileById" xml:space="preserve">
-    <value>Rechercher une correspondance pour {0} par ID de fournisseur</value>
+    <value>Corriger la correspondance de {0}</value>
   </data>
   <data name="ReviewMatchToPropose" xml:space="preserve">
     <value>Choisissez « Rechercher » pour créer une proposition</value>
@@ -5584,6 +5587,30 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   </data>
   <data name="ReviewRevertedOne" xml:space="preserve">
     <value>{0} fichier rétabli</value>
+  </data>
+  <data name="ReviewSafeNameChanged" xml:space="preserve">
+    <value>{0} : valeur modifiée pour obtenir un nom de fichier valide.</value>
+  </data>
+  <data name="ReviewSafeNameInfo" xml:space="preserve">
+    <value>Ceci n’est qu’une remarque. Le fichier peut quand même être renommé.</value>
+  </data>
+  <data name="ReviewSafeNameNew" xml:space="preserve">
+    <value>Après : {0}</value>
+  </data>
+  <data name="ReviewSafeNameOriginal" xml:space="preserve">
+    <value>Avant : {0}</value>
+  </data>
+  <data name="ReviewSafeNameReasonCharacters" xml:space="preserve">
+    <value>Les noms de fichiers Windows ne peuvent pas contenir \ / : * ? " &lt; &gt; | ni de caractères de contrôle.</value>
+  </data>
+  <data name="ReviewSafeNameReasonEnd" xml:space="preserve">
+    <value>Les noms de fichiers Windows ne peuvent pas se terminer par un point ou une espace.</value>
+  </data>
+  <data name="ReviewSafeNameReasonReserved" xml:space="preserve">
+    <value>Windows réserve ce nom à un périphérique, comme CON ou NUL.</value>
+  </data>
+  <data name="ReviewSafeNameWhy" xml:space="preserve">
+    <value>Raison : {0}</value>
   </data>
   <data name="ReviewSearchDatasource" xml:space="preserve">
     <value>Rechercher dans la source de données</value>

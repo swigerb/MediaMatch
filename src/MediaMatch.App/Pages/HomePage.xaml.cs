@@ -155,6 +155,10 @@ public sealed partial class HomePage : Page
     /// <summary>Places artwork beside the proposal, or below the checkbox's glyph when the pair is stacked.</summary>
     public static Thickness ArtworkMargin(bool isWide) => new(8, isWide ? 4 : 31, 0, 2);
 
+    /// <summary>Centers artwork on a side-by-side row, and keeps it under the checkbox when the pair is stacked.</summary>
+    public static VerticalAlignment ArtworkVerticalAlignment(bool isWide) =>
+        isWide ? VerticalAlignment.Center : VerticalAlignment.Top;
+
     private const int MaximumCachedArtwork = 200;
     private static readonly Dictionary<string, ImageSource> _artwork = new(StringComparer.Ordinal);
 
@@ -1460,61 +1464,6 @@ public sealed partial class HomePage : Page
         }
 
         return false;
-    }
-
-    private void PairedReviewRow_PointerEntered(
-        object sender,
-        PointerRoutedEventArgs e) =>
-        SetRemoveButtonOpacity(sender as DependencyObject, 1);
-
-    private void PairedReviewRow_PointerExited(
-        object sender,
-        PointerRoutedEventArgs e)
-    {
-        if (sender is DependencyObject row &&
-            !RowContainsFocus(row))
-        {
-            SetRemoveButtonOpacity(row, 0);
-        }
-    }
-
-    private void PairedReviewRow_GotFocus(object sender, RoutedEventArgs e) =>
-        SetRemoveButtonOpacity(sender as DependencyObject, 1);
-
-    private void PairedReviewRow_LostFocus(object sender, RoutedEventArgs e)
-    {
-        if (sender is DependencyObject row)
-        {
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (!RowContainsFocus(row))
-                    SetRemoveButtonOpacity(row, 0);
-            });
-        }
-    }
-
-    private bool RowContainsFocus(DependencyObject row)
-    {
-        for (var focused = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
-             focused is not null;
-             focused = VisualTreeHelper.GetParent(focused))
-        {
-            if (ReferenceEquals(focused, row))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static void SetRemoveButtonOpacity(DependencyObject? root, double opacity)
-    {
-        if (root is null)
-            return;
-
-        FindDescendant<Button>(
-            root,
-            child => AutomationProperties.GetAutomationId(child) ==
-                "RemovePairedFileButton")?.Opacity = opacity;
     }
 
     private async void MediaInfoInspector_Click(object sender, RoutedEventArgs e)

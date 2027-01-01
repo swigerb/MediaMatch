@@ -2730,6 +2730,9 @@
   <data name="HomePageFileMatchingCommandBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Befehle für den Dateiabgleich</value>
   </data>
+  <data name="HomePageFixMatchText.Text" xml:space="preserve">
+    <value>Zuordnung korrigieren…</value>
+  </data>
   <data name="HomePageInspectRenameFileMediaInfo.Text" xml:space="preserve">
     <value>MediaInfo prüfen</value>
   </data>
@@ -2821,7 +2824,7 @@
     <value>Vorschlag dieser Zeile per automatischem Abgleich neu erstellen</value>
   </data>
   <data name="HomePageRemovePairButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Datei aus der Liste entfernen</value>
+    <value>Diese Datei aus der Liste entfernen. Die Datei auf dem Datenträger wird nicht gelöscht.</value>
   </data>
   <data name="HomePageRemovePairedFileMenuItem.Text" xml:space="preserve">
     <value>Aus Liste entfernen</value>
@@ -5079,7 +5082,7 @@ Download: https://ffmpeg.org/download.html</value>
     <value>Wählen Sie eine konfigurierte Datenquelle aus und geben Sie die genaue ID des Titels ein.</value>
   </data>
   <data name="ReviewChooseIdForUnit" xml:space="preserve">
-    <value>Für diese geprüfte Gruppe eine genaue ID eines konfigurierten Anbieters auswählen</value>
+    <value>Einen anderen Treffer für diese Datei auswählen oder eine Anbieter-ID wie eine TVmaze- oder TMDb-Nummer eingeben</value>
   </data>
   <data name="ReviewChooseMatch" xml:space="preserve">
     <value>Treffer für {0} auswählen</value>
@@ -5265,7 +5268,7 @@ Download: https://ffmpeg.org/download.html</value>
     <value>Nach Anbieter-ID abgleichen</value>
   </data>
   <data name="ReviewMatchFileById" xml:space="preserve">
-    <value>{0} nach Anbieter-ID abgleichen</value>
+    <value>Zuordnung korrigieren: {0}</value>
   </data>
   <data name="ReviewMatchToPropose" xml:space="preserve">
     <value>Wählen Sie „Abgleichen“, um einen Vorschlag zu erstellen</value>
@@ -5584,6 +5587,30 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="ReviewRevertedOne" xml:space="preserve">
     <value>{0} Datei zurückgesetzt</value>
+  </data>
+  <data name="ReviewSafeNameChanged" xml:space="preserve">
+    <value>{0} wurde geändert, damit der Dateiname gültig ist.</value>
+  </data>
+  <data name="ReviewSafeNameInfo" xml:space="preserve">
+    <value>Dies ist nur ein Hinweis. Die Datei kann trotzdem umbenannt werden.</value>
+  </data>
+  <data name="ReviewSafeNameNew" xml:space="preserve">
+    <value>Nachher: {0}</value>
+  </data>
+  <data name="ReviewSafeNameOriginal" xml:space="preserve">
+    <value>Vorher: {0}</value>
+  </data>
+  <data name="ReviewSafeNameReasonCharacters" xml:space="preserve">
+    <value>Windows-Dateinamen dürfen weder \ / : * ? " &lt; &gt; | noch Steuerzeichen enthalten.</value>
+  </data>
+  <data name="ReviewSafeNameReasonEnd" xml:space="preserve">
+    <value>Windows-Dateinamen dürfen nicht mit einem Punkt oder Leerzeichen enden.</value>
+  </data>
+  <data name="ReviewSafeNameReasonReserved" xml:space="preserve">
+    <value>Windows reserviert diesen Namen für ein Gerät, etwa CON oder NUL.</value>
+  </data>
+  <data name="ReviewSafeNameWhy" xml:space="preserve">
+    <value>Grund: {0}</value>
   </data>
   <data name="ReviewSearchDatasource" xml:space="preserve">
     <value>Datenquelle durchsuchen</value>
