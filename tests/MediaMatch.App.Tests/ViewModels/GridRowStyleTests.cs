@@ -25,10 +25,14 @@ public sealed class GridRowStyleTests
                 .Should().BeEquivalentTo(GridBrushes);
         }
 
-        themes["HighContrast"].Elements()
-            .Select(element => (string?)element.Attribute("ResourceKey"))
-            .Should().OnlyContain(key => key != null && key.StartsWith("SystemColor", StringComparison.Ordinal),
-                "high contrast must use the user's system colors, not Fluent shades");
+        var highContrast = themes["HighContrast"].Elements().ToDictionary(
+            element => (string)element.Attribute(XamlNamespace + "Key")!,
+            element => (string?)element.Attribute("ResourceKey"));
+        highContrast["GridRowSeparatorBrush"].Should().StartWith("SystemColor",
+            "high contrast lines use the user's system colors");
+        highContrast["GridHeaderSeparatorBrush"].Should().StartWith("SystemColor");
+        highContrast["GridRowAlternateBackgroundBrush"].Should().Be("SubtleFillColorTransparentBrush",
+            "shading would cover the system hover color, so high contrast has none");
         styles.ToString().Should().NotContain("Color=\"#",
             "grid lines and shading must follow the theme rather than fixed colors");
     }
@@ -97,6 +101,7 @@ public sealed class GridRowStyleTests
             "the column header stays visible above the scrolling rows");
         ((string?)header.Attribute("Style")).Should().Be("{StaticResource GridHeaderRowStyle}");
         ((string?)row.Attribute("Style")).Should().Be("{StaticResource GridRowStyle}");
+        row.Attribute("Background").Should().BeNull("GridRows paints every other row's background");
         Columns(header).Should().Equal(Columns(row), "each label must sit over its column");
         Columns(row)[1].Should().Be("*", "the title takes the spare width");
 

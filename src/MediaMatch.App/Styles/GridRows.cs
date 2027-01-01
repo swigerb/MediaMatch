@@ -60,7 +60,8 @@ public static class GridRows
                     return;
                 }
 
-                ShadeRealizedRows(list);
+                // Let the list renumber its rows first.
+                list.DispatcherQueue.TryEnqueue(() => ShadeRealizedRows(list));
             };
             list.Items.VectorChanged += handler;
             list.SetValue(ItemsChangedHandlerProperty, handler);
@@ -75,7 +76,7 @@ public static class GridRows
     {
         if (args.InRecycleQueue)
         {
-            args.ItemContainer?.ClearValue(Control.BackgroundProperty);
+            Shade(args.ItemContainer, null, -1);
             return;
         }
 
@@ -95,14 +96,30 @@ public static class GridRows
         }
     }
 
+    // WinUI's list item presenter does not draw the item's own Background, so the row template's
+    // root element is shaded instead. That root's Background belongs to this behavior.
     private static void Shade(SelectorItem? container, Brush? brush, int index)
     {
-        if (container is null)
-            return;
+        var shade = brush is not null && index >= 0 && index % 2 == 1 ? brush : null;
+        switch (container?.ContentTemplateRoot)
+        {
+            case Panel row:
+                Apply(row, Panel.BackgroundProperty, shade);
+                break;
+            case Border row:
+                Apply(row, Border.BackgroundProperty, shade);
+                break;
+            case Control row:
+                Apply(row, Control.BackgroundProperty, shade);
+                break;
+        }
+    }
 
-        if (brush is not null && index >= 0 && index % 2 == 1)
-            container.Background = brush;
+    private static void Apply(DependencyObject row, DependencyProperty property, Brush? shade)
+    {
+        if (shade is null)
+            row.ClearValue(property);
         else
-            container.ClearValue(Control.BackgroundProperty);
+            row.SetValue(property, shade);
     }
 }

@@ -7,7 +7,8 @@
           ItemContainerStyle="{StaticResource GridRowListViewItemStyle}"
           styles:GridRows.AlternateBackground="{ThemeResource GridRowAlternateBackgroundBrush}"
         Give the header Grid GridHeaderRowStyle and each item Grid GridRowStyle, with the same
-        ColumnDefinitions in both so the labels sit over their columns.
+        ColumnDefinitions in both so the labels sit over their columns. The shading is painted on
+        the item template's root element, so leave that element's Background unset.
     -->
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
@@ -21,10 +22,10 @@
             <StaticResource x:Key="GridHeaderSeparatorBrush" ResourceKey="ControlStrongStrokeColorDefaultBrush" />
         </ResourceDictionary>
         <!-- High contrast draws full-contrast system lines and no shading, so the system colors for
-             hover and selection stay the only fills. -->
+             hover and selection stay the only fills and nothing covers them. -->
         <ResourceDictionary x:Key="HighContrast">
             <StaticResource x:Key="GridRowSeparatorBrush" ResourceKey="SystemColorWindowTextColorBrush" />
-            <StaticResource x:Key="GridRowAlternateBackgroundBrush" ResourceKey="SystemColorWindowColorBrush" />
+            <StaticResource x:Key="GridRowAlternateBackgroundBrush" ResourceKey="SubtleFillColorTransparentBrush" />
             <StaticResource x:Key="GridHeaderSeparatorBrush" ResourceKey="SystemColorWindowTextColorBrush" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
