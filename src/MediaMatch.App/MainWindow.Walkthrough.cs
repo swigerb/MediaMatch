@@ -18,6 +18,7 @@ public sealed partial class MainWindow
     private bool _offerWalkthrough;
     private bool _navigatingTour;
     private bool _returnToHelp;
+    private bool _restoreWelcome;
     private int _tourIndex = -1;
     private FrameworkElement? _tourTarget;
     private bool IsWalking => _tourIndex >= 0;
@@ -53,6 +54,7 @@ public sealed partial class MainWindow
             return;
 
         _returnToHelp = NavFrame.Content is HelpPage;
+        _restoreWelcome = NavFrame.Content is HomePage home && home.SuspendWelcomeForWalkthrough();
         if (NavView.DisplayMode != NavigationViewDisplayMode.Expanded)
             NavView.IsPaneOpen = false;
 
@@ -243,7 +245,7 @@ public sealed partial class MainWindow
             if (_returnToHelp)
                 NavigateToPage(typeof(HelpPage));
             else
-                NavigateToHome();
+                NavigateToHome(firstRun: _restoreWelcome);
             FocusShortcutDestination();
         }
         finally

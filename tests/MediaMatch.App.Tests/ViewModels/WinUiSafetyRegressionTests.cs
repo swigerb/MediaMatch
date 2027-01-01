@@ -4098,6 +4098,10 @@ public sealed class WinUiSafetyRegressionTests
 
         app.Should().Contain("MainWindow.NavigateToHome(firstRun: true);")
             .And.NotContain("NavigateToSettings(firstRun:");
+        var walkthroughRoute = app[app.IndexOf("WalkthroughStartup.ShouldStart(", StringComparison.Ordinal)..
+            app.IndexOf("MainWindow.OfferWalkthroughAfterSplash();", StringComparison.Ordinal)];
+        walkthroughRoute.Should().Contain("MainWindow.NavigateToHome(firstRun: !settingsExist);",
+            "the welcome must be available on a fresh install even if the tour cannot start");
         homeCode.Should().Contain("SetAutomationId(NotificationBar, \"HomeNotificationBar\")");
         homeXaml.Should().Contain("AutomationProperties.AutomationId=\"WorkflowGuidanceBar\"")
             .And.Contain("CloseButtonClick=\"NotificationBar_CloseButtonClick\"")

@@ -27,6 +27,14 @@ internal sealed class HomeNotificationState
         return true;
     }
 
+    // Tour navigation is temporary. Do not consume the welcome as a user navigation would.
+    public bool SuspendWelcomeForWalkthrough()
+    {
+        var wasActive = IsWelcomeActive;
+        IsWelcomeActive = false;
+        return wasActive;
+    }
+
     public bool ScopeToMode(string mode)
     {
         if (string.Equals(mode, "rename", StringComparison.Ordinal))

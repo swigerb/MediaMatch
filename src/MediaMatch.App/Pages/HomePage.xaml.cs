@@ -221,6 +221,17 @@ public sealed partial class HomePage : Page
         UpdateActiveToolContext();
     }
 
+    internal bool SuspendWelcomeForWalkthrough()
+    {
+        if (!_notificationState.SuspendWelcomeForWalkthrough())
+            return false;
+
+        NotificationBar.IsOpen = false;
+        HideWelcomeAction();
+        UpdateRenameNotification();
+        return true;
+    }
+
     private void HideWelcomeAction()
     {
         WelcomeSettingsButton.Visibility = Visibility.Collapsed;

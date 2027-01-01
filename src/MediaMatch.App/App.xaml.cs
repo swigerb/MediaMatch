@@ -97,7 +97,7 @@ public partial class App : Microsoft.UI.Xaml.Application
                 WalkthroughStartup.ShouldStart(settingsExist, startupSettings.Settings.HasSeenWalkthrough,
                     Environment.GetEnvironmentVariable, AppContext.TryGetSwitch("MediaMatch.UxCapture", out var capture) && capture))
             {
-                MainWindow.NavigateToHome();
+                MainWindow.NavigateToHome(firstRun: !settingsExist);
                 MainWindow.OfferWalkthroughAfterSplash();
                 initialPage = "Rename walkthrough";
             }
