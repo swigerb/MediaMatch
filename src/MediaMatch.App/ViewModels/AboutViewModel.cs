@@ -17,6 +17,19 @@ public static class AppVersionFormatter
     public static string GetDisplayVersion(Assembly assembly)
         => FormatDisplayVersion(GetInformationalVersion(assembly));
 
+    public static string GetFooterVersion(Assembly assembly, bool includeBuild = false)
+    {
+#if MEDIAMATCH_STORE
+        var channel = UiText.Get("ShellStoreBuild");
+#elif MEDIAMATCH_VELOPACK
+        var channel = UiText.Get("ShellVelopackBuild");
+#else
+        var channel = UiText.Get("ShellDirectBuild");
+#endif
+        var version = includeBuild ? GetInformationalVersion(assembly) : GetDisplayVersion(assembly);
+        return UiText.Format("ShellProductVersion", version, channel);
+    }
+
     public static string GetInformationalVersion(Assembly assembly)
     {
         var version = assembly

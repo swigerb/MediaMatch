@@ -87,6 +87,17 @@ public sealed class AboutAttributionModelTests
     }
 
     [Fact]
+    public void GetFooterVersion_SharesAboutVersionAndKeepsBuildMetadataInDetails()
+    {
+        var about = new AboutViewModel(new AboutAttributionModel(CreateRegistry(includeConfiguredImdb: false)));
+        var assembly = typeof(AboutViewModel).Assembly;
+        AppVersionFormatter.GetFooterVersion(assembly).Should().StartWith($"Media Match {about.Version} · ")
+            .And.NotContain("+");
+        AppVersionFormatter.GetFooterVersion(assembly, includeBuild: true)
+            .Should().StartWith($"{about.EnvironmentSummary.Split(Environment.NewLine)[0]} · ");
+    }
+
+    [Fact]
     public void AboutViewModel_UsesInformationalVersionOnlyForEnvironmentReport()
     {
         var viewModel = new AboutViewModel(new AboutAttributionModel(
