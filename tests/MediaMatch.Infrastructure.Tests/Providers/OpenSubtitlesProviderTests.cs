@@ -311,6 +311,44 @@ public sealed class OpenSubtitlesProviderTests
     }
 
     [Fact]
+    public async Task SearchAsync_CallerCancels_CancelsTheRequestInFlight()
+    {
+        var requestStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requestCancelled = false;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .Returns(async (HttpRequestMessage _, CancellationToken token) =>
+            {
+                requestStarted.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    requestCancelled = true;
+                    throw;
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            });
+        var provider = CreateProvider(handler.Object);
+        using var cancellation = new CancellationTokenSource();
+
+        var search = provider.SearchAsync("From", "en", cancellation.Token);
+        await requestStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        cancellation.Cancel();
+
+        await search.Awaiting(task => task.WaitAsync(TimeSpan.FromSeconds(10)))
+            .Should().ThrowAsync<OperationCanceledException>();
+        requestCancelled.Should().BeTrue("a cancelled subtitle search must stop its HTTP request");
+    }
+
+    [Fact]
     public async Task DownloadAsync_UsesSharedHttpPolicyForLinkDownload()
     {
         var requestedUris = new List<Uri>();

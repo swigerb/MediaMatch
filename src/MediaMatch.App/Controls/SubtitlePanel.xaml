@@ -13,6 +13,7 @@
     AllowDrop="True"
     DragOver="SubtitlePanel_DragOver"
     Drop="SubtitlePanel_Drop"
+    KeyDown="SubtitlePanel_KeyDown"
     AutomationProperties.Name="Subtitle tools"
     AutomationProperties.AutomationId="SubtitleDropArea">
 
@@ -28,8 +29,8 @@
                         <Setter Target="LanguageSelector.(Grid.Column)" Value="0" />
                         <Setter Target="UseLoadedFilesButton.(Grid.Row)" Value="1" />
                         <Setter Target="UseLoadedFilesButton.(Grid.Column)" Value="1" />
-                        <Setter Target="FindSubtitlesButton.(Grid.Row)" Value="1" />
-                        <Setter Target="FindSubtitlesButton.(Grid.Column)" Value="2" />
+                        <Setter Target="FindActions.(Grid.Row)" Value="1" />
+                        <Setter Target="FindActions.(Grid.Column)" Value="2" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="0" />
@@ -104,21 +105,41 @@
                 </StackPanel>
             </Button>
 
-            <Button
-                x:Uid="SubtitlePanelFindSubtitlesButton"
-                x:Name="FindSubtitlesButton"
+            <!-- Find and Cancel share the last column, so a hidden Cancel leaves no gap. Cancel is
+                 shown only while a search runs (see SubtitlePanel.xaml.cs). -->
+            <StackPanel
+                x:Name="FindActions"
                 Grid.Row="0"
                 Grid.Column="3"
                 VerticalAlignment="Bottom"
-                Command="{x:Bind ViewModel.FindCommand}"
-                AutomationProperties.Name="Find subtitles"
-                AutomationProperties.AutomationId="FindSubtitlesButton"
-                Style="{ThemeResource AccentButtonStyle}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE11A;" FontSize="14" />
-                    <TextBlock x:Uid="SubtitlePanelTextBlockFind" Text="Find" />
-                </StackPanel>
-            </Button>
+                Orientation="Horizontal"
+                Spacing="8">
+                <Button
+                    x:Uid="SubtitlePanelFindSubtitlesButton"
+                    x:Name="FindSubtitlesButton"
+                    Command="{x:Bind ViewModel.FindCommand}"
+                    AutomationProperties.Name="Find subtitles"
+                    AutomationProperties.AutomationId="FindSubtitlesButton"
+                    Style="{ThemeResource AccentButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE11A;" FontSize="14" />
+                        <TextBlock x:Uid="SubtitlePanelTextBlockFind" Text="Find" />
+                    </StackPanel>
+                </Button>
+                <Button
+                    x:Uid="SubtitlePanelCancelSearchButton"
+                    x:Name="CancelSearchButton"
+                    Visibility="Collapsed"
+                    Command="{x:Bind ViewModel.CancelSearchCommand}"
+                    ToolTipService.ToolTip="Stop searching and keep the results found so far (Esc)"
+                    AutomationProperties.Name="Cancel search"
+                    AutomationProperties.AutomationId="CancelSubtitleSearchButton">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE711;" FontSize="14" />
+                        <TextBlock x:Uid="SubtitlePanelTextBlockCancelSearch" Text="Cancel" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
         </Grid>
 
         <!-- Save destination -->

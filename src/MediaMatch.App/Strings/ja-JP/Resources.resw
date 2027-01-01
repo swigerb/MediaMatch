@@ -4664,11 +4664,17 @@
   <data name="PanelSearchSubtitles" xml:space="preserve">
     <value>まず字幕を検索してください。</value>
   </data>
+  <data name="PanelSearchCancelHint" xml:space="preserve">
+    <value>検索を停止するには［キャンセル］を選択するか、Esc キーを押してください。</value>
+  </data>
+  <data name="PanelSearchCancelled" xml:space="preserve">
+    <value>検索をキャンセルしました。{0} 件の結果を残しています。</value>
+  </data>
   <data name="PanelSearching" xml:space="preserve">
     <value>「{0}」を検索中…</value>
   </data>
-  <data name="PanelSearchingLoadedFiles" xml:space="preserve">
-    <value>読み込んだ {0} 個のファイルを検索中…</value>
+  <data name="PanelSearchingFileProgress" xml:space="preserve">
+    <value>{1} 個中 {0} 個目のファイルを検索中…</value>
   </data>
   <data name="PanelSeason" xml:space="preserve">
     <value>シーズン {0}</value>
@@ -6803,6 +6809,12 @@
   <data name="SubtitlePanelFindSubtitlesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>字幕を検索</value>
   </data>
+  <data name="SubtitlePanelCancelSearchButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>検索をキャンセル</value>
+  </data>
+  <data name="SubtitlePanelCancelSearchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>検索を停止し、これまでに見つかった結果を残します (Esc)</value>
+  </data>
   <data name="SubtitlePanelFixSubtitleApiKeyButton.Content" xml:space="preserve">
     <value>API キーの設定を開く</value>
   </data>
@@ -6862,6 +6874,9 @@
   </data>
   <data name="SubtitlePanelTextBlockExactMatch.Text" xml:space="preserve">
     <value>この動画ファイルと完全に一致</value>
+  </data>
+  <data name="SubtitlePanelTextBlockCancelSearch.Text" xml:space="preserve">
+    <value>キャンセル</value>
   </data>
   <data name="SubtitlePanelTextBlockFind.Text" xml:space="preserve">
     <value>検索</value>

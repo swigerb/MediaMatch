@@ -323,8 +323,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
                 .Select(path => new SubtitleSearchRequest(
                     Path.GetFileNameWithoutExtension(path),
                     path))
-                .ToArray(),
-            SearchMode.DroppedVideos);
+                .ToArray());
     }
 
     /// <summary>Reports a native storage-item failure without exposing exception details.</summary>
@@ -360,8 +359,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
                     SearchQuery,
                     sourceVideo,
                     MatchFile: SearchQuery == Path.GetFileNameWithoutExtension(sourceVideo))
-            },
-            SearchMode.Query);
+            });
     }
 
     [RelayCommand(CanExecute = nameof(CanUseLoadedFiles))]
@@ -389,13 +387,38 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
                 .Select(path => new SubtitleSearchRequest(
                     Path.GetFileNameWithoutExtension(path),
                     path))
-                .ToArray(),
-            SearchMode.LoadedFiles);
+                .ToArray());
+    }
+
+    // Always available, so a focused Cancel is not disabled while the search winds down.
+    // With no search running it does nothing.
+    [RelayCommand]
+    private void CancelSearch()
+    {
+        if (!IsSearching)
+            return;
+
+        // A new operation cancels the running search's requests, and it adds nothing afterward.
+        BeginOperation();
+        IsSearching = false;
+        StatusMessage = UiText.Format("PanelSearchCancelled", Results.Count);
+    }
+
+    private static string FormatSearchProgress(
+        IReadOnlyList<SubtitleSearchRequest> requests,
+        int searched)
+    {
+        var progress = requests.Count == 1
+            ? UiText.Format("PanelSearching", requests[0].Query)
+            : UiText.Format(
+                "PanelSearchingFileProgress",
+                Math.Min(searched + 1, requests.Count),
+                requests.Count);
+        return $"{progress} {UiText.Get("PanelSearchCancelHint")}";
     }
 
     private async Task SearchQueriesAsync(
-        IReadOnlyList<SubtitleSearchRequest> requests,
-        SearchMode mode)
+        IReadOnlyList<SubtitleSearchRequest> requests)
     {
         var operationId = BeginOperation();
         var cancellationToken = _operationCancellation!.Token;
@@ -418,18 +441,18 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         Results.Clear();
         var language = LanguageCodes[Math.Clamp(
             SelectedLanguageIndex, 0, LanguageCodes.Length - 1)];
-        StatusMessage = mode == SearchMode.LoadedFiles
-            ? UiText.Format("PanelSearchingLoadedFiles", requests.Count)
-            : UiText.Format("PanelSearching", requests[0].Query);
+        StatusMessage = FormatSearchProgress(requests, searched: 0);
 
         try
         {
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var searched = 0;
             foreach (var queryGroup in requests.GroupBy(
                          request => request.Query,
                          StringComparer.OrdinalIgnoreCase))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                StatusMessage = FormatSearchProgress(requests, searched);
                 var exactMatches = new List<IReadOnlyList<SubtitleDescriptor>>();
                 foreach (var request in queryGroup)
                 {
@@ -437,6 +460,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
                         ? await SubtitleSearch.FindExactAsync(
                             _subtitleProvider, videoPath, language, cancellationToken)
                         : []);
+                    searched++;
                 }
 
                 var subtitles = await _subtitleProvider.SearchAsync(
@@ -541,13 +565,6 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
                     subtitle.Name,
                     subtitle.Language,
                     subtitle.FileName);
-
-    private enum SearchMode
-    {
-        Query,
-        LoadedFiles,
-        DroppedVideos
-    }
 
     [RelayCommand]
     private async Task ChooseDestinationAsync()

@@ -4664,11 +4664,17 @@ Descarga: https://ffmpeg.org/download.html</value>
   <data name="PanelSearchSubtitles" xml:space="preserve">
     <value>Busca subtítulos para empezar.</value>
   </data>
+  <data name="PanelSearchCancelHint" xml:space="preserve">
+    <value>Selecciona Cancelar o pulsa Esc para detener la búsqueda.</value>
+  </data>
+  <data name="PanelSearchCancelled" xml:space="preserve">
+    <value>Búsqueda cancelada. Resultados conservados: {0}.</value>
+  </data>
   <data name="PanelSearching" xml:space="preserve">
     <value>Buscando «{0}»…</value>
   </data>
-  <data name="PanelSearchingLoadedFiles" xml:space="preserve">
-    <value>Buscando en los archivos cargados ({0})…</value>
+  <data name="PanelSearchingFileProgress" xml:space="preserve">
+    <value>Buscando en el archivo {0} de {1}…</value>
   </data>
   <data name="PanelSeason" xml:space="preserve">
     <value>Temporada {0}</value>
@@ -6803,6 +6809,12 @@ Descarga: https://ffmpeg.org/download.html</value>
   <data name="SubtitlePanelFindSubtitlesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Buscar subtítulos</value>
   </data>
+  <data name="SubtitlePanelCancelSearchButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Cancelar la búsqueda</value>
+  </data>
+  <data name="SubtitlePanelCancelSearchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Detener la búsqueda y conservar los resultados encontrados hasta ahora (Esc)</value>
+  </data>
   <data name="SubtitlePanelFixSubtitleApiKeyButton.Content" xml:space="preserve">
     <value>Abrir ajustes de claves de API</value>
   </data>
@@ -6862,6 +6874,9 @@ Descarga: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SubtitlePanelTextBlockExactMatch.Text" xml:space="preserve">
     <value>Coincidencia exacta con tu vídeo</value>
+  </data>
+  <data name="SubtitlePanelTextBlockCancelSearch.Text" xml:space="preserve">
+    <value>Cancelar</value>
   </data>
   <data name="SubtitlePanelTextBlockFind.Text" xml:space="preserve">
     <value>Buscar</value>
