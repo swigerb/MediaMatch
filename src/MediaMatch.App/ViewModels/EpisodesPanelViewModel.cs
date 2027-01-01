@@ -101,6 +101,8 @@ public partial class EpisodesPanelViewModel
     /// <summary>Gets a value indicating whether any episodes have been loaded.</summary>
     public bool HasEpisodes => Episodes.Count > 0;
 
+    public bool ShowEpisodeActions => HasEpisodes || HasMissingResults;
+
     /// <summary>Gets a value indicating whether no episodes are loaded and no search is running.</summary>
     public bool HasNoEpisodes => Episodes.Count == 0 && !IsSearching;
 
@@ -213,10 +215,12 @@ public partial class EpisodesPanelViewModel
         IEnumerable<IEpisodeProvider> episodeProviders,
         ILiveProviderConfiguration? providerConfiguration,
         AniDbConfiguration? aniDbConfiguration,
-        ILogger<EpisodesPanelViewModel>? logger)
+        ILogger<EpisodesPanelViewModel>? logger,
+        ISettingsRepository? settings = null)
     {
         ArgumentNullException.ThrowIfNull(episodeProviders);
         _logger = logger ?? NullLogger<EpisodesPanelViewModel>.Instance;
+        _settings = settings;
         _providerConfiguration = providerConfiguration;
         _aniDbConfiguration = aniDbConfiguration;
         _episodeProviders = episodeProviders.ToArray();
@@ -226,6 +230,7 @@ public partial class EpisodesPanelViewModel
         Episodes.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(HasEpisodes));
+            OnPropertyChanged(nameof(ShowEpisodeActions));
             OnPropertyChanged(nameof(HasNoEpisodes));
             OnPropertyChanged(nameof(ShowEmptyState));
             CopyEpisodeListCommand.NotifyCanExecuteChanged();
@@ -241,9 +246,8 @@ public partial class EpisodesPanelViewModel
         };
         EpisodeGroups.CollectionChanged += (_, _) =>
         {
-            OnPropertyChanged(nameof(SelectedEpisodeCount));
-            OnPropertyChanged(nameof(EpisodeSelectionSummary));
-            SendToRenameCommand.NotifyCanExecuteChanged();
+            if (!_populatingGroups)
+                RebuildEpisodeGrid();
         };
     }
 
@@ -337,7 +341,8 @@ public partial class EpisodesPanelViewModel
             services.GetServices<IEpisodeProvider>(),
             services.GetRequiredService<ILiveProviderConfiguration>(),
             services.GetRequiredService<AniDbConfiguration>(),
-            services.GetRequiredService<ILogger<EpisodesPanelViewModel>>());
+            services.GetRequiredService<ILogger<EpisodesPanelViewModel>>(),
+            services.GetService<ISettingsRepository>());
         viewModel.ConfigureMissingEpisodes(
             services.GetService<IMissingEpisodesService>(),
             services.GetService<MediaFileDiscovery>(),
@@ -464,7 +469,7 @@ public partial class EpisodesPanelViewModel
             await LoadEpisodesAsync(
                 datasource,
                 results[0],
-                info: null,
+                results[0].Details,
                 operationId,
                 cancellationToken);
         }
@@ -474,8 +479,11 @@ public partial class EpisodesPanelViewModel
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Episode search failed for {Query}", query);
-            StatusMessage = UiText.Format("PanelSearchError", FailureText.Describe(ex));
+            if (IsCurrentOperation(operationId, cancellationToken))
+            {
+                _logger.LogError(ex, "Episode search failed for {Query}", query);
+                StatusMessage = UiText.Format("PanelSearchError", FailureText.Describe(ex));
+            }
         }
         finally
         {
@@ -517,7 +525,8 @@ public partial class EpisodesPanelViewModel
                 ex,
                 "Episode load failed for {SeriesName}",
                 candidate.Title);
-            StatusMessage = UiText.Format("PanelEpisodeError", FailureText.Describe(ex));
+            if (IsCurrentOperation(operationId, cancellationToken))
+                StatusMessage = UiText.Format("PanelEpisodeError", FailureText.Describe(ex));
         }
         finally
         {
@@ -630,7 +639,7 @@ public partial class EpisodesPanelViewModel
             SeriesInfo? info = null;
             try
             {
-                info = await provider.GetSeriesInfoAsync(
+                info = result.Details ?? await provider.GetSeriesInfoAsync(
                     result,
                     cancellationToken);
             }
@@ -766,20 +775,29 @@ public partial class EpisodesPanelViewModel
             .ThenBy(episode => episode.AirDate ?? new SimpleDate(9999, 12, 31))
             .ThenBy(episode => episode.Title, StringComparer.Ordinal)
             .ToList();
-        EpisodeGroups.Clear();
-        foreach (var group in filtered.GroupBy(episode => episode.Season)
-                     .OrderBy(group => group.Key))
+        // Build one flat presentation view, not one intermediate view per season.
+        _populatingGroups = true;
+        try
         {
-            EpisodeGroups.Add(new EpisodeSeasonGroup(
-                group.Key == 0 ? UiText.Get("PanelSpecials") : UiText.Format("PanelSeason", group.Key),
-                group.Select(episode => new EpisodeListItem(
-                        episode,
-                        NotifyEpisodeSelectionChanged))
-                    .ToList()
-                    .AsReadOnly())
+            EpisodeGroups.Clear();
+            foreach (var group in filtered.GroupBy(episode => episode.Season))
             {
-                ExportTitle = group.Key == 0 ? "Specials" : $"Season {group.Key}"
-            });
+                EpisodeGroups.Add(new EpisodeSeasonGroup(
+                    SeasonLabel(group.Key),
+                    group.Select(episode => new EpisodeListItem(
+                            episode,
+                            NotifyEpisodeSelectionChanged))
+                        .ToList()
+                        .AsReadOnly())
+                {
+                    ExportTitle = group.Key == 0 ? "Specials" : $"Season {group.Key}"
+                });
+            }
+        }
+        finally
+        {
+            _populatingGroups = false;
+            RebuildEpisodeGrid();
         }
 
         foreach (var episode in filtered)
@@ -824,7 +842,7 @@ public partial class EpisodesPanelViewModel
         _selectedSeries = series;
         _selectedSeriesInfo = seriesInfo;
         SelectedSeriesTitle = seriesInfo.Name;
-        SelectedSeriesThumbnailUrl = seriesInfo.PosterUrl ?? string.Empty;
+        SelectedSeriesThumbnailUrl = seriesInfo.PosterUrl ?? series.PosterUrl ?? string.Empty;
         SendToRenameCommand.NotifyCanExecuteChanged();
     }
 
@@ -847,6 +865,9 @@ public partial class EpisodesPanelViewModel
 
     private void NotifyEpisodeSelectionChanged()
     {
+        if (_selectingVisible)
+            return;
+
         OnPropertyChanged(nameof(SelectedEpisodeCount));
         OnPropertyChanged(nameof(EpisodeSelectionSummary));
         SendToRenameCommand.NotifyCanExecuteChanged();
@@ -973,16 +994,45 @@ public sealed class SeriesCandidate
     internal SeriesCandidate(SearchResult result, SeriesInfo? info)
     {
         Result = result;
+        info ??= result.Details;
         SeriesInfo = info;
-        Title = info?.Name ?? result.Name;
-        PremiereYear = info?.StartDate?.Year.ToString(
+        Title = Clean(info?.Name) ?? result.Name;
+        PremiereYear = Clean(info?.YearRange) ?? Clean(result.YearRange) ?? info?.StartDate?.Year.ToString(
             System.Globalization.CultureInfo.InvariantCulture);
-        Network = info?.Network;
-        Country = info?.Country;
-        Status = info?.Status;
+        Network = Clean(info?.Network);
+        Country = Clean(info?.Country);
+        Status = Clean(info?.Status) ?? Clean(result.Status);
         EpisodeCount = info?.EpisodeCount;
-        ThumbnailUrl = info?.PosterUrl;
+        ThumbnailUrl = Clean(info?.PosterUrl) ?? Clean(result.PosterUrl);
+        Plot = Clean(info?.Overview) ?? string.Empty;
+        ProviderLabel = UiText.Format("EpisodeProviderLabel", result.StableId);
+
+        var details = new List<string>();
+        if ((Clean(info?.MediaType) ?? Clean(result.MediaType)) is { } type)
+            details.Add(type);
+        if (Clean(info?.Language) is { } language)
+            details.Add(language);
+        if (info?.SeasonCount is > 0)
+            details.Add(UiText.Format("EpisodeSeasonCount", info.SeasonCount));
+        if (info?.Runtime is > 0)
+            details.Add(UiText.Format("EpisodeMinutes", info.Runtime));
+        if (info?.Rating is { } rating)
+            details.Add(UiText.Format("EpisodeRatingLabel", rating));
+        if (info?.Votes is { } votes)
+            details.Add(UiText.Format("EpisodeVoteCount", votes));
+        if (info?.Genres is { Count: > 0 } genres)
+        {
+            var genreText = string.Join(", ", genres.Select(Clean).Where(genre => genre is not null));
+            if (genreText.Length > 0)
+                details.Add(genreText);
+        }
+        DetailsSummary = string.Join(" · ", details);
     }
+
+    private static string? Clean(string? value) =>
+        string.IsNullOrWhiteSpace(value) || string.Equals(value.Trim(), "N/A", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : value.Trim();
 
     internal SearchResult Result { get; }
     internal SeriesInfo? SeriesInfo { get; }
@@ -994,6 +1044,14 @@ public sealed class SeriesCandidate
     public string? Status { get; }
     public int? EpisodeCount { get; }
     public string? ThumbnailUrl { get; }
+    public string DetailsSummary { get; }
+    public string ProviderLabel { get; }
+    public string Plot { get; }
+    public bool HasMetadata => MetadataSummary.Length > 0;
+    public bool HasDetails => DetailsSummary.Length > 0;
+    public bool HasPlot => Plot.Length > 0;
+    public string AutomationHelp => string.Join(". ", new[] { DetailsSummary, Plot, ProviderLabel }
+        .Where(value => value.Length > 0));
 
     public string MetadataSummary
     {
@@ -1068,6 +1126,7 @@ public sealed partial class EpisodeListItem : ObservableObject
     public Episode Episode { get; }
     public string Code { get; }
     public string AirDateText { get; }
+    public IReadOnlyList<EpisodeCell> Cells { get; internal set; } = [];
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }

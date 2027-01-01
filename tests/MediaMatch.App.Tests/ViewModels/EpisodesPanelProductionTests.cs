@@ -453,6 +453,155 @@ public sealed class EpisodesPanelProductionTests
     }
 
     [Fact]
+    public async Task FindAsync_EmbeddedDetailsAndUnavailableSummary_UsesOnlyAvailableFieldsWithoutRefetching()
+    {
+        var provider = CreateProvider("tmdb", "TMDB");
+        var full = new SearchResult("Dexter", 31, Details: new SeriesInfo(
+            "Dexter", "31", "A forensic specialist.", "Showtime", "Ended", 8, 55, ["Drama", "Crime"],
+            Language: "English", Country: "US", EpisodeCount: 96, YearRange: "2006\u20132013",
+            MediaType: "Scripted", SeasonCount: 8, Votes: 512));
+        var summary = new SearchResult("Another Dexter", 0, ProviderId: "tt1234567",
+            YearRange: "2021", MediaType: "series", PosterUrl: "https://example.org/poster.jpg");
+        provider.Setup(p => p.SearchAsync("Dexter", It.IsAny<CancellationToken>())).ReturnsAsync([full, summary]);
+        provider.Setup(p => p.GetSeriesInfoAsync(summary, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException());
+        using var services = CreateServices([provider.Object], tmdbKey: "tmdb-key");
+        var vm = services.GetRequiredService<EpisodesPanelViewModel>();
+        vm.SearchQuery = "Dexter";
+
+        await vm.FindCommand.ExecuteAsync(null);
+
+        provider.Verify(p => p.GetSeriesInfoAsync(full, It.IsAny<CancellationToken>()), Times.Never);
+        var first = vm.Candidates[0];
+        first.MetadataSummary.Should().Be("2006\u20132013 | Showtime | US | Ended | 96 episode(s)");
+        first.DetailsSummary.Should().ContainAll("Scripted", "English", "Seasons: 8", "55 min", "Rating: 8",
+            "Votes: 512", "Drama, Crime");
+        first.AutomationHelp.Should().ContainAll("A forensic specialist.", "Provider ID: 31");
+        var second = vm.Candidates[1];
+        second.MetadataSummary.Should().Be("2021");
+        second.DetailsSummary.Should().Be("series");
+        second.ThumbnailUrl.Should().Be(summary.PosterUrl);
+        second.ProviderLabel.Should().Contain("tt1234567");
+        second.HasPlot.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("Code", "9,10,100,1", "1,100,10,9")]
+    [InlineData("EpisodeNumber", "1,9,10,100", "100,10,9,1")]
+    [InlineData("Title", "10,1,100,9", "9,100,1,10")]
+    [InlineData("AirDate", "100,10,9,1", "9,10,100,1")]
+    [InlineData("Runtime", "9,10,100,1", "100,10,9,1")]
+    [InlineData("Rating", "100,9,10,1", "10,9,100,1")]
+    public void SortBy_RepeatedHeader_OrdersTypedValuesInBothDirectionsWithMissingLast(
+        string column, string ascending, string descending)
+    {
+        var vm = new TestEpisodesPanelViewModel();
+        vm.Populate(new Episode("Show", 2, 1, "Bravo"));
+        vm.Populate(new Episode("Show", 1, 100, "charlie", AirDate: new SimpleDate(2019, 12, 31), Runtime: 101, Rating: 7));
+        vm.Populate(new Episode("Show", 1, 9, "Zebra", AirDate: new SimpleDate(2020, 2, 2), Runtime: 9, Rating: 8.2));
+        vm.Populate(new Episode("Show", 1, 10, "alpha", AirDate: new SimpleDate(2020, 1, 1), Runtime: 55, Rating: 10));
+        var header = vm.EpisodeColumns.Single(item => item.Key == column);
+        string Order() => string.Join(",", vm.VisibleEpisodes.Select(row => row.Episode.EpisodeNumber));
+
+        vm.SortByCommand.Execute(column);
+        Order().Should().Be(ascending);
+        header.SortStatus.Should().Be("Sorted ascending");
+        vm.SortByCommand.Execute(column);
+        Order().Should().Be(descending);
+        header.SortStatus.Should().Be("Sorted descending");
+    }
+
+    [Fact]
+    public void Filter_CombinedAndCleared_MatchesHiddenFieldsAndInclusiveCalendarDays()
+    {
+        var vm = new TestEpisodesPanelViewModel();
+        vm.Populate(new Episode("Show", 0, 1, "Special", Overview: "Reunion"));
+        vm.Populate(new Episode("Show", 8, 1, "First", AirDate: new SimpleDate(2021, 1, 1),
+            Overview: "Reunion", ProviderId: "tt777"));
+        vm.Populate(new Episode("Show", 8, 2, "Second", AirDate: new SimpleDate(2021, 1, 2), Overview: "Reunion"));
+        vm.Populate(new Episode("Show", 8, 3, "Third", AirDate: new SimpleDate(2021, 1, 3), Overview: "Reunion"));
+        vm.VisibleEpisodes[0].Cells.Single(cell => cell.Column.Key == "Runtime").Text.Should().BeEmpty();
+        vm.FilterText = " tt777 ";
+        vm.VisibleEpisodes.Should().ContainSingle().Which.Episode.Title.Should().Be("First");
+        vm.FilterText = "REUNION";
+        vm.FilterSeasonIndex = 1;
+        vm.VisibleEpisodes.Should().ContainSingle().Which.Episode.Season.Should().Be(0);
+        vm.FilterSeasonIndex = 2;
+        vm.FilterFrom = new DateTimeOffset(2021, 1, 1, 0, 0, 0, TimeSpan.FromHours(12));
+        vm.FilterTo = new DateTimeOffset(2021, 1, 2, 23, 0, 0, TimeSpan.FromHours(-8));
+
+        vm.VisibleEpisodes.Select(row => row.Code).Should().Equal("S08E01", "S08E02");
+        vm.MatchingCountText.Should().Be("2 of 4 shown");
+        vm.FilterText = "absent";
+        vm.HasVisibleEpisodes.Should().BeFalse();
+        vm.ClearFiltersCommand.Execute(null);
+        vm.VisibleEpisodes.Should().HaveCount(4);
+        vm.FilterSeasonIndex.Should().Be(0);
+    }
+
+    [Fact]
+    public void SetVisibleSelection_FilteredAndSorted_KeepsHiddenChecksAndProviderOrderForHandoff()
+    {
+        var vm = new TestEpisodesPanelViewModel();
+        vm.Populate(new Episode("Show", 1, 1, "Hidden"));
+        vm.Populate(new Episode("Show", 1, 2, "Visible Z"));
+        vm.Populate(new Episode("Show", 2, 1, "Visible A"));
+        vm.VisibleEpisodes[0].IsSelected = true;
+        vm.FilterText = "visible";
+        vm.SortByCommand.Execute("Title");
+        vm.SetVisibleSelection(true);
+        vm.SelectedEpisodeCount.Should().Be(3);
+        vm.SetVisibleSelection(false, season: 1);
+        vm.SelectedEpisodeCount.Should().Be(2);
+        vm.VisibleEpisodes.Select(row => row.IsSelected).Should().Equal(true, false);
+        var existing = Path.GetTempFileName();
+        try
+        {
+            vm.SetLoadedFilesProvider(() => [existing]);
+            EpisodesRenameHandoffEventArgs? handoff = null;
+            vm.RenameHandoffRequested += (_, args) => handoff = args;
+            vm.SendToRenameCommand.Execute(null);
+            handoff!.Episodes.Select(episode => episode.Title).Should().Equal("Hidden", "Visible A");
+            vm.SetVisibleSelection(false);
+            vm.ClearFiltersCommand.Execute(null);
+            vm.VisibleEpisodes.Single(row => row.IsSelected).Episode.Title.Should().Be("Hidden");
+        }
+        finally
+        {
+            File.Delete(existing);
+        }
+    }
+
+    [Fact]
+    public async Task SetColumnVisibleAsync_UserChanges_RestoresChoiceAndKeepsOneVisibleColumn()
+    {
+        var settings = new AppSettings { EpisodeColumns = ["Title", "AirDate"] };
+        var repository = new Mock<ISettingsRepository>(MockBehavior.Strict);
+        repository.Setup(r => r.LoadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(settings);
+        repository.Setup(r => r.UpdateAsync(It.IsAny<Action<AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>((update, _) => update(settings))
+            .Returns(Task.CompletedTask);
+        EpisodesPanelViewModel Create() => new([], null, null, null, repository.Object);
+        var vm = Create();
+        await vm.LoadEpisodeColumnsAsync();
+        vm.SortByCommand.Execute("AirDate");
+        await vm.SetColumnVisibleAsync("AirDate", false);
+        vm.SortColumn.Should().BeNull();
+        await vm.SetColumnVisibleAsync("Title", false);
+        settings.EpisodeColumns.Should().Equal("Title");
+        await vm.SetColumnVisibleAsync("ProviderId", true);
+
+        var reopened = Create();
+        await reopened.LoadEpisodeColumnsAsync();
+        reopened.EpisodeColumns.Where(column => column.IsVisible).Select(column => column.Key)
+            .Should().Equal("Title", "ProviderId");
+        settings.EpisodeColumns = ["Unknown"];
+        await reopened.LoadEpisodeColumnsAsync();
+        reopened.EpisodeColumns.Where(column => column.IsVisible).Select(column => column.Key)
+            .Should().Contain(["Title", "Season", "Code", "AirDate"]).And.NotContain("ProviderId");
+    }
+
+    [Fact]
     public async Task SelectSeriesAsync_LoadsOnlyChosenCandidateAndGroupsEpisodes()
     {
         var provider = CreateProvider("tmdb", "TMDB");

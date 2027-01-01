@@ -74,6 +74,7 @@
     <Compile Include="..\..\src\MediaMatch.App\Dialogs\MatchSelectionViewModel.cs" Link="LinkedSources\MatchSelectionViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\FilterPanelViewModel.cs" Link="LinkedSources\FilterPanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\EpisodesPanelViewModel.cs" Link="LinkedSources\EpisodesPanelViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\EpisodesPanelViewModel.Grid.cs" Link="LinkedSources\EpisodesPanelViewModel.Grid.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\EpisodesPanelViewModel.Missing.cs" Link="LinkedSources\EpisodesPanelViewModel.Missing.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SubtitlePanelViewModel.cs" Link="LinkedSources\SubtitlePanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\IFolderPickerService.cs" Link="LinkedSources\IFolderPickerService.cs" />

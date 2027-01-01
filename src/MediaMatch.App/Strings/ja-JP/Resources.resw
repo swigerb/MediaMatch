@@ -1482,6 +1482,129 @@
   <data name="ConsoleUsage" xml:space="preserve">
     <value>使用方法のエラー (終了コード 2)</value>
   </data>
+  <data name="EpisodeAscending" xml:space="preserve">
+    <value>昇順で並べ替え済み</value>
+  </data>
+  <data name="EpisodeClearFilters.Content" xml:space="preserve">
+    <value>フィルターをクリア</value>
+  </data>
+  <data name="EpisodeClearFilters.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>エピソードのフィルターをクリア</value>
+  </data>
+  <data name="EpisodeClearSeason" xml:space="preserve">
+    <value>表示中のエピソードの選択を解除: {0}</value>
+  </data>
+  <data name="EpisodeClearVisible" xml:space="preserve">
+    <value>表示中のエピソードをすべて選択解除</value>
+  </data>
+  <data name="EpisodeColumnCode" xml:space="preserve">
+    <value>コード</value>
+  </data>
+  <data name="EpisodeColumnDate" xml:space="preserve">
+    <value>放送日</value>
+  </data>
+  <data name="EpisodeColumnEnd" xml:space="preserve">
+    <value>範囲の最終話</value>
+  </data>
+  <data name="EpisodeColumnNumber" xml:space="preserve">
+    <value>話数</value>
+  </data>
+  <data name="EpisodeColumnOverview" xml:space="preserve">
+    <value>あらすじ</value>
+  </data>
+  <data name="EpisodeColumnProvider" xml:space="preserve">
+    <value>エピソード ID</value>
+  </data>
+  <data name="EpisodeColumnRating" xml:space="preserve">
+    <value>評価</value>
+  </data>
+  <data name="EpisodeColumnRuntime" xml:space="preserve">
+    <value>再生時間</value>
+  </data>
+  <data name="EpisodeColumnSeason" xml:space="preserve">
+    <value>シーズン</value>
+  </data>
+  <data name="EpisodeColumnSeries" xml:space="preserve">
+    <value>シリーズ</value>
+  </data>
+  <data name="EpisodeColumnSeriesId" xml:space="preserve">
+    <value>シリーズ ID</value>
+  </data>
+  <data name="EpisodeColumnSpecial" xml:space="preserve">
+    <value>特別編番号</value>
+  </data>
+  <data name="EpisodeColumnTitle" xml:space="preserve">
+    <value>タイトル</value>
+  </data>
+  <data name="EpisodeColumnsLoadFailed" xml:space="preserve">
+    <value>保存したエピソードの列設定を読み込めませんでした。</value>
+  </data>
+  <data name="EpisodeColumnsMenu.Content" xml:space="preserve">
+    <value>列</value>
+  </data>
+  <data name="EpisodeColumnsMenu.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>エピソードの列を選択</value>
+  </data>
+  <data name="EpisodeColumnsSaveFailed" xml:space="preserve">
+    <value>エピソードの列設定を保存できませんでした。変更はこのセッションにのみ適用されます。</value>
+  </data>
+  <data name="EpisodeDateFilter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>放送日で絞り込む</value>
+  </data>
+  <data name="EpisodeDescending" xml:space="preserve">
+    <value>降順で並べ替え済み</value>
+  </data>
+  <data name="EpisodeFromDate.Header" xml:space="preserve">
+    <value>放送日（開始）</value>
+  </data>
+  <data name="EpisodeFromDate.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>放送日（開始）</value>
+  </data>
+  <data name="EpisodeGridFilter.PlaceholderText" xml:space="preserve">
+    <value>すべての項目でエピソードを絞り込む</value>
+  </data>
+  <data name="EpisodeGridFilter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>すべての項目でエピソードを絞り込む</value>
+  </data>
+  <data name="EpisodeMatches" xml:space="preserve">
+    <value>{1} 件中 {0} 件を表示</value>
+  </data>
+  <data name="EpisodeMinutes" xml:space="preserve">
+    <value>{0} 分</value>
+  </data>
+  <data name="EpisodeProviderLabel" xml:space="preserve">
+    <value>プロバイダー ID: {0}</value>
+  </data>
+  <data name="EpisodeRatingLabel" xml:space="preserve">
+    <value>評価: {0}</value>
+  </data>
+  <data name="EpisodeSeasonCount" xml:space="preserve">
+    <value>シーズン数: {0}</value>
+  </data>
+  <data name="EpisodeSelectAllVisible" xml:space="preserve">
+    <value>表示中のエピソードをすべて選択</value>
+  </data>
+  <data name="EpisodeSelectSeason" xml:space="preserve">
+    <value>表示中のエピソードを選択: {0}</value>
+  </data>
+  <data name="EpisodeSelectionMenu.Content" xml:space="preserve">
+    <value>選択</value>
+  </data>
+  <data name="EpisodeSelectionMenu.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>表示中のエピソードを選択</value>
+  </data>
+  <data name="EpisodeSelectionMenu.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>すべて、またはシーズン単位で選択します。表示中のエピソードだけが対象です。</value>
+  </data>
+  <data name="EpisodeToDate.Header" xml:space="preserve">
+    <value>放送日（終了）</value>
+  </data>
+  <data name="EpisodeToDate.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>放送日（終了）</value>
+  </data>
+  <data name="EpisodeVoteCount" xml:space="preserve">
+    <value>投票数: {0:N0}</value>
+  </data>
   <data name="EpisodeResultsScrollViewer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>エピソードの検索結果</value>
   </data>
@@ -1495,7 +1618,7 @@
     <value>データ ソース</value>
   </data>
   <data name="EpisodesPanelEpisodeGroupsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>シーズンごとのエピソード</value>
+    <value>エピソード</value>
   </data>
   <data name="EpisodesPanelEpisodeLanguageSelector.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>言語</value>
