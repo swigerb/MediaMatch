@@ -19,7 +19,7 @@ public sealed record HelpTopic(string Title, string Body, string? Page = null, s
         new(UiText.Get("HelpSubtitlesTitle"), UiText.Get("HelpSubtitlesBody"), "subtitles", "SubtitleSearchQuery"),
         new(UiText.Get("HelpToolsTitle"), UiText.Get("HelpToolsBody")),
         new(UiText.Get("HelpSettingsTitle"), UiText.Get("HelpSettingsBody")),
-        new(UiText.Get("HelpProvidersTitle"), UiText.Get("HelpProvidersBody"), "settings", "SettingsProvidersGroup"),
+        new(UiText.Get("HelpProvidersTitle"), UiText.Get("HelpProvidersBody"), "settings", "SettingsTmdbProviderCard"),
         new(UiText.Get("HelpShortcutsTitle"), UiText.Get("HelpShortcutsBody"))
     ];
 

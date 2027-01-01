@@ -221,14 +221,14 @@ public sealed partial class HomePage : Page
         UpdateActiveToolContext();
     }
 
-    internal bool SuspendWelcomeForWalkthrough()
+    internal bool SuspendGuidanceForWalkthrough()
     {
+        if (!_notificationService.HasActiveNotification)
+            NotificationBar.IsOpen = false;
         if (!_notificationState.SuspendWelcomeForWalkthrough())
             return false;
 
-        NotificationBar.IsOpen = false;
         HideWelcomeAction();
-        UpdateRenameNotification();
         return true;
     }
 
@@ -437,10 +437,11 @@ public sealed partial class HomePage : Page
         };
     }
 
-    private void UpdateRenameNotification()
+    internal void UpdateRenameNotification()
     {
         if (!IsLoaded || !HomeNotificationState.ShouldShowWorkflowGuidance(
-                _activeMode, _notificationState.IsWelcomeActive || _notificationService.HasActiveNotification))
+                _activeMode, _notificationState.IsWelcomeActive || _notificationService.HasActiveNotification,
+                App.MainWindow.IsWalking))
             return;
 
         NotificationBar.Title = ViewModel.WorkflowStepTitle;

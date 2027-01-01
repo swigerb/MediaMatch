@@ -30,9 +30,15 @@ public sealed class HelpNavigationTests
         foreach (var step in steps)
         {
             step.TargetId.Should().NotBeNullOrWhiteSpace("step '{0}' needs a target", step.Title);
-            pages[step.Page!].DescendantsAndSelf().Should().ContainSingle(
+            var target = pages[step.Page!].DescendantsAndSelf().Should().ContainSingle(
                 element => (string?)element.Attribute(AutomationId) == step.TargetId,
-                "step '{0}' must resolve '{1}' on '{2}'", step.Title, step.TargetId, step.Page);
+                "step '{0}' must resolve '{1}' on '{2}'", step.Title, step.TargetId, step.Page).Which;
+            if (step.Page == "settings")
+            {
+                target.Name.LocalName.Should().Be("SettingsCard", "the highlight must fit a single provider row");
+                target.Descendants().Should().Contain(element => element.Name.LocalName == "PasswordBox",
+                    "the API key step should point to the row where a key can be entered");
+            }
         }
 
         XElement HomePanel(string name)

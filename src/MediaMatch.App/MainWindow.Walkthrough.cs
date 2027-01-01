@@ -21,7 +21,7 @@ public sealed partial class MainWindow
     private bool _restoreWelcome;
     private int _tourIndex = -1;
     private FrameworkElement? _tourTarget;
-    private bool IsWalking => _tourIndex >= 0;
+    internal bool IsWalking => _tourIndex >= 0;
 
     public string SkipText => UiText.Get("HelpSkip");
     public string SkipHint => UiText.Get("HelpSkipHint");
@@ -54,7 +54,7 @@ public sealed partial class MainWindow
             return;
 
         _returnToHelp = NavFrame.Content is HelpPage;
-        _restoreWelcome = NavFrame.Content is HomePage home && home.SuspendWelcomeForWalkthrough();
+        _restoreWelcome = NavFrame.Content is HomePage home && home.SuspendGuidanceForWalkthrough();
         if (NavView.DisplayMode != NavigationViewDisplayMode.Expanded)
             NavView.IsPaneOpen = false;
 
@@ -206,9 +206,10 @@ public sealed partial class MainWindow
         var left = Math.Clamp(point.X - 4, 2, Math.Max(2, width - 2));
         var top = Math.Clamp(point.Y - 4, 2, Math.Max(2, height - 2));
         var right = Math.Min(width - 2, point.X + target.ActualWidth + 4);
-        // The review area and Providers can be taller than the window. Keep their
-        // leading section visible instead of placing the card over the heading.
-        var bottom = Math.Min(Math.Min(height - 2, top + height / 3), point.Y + target.ActualHeight + 4);
+        var bottom = Math.Min(height - 2, point.Y + target.ActualHeight + 4);
+        // Only the review grid spans the workspace. Keep its header visible above the guide.
+        if (AutomationProperties.GetAutomationId(target) == "PairedReviewDropArea")
+            bottom = Math.Min(bottom, top + height / 3);
         var cutout = new Rect(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
         if (TourCutout.Rect == cutout)
             return;
@@ -251,6 +252,8 @@ public sealed partial class MainWindow
         finally
         {
             NavFrame.IsNavigationStackEnabled = true;
+            if (!_windowClosed && NavFrame.Content is HomePage home)
+                home.UpdateRenameNotification();
         }
     }
 }

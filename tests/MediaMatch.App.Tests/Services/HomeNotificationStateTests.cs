@@ -30,6 +30,8 @@ public sealed class HomeNotificationStateTests
 
         var restore = state.SuspendWelcomeForWalkthrough();
         state.IsWelcomeActive.Should().BeFalse();
+        HomeNotificationState.ShouldShowWorkflowGuidance("rename", isNotificationOpen: false, isWalking: true)
+            .Should().BeFalse("the tour already has a step counter");
         state.ScopeToMode("episodes");
         state.ScopeToMode("subtitles");
 
