@@ -1,0 +1,104 @@
+<UserControl
+    x:Class="MediaMatch.App.Controls.MediaPreviewCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:MediaMatch.App.ViewModels"
+    IsTabStop="False"
+    IsHitTestVisible="False">
+
+    <!-- The card only shows information: it never takes clicks or focus from the list beneath it. -->
+    <Border
+        x:Name="CardBorder"
+        Padding="12"
+        Translation="0,0,32"
+        Background="{ThemeResource FlyoutPresenterBackground}"
+        BorderBrush="{ThemeResource FlyoutBorderThemeBrush}"
+        BorderThickness="{ThemeResource FlyoutBorderThemeThickness}"
+        CornerRadius="{ThemeResource OverlayCornerRadius}">
+        <Border.Shadow>
+            <ThemeShadow />
+        </Border.Shadow>
+        <Grid ColumnSpacing="12" RowSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- The glyph stays behind the poster, so a poster that is loading or fails still leaves a placeholder. -->
+            <Grid
+                x:Name="PosterFrame"
+                Width="120"
+                Height="180"
+                VerticalAlignment="Top"
+                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                CornerRadius="{ThemeResource ControlCornerRadius}">
+                <StackPanel
+                    Padding="8"
+                    VerticalAlignment="Center"
+                    Spacing="8">
+                    <Viewbox Width="32" Height="32">
+                        <FontIcon
+                            x:Name="PlaceholderGlyph"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Glyph="&#xE714;"
+                            AutomationProperties.AccessibilityView="Raw" />
+                    </Viewbox>
+                    <TextBlock
+                        x:Name="NoPosterText"
+                        HorizontalAlignment="Center"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        TextAlignment="Center"
+                        TextWrapping="WrapWholeWords" />
+                </StackPanel>
+                <Image
+                    x:Name="PosterImage"
+                    Stretch="UniformToFill"
+                    ImageFailed="PosterImage_ImageFailed"
+                    AutomationProperties.AccessibilityView="Raw" />
+            </Grid>
+
+            <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock
+                    x:Name="TitleText"
+                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                    MaxLines="3"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="WrapWholeWords" />
+                <TextBlock
+                    x:Name="SubtitleText"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource BodyTextBlockStyle}"
+                    MaxLines="3"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="WrapWholeWords" />
+                <ItemsControl
+                    x:Name="DetailsList"
+                    Margin="0,4,0,0"
+                    IsTabStop="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MediaPreviewDetail">
+                            <TextBlock
+                                Margin="0,0,0,2"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                TextWrapping="WrapWholeWords"><Run Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind LabelText, Mode=OneTime}" /> <Run Text="{x:Bind Value, Mode=OneTime}" /></TextBlock>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <TextBlock
+                x:Name="OverviewText"
+                Grid.Row="1"
+                Grid.ColumnSpan="2"
+                Style="{StaticResource BodyTextBlockStyle}"
+                MaxLines="6"
+                TextTrimming="CharacterEllipsis"
+                TextWrapping="WrapWholeWords" />
+        </Grid>
+    </Border>
+</UserControl>

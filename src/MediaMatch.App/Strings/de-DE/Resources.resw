@@ -3936,6 +3936,48 @@
   <data name="MediaInfoInspectorDialogTextBlockNoMediaFileSelected.Text" xml:space="preserve">
     <value>Keine Mediendatei ausgewählt</value>
   </data>
+  <data name="MediaPreviewAired" xml:space="preserve">
+    <value>Ausgestrahlt</value>
+  </data>
+  <data name="MediaPreviewAutomationName" xml:space="preserve">
+    <value>Details zur Zuordnung: {0}</value>
+  </data>
+  <data name="MediaPreviewConfidence" xml:space="preserve">
+    <value>Treffersicherheit</value>
+  </data>
+  <data name="MediaPreviewDetailLabel" xml:space="preserve">
+    <value>{0}:</value>
+  </data>
+  <data name="MediaPreviewGenres" xml:space="preserve">
+    <value>Genres</value>
+  </data>
+  <data name="MediaPreviewHelpText" xml:space="preserve">
+    <value>Zeigen Sie auf das Poster, wechseln Sie mit der Tabulatortaste dorthin oder tippen Sie darauf, um ein größeres Poster und die Details der Zuordnung zu sehen. Mit Esc schließen Sie sie.</value>
+  </data>
+  <data name="MediaPreviewNetwork" xml:space="preserve">
+    <value>Sender</value>
+  </data>
+  <data name="MediaPreviewNoPoster" xml:space="preserve">
+    <value>Kein Poster verfügbar</value>
+  </data>
+  <data name="MediaPreviewRating" xml:space="preserve">
+    <value>Bewertung</value>
+  </data>
+  <data name="MediaPreviewRatingValue" xml:space="preserve">
+    <value>{0}/10</value>
+  </data>
+  <data name="MediaPreviewReleased" xml:space="preserve">
+    <value>Erschienen</value>
+  </data>
+  <data name="MediaPreviewSource" xml:space="preserve">
+    <value>Quelle</value>
+  </data>
+  <data name="MediaPreviewStatus" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="MediaPreviewStudio" xml:space="preserve">
+    <value>Studio</value>
+  </data>
   <data name="MediaServerConnected" xml:space="preserve">
     <value>Verbunden</value>
   </data>

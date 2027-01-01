@@ -3936,6 +3936,48 @@
   <data name="MediaInfoInspectorDialogTextBlockNoMediaFileSelected.Text" xml:space="preserve">
     <value>メディア ファイルが選択されていません</value>
   </data>
+  <data name="MediaPreviewAired" xml:space="preserve">
+    <value>放送日</value>
+  </data>
+  <data name="MediaPreviewAutomationName" xml:space="preserve">
+    <value>一致の詳細: {0}</value>
+  </data>
+  <data name="MediaPreviewConfidence" xml:space="preserve">
+    <value>一致の信頼度</value>
+  </data>
+  <data name="MediaPreviewDetailLabel" xml:space="preserve">
+    <value>{0}:</value>
+  </data>
+  <data name="MediaPreviewGenres" xml:space="preserve">
+    <value>ジャンル</value>
+  </data>
+  <data name="MediaPreviewHelpText" xml:space="preserve">
+    <value>ポスターをポイントするか、Tab キーで移動するか、タップすると、大きなポスターと一致の詳細が表示されます。Esc キーで閉じます。</value>
+  </data>
+  <data name="MediaPreviewNetwork" xml:space="preserve">
+    <value>放送局</value>
+  </data>
+  <data name="MediaPreviewNoPoster" xml:space="preserve">
+    <value>ポスターはありません</value>
+  </data>
+  <data name="MediaPreviewRating" xml:space="preserve">
+    <value>評価</value>
+  </data>
+  <data name="MediaPreviewRatingValue" xml:space="preserve">
+    <value>{0}/10</value>
+  </data>
+  <data name="MediaPreviewReleased" xml:space="preserve">
+    <value>公開日</value>
+  </data>
+  <data name="MediaPreviewSource" xml:space="preserve">
+    <value>ソース</value>
+  </data>
+  <data name="MediaPreviewStatus" xml:space="preserve">
+    <value>ステータス</value>
+  </data>
+  <data name="MediaPreviewStudio" xml:space="preserve">
+    <value>スタジオ</value>
+  </data>
   <data name="MediaServerConnected" xml:space="preserve">
     <value>接続済み</value>
   </data>

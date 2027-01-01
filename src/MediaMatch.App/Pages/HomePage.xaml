@@ -1333,8 +1333,9 @@
                                         </Button>
                                     </Grid>
 
-                                    <!-- The media-type glyph stays behind the artwork, so a missing or failed image needs no extra state. -->
-                                    <Border
+                                    <!-- The media-type glyph stays behind the artwork, so a missing or failed image needs no extra state.
+                                         Pointing at, focusing, tapping or long-pressing the poster opens the larger preview card. -->
+                                    <controls:MediaPreviewHost
                                         x:Name="PairedArtwork"
                                         Grid.RowSpan="2"
                                         Grid.Column="{x:Bind ReviewLayout.ProposalColumn, Mode=OneWay}"
@@ -1343,22 +1344,25 @@
                                         Margin="{x:Bind local:HomePage.ArtworkMargin(ReviewLayout.IsWide), Mode=OneWay}"
                                         HorizontalAlignment="Left"
                                         VerticalAlignment="Top"
-                                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                        CornerRadius="{ThemeResource ControlCornerRadius}"
-                                        IsHitTestVisible="False"
-                                        AutomationProperties.AccessibilityView="Raw">
-                                        <Grid>
-                                            <FontIcon
-                                                FontSize="16"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                Glyph="{x:Bind MediaTypeGlyph, Mode=OneWay}"
-                                                AutomationProperties.AccessibilityView="Raw" />
-                                            <Image
-                                                Source="{x:Bind local:HomePage.ArtworkSource(ArtworkUrl), Mode=OneWay}"
-                                                Stretch="UniformToFill"
-                                                AutomationProperties.AccessibilityView="Raw" />
-                                        </Grid>
-                                    </Border>
+                                        Preview="{x:Bind PreviewInfo, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="PairedArtwork">
+                                        <Border
+                                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                            CornerRadius="{ThemeResource ControlCornerRadius}"
+                                            AutomationProperties.AccessibilityView="Raw">
+                                            <Grid>
+                                                <FontIcon
+                                                    FontSize="16"
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    Glyph="{x:Bind MediaTypeGlyph, Mode=OneWay}"
+                                                    AutomationProperties.AccessibilityView="Raw" />
+                                                <Image
+                                                    Source="{x:Bind local:HomePage.ArtworkSource(ArtworkUrl), Mode=OneWay}"
+                                                    Stretch="UniformToFill"
+                                                    AutomationProperties.AccessibilityView="Raw" />
+                                            </Grid>
+                                        </Border>
+                                    </controls:MediaPreviewHost>
 
                                     <Grid
                                         x:Name="PairedReviewCard"

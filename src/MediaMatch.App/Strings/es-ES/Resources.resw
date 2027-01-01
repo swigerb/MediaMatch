@@ -3936,6 +3936,48 @@
   <data name="MediaInfoInspectorDialogTextBlockNoMediaFileSelected.Text" xml:space="preserve">
     <value>Ningún archivo multimedia seleccionado</value>
   </data>
+  <data name="MediaPreviewAired" xml:space="preserve">
+    <value>Emitido</value>
+  </data>
+  <data name="MediaPreviewAutomationName" xml:space="preserve">
+    <value>Detalles de la coincidencia: {0}</value>
+  </data>
+  <data name="MediaPreviewConfidence" xml:space="preserve">
+    <value>Confianza de la coincidencia</value>
+  </data>
+  <data name="MediaPreviewDetailLabel" xml:space="preserve">
+    <value>{0}:</value>
+  </data>
+  <data name="MediaPreviewGenres" xml:space="preserve">
+    <value>Géneros</value>
+  </data>
+  <data name="MediaPreviewHelpText" xml:space="preserve">
+    <value>Señale el póster, vaya a él con la tecla Tab o tóquelo para ver un póster más grande y los detalles de la coincidencia. Pulse Esc para cerrarlos.</value>
+  </data>
+  <data name="MediaPreviewNetwork" xml:space="preserve">
+    <value>Cadena</value>
+  </data>
+  <data name="MediaPreviewNoPoster" xml:space="preserve">
+    <value>No hay ningún póster disponible</value>
+  </data>
+  <data name="MediaPreviewRating" xml:space="preserve">
+    <value>Valoración</value>
+  </data>
+  <data name="MediaPreviewRatingValue" xml:space="preserve">
+    <value>{0}/10</value>
+  </data>
+  <data name="MediaPreviewReleased" xml:space="preserve">
+    <value>Estreno</value>
+  </data>
+  <data name="MediaPreviewSource" xml:space="preserve">
+    <value>Fuente</value>
+  </data>
+  <data name="MediaPreviewStatus" xml:space="preserve">
+    <value>Estado</value>
+  </data>
+  <data name="MediaPreviewStudio" xml:space="preserve">
+    <value>Estudio</value>
+  </data>
   <data name="MediaServerConnected" xml:space="preserve">
     <value>Conectado</value>
   </data>
