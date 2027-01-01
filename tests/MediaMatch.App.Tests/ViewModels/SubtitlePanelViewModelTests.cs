@@ -155,6 +155,35 @@ public sealed class SubtitlePanelViewModelTests
     }
 
     [Fact]
+    public async Task CancelSearch_ProviderIgnoresTheToken_DropsTheLateReply()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reply = new TaskCompletionSource<IReadOnlyList<SubtitleDescriptor>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new Mock<ISubtitleProvider>();
+        provider.SetupGet(service => service.IsAvailable).Returns(true);
+        provider.Setup(service => service.SearchAsync(
+                "From", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                started.TrySetResult();
+                return reply.Task;
+            });
+        var vm = CreateViewModel(provider.Object);
+        vm.SearchQuery = "From";
+
+        var search = vm.FindCommand.ExecuteAsync(null);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        vm.CancelSearchCommand.Execute(null);
+        reply.SetResult([new SubtitleDescriptor("Late", "en", SubtitleFormat.SubRip, "OpenSubtitles", "late")]);
+        await search.WaitAsync(TimeSpan.FromSeconds(10));
+
+        vm.Results.Should().BeEmpty("a reply that arrives after the cancel adds nothing");
+        vm.IsSearching.Should().BeFalse();
+        vm.StatusMessage.Should().Be("Search cancelled. 0 result(s) kept.");
+    }
+
+    [Fact]
     public async Task CancelSearch_WhenIdleOrTwice_ChangesNothing()
     {
         var provider = CreateSearchAndDownloadProvider();
