@@ -303,6 +303,28 @@ public sealed class HomeWorkflowStateTests
     }
 
     [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void IsSafeForInitialSelection_SafeNamingNote_IsInformationalButABlockingWarningIsNot(
+        bool withBlockingWarning,
+        bool expected)
+    {
+        const string note =
+            "Episode title was adjusted for safe file naming: 'All Good Things...' became 'All Good Things'";
+        string[] warnings = withBlockingWarning ? [note, "Episode number could not be confirmed"] : [note];
+        var result = new FileOrganizationResult(
+            @"C:\Incoming\FROM.S01E07.All.Good.Things.mkv",
+            @"D:\Library\FROM - S01E07 - All Good Things.mkv",
+            0.95f,
+            MediaType.TvSeries,
+            warnings,
+            true,
+            new MatchIdentity(MediaType.TvSeries, "FROM", null, 1, 7, "All Good Things...", "TVmaze", "54723"));
+
+        HomeWorkflowState.IsSafeForInitialSelection(result).Should().Be(expected);
+    }
+
+    [Theory]
     [InlineData("1.0.0+0123456789", "v1.0.0")]
     [InlineData("0.3.0-preview.2+0123456789", "v0.3.0-preview.2")]
     [InlineData("v0.3.0-preview.2", "v0.3.0-preview.2")]

@@ -2121,7 +2121,8 @@ public sealed class HomeViewModelProductionTests
                 row.NewFileName.StartsWith(
                     "Dune (2021)",
                     StringComparison.Ordinal));
-            vm.MatchedFiles.Should().OnlyContain(row => !row.IsSelected);
+            vm.MatchedFiles.Should().OnlyContain(row => row.IsSelected,
+                "a clean unit fixed by hand is ready to apply");
             preview.As<IMatchSelectionPreviewService>().Verify(
                 service => service.PreviewSelectedAsync(
                     video,
@@ -2133,7 +2134,6 @@ public sealed class HomeViewModelProductionTests
                     It.IsAny<CancellationToken>()),
                 Times.Once);
 
-            vm.MatchedFiles.Single(row => row.FilePath == subtitle).IsSelected = true;
             vm.CanApplyRenames.Should().BeTrue();
             await vm.RenameCommand.ExecuteAsync(null);
 
@@ -2231,6 +2231,153 @@ public sealed class HomeViewModelProductionTests
                 .And.NotContain("adjusted for safe file naming");
             vm.CanApplyRenames.Should().BeFalse();
             (await File.ReadAllTextAsync(source)).Should().Be("unchanged");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MatchCommand_SafeNamingNoteOnly_IsCheckedAndABlockingWarningIsNot()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_note_selection_").FullName;
+        try
+        {
+            // The report's TVmaze case: the trailing dots of "All Good Things..." are removed.
+            const string note =
+                "Episode title was adjusted for safe file naming: 'All Good Things...' became 'All Good Things'";
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var sources = new[]
+                {
+                    "FROM.S01E06.Book.74.2160p.MGMP.WEB-DL.DDP5.1.H.265-XEBEC.mkv",
+                    "FROM.S01E07.All.Good.Things.2160p.MGMP.WEB-DL.DDP5.1.H.265-XEBEC.mkv",
+                    "FROM.S01E08.Broken.Windows.Open.Doors.2160p.MGMP.WEB-DL.DDP5.1.H.265-XEBEC.mkv"
+                }
+                .Select(name => Path.Combine(root, name))
+                .ToArray();
+            foreach (var source in sources)
+                await File.WriteAllTextAsync(source, "unchanged");
+            var plan = CreatePlan(output, RenameAction.Move, sources,
+            [
+                Path.Combine(output, "FROM - S01E06 - Book 74.mkv"),
+                Path.Combine(output, "FROM - S01E07 - All Good Things.mkv"),
+                Path.Combine(output, "FROM - S01E08 - Broken Windows, Open Doors.mkv")
+            ]);
+            plan = plan with
+            {
+                Items =
+                [
+                    plan.Items[0] with { MatchConfidence = 0.95f },
+                    plan.Items[1] with { MatchConfidence = 0.95f, Warnings = [note] },
+                    plan.Items[2] with
+                    {
+                        MatchConfidence = 0.95f,
+                        Warnings = [note, "Episode number could not be confirmed"]
+                    }
+                ]
+            };
+            var (vm, _) = CreateViewModel(output, plan);
+            vm.AddFiles(sources);
+
+            await vm.MatchCommand.ExecuteAsync(null);
+
+            var rows = sources.Select(source => vm.MatchedFiles.Single(row => row.FilePath == source)).ToArray();
+            rows.Should().OnlyContain(row => row.IsReadyPreview);
+            rows[0].IsSelected.Should().BeTrue();
+            rows[1].IsSelected.Should().BeTrue("a safe file naming note never blocks Apply");
+            rows[1].DisplayPreviewNote.Should().Be(note);
+            rows[2].IsSelected.Should().BeFalse("a blocking warning still needs the user's review");
+            vm.ApplyButtonLabel.Should().Be("Apply (2)");
+            vm.FileCountDisplay.Should().Be("3 source files · Ready to Move 2 files · 1 valid unchecked");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MatchByProviderId_SafeNamingNoteOnly_ChecksTheFixedRowAndKeepsAManualUncheck()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_fix_note_").FullName;
+        try
+        {
+            const string note =
+                "Movie title was adjusted for safe file naming: 'Dune/Part One' became 'Dune-Part One'";
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var clean = Path.Combine(root, "Arrival.2016.mkv");
+            var unmatched = Path.Combine(root, "Dune.Part.One.2024.mkv");
+            await File.WriteAllTextAsync(clean, "unchanged");
+            await File.WriteAllTextAsync(unmatched, "unchanged");
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                output,
+                RenameAction.Move,
+                [
+                    new FileOrganizationResult(
+                        clean,
+                        Path.Combine(output, "Arrival (2016).mkv"),
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true,
+                        new MatchIdentity(MediaType.Movie, "Arrival", 2016, null, null, null, "TMDb", "329865", ProviderKey: "tmdb")),
+                    new FileOrganizationResult(
+                        unmatched,
+                        null,
+                        0,
+                        MediaType.Movie,
+                        ["No match found from any provider"],
+                        false,
+                        Candidates: [])
+                ]);
+            var fixedPreview = new FileOrganizationResult(
+                unmatched,
+                Path.Combine(output, "Dune-Part One (2024).mkv"),
+                1,
+                MediaType.Movie,
+                [note],
+                true,
+                new MatchIdentity(MediaType.Movie, "Dune/Part One", 2024, null, null, null, "TMDb", "693134", ProviderKey: "tmdb"));
+            var preview = new Mock<IRenamePreviewService>();
+            preview
+                .Setup(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync((IReadOnlyList<string> paths, string _, string _, RenameAction _, CancellationToken _) =>
+                    plan with { Items = plan.Items.Where(item => paths.Contains(item.OriginalPath)).ToList() });
+            preview.As<IMatchSelectionPreviewService>()
+                .Setup(service => service.PreviewSelectedAsync(
+                    unmatched,
+                    It.IsAny<MatchSelection>(),
+                    It.IsAny<string>(),
+                    output,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(fixedPreview);
+            var pipeline = new MatchingPipeline([], [CreateExactMovieProvider().Object]);
+            var vm = CreateProductionSelectionViewModel(preview.Object, output, pipeline);
+            vm.MatchSelectionSelector = (_, _, _) =>
+                Task.FromResult<MatchSelection?>(new("TMDb", "693134", mediaType: MediaType.Movie));
+            vm.AddFiles([clean, unmatched]);
+            await vm.MatchCommand.ExecuteAsync(null);
+            var cleanRow = vm.MatchedFiles.Single(row => row.FilePath == clean);
+            var fixedRow = vm.MatchedFiles.Single(row => row.FilePath == unmatched);
+            cleanRow.IsSelected.Should().BeTrue();
+            fixedRow.IsSelected.Should().BeFalse();
+            cleanRow.IsSelected = false;
+
+            await vm.MatchByProviderIdCommand.ExecuteAsync(fixedRow);
+
+            fixedRow.IsMatched.Should().BeTrue();
+            fixedRow.DisplayPreviewNote.Should().Be(note);
+            fixedRow.IsSelected.Should().BeTrue("a fixed match with only a safe naming note is ready to apply");
+            cleanRow.IsSelected.Should().BeFalse("a refresh never overrides the user's own uncheck");
+            vm.ApplyButtonLabel.Should().Be("Apply (1)");
+            (await File.ReadAllTextAsync(unmatched)).Should().Be("unchanged");
         }
         finally
         {
@@ -3456,13 +3603,13 @@ public sealed class HomeViewModelProductionTests
                 status.StartsWith("Waiting for match selection for ", StringComparison.Ordinal));
             row.IsMatched.Should().BeTrue();
             row.ProviderId.Should().Be("2");
-            row.IsSelected.Should().BeFalse();
+            row.IsSelected.Should().BeTrue("the chosen match is clean and ready to apply");
             var pair = vm.PairedReviewRows.Single();
             pair.DisplayDestinationFileName.Should().Be("Dune (2021).mkv");
             pair.PreviewDestination.Should().Be(Path.Combine(output, "Dune (2021).mkv"));
             pair.DestinationSecondaryDisplay.Should().NotContain("possible matches");
             vm.ChooseMatchCommand.CanExecute(row).Should().BeFalse();
-            vm.CanApplyRenames.Should().BeFalse();
+            vm.CanApplyRenames.Should().BeTrue();
             (await File.ReadAllTextAsync(source)).Should().Be("unchanged");
             File.Exists(Path.Combine(output, "Dune (2021).mkv")).Should().BeFalse();
         }
