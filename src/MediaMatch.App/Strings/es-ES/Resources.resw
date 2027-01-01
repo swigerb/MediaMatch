@@ -1962,6 +1962,9 @@
   <data name="HomeLibraryRefreshStarted" xml:space="preserve">
     <value>Actualización de la biblioteca iniciada: {0}.</value>
   </data>
+  <data name="HomeListCleared" xml:space="preserve">
+    <value>Lista vaciada. No se eliminó nada del disco. Añade archivos para comenzar.</value>
+  </data>
   <data name="HomePageMoveEpisodeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Arrastre este lado a otra fila o presione Alt+Arriba o Alt+Abajo</value>
   </data>
@@ -2162,6 +2165,12 @@
   </data>
   <data name="HomeChooseMatchHint" xml:space="preserve">
     <value>Usa Elegir coincidencia en cada fila marcada para ver el nuevo nombre.</value>
+  </data>
+  <data name="HomeClearListConfirm" xml:space="preserve">
+    <value>Vaciar lista</value>
+  </data>
+  <data name="HomeClearListTitle" xml:space="preserve">
+    <value>¿Vaciar la lista y empezar de nuevo?</value>
   </data>
   <data name="HomeClearPreset" xml:space="preserve">
     <value>Quitar preajuste</value>
@@ -2655,6 +2664,18 @@
   <data name="HomePageClearCompletedButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Quitar solo las filas completadas y conservar las vistas previas pendientes</value>
   </data>
+  <data name="HomePageClearListMenuItem.Text" xml:space="preserve">
+    <value>Vaciar lista</value>
+  </data>
+  <data name="HomePageClearListMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Quita todos los archivos, coincidencias y la vista previa de la lista para que puedas empezar de nuevo. No se elimina nada del disco.</value>
+  </data>
+  <data name="HomePageClearListMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Vaciar lista</value>
+  </data>
+  <data name="HomePageClearListMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Quita todos los archivos, coincidencias y la vista previa de la lista para que puedas empezar de nuevo. No se elimina nada del disco.</value>
+  </data>
   <data name="HomePageClearMatchesButton.Label" xml:space="preserve">
     <value>Vaciar vista previa</value>
   </data>
@@ -2814,15 +2835,6 @@
   <data name="HomePageRefreshFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Actualizar archivos de origen</value>
   </data>
-  <data name="HomePageClearSourceFilesButton.Label" xml:space="preserve">
-    <value>Vaciar lista</value>
-  </data>
-  <data name="HomePageClearSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>Los archivos no se modifican.</value>
-  </data>
-  <data name="HomePageClearSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Quitar todos los archivos de la lista</value>
-  </data>
   <data name="HomePageRematchReviewRowMenuItem.Text" xml:space="preserve">
     <value>Volver a buscar coincidencias</value>
   </data>
@@ -2831,6 +2843,21 @@
   </data>
   <data name="HomePageRematchReviewRowMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Volver a generar la propuesta de esta fila con la búsqueda automática</value>
+  </data>
+  <data name="HomePageRemoveCheckedFilesMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Quita de la lista las filas marcadas. No se elimina nada del disco.</value>
+  </data>
+  <data name="HomePageRemoveCheckedFilesMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Quita de la lista las filas marcadas. No se elimina nada del disco.</value>
+  </data>
+  <data name="HomePageRemoveFilesDropDown.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Abre una lista para quitar los archivos marcados o vaciar toda la lista y empezar de nuevo. No se elimina nada del disco.</value>
+  </data>
+  <data name="HomePageRemoveFilesDropDown.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Quitar archivos de la lista</value>
+  </data>
+  <data name="HomePageRemoveFilesDropDown.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Quitar archivos de la lista. No se elimina nada del disco.</value>
   </data>
   <data name="HomePageRemovePairButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Quitar archivo de la lista</value>
@@ -2970,6 +2997,9 @@
   <data name="HomePageTextBlockMatchedNames.Text" xml:space="preserve">
     <value>Nombres propuestos</value>
   </data>
+  <data name="HomePageTextBlockRemoveFiles.Text" xml:space="preserve">
+    <value>Quitar</value>
+  </data>
   <data name="HomePageTextBlockScanning.Text" xml:space="preserve">
     <value>Analizando…</value>
   </data>
@@ -3089,6 +3119,30 @@
   </data>
   <data name="HomeRematching" xml:space="preserve">
     <value>Volviendo a buscar coincidencias para {0}...</value>
+  </data>
+  <data name="HomeRemoveCheckedConfirm" xml:space="preserve">
+    <value>Quitar de la lista</value>
+  </data>
+  <data name="HomeRemoveCheckedFiles" xml:space="preserve">
+    <value>Quitar los archivos marcados ({0})</value>
+  </data>
+  <data name="HomeRemoveCheckedTitle" xml:space="preserve">
+    <value>¿Quitar los archivos marcados de la lista?</value>
+  </data>
+  <data name="HomeRemoveFromListChanged" xml:space="preserve">
+    <value>La lista cambió mientras decidías, así que no se quitó nada. Revisa los archivos e inténtalo de nuevo.</value>
+  </data>
+  <data name="HomeRemoveFromListDontAsk" xml:space="preserve">
+    <value>No volver a preguntar hasta cerrar Media Match</value>
+  </data>
+  <data name="HomeRemoveFromListPrompt" xml:space="preserve">
+    <value>{0} archivos que aún no se han aplicado saldrán de la lista, junto con sus coincidencias. No se elimina nada del disco y puedes volver a añadir los archivos en cualquier momento.</value>
+  </data>
+  <data name="HomeRemovedFromList" xml:space="preserve">
+    <value>Se quitaron {0} archivos de la lista. No se eliminó nada del disco.</value>
+  </data>
+  <data name="HomeRemovedFromListOne" xml:space="preserve">
+    <value>Se quitó 1 archivo de la lista. No se eliminó nada del disco.</value>
   </data>
   <data name="HomeRenameBusy" xml:space="preserve">
     <value>Renombrar está ocupado. Espera a que termine y vuelve a intentarlo.</value>
@@ -3375,11 +3429,20 @@
   <data name="KeyboardShortcutsDialogTextBlockApplyTheReviewedPlan.Text" xml:space="preserve">
     <value>Aplicar el plan revisado</value>
   </data>
+  <data name="KeyboardShortcutsDialogTextBlockClearTheList.Text" xml:space="preserve">
+    <value>Vaciar la lista y empezar de nuevo</value>
+  </data>
   <data name="KeyboardShortcutsDialogTextBlockCtrl1Through6.Text" xml:space="preserve">
     <value>Ctrl + 1 a 6</value>
   </data>
+  <data name="KeyboardShortcutsDialogTextBlockCtrlDelete.Text" xml:space="preserve">
+    <value>Ctrl + Eliminar</value>
+  </data>
   <data name="KeyboardShortcutsDialogTextBlockCtrlShift1Through9.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ctrl + Shift + 1 a 9</value>
+  </data>
+  <data name="KeyboardShortcutsDialogTextBlockCtrlShiftDelete.Text" xml:space="preserve">
+    <value>Ctrl + Shift + Eliminar</value>
   </data>
   <data name="KeyboardShortcutsDialogTextBlockDelete.Text" xml:space="preserve">
     <value>Eliminar</value>
@@ -3410,6 +3473,9 @@
   </data>
   <data name="KeyboardShortcutsDialogTextBlockRefreshTheFileList.Text" xml:space="preserve">
     <value>Actualizar la lista de archivos</value>
+  </data>
+  <data name="KeyboardShortcutsDialogTextBlockRemoveCheckedFiles.Text" xml:space="preserve">
+    <value>Quitar de la lista los archivos marcados</value>
   </data>
   <data name="KeyboardShortcutsDialogTextBlockRemoveFocusedFile.Text" xml:space="preserve">
     <value>Quitar el archivo con el foco</value>

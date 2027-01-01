@@ -67,6 +67,8 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
                     <Border Grid.Row="0" Style="{StaticResource ShortcutKeycapStyle}">
@@ -138,6 +140,16 @@
                         <TextBlock x:Uid="KeyboardShortcutsDialogTextBlockAltUpDown" Text="Alt + Up / Down" />
                     </Border>
                     <TextBlock x:Uid="KeyboardShortcutsDialogTextBlockMoveTheFocusedFileRow" Grid.Row="12" Grid.Column="1" Text="Move the focused file row up or down" VerticalAlignment="Center" TextWrapping="Wrap" />
+
+                    <Border Grid.Row="13" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock x:Uid="KeyboardShortcutsDialogTextBlockCtrlDelete" Text="Ctrl + Delete" />
+                    </Border>
+                    <TextBlock x:Uid="KeyboardShortcutsDialogTextBlockRemoveCheckedFiles" Grid.Row="13" Grid.Column="1" Text="Remove the checked files from the list" VerticalAlignment="Center" TextWrapping="Wrap" />
+
+                    <Border Grid.Row="14" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock x:Uid="KeyboardShortcutsDialogTextBlockCtrlShiftDelete" Text="Ctrl + Shift + Delete" />
+                    </Border>
+                    <TextBlock x:Uid="KeyboardShortcutsDialogTextBlockClearTheList" Grid.Row="14" Grid.Column="1" Text="Clear the list and start over" VerticalAlignment="Center" TextWrapping="Wrap" />
                 </Grid>
             </StackPanel>
 

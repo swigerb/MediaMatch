@@ -92,6 +92,58 @@ public sealed class HomeLiveMatchTests : IDisposable
     }
 
     [Fact]
+    public async Task ClearList_WhileRowsArrive_ShowsTheEmptyListAndIgnoresLateMatches()
+    {
+        _home.RemoveFromListPrompt = (_, _) =>
+            Task.FromResult(new HomeViewModel.RemoveFromListAnswer(Remove: true, DontAskAgain: false));
+        var match = _home.MatchCommand.ExecuteAsync(null);
+        _provider.Release("Bravo");
+        await WaitForRowsAsync(_bravo);
+        _home.ClearFilesCommand.CanExecute(null).Should().BeTrue("the list can be cleared during a match");
+
+        await _home.ClearFilesCommand.ExecuteAsync(null);
+
+        _home.IsProcessing.Should().BeFalse();
+        _home.OriginalFiles.Should().BeEmpty();
+        _provider.Release("Alpha");
+        _provider.Release("Charlie");
+        await match.WaitAsync(TimeSpan.FromSeconds(60));
+        _home.MatchedFiles.Should().BeEmpty();
+        _home.PairedReviewRows.Should().BeEmpty();
+        _home.ShowEmptyState.Should().BeTrue();
+        _home.CanApplyRenames.Should().BeFalse();
+        _home.TestPlanCommand.CanExecute(null).Should().BeFalse();
+        _home.StatusMessage.Should().Be("List cleared. Nothing was deleted from disk. Add files to begin.");
+        new[] { _alpha, _subtitle, _bravo, _charlie }.Should().OnlyContain(path => File.Exists(path));
+    }
+
+    [Fact]
+    public async Task RemoveCheckedFiles_WhileRowsArrive_RemovesTheRowsAndStopsTheMatch()
+    {
+        // Only checked rows are matched, so the match previews Bravo and Charlie.
+        _home.PairedReviewRows.Single(row => row.Source?.FilePath == _alpha).IsIncluded = false;
+        _home.PairedReviewRows.Single(row => row.Source?.FilePath == _subtitle).IsIncluded = false;
+        _home.CheckedFileCount.Should().Be(2);
+        var match = _home.MatchCommand.ExecuteAsync(null);
+        _provider.Release("Bravo");
+        await WaitForRowsAsync(_bravo);
+        _home.CheckedFileCount.Should().Be(1, "a row that has a match shows the match's check, which is off while matching");
+        _home.RemoveCheckedFilesCommand.CanExecute(null).Should().BeTrue();
+
+        await _home.RemoveCheckedFilesCommand.ExecuteAsync(null);
+
+        _home.IsProcessing.Should().BeFalse();
+        _home.OriginalFiles.Select(row => row.FilePath).Should().Equal(_alpha, _subtitle, _bravo);
+        _provider.Release("Charlie");
+        await match.WaitAsync(TimeSpan.FromSeconds(60));
+        _home.MatchedFiles.Should().BeEmpty("the match for the old list is stopped, not finished");
+        _home.PairedReviewRows.Should().HaveCount(3).And.OnlyContain(row => !row.HasReview);
+        _home.CanApplyRenames.Should().BeFalse();
+        _home.StatusMessage.Should().Be("Removed 1 file from the list. Nothing was deleted from disk.");
+        File.Exists(_charlie).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Match_TwoFilesWithOneDestination_ShowsTheConflictBeforeApply()
     {
         var duplicate = Path.Combine(Path.GetDirectoryName(_bravo)!, "Bravo.2010.1080p.mkv");

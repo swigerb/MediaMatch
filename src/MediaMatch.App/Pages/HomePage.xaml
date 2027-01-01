@@ -166,6 +166,8 @@
     <Page.KeyboardAccelerators>
         <KeyboardAccelerator Key="A" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
         <KeyboardAccelerator Key="Delete" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="Delete" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="Delete" Modifiers="Control,Shift" Invoked="PageKeyboardAccelerator_Invoked" />
         <KeyboardAccelerator Key="Z" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
         <KeyboardAccelerator Key="F5" Invoked="PageKeyboardAccelerator_Invoked" />
         <KeyboardAccelerator Key="O" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
@@ -224,6 +226,7 @@
                         <Setter Target="CompletedBatchActionStrip.Orientation" Value="Vertical" />
                         <Setter Target="AddFilesIcon.Visibility" Value="Collapsed" />
                         <Setter Target="AddFolderIcon.Visibility" Value="Collapsed" />
+                        <Setter Target="RemoveFilesIcon.Visibility" Value="Collapsed" />
                         <Setter Target="TestPlanIcon.Visibility" Value="Collapsed" />
                         <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalAlignment" Value="Left" />
@@ -240,6 +243,7 @@
                         <Setter Target="CompletedBatchActionStrip.Orientation" Value="Vertical" />
                         <Setter Target="AddFilesIcon.Visibility" Value="Collapsed" />
                         <Setter Target="AddFolderIcon.Visibility" Value="Collapsed" />
+                        <Setter Target="RemoveFilesIcon.Visibility" Value="Collapsed" />
                         <Setter Target="TestPlanIcon.Visibility" Value="Collapsed" />
                         <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalAlignment" Value="Left" />
@@ -435,6 +439,55 @@
                         <TextBlock x:Uid="HomePageTextBlockAddFolder" Text="Add folder" />
                     </StackPanel>
                 </Button>
+            </AppBarElementContainer>
+            <AppBarElementContainer IsCompact="False">
+                <DropDownButton
+                    x:Uid="HomePageRemoveFilesDropDown"
+                    x:Name="RemoveFilesDropDown"
+                    IsEnabled="{x:Bind ViewModel.CanRemoveFiles, Mode=OneWay}"
+                    ToolTipService.ToolTip="Remove files from the list. Nothing is deleted from disk."
+                    AutomationProperties.Name="Remove files from the list"
+                    AutomationProperties.HelpText="Opens a list to remove the checked files or clear the whole list and start over. Nothing is deleted from disk."
+                    AutomationProperties.AutomationId="RemoveFilesButton">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon x:Name="RemoveFilesIcon" Glyph="&#xE738;" />
+                        <TextBlock x:Uid="HomePageTextBlockRemoveFiles" Text="Remove" />
+                    </StackPanel>
+                    <DropDownButton.Flyout>
+                    <MenuFlyout Placement="Bottom">
+                        <MenuFlyoutItem
+                            x:Uid="HomePageRemoveCheckedFilesMenuItem"
+                            Text="{x:Bind ViewModel.RemoveCheckedFilesLabel, Mode=OneWay}"
+                            IsEnabled="{x:Bind ViewModel.CanRemoveCheckedFiles, Mode=OneWay}"
+                            Click="RemoveCheckedFilesMenuItem_Click"
+                            KeyboardAcceleratorTextOverride="Ctrl+Delete"
+                            ToolTipService.ToolTip="Takes the checked rows off the list. Nothing is deleted from disk."
+                            AutomationProperties.Name="{x:Bind ViewModel.RemoveCheckedFilesLabel, Mode=OneWay}"
+                            AutomationProperties.HelpText="Takes the checked rows off the list. Nothing is deleted from disk."
+                            AutomationProperties.AcceleratorKey="Control+Delete"
+                            AutomationProperties.AutomationId="RemoveCheckedFilesMenuItem">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE73A;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem
+                            x:Uid="HomePageClearListMenuItem"
+                            Text="Clear list"
+                            IsEnabled="{x:Bind ViewModel.CanRemoveFiles, Mode=OneWay}"
+                            Click="ClearListMenuItem_Click"
+                            KeyboardAcceleratorTextOverride="Ctrl+Shift+Delete"
+                            ToolTipService.ToolTip="Removes every file, match and preview from the list so you can start over. Nothing is deleted from disk."
+                            AutomationProperties.Name="Clear list"
+                            AutomationProperties.HelpText="Removes every file, match and preview from the list so you can start over. Nothing is deleted from disk."
+                            AutomationProperties.AcceleratorKey="Control+Shift+Delete"
+                            AutomationProperties.AutomationId="ClearListMenuItem">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE894;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                    </MenuFlyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
             </AppBarElementContainer>
             <AppBarElementContainer IsCompact="False">
                 <SplitButton
@@ -769,14 +822,6 @@
                     Command="{x:Bind ViewModel.RefreshCommand}"
                     AutomationProperties.Name="Refresh source files"
                     AutomationProperties.AutomationId="RefreshFilesButton" />
-                <AppBarButton
-                    x:Uid="HomePageClearSourceFilesButton"
-                    Icon="Clear"
-                    Label="Clear list"
-                    Command="{x:Bind ViewModel.ClearFilesCommand}"
-                    AutomationProperties.HelpText="Your files stay where they are."
-                    AutomationProperties.Name="Remove all files from the list"
-                    AutomationProperties.AutomationId="ClearSourceFilesButton" />
                 <AppBarButton
                     x:Uid="HomePageEditFormatButton"
                     Icon="Edit"

@@ -961,6 +961,51 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void HomePage_RemoveDropDownOffersRemoveCheckedAndClearListWithShortcuts()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var document = XDocument.Parse(xaml);
+        var remove = document.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "RemoveFilesButton");
+
+        remove.Name.LocalName.Should().Be("DropDownButton");
+        remove.Parent!.Name.LocalName.Should().Be("AppBarElementContainer");
+        ((string?)remove.Attribute("IsEnabled")).Should().Be("{x:Bind ViewModel.CanRemoveFiles, Mode=OneWay}");
+        ((string?)remove.Attribute("AutomationProperties.Name")).Should().Be("Remove files from the list");
+        ((string?)remove.Attribute("ToolTipService.ToolTip")).Should().Contain("Nothing is deleted from disk");
+        remove.Descendants().Select(element => element.Name.LocalName).Should().Contain(["FontIcon", "TextBlock"]);
+
+        var items = remove.Descendants().Where(element => element.Name.LocalName == "MenuFlyoutItem").ToList();
+        items.Select(item => (string?)item.Attribute("AutomationProperties.AutomationId")).Should()
+            .Equal("RemoveCheckedFilesMenuItem", "ClearListMenuItem");
+        ((string?)items[0].Attribute("Text")).Should().Be("{x:Bind ViewModel.RemoveCheckedFilesLabel, Mode=OneWay}");
+        ((string?)items[0].Attribute("IsEnabled")).Should().Be("{x:Bind ViewModel.CanRemoveCheckedFiles, Mode=OneWay}");
+        ((string?)items[1].Attribute("AutomationProperties.Name")).Should().Be("Clear list");
+        ((string?)items[1].Attribute("IsEnabled")).Should().Be("{x:Bind ViewModel.CanRemoveFiles, Mode=OneWay}");
+        items.Select(item => (
+                (string?)item.Attribute("KeyboardAcceleratorTextOverride"),
+                (string?)item.Attribute("AutomationProperties.AcceleratorKey")))
+            .Should().Equal(("Ctrl+Delete", "Control+Delete"), ("Ctrl+Shift+Delete", "Control+Shift+Delete"));
+        items.Should().OnlyContain(item =>
+            ((string?)item.Attribute("ToolTipService.ToolTip"))!.Contains("Nothing is deleted from disk") &&
+            (string?)item.Attribute("AutomationProperties.HelpText") == (string?)item.Attribute("ToolTipService.ToolTip"));
+        xaml.Should().NotContain("ClearSourceFilesButton", "Clear list lives in the Remove drop-down, not the overflow");
+
+        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should()
+            .Contain("sender.Modifiers == (VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift):")
+            .And.Contain("case VirtualKey.Delete when sender.Modifiers == VirtualKeyModifiers.Control:")
+            .And.Contain("RunBulkRemovalAsync(ViewModel.RemoveCheckedFilesCommand)")
+            .And.Contain("RunBulkRemovalAsync(ViewModel.ClearFilesCommand)")
+            .And.Match("*if (args.Key == VirtualKey.Delete)*if (MainWindow.IsKeyDown(VirtualKey.Control))*return;*RemovePair(pair.Key);*",
+                "Ctrl+Delete on a focused row must not fall back to removing only that row");
+        Read("src/MediaMatch.App/Dialogs/KeyboardShortcutsDialog.xaml").Should()
+            .Contain("Text=\"Ctrl + Delete\"")
+            .And.Contain("Remove the checked files from the list")
+            .And.Contain("Text=\"Ctrl + Shift + Delete\"")
+            .And.Contain("Clear the list and start over");
+    }
+
+    [Fact]
     public void HomePage_MoreOptionsButtonGetsFluentButtonChromeAndName()
     {
         var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
@@ -2434,7 +2479,7 @@ public sealed class WinUiSafetyRegressionTests
                 element.Ancestors().Any(ancestor => ancestor.Name.LocalName == "Page.KeyboardAccelerators"))
             .ToList();
 
-        accelerators.Should().HaveCount(8);
+        accelerators.Should().HaveCount(10);
         accelerators.Should().OnlyContain(element =>
             (string?)element.Attribute("Invoked") == "PageKeyboardAccelerator_Invoked");
         accelerators.Select(element =>
@@ -2443,6 +2488,8 @@ public sealed class WinUiSafetyRegressionTests
             [
                 ("Control", "A"),
                 (null, "Delete"),
+                ("Control", "Delete"),
+                ("Control,Shift", "Delete"),
                 ("Control", "Z"),
                 (null, "F5"),
                 ("Control", "O"),

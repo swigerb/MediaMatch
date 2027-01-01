@@ -3193,6 +3193,207 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
+    public async Task RemoveCheckedFiles_CheckedRows_RemovesOnlyThoseRowsAndLeavesFilesOnDisk()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_remove_checked_").FullName;
+        try
+        {
+            var vm = CreateHomeViewModel();
+            var prompts = 0;
+            vm.RemoveFromListPrompt = (_, _) =>
+            {
+                prompts++;
+                return Task.FromResult(new HomeViewModel.RemoveFromListAnswer(Remove: false, DontAskAgain: false));
+            };
+            vm.CanRemoveFiles.Should().BeFalse();
+            vm.RemoveCheckedFilesCommand.CanExecute(null).Should().BeFalse();
+
+            var sources = await AddListFilesAsync(vm, root, 4);
+            vm.CanRemoveFiles.Should().BeTrue();
+            vm.CheckedFileCount.Should().Be(4, "added files start checked");
+            vm.RemoveCheckedFilesLabel.Should().Be("Remove checked files (4)");
+            foreach (var row in vm.PairedReviewRows)
+                row.IsIncluded = false;
+            vm.CheckedFileCount.Should().Be(0);
+            vm.RemoveCheckedFilesCommand.CanExecute(null).Should().BeFalse("nothing is checked");
+
+            var changed = new List<string?>();
+            vm.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+            var canExecuteChanged = 0;
+            vm.RemoveCheckedFilesCommand.CanExecuteChanged += (_, _) => canExecuteChanged++;
+            foreach (var index in new[] { 0, 1, 3 })
+                vm.PairedReviewRows[index].IsIncluded = true;
+
+            vm.CheckedFileCount.Should().Be(3);
+            vm.RemoveCheckedFilesLabel.Should().Be("Remove checked files (3)");
+            changed.Should().Contain([nameof(HomeViewModel.CheckedFileCount), nameof(HomeViewModel.RemoveCheckedFilesLabel)]);
+            canExecuteChanged.Should().BePositive();
+            vm.RemoveCheckedFilesCommand.CanExecute(null).Should().BeTrue();
+
+            await vm.RemoveCheckedFilesCommand.ExecuteAsync(null);
+
+            prompts.Should().Be(0, "three files or fewer leave the list without a question");
+            vm.OriginalFiles.Select(file => file.FilePath).Should().Equal(sources[2]);
+            vm.StatusMessage.Should().Be("Removed 3 files from the list. Nothing was deleted from disk.");
+            vm.CheckedFileCount.Should().Be(0);
+            vm.RemoveCheckedFilesCommand.CanExecute(null).Should().BeFalse();
+            vm.FileCountDisplay.Should().Be("1 source file");
+
+            vm.PairedReviewRows.Single().IsIncluded = true;
+            await vm.RemoveCheckedFilesCommand.ExecuteAsync(null);
+
+            vm.StatusMessage.Should().Be("Removed 1 file from the list. Nothing was deleted from disk.");
+            vm.HasFiles.Should().BeFalse();
+            vm.ShowEmptyState.Should().BeTrue();
+            vm.CanRemoveFiles.Should().BeFalse();
+            vm.ClearFilesCommand.CanExecute(null).Should().BeFalse();
+            vm.RemoveCheckedFilesCommand.CanExecute(null).Should().BeFalse();
+            sources.Should().OnlyContain(path => File.Exists(path));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RemoveCheckedFiles_MoreThanThreeUnappliedFiles_AsksAndCanSkipTheQuestionForTheSession()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_remove_confirm_").FullName;
+        try
+        {
+            var vm = CreateHomeViewModel();
+            var prompts = new List<(int Pending, bool ClearList)>();
+            var answers = new Queue<HomeViewModel.RemoveFromListAnswer>(
+            [
+                new(Remove: false, DontAskAgain: true),
+                new(Remove: true, DontAskAgain: true)
+            ]);
+            vm.RemoveFromListPrompt = (pending, clearList) =>
+            {
+                prompts.Add((pending, clearList));
+                return Task.FromResult(answers.Dequeue());
+            };
+            await AddListFilesAsync(vm, root, 5);
+            vm.SelectAllCommand.Execute(null);
+            var status = vm.StatusMessage;
+
+            await vm.RemoveCheckedFilesCommand.ExecuteAsync(null);
+
+            prompts.Should().Equal((5, false));
+            vm.OriginalFiles.Should().HaveCount(5, "declining keeps every row");
+            vm.StatusMessage.Should().Be(status);
+
+            await vm.RemoveCheckedFilesCommand.ExecuteAsync(null);
+
+            prompts.Should().Equal((5, false), (5, false));
+            vm.HasFiles.Should().BeFalse();
+            vm.StatusMessage.Should().Be("Removed 5 files from the list. Nothing was deleted from disk.");
+
+            await AddListFilesAsync(vm, Directory.CreateDirectory(Path.Combine(root, "again")).FullName, 5);
+            await vm.ClearFilesCommand.ExecuteAsync(null);
+
+            prompts.Should().HaveCount(2, "Don't ask again lasts until Media Match closes");
+            vm.HasFiles.Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RemoveCheckedFiles_CheckedRowsChangeWhileAsking_RemovesNothing()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_remove_changed_").FullName;
+        try
+        {
+            var vm = CreateHomeViewModel();
+            await AddListFilesAsync(vm, root, 4);
+            vm.SelectAllCommand.Execute(null);
+            vm.RemoveFromListPrompt = (_, _) =>
+            {
+                vm.PairedReviewRows[0].IsIncluded = false;
+                return Task.FromResult(new HomeViewModel.RemoveFromListAnswer(Remove: true, DontAskAgain: false));
+            };
+
+            await vm.RemoveCheckedFilesCommand.ExecuteAsync(null);
+
+            vm.OriginalFiles.Should().HaveCount(4);
+            vm.StatusMessage.Should().Be(
+                "The list changed while you were deciding, so nothing was removed. Check the files and try again.");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ClearFiles_UnappliedWork_AsksFirstThenEmptiesTheListFilterAndNotifications()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_clear_confirm_").FullName;
+        try
+        {
+            var vm = CreateHomeViewModel();
+            var notifications = new NotificationService();
+            vm.SetNotificationService(notifications);
+            var prompts = new List<(int Pending, bool ClearList)>();
+            var remove = false;
+            vm.RemoveFromListPrompt = (pending, clearList) =>
+            {
+                prompts.Add((pending, clearList));
+                return Task.FromResult(new HomeViewModel.RemoveFromListAnswer(remove, DontAskAgain: false));
+            };
+            var sources = await AddListFilesAsync(vm, root, 4);
+
+            await vm.ClearFilesCommand.ExecuteAsync(null);
+
+            prompts.Should().Equal((4, true));
+            vm.OriginalFiles.Should().HaveCount(4, "declining keeps the list");
+
+            remove = true;
+            var clears = notifications.ClearCount;
+            await vm.ClearFilesCommand.ExecuteAsync(null);
+
+            prompts.Should().Equal((4, true), (4, true));
+            vm.HasFiles.Should().BeFalse();
+            vm.ShowEmptyState.Should().BeTrue();
+            vm.IsAllReviewFilter.Should().BeTrue();
+            vm.FileCountDisplay.Should().Be("0 source files");
+            vm.StatusMessage.Should().Be("List cleared. Nothing was deleted from disk. Add files to begin.");
+            notifications.ClearCount.Should().BeGreaterThan(clears);
+            vm.RenameCommand.CanExecute(null).Should().BeFalse();
+            vm.TestPlanCommand.CanExecute(null).Should().BeFalse();
+            sources.Should().OnlyContain(path => File.Exists(path));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static HomeViewModel CreateHomeViewModel()
+    {
+        var undo = new Mock<IUndoService>();
+        undo.Setup(service => service.CanUndoAsync()).ReturnsAsync(false);
+        return new HomeViewModel(null, undo.Object, null, NullLogger<HomeViewModel>.Instance);
+    }
+
+    private static async Task<List<string>> AddListFilesAsync(HomeViewModel vm, string folder, int count)
+    {
+        var sources = new List<string>();
+        for (var index = 1; index <= count; index++)
+        {
+            var path = Path.Combine(folder, $"source-{index}.mkv");
+            await File.WriteAllTextAsync(path, $"payload-{index}");
+            sources.Add(path);
+        }
+        vm.AddFiles(sources);
+        return sources;
+    }
+
+    [Fact]
     public async Task SourceRows_MirrorMatchedNamesStateForScreenReaders()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_source_status_").FullName;

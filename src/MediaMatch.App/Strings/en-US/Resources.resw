@@ -1962,6 +1962,9 @@
   <data name="HomeLibraryRefreshStarted" xml:space="preserve">
     <value>Library refresh started: {0}.</value>
   </data>
+  <data name="HomeListCleared" xml:space="preserve">
+    <value>List cleared. Nothing was deleted from disk. Add files to begin.</value>
+  </data>
   <data name="HomePageMoveEpisodeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Drag this side to another row, or press Alt+Up or Alt+Down</value>
   </data>
@@ -2162,6 +2165,12 @@
   </data>
   <data name="HomeChooseMatchHint" xml:space="preserve">
     <value>Use Choose match on each flagged row to preview its new name.</value>
+  </data>
+  <data name="HomeClearListConfirm" xml:space="preserve">
+    <value>Clear list</value>
+  </data>
+  <data name="HomeClearListTitle" xml:space="preserve">
+    <value>Clear the list and start over?</value>
   </data>
   <data name="HomeClearPreset" xml:space="preserve">
     <value>Clear Preset</value>
@@ -2655,6 +2664,18 @@
   <data name="HomePageClearCompletedButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Clear only completed rows; pending previews stay</value>
   </data>
+  <data name="HomePageClearListMenuItem.Text" xml:space="preserve">
+    <value>Clear list</value>
+  </data>
+  <data name="HomePageClearListMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Removes every file, match and preview from the list so you can start over. Nothing is deleted from disk.</value>
+  </data>
+  <data name="HomePageClearListMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Clear list</value>
+  </data>
+  <data name="HomePageClearListMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Removes every file, match and preview from the list so you can start over. Nothing is deleted from disk.</value>
+  </data>
   <data name="HomePageClearMatchesButton.Label" xml:space="preserve">
     <value>Clear preview</value>
   </data>
@@ -2814,15 +2835,6 @@
   <data name="HomePageRefreshFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Refresh source files</value>
   </data>
-  <data name="HomePageClearSourceFilesButton.Label" xml:space="preserve">
-    <value>Clear list</value>
-  </data>
-  <data name="HomePageClearSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>Your files stay where they are.</value>
-  </data>
-  <data name="HomePageClearSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Remove all files from the list</value>
-  </data>
   <data name="HomePageRematchReviewRowMenuItem.Text" xml:space="preserve">
     <value>Rematch Row</value>
   </data>
@@ -2831,6 +2843,21 @@
   </data>
   <data name="HomePageRematchReviewRowMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Rebuild this row's proposal with automatic matching</value>
+  </data>
+  <data name="HomePageRemoveCheckedFilesMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Takes the checked rows off the list. Nothing is deleted from disk.</value>
+  </data>
+  <data name="HomePageRemoveCheckedFilesMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Takes the checked rows off the list. Nothing is deleted from disk.</value>
+  </data>
+  <data name="HomePageRemoveFilesDropDown.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Opens a list to remove the checked files or clear the whole list and start over. Nothing is deleted from disk.</value>
+  </data>
+  <data name="HomePageRemoveFilesDropDown.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Remove files from the list</value>
+  </data>
+  <data name="HomePageRemoveFilesDropDown.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Remove files from the list. Nothing is deleted from disk.</value>
   </data>
   <data name="HomePageRemovePairButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Remove file from list</value>
@@ -2970,6 +2997,9 @@
   <data name="HomePageTextBlockMatchedNames.Text" xml:space="preserve">
     <value>Matched Names</value>
   </data>
+  <data name="HomePageTextBlockRemoveFiles.Text" xml:space="preserve">
+    <value>Remove</value>
+  </data>
   <data name="HomePageTextBlockScanning.Text" xml:space="preserve">
     <value>Scanning…</value>
   </data>
@@ -3089,6 +3119,30 @@
   </data>
   <data name="HomeRematching" xml:space="preserve">
     <value>Rematching {0}...</value>
+  </data>
+  <data name="HomeRemoveCheckedConfirm" xml:space="preserve">
+    <value>Remove from list</value>
+  </data>
+  <data name="HomeRemoveCheckedFiles" xml:space="preserve">
+    <value>Remove checked files ({0})</value>
+  </data>
+  <data name="HomeRemoveCheckedTitle" xml:space="preserve">
+    <value>Remove the checked files from the list?</value>
+  </data>
+  <data name="HomeRemoveFromListChanged" xml:space="preserve">
+    <value>The list changed while you were deciding, so nothing was removed. Check the files and try again.</value>
+  </data>
+  <data name="HomeRemoveFromListDontAsk" xml:space="preserve">
+    <value>Don’t ask again until Media Match closes</value>
+  </data>
+  <data name="HomeRemoveFromListPrompt" xml:space="preserve">
+    <value>{0} files that are not applied yet will leave the list, with their matches. Nothing is deleted from disk, and you can add the files again at any time.</value>
+  </data>
+  <data name="HomeRemovedFromList" xml:space="preserve">
+    <value>Removed {0} files from the list. Nothing was deleted from disk.</value>
+  </data>
+  <data name="HomeRemovedFromListOne" xml:space="preserve">
+    <value>Removed 1 file from the list. Nothing was deleted from disk.</value>
   </data>
   <data name="HomeRenameBusy" xml:space="preserve">
     <value>Rename is busy. Wait for it to finish, then try again.</value>
@@ -3375,11 +3429,20 @@
   <data name="KeyboardShortcutsDialogTextBlockApplyTheReviewedPlan.Text" xml:space="preserve">
     <value>Apply the reviewed plan</value>
   </data>
+  <data name="KeyboardShortcutsDialogTextBlockClearTheList.Text" xml:space="preserve">
+    <value>Clear the list and start over</value>
+  </data>
   <data name="KeyboardShortcutsDialogTextBlockCtrl1Through6.Text" xml:space="preserve">
     <value>Ctrl + 1 through 6</value>
   </data>
+  <data name="KeyboardShortcutsDialogTextBlockCtrlDelete.Text" xml:space="preserve">
+    <value>Ctrl + Delete</value>
+  </data>
   <data name="KeyboardShortcutsDialogTextBlockCtrlShift1Through9.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ctrl + Shift + 1 through 9</value>
+  </data>
+  <data name="KeyboardShortcutsDialogTextBlockCtrlShiftDelete.Text" xml:space="preserve">
+    <value>Ctrl + Shift + Delete</value>
   </data>
   <data name="KeyboardShortcutsDialogTextBlockDelete.Text" xml:space="preserve">
     <value>Delete</value>
@@ -3410,6 +3473,9 @@
   </data>
   <data name="KeyboardShortcutsDialogTextBlockRefreshTheFileList.Text" xml:space="preserve">
     <value>Refresh the file list</value>
+  </data>
+  <data name="KeyboardShortcutsDialogTextBlockRemoveCheckedFiles.Text" xml:space="preserve">
+    <value>Remove the checked files from the list</value>
   </data>
   <data name="KeyboardShortcutsDialogTextBlockRemoveFocusedFile.Text" xml:space="preserve">
     <value>Remove focused file</value>
