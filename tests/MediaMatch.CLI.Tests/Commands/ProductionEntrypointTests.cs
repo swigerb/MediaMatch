@@ -1197,9 +1197,11 @@ public sealed class ProductionEntrypointTests
         (await File.ReadAllTextAsync(media)).Should().Be("fixture");
     }
 
-    [Fact]
+    [Theory]
+    [InlineData("series")]
+    [InlineData("movie")]
     [Trait("Category", "OfflineCliService")]
-    public async Task LookupSeries_RejectedTmdbKey_ReturnsConfigurationErrorWithKeyGuidance()
+    public async Task Lookup_RejectedTmdbKey_ReturnsConfigurationErrorWithKeyGuidance(string kind)
     {
         using var fixture = new CliProcessFixture();
         var services = await CliComposition.BuildServicesAsync(
@@ -1217,18 +1219,21 @@ public sealed class ProductionEntrypointTests
             var transport = new MediaMatchHttpClient(client,
                 NullLogger<MediaMatchHttpClient>.Instance, maxRetries: 0,
                 failureDiagnostics: diagnostics, providerName: "tmdb");
-            var episodes = new TmdbEpisodeProvider(transport, sp.GetRequiredService<MetadataCache>(),
-                new ApiConfiguration { TmdbApiKey = "synthetic-rejected-key" },
+            var cache = sp.GetRequiredService<MetadataCache>();
+            var config = new ApiConfiguration { TmdbApiKey = "synthetic-rejected-key" };
+            var movies = new TmdbMovieProvider(transport, cache, config,
+                NullLogger<TmdbMovieProvider>.Instance, failureDiagnostics: diagnostics);
+            var episodes = new TmdbEpisodeProvider(transport, cache, config,
                 NullLogger<TmdbEpisodeProvider>.Instance, failureDiagnostics: diagnostics);
             return new MediaProviderRegistry([
-                new LegacyMediaMetadataProviderAdapter("tmdb", "TMDb", null, episodes, ProviderAuthMode.ApiKey)
+                new LegacyMediaMetadataProviderAdapter("tmdb", "TMDb", movies, episodes, ProviderAuthMode.ApiKey)
             ]);
         });
         await using var servicesScope = services.BuildServiceProvider();
         var output = new RecordingCommandOutput();
 
         var exitCode = await CreateCommandLine(servicesScope).InvokeAsync(
-            ["lookup", "series", "Dexter", "--provider", "tmdb", "--format", "json"],
+            ["lookup", kind, "Dexter", "--provider", "tmdb", "--format", "json"],
             output, new CliCommandInteraction(), fixture.Root);
 
         exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);

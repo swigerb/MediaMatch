@@ -864,28 +864,13 @@ public sealed class ApplicationCommandExecutorTests
     [InlineData(true)]
     public async Task ExecuteAsync_SeriesLookupRejectedKey_PreservesAllErrorsAndCandidates(bool hasResults)
     {
-        var diagnostics = new ProviderFailureDiagnostics();
-        var provider = new Mock<IMediaMetadataProvider>();
-        provider.SetupGet(p => p.Id).Returns("tvdb");
-        provider.SetupGet(p => p.DisplayName).Returns("TVDb");
-        provider.SetupGet(p => p.SupportedKinds).Returns(MediaKinds.TvEpisode);
-        provider.SetupGet(p => p.IsConfigured).Returns(true);
-        provider.Setup(p => p.SearchAsync(It.IsAny<MediaSearchQuery>(), It.IsAny<CancellationToken>()))
-            .Callback(() =>
+        var result = await ExecuteSeriesLookupAsync(
+            hasResults ? [new MediaCandidate("10", "Dexter", MediaKinds.TvEpisode)] : [],
+            diagnostics =>
             {
                 diagnostics.RecordRequestFailure("TVDb", HttpStatusCode.TooManyRequests);
                 diagnostics.RecordAuthenticationFailure("TVDb", HttpStatusCode.Unauthorized, "tvdb_api_key");
-            })
-            .ReturnsAsync(hasResults ? [new MediaCandidate("10", "Dexter", MediaKinds.TvEpisode)] : []);
-        var settings = new Mock<ISettingsRepository>();
-        settings.Setup(s => s.LoadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
-        var executor = CreateExecutor(settings.Object, Mock.Of<IFileOrganizationService>(),
-            providerFailureDiagnostics: diagnostics, providerRegistry: new MediaProviderRegistry([provider.Object]));
-        var output = new CommandOutputOptions(Format: CommandOutputFormat.Json);
-
-        var result = await executor.ExecuteAsync(
-            new LookupRequest(LookupKind.Series, "Dexter", "tvdb", null, null, 10, output),
-            CreateContext(Path.GetTempPath(), new RecordingConsoleOutput(), outputOptions: output));
+            });
 
         result.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
         result.EffectiveErrors.Should().Equal(
@@ -894,6 +879,43 @@ public sealed class ApplicationCommandExecutorTests
         result.Items!.Value.GetArrayLength().Should().Be(hasResults ? 1 : 0);
         if (hasResults)
             result.Items.Value[0].GetProperty("title").GetString().Should().Be("Dexter");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_SeriesLookupRecoversAfterUnauthorized_ReturnsSuccessfulCandidates()
+    {
+        var result = await ExecuteSeriesLookupAsync(
+            [new MediaCandidate("10", "Dexter", MediaKinds.TvEpisode)],
+            diagnostics => diagnostics.RecordUnavailable("tvdb", HttpStatusCode.Unauthorized));
+
+        result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+        result.Status.Should().Be("success");
+        result.EffectiveErrors.Should().BeEmpty();
+        result.Items!.Value[0].GetProperty("title").GetString().Should().Be("Dexter");
+    }
+
+    private static Task<CommandExecutionResult> ExecuteSeriesLookupAsync(
+        IReadOnlyList<MediaCandidate> candidates,
+        Action<IProviderFailureDiagnostics> reportFailures)
+    {
+        var diagnostics = new ProviderFailureDiagnostics();
+        var provider = new Mock<IMediaMetadataProvider>();
+        provider.SetupGet(p => p.Id).Returns("tvdb");
+        provider.SetupGet(p => p.DisplayName).Returns("TVDb");
+        provider.SetupGet(p => p.SupportedKinds).Returns(MediaKinds.TvEpisode);
+        provider.SetupGet(p => p.IsConfigured).Returns(true);
+        provider.Setup(p => p.SearchAsync(It.IsAny<MediaSearchQuery>(), It.IsAny<CancellationToken>()))
+            .Callback(() => reportFailures(diagnostics))
+            .ReturnsAsync(candidates);
+        var settings = new Mock<ISettingsRepository>();
+        settings.Setup(s => s.LoadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
+        var executor = CreateExecutor(settings.Object, Mock.Of<IFileOrganizationService>(),
+            providerFailureDiagnostics: diagnostics, providerRegistry: new MediaProviderRegistry([provider.Object]));
+        var output = new CommandOutputOptions(Format: CommandOutputFormat.Json);
+
+        return executor.ExecuteAsync(
+            new LookupRequest(LookupKind.Series, "Dexter", "tvdb", null, null, 10, output),
+            CreateContext(Path.GetTempPath(), new RecordingConsoleOutput(), outputOptions: output));
     }
 
     [Fact]

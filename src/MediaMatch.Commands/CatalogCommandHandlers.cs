@@ -311,19 +311,25 @@ public sealed class LookupCommandHandler
         CommandExecutionContext context,
         CancellationToken ct)
     {
-        // Episode providers return an empty list on failure. A direct lookup must
-        // still distinguish a failed HTTP request from a successful empty search.
-        using var scope = request.Kind == LookupKind.Series ? _failures?.BeginScope(captureUnavailable: true) : null;
+        // Providers can return an empty list on failure as well as on a genuine miss.
+        using var scope = _failures?.BeginScope(captureUnavailable: true);
         var results = await provider
             .SearchAsync(
                 new MediaSearchQuery(request.Query, kind, Year: request.Year),
                 ct)
             .ConfigureAwait(false);
-        // HTTP records unavailability before a provider can report the specific
-        // cause (e.g. a rejected key). Only a lone outage is a transport error.
         var failures = scope?.Failures ?? [];
-        if (results.Count == 0 && failures is [{ Kind: ProviderFailureKind.Unavailable }])
-            return LookupFailed(request, provider, nameof(HttpRequestException));
+        if (failures.Count > 0)
+        {
+            // A TVDb token refresh can recover from an HTTP 401. Keep explicit
+            // provider errors even when the search returned partial results.
+            if (results.Count > 0)
+                failures = failures.Where(failure => failure.Kind != ProviderFailureKind.Unavailable).ToArray();
+            else if (failures is [{ Kind: ProviderFailureKind.Unavailable }])
+                return LookupFailed(request, provider, nameof(HttpRequestException));
+            else
+                failures = failures.OrderBy(failure => failure.Kind == ProviderFailureKind.Unavailable).ToArray();
+        }
 
         var items = results
             .Take(request.Hits)
@@ -365,7 +371,7 @@ public sealed class LookupCommandHandler
             items.Length == 0
                 ? $"No {provider.DisplayName} results for '{request.Query}'."
                 : $"Use --provider {provider.Id} --candidate <n> or --provider-id <id> with match/rename.")
-            .WithProviderFailures(failures.OrderBy(failure => failure.Kind == ProviderFailureKind.Unavailable).ToArray());
+            .WithProviderFailures(failures);
     }
 
     private static async Task<CommandExecutionResult> EpisodesAsync(
