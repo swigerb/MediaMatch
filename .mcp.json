@@ -26,6 +26,37 @@
           ]
         }
       }
+    },
+    "microsoft-learn": {
+      "type": "http",
+      "url": "https://learn.microsoft.com/api/mcp"
+    },
+    "nuget": {
+      "type": "stdio",
+      "command": "dnx",
+      "args": [
+        "NuGet.Mcp.Server",
+        "--source",
+        "https://api.nuget.org/v3/index.json",
+        "--yes"
+      ]
+    },
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/"
+    },
+    "uno": {
+      "type": "http",
+      "url": "https://mcp.platform.uno/v1"
+    },
+    "uno-app": {
+      "type": "stdio",
+      "command": "dnx",
+      "args": [
+        "-y",
+        "uno.devserver",
+        "--mcp-app"
+      ]
     }
   }
 }
