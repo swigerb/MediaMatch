@@ -79,6 +79,7 @@
         <CommandBar
             x:Uid="HistoryPageHistoryCommandBar"
             x:Name="HistoryCommandBar"
+            AutomationProperties.AutomationId="HistoryCommandBar"
             Grid.Row="1"
             DefaultLabelPosition="Right"
             IsOpen="False"

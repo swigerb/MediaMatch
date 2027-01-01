@@ -1809,6 +1809,141 @@
   <data name="FilterPanelUseRenameFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Geladene Dateien aus „Umbenennen“ verwenden</value>
   </data>
+  <data name="HelpPageHeading.Text" xml:space="preserve">
+    <value>Hilfe</value>
+  </data>
+  <data name="HelpPageStart.Content" xml:space="preserve">
+    <value>Rundgang starten</value>
+  </data>
+  <data name="HelpPageStart.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Rundgang starten</value>
+  </data>
+  <data name="HelpPageStart.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Die App kennenlernen, ohne Dateien zu ändern</value>
+  </data>
+  <data name="HelpPageSearch.Header" xml:space="preserve">
+    <value>Hilfe durchsuchen</value>
+  </data>
+  <data name="HelpPageSearch.PlaceholderText" xml:space="preserve">
+    <value>Thema oder Befehl eingeben</value>
+  </data>
+  <data name="HelpPageSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Hilfe durchsuchen</value>
+  </data>
+  <data name="HelpPageSearch.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Titel und Artikeltexte durchsuchen</value>
+  </data>
+  <data name="HelpPageEmpty.Text" xml:space="preserve">
+    <value>Keine Themen gefunden. Geben Sie ein anderes Wort ein oder löschen Sie den Suchtext.</value>
+  </data>
+  <data name="HelpBack" xml:space="preserve">
+    <value>Zurück</value>
+  </data>
+  <data name="HelpNext" xml:space="preserve">
+    <value>Weiter</value>
+  </data>
+  <data name="HelpFinish" xml:space="preserve">
+    <value>Fertig</value>
+  </data>
+  <data name="HelpSkip" xml:space="preserve">
+    <value>Überspringen und nicht mehr anzeigen</value>
+  </data>
+  <data name="HelpSkipHint" xml:space="preserve">
+    <value>Mit Esc überspringen. In der Hilfe jederzeit neu starten.</value>
+  </data>
+  <data name="HelpStep" xml:space="preserve">
+    <value>Schritt {0} von {1}</value>
+  </data>
+  <data name="HelpAddTitle" xml:space="preserve">
+    <value>Umbenennen: Dateien hinzufügen</value>
+  </data>
+  <data name="HelpAddBody" xml:space="preserve">
+    <value>Willkommen bei Media Match. Wählen Sie „Dateien hinzufügen“ oder „Ordner hinzufügen“ oder ziehen Sie Medien auf „Umbenennen“. „Liste leeren“ entfernt keine Dateien vom Datenträger.</value>
+  </data>
+  <data name="HelpMatchTitle" xml:space="preserve">
+    <value>Quelle wählen und abgleichen</value>
+  </data>
+  <data name="HelpMatchBody" xml:space="preserve">
+    <value>Öffnen Sie den Pfeil neben „Abgleichen“ und wählen Sie eine Quelle wie TVmaze für Folgen oder die automatische Auswahl. Mit „Abgleichen“ sehen Sie die Namen, bevor Dateien geändert werden.</value>
+  </data>
+  <data name="HelpReviewTitle" xml:space="preserve">
+    <value>Zeilen prüfen und Zuordnung korrigieren</value>
+  </data>
+  <data name="HelpReviewBody" xml:space="preserve">
+    <value>Vergleichen Sie Quelldateien und vorgeschlagene Namen. Korrigieren Sie falsche Titel oder Folgen mit „Zuordnung korrigieren“. Markieren Sie nur gewünschte Zeilen. Beim Entfernen einer Zeile bleibt die Datei erhalten.</value>
+  </data>
+  <data name="HelpPresetsTitle" xml:space="preserve">
+    <value>Voreinstellungen wiederverwenden</value>
+  </data>
+  <data name="HelpPresetsBody" xml:space="preserve">
+    <value>Öffnen Sie „Voreinstellungen“ in der Befehlsleiste von „Umbenennen“ (Strg+P). Wählen oder bearbeiten Sie eine Voreinstellung. Prüfen Sie vor dem Anwenden Quelle, Namensmuster und Ziel.</value>
+  </data>
+  <data name="HelpPatternsTitle" xml:space="preserve">
+    <value>Namensstile und Muster</value>
+  </data>
+  <data name="HelpPatternsBody" xml:space="preserve">
+    <value>Wählen Sie in den Einstellungen einen Namensstil oder passen Sie die Muster für Serien, Filme und Anime an. Prüfen Sie die Vorschau im Ausdruckseditor, speichern Sie das Muster und starten Sie „Abgleichen“ erneut.</value>
+  </data>
+  <data name="HelpActionTitle" xml:space="preserve">
+    <value>Dateiaktion auswählen</value>
+  </data>
+  <data name="HelpActionBody" xml:space="preserve">
+    <value>Öffnen Sie die Dateiaktionen unter „Umbenennen“. „Verschieben“ ändert den Speicherort. „Kopieren“ erstellt eine eigene Datei. Ein Hardlink teilt die Daten auf demselben Volume. Ein symbolischer Link benötigt den ursprünglichen Pfad.</value>
+  </data>
+  <data name="HelpTestTitle" xml:space="preserve">
+    <value>Plan ohne Dateiänderungen testen</value>
+  </data>
+  <data name="HelpTestBody" xml:space="preserve">
+    <value>Wählen Sie „Plan testen“, um die Ziele auf Konflikte zu prüfen. Beheben Sie Warnungen, bevor Sie fortfahren. In schmalen Fenstern finden Sie ausgeblendete Befehle im Menü „…“.</value>
+  </data>
+  <data name="HelpApplyTitle" xml:space="preserve">
+    <value>Markierte Änderungen anwenden</value>
+  </data>
+  <data name="HelpApplyBody" xml:space="preserve">
+    <value>Prüfen Sie die Anzahl bei „Anwenden“ und das Ziel jeder markierten Datei. „Anwenden“ führt die Änderungen aus. Mit „Stapel rückgängig machen“ (Strg+Z) können Sie den letzten Stapel zurücknehmen.</value>
+  </data>
+  <data name="HelpHistoryTitle" xml:space="preserve">
+    <value>Verlauf und Rückgängig</value>
+  </data>
+  <data name="HelpHistoryBody" xml:space="preserve">
+    <value>Wählen Sie im Verlauf eine Sitzung. „Sitzung rückgängig machen“ betrifft den ganzen Stapel. Sie können auch nur markierte Dateien zurücksetzen. Das Löschen des Verlaufs entfernt nur die Einträge.</value>
+  </data>
+  <data name="HelpEpisodesTitle" xml:space="preserve">
+    <value>Folgen suchen und sortieren</value>
+  </data>
+  <data name="HelpEpisodesBody" xml:space="preserve">
+    <value>Suchen Sie unter „Folgen“ nach einer Serie und wählen Sie einen Treffer. Über die Spaltenköpfe können Sie sortieren, filtern und Spalten auswählen. Senden Sie Folgen an „Umbenennen“ und prüfen Sie die Zuordnung.</value>
+  </data>
+  <data name="HelpSubtitlesTitle" xml:space="preserve">
+    <value>Untertitel suchen und speichern</value>
+  </data>
+  <data name="HelpSubtitlesBody" xml:space="preserve">
+    <value>Geben Sie unter „Untertitel“ einen Titel ein oder verwenden Sie geladene Dateien. Wählen Sie die Sprache und „Suchen“. „Abbrechen“ stoppt die Suche. Markieren Sie Treffer und wählen Sie das Ziel. OpenSubtitles erfordert einen API-Schlüssel.</value>
+  </data>
+  <data name="HelpToolsTitle" xml:space="preserve">
+    <value>Werkzeuge: Prüfsummen, Filter und Liste</value>
+  </data>
+  <data name="HelpToolsBody" xml:space="preserve">
+    <value>Berechnen Sie unter „Prüfsummen“ Werte oder prüfen Sie ein Manifest. „Filter“ gruppiert Dateien nach Medientyp und zeigt Angaben aus Dateinamen. „Liste“ erzeugt eine Folge aus Muster, Start, Schritt und Ende.</value>
+  </data>
+  <data name="HelpSettingsTitle" xml:space="preserve">
+    <value>Einstellungen: Darstellung und Ziele</value>
+  </data>
+  <data name="HelpSettingsBody" xml:space="preserve">
+    <value>Öffnen Sie die Einstellungen (Strg+,), um Design, Schriftgröße, Ausgabeordner und den Umgang mit Begleitdateien festzulegen. Prüfen Sie das Ziel vor dem Anwenden unter „Umbenennen“.</value>
+  </data>
+  <data name="HelpProvidersTitle" xml:space="preserve">
+    <value>Einstellungen: Anbieter und API-Schlüssel</value>
+  </data>
+  <data name="HelpProvidersBody" xml:space="preserve">
+    <value>Achten Sie unter „Anbieter“ auf „Kostenlos“ oder „Kostenpflichtig“. TVmaze benötigt keinen Schlüssel. Bei Bedarf geben Sie Ihren API-Schlüssel ein und testen ihn. Der Rundgang ist jederzeit in der Hilfe verfügbar.</value>
+  </data>
+  <data name="HelpShortcutsTitle" xml:space="preserve">
+    <value>Tastenkombinationen und Buildinformationen</value>
+  </data>
+  <data name="HelpShortcutsBody" xml:space="preserve">
+    <value>F1 zeigt die Tastenkombinationen. Strg+Umschalt+C schaltet die Befehlskonsole um. Wählen Sie die Version in der Fußzeile, um „Info“ zu öffnen und Version und Umgebung für einen Fehlerbericht zu kopieren.</value>
+  </data>
   <data name="HistoryPageClearHistoryButton.Label" xml:space="preserve">
     <value>Verlauf löschen</value>
   </data>
@@ -3713,6 +3848,15 @@
   </data>
   <data name="LogWarning" xml:space="preserve">
     <value>Warnung</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.Content" xml:space="preserve">
+    <value>Hilfe</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Hilfe</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Hilfe durchsuchen oder Rundgang starten</value>
   </data>
   <data name="MainWindowAboutNavigationItem.Content" xml:space="preserve">
     <value>Info</value>

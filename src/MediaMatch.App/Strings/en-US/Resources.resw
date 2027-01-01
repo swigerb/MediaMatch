@@ -1809,6 +1809,141 @@
   <data name="FilterPanelUseRenameFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Use loaded Rename files</value>
   </data>
+  <data name="HelpPageHeading.Text" xml:space="preserve">
+    <value>Help</value>
+  </data>
+  <data name="HelpPageStart.Content" xml:space="preserve">
+    <value>Start the walkthrough</value>
+  </data>
+  <data name="HelpPageStart.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Start the walkthrough</value>
+  </data>
+  <data name="HelpPageStart.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Take a guided tour without changing your files</value>
+  </data>
+  <data name="HelpPageSearch.Header" xml:space="preserve">
+    <value>Search Help</value>
+  </data>
+  <data name="HelpPageSearch.PlaceholderText" xml:space="preserve">
+    <value>Try a topic or command</value>
+  </data>
+  <data name="HelpPageSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Search Help</value>
+  </data>
+  <data name="HelpPageSearch.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Search titles and article text</value>
+  </data>
+  <data name="HelpPageEmpty.Text" xml:space="preserve">
+    <value>No topics found. Try another word or clear the search.</value>
+  </data>
+  <data name="HelpBack" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="HelpNext" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="HelpFinish" xml:space="preserve">
+    <value>Finish</value>
+  </data>
+  <data name="HelpSkip" xml:space="preserve">
+    <value>Skip and don’t show again</value>
+  </data>
+  <data name="HelpSkipHint" xml:space="preserve">
+    <value>Press Esc to skip. Restart anytime from Help.</value>
+  </data>
+  <data name="HelpStep" xml:space="preserve">
+    <value>Step {0} of {1}</value>
+  </data>
+  <data name="HelpAddTitle" xml:space="preserve">
+    <value>Rename: add your files</value>
+  </data>
+  <data name="HelpAddBody" xml:space="preserve">
+    <value>Welcome to Media Match. Choose Add files or Add folder, or drop media onto Rename. Clear list starts over without deleting files from disk.</value>
+  </data>
+  <data name="HelpMatchTitle" xml:space="preserve">
+    <value>Choose a source and match</value>
+  </data>
+  <data name="HelpMatchBody" xml:space="preserve">
+    <value>Open the arrow beside Match to choose a source, such as TVmaze for episodes, or use automatic selection. Choose Match to preview names before changing any files.</value>
+  </data>
+  <data name="HelpReviewTitle" xml:space="preserve">
+    <value>Review rows and fix a match</value>
+  </data>
+  <data name="HelpReviewBody" xml:space="preserve">
+    <value>Compare Source Files with Matched Names. Use Fix match on a row to correct its title or episode. Check only the rows you want to apply. Removing a row leaves the file on disk.</value>
+  </data>
+  <data name="HelpPresetsTitle" xml:space="preserve">
+    <value>Reuse settings with Presets</value>
+  </data>
+  <data name="HelpPresetsBody" xml:space="preserve">
+    <value>Open Presets on the Rename command bar (Ctrl+P). Choose a saved configuration or edit your presets. Check the source, naming pattern and destination before applying.</value>
+  </data>
+  <data name="HelpPatternsTitle" xml:space="preserve">
+    <value>Naming styles and patterns</value>
+  </data>
+  <data name="HelpPatternsBody" xml:space="preserve">
+    <value>In Settings, choose a naming style or customize the series, movie and anime patterns. Preview an expression in the editor, save it to the intended pattern, then run Match again.</value>
+  </data>
+  <data name="HelpActionTitle" xml:space="preserve">
+    <value>Choose a file action</value>
+  </data>
+  <data name="HelpActionBody" xml:space="preserve">
+    <value>Open the file action dropdown on Rename. Move relocates the file. Copy makes a separate file. Hardlink shares the same data on one volume. Symlink points to the original path, which must stay valid.</value>
+  </data>
+  <data name="HelpTestTitle" xml:space="preserve">
+    <value>Test the plan without changing files</value>
+  </data>
+  <data name="HelpTestBody" xml:space="preserve">
+    <value>Choose Test Plan to check the reviewed destinations for conflicts. Resolve any warnings before you continue. If a command is hidden in a narrow window, open the … menu.</value>
+  </data>
+  <data name="HelpApplyTitle" xml:space="preserve">
+    <value>Apply checked changes</value>
+  </data>
+  <data name="HelpApplyBody" xml:space="preserve">
+    <value>Verify the count on Apply and the destination of each checked file. Choose Apply only when you are ready to make changes. After a batch, Revert Batch (Ctrl+Z) lets you undo it.</value>
+  </data>
+  <data name="HelpHistoryTitle" xml:space="preserve">
+    <value>History and Undo</value>
+  </data>
+  <data name="HelpHistoryBody" xml:space="preserve">
+    <value>In History, select a session. Use Revert Session for the entire batch, or check individual files and revert just those. Clearing history removes the records, not the changes.</value>
+  </data>
+  <data name="HelpEpisodesTitle" xml:space="preserve">
+    <value>Find and sort episodes</value>
+  </data>
+  <data name="HelpEpisodesBody" xml:space="preserve">
+    <value>Search for a series in Episodes and select a result. Use the grid headers to sort, filter or choose columns. Select episodes to send to Rename, then review the paired files.</value>
+  </data>
+  <data name="HelpSubtitlesTitle" xml:space="preserve">
+    <value>Find and save subtitles</value>
+  </data>
+  <data name="HelpSubtitlesBody" xml:space="preserve">
+    <value>In Subtitles, enter a title or use loaded files, choose a language and select Find. Cancel stops a long search. Check the results you want and choose where to save them. OpenSubtitles requires an API key.</value>
+  </data>
+  <data name="HelpToolsTitle" xml:space="preserve">
+    <value>Tools: Checksums, Filter and List</value>
+  </data>
+  <data name="HelpToolsBody" xml:space="preserve">
+    <value>Use Checksums to calculate file checksums or verify a manifest. Filter groups files by media type and shows details inferred from names. List generates a sequence from a pattern, start, step and end.</value>
+  </data>
+  <data name="HelpSettingsTitle" xml:space="preserve">
+    <value>Settings: appearance and destinations</value>
+  </data>
+  <data name="HelpSettingsBody" xml:space="preserve">
+    <value>Open Settings (Ctrl+,) to change theme and font size, choose output folders and set how companion files are handled. Review the destination in Rename before applying.</value>
+  </data>
+  <data name="HelpProvidersTitle" xml:space="preserve">
+    <value>Settings: providers and API keys</value>
+  </data>
+  <data name="HelpProvidersBody" xml:space="preserve">
+    <value>Check the Free or Paid label under Providers. TVmaze works without a key. For a provider that needs one, enter your own API key and test it. You can replay this tour from Help.</value>
+  </data>
+  <data name="HelpShortcutsTitle" xml:space="preserve">
+    <value>Keyboard shortcuts and build information</value>
+  </data>
+  <data name="HelpShortcutsBody" xml:space="preserve">
+    <value>Press F1 for keyboard shortcuts. Ctrl+Shift+C toggles the command console. Select the version in the footer to open About and copy the version and environment for a bug report.</value>
+  </data>
   <data name="HistoryPageClearHistoryButton.Label" xml:space="preserve">
     <value>Clear History</value>
   </data>
@@ -3713,6 +3848,15 @@
   </data>
   <data name="LogWarning" xml:space="preserve">
     <value>Warning</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.Content" xml:space="preserve">
+    <value>Help</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Help</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Search Help or start the walkthrough</value>
   </data>
   <data name="MainWindowAboutNavigationItem.Content" xml:space="preserve">
     <value>About</value>

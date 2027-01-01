@@ -15,6 +15,7 @@ public sealed class NavigationService : INavigationService
     {
         ["home"] = typeof(HomePage),
         ["history"] = typeof(HistoryPage),
+        ["help"] = typeof(HelpPage),
         ["settings"] = typeof(SettingsPage),
         ["about"] = typeof(AboutPage),
     };

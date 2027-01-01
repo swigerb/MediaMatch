@@ -1809,6 +1809,141 @@
   <data name="FilterPanelUseRenameFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Utiliser les fichiers chargés dans Renommer</value>
   </data>
+  <data name="HelpPageHeading.Text" xml:space="preserve">
+    <value>Aide</value>
+  </data>
+  <data name="HelpPageStart.Content" xml:space="preserve">
+    <value>Lancer la visite guidée</value>
+  </data>
+  <data name="HelpPageStart.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Lancer la visite guidée</value>
+  </data>
+  <data name="HelpPageStart.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Découvrir l’application sans modifier vos fichiers</value>
+  </data>
+  <data name="HelpPageSearch.Header" xml:space="preserve">
+    <value>Rechercher dans l’aide</value>
+  </data>
+  <data name="HelpPageSearch.PlaceholderText" xml:space="preserve">
+    <value>Saisissez un sujet ou une commande</value>
+  </data>
+  <data name="HelpPageSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Rechercher dans l’aide</value>
+  </data>
+  <data name="HelpPageSearch.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Rechercher dans les titres et le texte des articles</value>
+  </data>
+  <data name="HelpPageEmpty.Text" xml:space="preserve">
+    <value>Aucun sujet trouvé. Essayez un autre mot ou effacez la recherche.</value>
+  </data>
+  <data name="HelpBack" xml:space="preserve">
+    <value>Retour</value>
+  </data>
+  <data name="HelpNext" xml:space="preserve">
+    <value>Suivant</value>
+  </data>
+  <data name="HelpFinish" xml:space="preserve">
+    <value>Terminer</value>
+  </data>
+  <data name="HelpSkip" xml:space="preserve">
+    <value>Passer et ne plus afficher</value>
+  </data>
+  <data name="HelpSkipHint" xml:space="preserve">
+    <value>Échap pour passer. Relancez la visite depuis l’aide à tout moment.</value>
+  </data>
+  <data name="HelpStep" xml:space="preserve">
+    <value>Étape {0} sur {1}</value>
+  </data>
+  <data name="HelpAddTitle" xml:space="preserve">
+    <value>Renommer : ajouter des fichiers</value>
+  </data>
+  <data name="HelpAddBody" xml:space="preserve">
+    <value>Bienvenue dans Media Match. Sélectionnez Ajouter des fichiers ou Ajouter un dossier, ou déposez des fichiers sur Renommer. Vider la liste permet de recommencer sans supprimer de fichiers du disque.</value>
+  </data>
+  <data name="HelpMatchTitle" xml:space="preserve">
+    <value>Choisir une source et rechercher</value>
+  </data>
+  <data name="HelpMatchBody" xml:space="preserve">
+    <value>Ouvrez la flèche à côté de Rechercher pour choisir une source, comme TVmaze pour les épisodes, ou la sélection automatique. Rechercher affiche les noms proposés sans modifier les fichiers.</value>
+  </data>
+  <data name="HelpReviewTitle" xml:space="preserve">
+    <value>Vérifier les lignes et corriger une correspondance</value>
+  </data>
+  <data name="HelpReviewBody" xml:space="preserve">
+    <value>Comparez les fichiers sources aux noms proposés. Utilisez Corriger la correspondance pour rectifier un titre ou un épisode. Cochez uniquement les lignes à appliquer. Retirer une ligne ne supprime pas le fichier.</value>
+  </data>
+  <data name="HelpPresetsTitle" xml:space="preserve">
+    <value>Réutiliser des préréglages</value>
+  </data>
+  <data name="HelpPresetsBody" xml:space="preserve">
+    <value>Ouvrez Préréglages dans la barre de commandes de Renommer (Ctrl+P). Choisissez ou modifiez un préréglage. Vérifiez la source, le modèle de nom et la destination avant d’appliquer.</value>
+  </data>
+  <data name="HelpPatternsTitle" xml:space="preserve">
+    <value>Styles et modèles de noms</value>
+  </data>
+  <data name="HelpPatternsBody" xml:space="preserve">
+    <value>Dans les paramètres, choisissez un style ou personnalisez les modèles de séries, films et animés. Prévisualisez l’expression dans l’éditeur, enregistrez-la dans le modèle voulu, puis relancez la recherche.</value>
+  </data>
+  <data name="HelpActionTitle" xml:space="preserve">
+    <value>Choisir une action sur les fichiers</value>
+  </data>
+  <data name="HelpActionBody" xml:space="preserve">
+    <value>Ouvrez le menu des actions dans Renommer. Déplacer change l’emplacement. Copier crée un fichier indépendant. Un lien physique partage les données sur le même volume. Un lien symbolique dépend du chemin d’origine.</value>
+  </data>
+  <data name="HelpTestTitle" xml:space="preserve">
+    <value>Tester le plan sans modifier les fichiers</value>
+  </data>
+  <data name="HelpTestBody" xml:space="preserve">
+    <value>Sélectionnez Tester le plan pour vérifier les conflits de destination. Résolvez les alertes avant de poursuivre. Dans une fenêtre étroite, ouvrez le menu … pour retrouver les commandes masquées.</value>
+  </data>
+  <data name="HelpApplyTitle" xml:space="preserve">
+    <value>Appliquer les changements cochés</value>
+  </data>
+  <data name="HelpApplyBody" xml:space="preserve">
+    <value>Vérifiez le nombre indiqué sur Appliquer et la destination de chaque fichier coché. Sélectionnez Appliquer pour effectuer les changements. Rétablir le lot (Ctrl+Z) permet d’annuler le lot terminé.</value>
+  </data>
+  <data name="HelpHistoryTitle" xml:space="preserve">
+    <value>Historique et annulation</value>
+  </data>
+  <data name="HelpHistoryBody" xml:space="preserve">
+    <value>Dans Historique, sélectionnez une session. Rétablir la session annule tout le lot. Vous pouvez aussi ne rétablir que les fichiers cochés. Effacer l’historique supprime les enregistrements sans annuler les changements.</value>
+  </data>
+  <data name="HelpEpisodesTitle" xml:space="preserve">
+    <value>Rechercher et trier les épisodes</value>
+  </data>
+  <data name="HelpEpisodesBody" xml:space="preserve">
+    <value>Dans Épisodes, recherchez une série et choisissez un résultat. Utilisez les en-têtes pour trier, filtrer ou choisir les colonnes. Envoyez les épisodes sélectionnés vers Renommer et vérifiez les fichiers associés.</value>
+  </data>
+  <data name="HelpSubtitlesTitle" xml:space="preserve">
+    <value>Rechercher et enregistrer des sous-titres</value>
+  </data>
+  <data name="HelpSubtitlesBody" xml:space="preserve">
+    <value>Dans Sous-titres, saisissez un titre ou utilisez les fichiers chargés, choisissez une langue et sélectionnez Rechercher. Annuler arrête la recherche. Cochez les résultats et choisissez la destination. OpenSubtitles nécessite une clé API.</value>
+  </data>
+  <data name="HelpToolsTitle" xml:space="preserve">
+    <value>Outils : sommes de contrôle, filtre et liste</value>
+  </data>
+  <data name="HelpToolsBody" xml:space="preserve">
+    <value>Calculez des sommes de contrôle ou vérifiez un manifeste. Filtre regroupe les fichiers par type et indique les détails tirés du nom. Liste génère une séquence selon un modèle, un début, un pas et une fin.</value>
+  </data>
+  <data name="HelpSettingsTitle" xml:space="preserve">
+    <value>Paramètres : apparence et destinations</value>
+  </data>
+  <data name="HelpSettingsBody" xml:space="preserve">
+    <value>Ouvrez les paramètres (Ctrl+,) pour régler le thème et la taille du texte, choisir les dossiers de sortie et gérer les fichiers associés. Vérifiez la destination dans Renommer avant d’appliquer.</value>
+  </data>
+  <data name="HelpProvidersTitle" xml:space="preserve">
+    <value>Paramètres : fournisseurs et clés API</value>
+  </data>
+  <data name="HelpProvidersBody" xml:space="preserve">
+    <value>Consultez les mentions Gratuit ou Payant dans Fournisseurs. TVmaze fonctionne sans clé. Si une clé API est requise, saisissez la vôtre et testez-la. Vous pouvez relancer cette visite depuis l’aide.</value>
+  </data>
+  <data name="HelpShortcutsTitle" xml:space="preserve">
+    <value>Raccourcis clavier et version</value>
+  </data>
+  <data name="HelpShortcutsBody" xml:space="preserve">
+    <value>F1 affiche les raccourcis clavier. Ctrl+Maj+C affiche ou masque la console de commandes. Sélectionnez la version en bas de la fenêtre pour ouvrir À propos et copier les informations de version et d’environnement pour signaler un problème.</value>
+  </data>
   <data name="HistoryPageClearHistoryButton.Label" xml:space="preserve">
     <value>Effacer l’historique</value>
   </data>
@@ -3713,6 +3848,15 @@
   </data>
   <data name="LogWarning" xml:space="preserve">
     <value>Avertissement</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.Content" xml:space="preserve">
+    <value>Aide</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Aide</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Rechercher dans l’aide ou lancer la visite guidée</value>
   </data>
   <data name="MainWindowAboutNavigationItem.Content" xml:space="preserve">
     <value>À propos</value>

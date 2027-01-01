@@ -1809,6 +1809,141 @@
   <data name="FilterPanelUseRenameFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>「名前の変更」のファイルを使用</value>
   </data>
+  <data name="HelpPageHeading.Text" xml:space="preserve">
+    <value>ヘルプ</value>
+  </data>
+  <data name="HelpPageStart.Content" xml:space="preserve">
+    <value>操作ガイドを開始</value>
+  </data>
+  <data name="HelpPageStart.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>操作ガイドを開始</value>
+  </data>
+  <data name="HelpPageStart.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ファイルを変更せずに使い方を確認します</value>
+  </data>
+  <data name="HelpPageSearch.Header" xml:space="preserve">
+    <value>ヘルプを検索</value>
+  </data>
+  <data name="HelpPageSearch.PlaceholderText" xml:space="preserve">
+    <value>トピックやコマンドを入力</value>
+  </data>
+  <data name="HelpPageSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ヘルプを検索</value>
+  </data>
+  <data name="HelpPageSearch.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>見出しと本文を検索します</value>
+  </data>
+  <data name="HelpPageEmpty.Text" xml:space="preserve">
+    <value>該当するトピックがありません。別の語句を試すか、検索欄を空にしてください。</value>
+  </data>
+  <data name="HelpBack" xml:space="preserve">
+    <value>戻る</value>
+  </data>
+  <data name="HelpNext" xml:space="preserve">
+    <value>次へ</value>
+  </data>
+  <data name="HelpFinish" xml:space="preserve">
+    <value>完了</value>
+  </data>
+  <data name="HelpSkip" xml:space="preserve">
+    <value>スキップして今後表示しない</value>
+  </data>
+  <data name="HelpSkipHint" xml:space="preserve">
+    <value>Esc キーで終了します。ヘルプからいつでも再開できます。</value>
+  </data>
+  <data name="HelpStep" xml:space="preserve">
+    <value>ステップ {0}/{1}</value>
+  </data>
+  <data name="HelpAddTitle" xml:space="preserve">
+    <value>名前の変更：ファイルを追加</value>
+  </data>
+  <data name="HelpAddBody" xml:space="preserve">
+    <value>Media Match へようこそ。「ファイルを追加」か「フォルダーを追加」を選ぶか、「名前の変更」にファイルをドロップします。「一覧をクリア」でディスク上のファイルを削除せずにやり直せます。</value>
+  </data>
+  <data name="HelpMatchTitle" xml:space="preserve">
+    <value>情報源を選んで照合</value>
+  </data>
+  <data name="HelpMatchBody" xml:space="preserve">
+    <value>「照合」の横の矢印から、エピソード用の TVmaze などの情報源を選ぶか、自動選択にします。「照合」でファイルを変更する前に名前を確認できます。</value>
+  </data>
+  <data name="HelpReviewTitle" xml:space="preserve">
+    <value>行を確認して照合結果を修正</value>
+  </data>
+  <data name="HelpReviewBody" xml:space="preserve">
+    <value>元のファイルと照合後の名前を比較します。行の「照合を修正」でタイトルやエピソードを訂正し、適用する行だけにチェックを入れます。行を削除してもファイルは残ります。</value>
+  </data>
+  <data name="HelpPresetsTitle" xml:space="preserve">
+    <value>プリセットの再利用</value>
+  </data>
+  <data name="HelpPresetsBody" xml:space="preserve">
+    <value>「名前の変更」のコマンド バーで「プリセット」を開きます（Ctrl+P）。保存した設定を選ぶか編集し、適用前に情報源、命名パターン、保存先を確認します。</value>
+  </data>
+  <data name="HelpPatternsTitle" xml:space="preserve">
+    <value>命名スタイルとパターン</value>
+  </data>
+  <data name="HelpPatternsBody" xml:space="preserve">
+    <value>設定で命名スタイルを選ぶか、シリーズ、映画、アニメのパターンを編集します。エディターで式のプレビューを確認し、目的のパターンに保存してから再度照合します。</value>
+  </data>
+  <data name="HelpActionTitle" xml:space="preserve">
+    <value>ファイル操作を選択</value>
+  </data>
+  <data name="HelpActionBody" xml:space="preserve">
+    <value>「名前の変更」でファイル操作のドロップダウンを開きます。「移動」は場所を変え、「コピー」は別のファイルを作成します。ハードリンクは同じボリューム上でデータを共有し、シンボリックリンクは元のパスを参照します。元のパスは変更しないでください。</value>
+  </data>
+  <data name="HelpTestTitle" xml:space="preserve">
+    <value>ファイルを変更せずにプランをテスト</value>
+  </data>
+  <data name="HelpTestBody" xml:space="preserve">
+    <value>「プランをテスト」で確認済みの保存先に競合がないか調べます。警告を解消してから続けてください。ウィンドウが狭くてコマンドが見えない場合は「…」を開きます。</value>
+  </data>
+  <data name="HelpApplyTitle" xml:space="preserve">
+    <value>チェックした変更を適用</value>
+  </data>
+  <data name="HelpApplyBody" xml:space="preserve">
+    <value>「適用」の件数とチェックしたファイルの保存先を確認します。変更してよいときだけ「適用」を選びます。完了したバッチは Ctrl+Z で元に戻せます。</value>
+  </data>
+  <data name="HelpHistoryTitle" xml:space="preserve">
+    <value>履歴と元に戻す操作</value>
+  </data>
+  <data name="HelpHistoryBody" xml:space="preserve">
+    <value>「履歴」でセッションを選択します。「セッションを元に戻す」でバッチ全体を、またはチェックしたファイルだけを元に戻せます。履歴の消去では記録だけが削除され、変更は取り消されません。</value>
+  </data>
+  <data name="HelpEpisodesTitle" xml:space="preserve">
+    <value>エピソードの検索と並べ替え</value>
+  </data>
+  <data name="HelpEpisodesBody" xml:space="preserve">
+    <value>「エピソード」でシリーズを検索して結果を選びます。表の見出しで並べ替え、絞り込み、列の選択ができます。エピソードを選んで「名前の変更」に送り、ファイルの組み合わせを確認します。</value>
+  </data>
+  <data name="HelpSubtitlesTitle" xml:space="preserve">
+    <value>字幕の検索と保存</value>
+  </data>
+  <data name="HelpSubtitlesBody" xml:space="preserve">
+    <value>「字幕」でタイトルを入力するか読み込み済みのファイルを使い、言語を選んで「検索」を押します。「キャンセル」で検索を停止できます。必要な結果にチェックを入れ、保存先を指定します。OpenSubtitles には API キーが必要です。</value>
+  </data>
+  <data name="HelpToolsTitle" xml:space="preserve">
+    <value>ツール：チェックサム、フィルター、一覧</value>
+  </data>
+  <data name="HelpToolsBody" xml:space="preserve">
+    <value>「チェックサム」で計算やマニフェストの検証ができます。「フィルター」は種類別にファイルをまとめ、名前から推定した情報を表示します。「一覧」はパターン、開始値、増分、終了値から連番を作ります。</value>
+  </data>
+  <data name="HelpSettingsTitle" xml:space="preserve">
+    <value>設定：外観と保存先</value>
+  </data>
+  <data name="HelpSettingsBody" xml:space="preserve">
+    <value>設定（Ctrl+,）でテーマとフォント サイズ、出力フォルダー、関連ファイルの扱いを変更できます。適用前に「名前の変更」で保存先を確認します。</value>
+  </data>
+  <data name="HelpProvidersTitle" xml:space="preserve">
+    <value>設定：プロバイダーと API キー</value>
+  </data>
+  <data name="HelpProvidersBody" xml:space="preserve">
+    <value>「プロバイダー」の無料・有料の表示を確認します。TVmaze はキー不要です。必要なプロバイダーでは自分の API キーを入力してテストします。このガイドはヘルプから再度開始できます。</value>
+  </data>
+  <data name="HelpShortcutsTitle" xml:space="preserve">
+    <value>キーボード ショートカットとビルド情報</value>
+  </data>
+  <data name="HelpShortcutsBody" xml:space="preserve">
+    <value>F1 でショートカットを表示します。Ctrl+Shift+C でコマンド コンソールを開閉します。フッターのバージョンを選ぶと「バージョン情報」が開き、不具合報告用にバージョンと環境をコピーできます。</value>
+  </data>
   <data name="HistoryPageClearHistoryButton.Label" xml:space="preserve">
     <value>履歴を消去</value>
   </data>
@@ -3713,6 +3848,15 @@
   </data>
   <data name="LogWarning" xml:space="preserve">
     <value>警告</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.Content" xml:space="preserve">
+    <value>ヘルプ</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ヘルプ</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ヘルプの検索または操作ガイドの開始</value>
   </data>
   <data name="MainWindowAboutNavigationItem.Content" xml:space="preserve">
     <value>バージョン情報</value>

@@ -42,6 +42,9 @@ public sealed class AppSettings
     /// <summary>Font scale for accessibility: Small, Medium (default), Large, ExtraLarge.</summary>
     public FontScale FontScale { get; set; } = FontScale.Medium;
 
+    /// <summary>Null on older profiles, false to request the Windows walkthrough again.</summary>
+    public bool? HasSeenWalkthrough { get; set; }
+
     /// <summary>
     /// Enable opportunistic matching when strict matching (≥0.85) fails.
     /// Falls back to a 0.60 threshold and returns ranked suggestions.

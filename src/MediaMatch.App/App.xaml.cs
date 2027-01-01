@@ -65,7 +65,8 @@ public partial class App : Microsoft.UI.Xaml.Application
         MainWindow.AppWindow.Closing += OnMainWindowClosing;
         MainWindow.Closed += OnMainWindowClosed;
         MainWindow.Activate();
-        if (IsStartedByWindows())
+        var backgroundStart = IsStartedByWindows();
+        if (backgroundStart)
             MainWindow.Minimize();
         _themeSettings = ThemeSettings.CreateForWindowId(MainWindow.AppWindow.Id);
         _themeSettings.Changed += OnThemeSettingsChanged;
@@ -85,12 +86,22 @@ public partial class App : Microsoft.UI.Xaml.Application
             ApplySavedAppearance(startupSettings.Settings);
 
             var settingsRepo = _serviceProvider.GetRequiredService<ISettingsRepository>();
+            var settingsExist = settingsRepo.SettingsFileExists();
             if (startupSettings.CredentialRecoveryOccurred)
             {
                 MainWindow.NavigateToSettings();
                 initialPage = "Settings credential recovery";
             }
-            else if (!settingsRepo.SettingsFileExists())
+            else if (!backgroundStart && !IsOpenedByNotification() &&
+                Environment.GetCommandLineArgs() is not [_, "--explorer", ..] &&
+                WalkthroughStartup.ShouldStart(settingsExist, startupSettings.Settings.HasSeenWalkthrough,
+                    Environment.GetEnvironmentVariable, AppContext.TryGetSwitch("MediaMatch.UxCapture", out var capture) && capture))
+            {
+                MainWindow.NavigateToHome();
+                MainWindow.OfferWalkthroughAfterSplash();
+                initialPage = "Rename walkthrough";
+            }
+            else if (!settingsExist)
             {
                 MainWindow.NavigateToHome(firstRun: true);
                 initialPage = "First-run Rename";
@@ -321,6 +332,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddDesktopWorkflows();
         services.AddSingleton<IFolderPickerService, FolderPickerService>();
         services.AddTransient<AboutViewModel>();
+        services.AddTransient<HelpViewModel>();
 
 #if !MEDIAMATCH_STORE
         services.AddSingleton<ThumbnailService>();
