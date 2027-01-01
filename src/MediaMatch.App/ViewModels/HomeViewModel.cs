@@ -148,11 +148,13 @@ public static class HomeWorkflowState
     public static bool CanMatch(int fileCount, bool isProcessing) =>
         fileCount > 0 && !isProcessing;
 
+    // A safe naming adjustment is an informational note that never blocks Apply,
+    // so only a blocking warning keeps a clean match from being checked.
     public static bool IsSafeForInitialSelection(FileOrganizationResult result) =>
         result.Success &&
         result.Identity is not null &&
         result.MatchConfidence >= SafeInitialSelectionConfidence &&
-        (result.Warnings is not { Count: > 0 });
+        SafeNamingAdjustment.FirstBlockingWarning(result.Warnings) is null;
 
     public static string FormatMatchAllGuidance(
         int fileCount,
@@ -2769,6 +2771,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             _review = review with { Plan = validated.Plan };
             RefreshPreviewRows(validated.Plan, resetPaths);
             if (!operation.IsCurrent) return;
+            SelectCleanResetUnits(validated.Plan, resetPaths, keepUnchecked: null);
             StatusMessage = replacement switch
             {
                 { Success: true, Identity: not null } =>
@@ -3471,10 +3474,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             }
 
             var validated = ValidatePlanSafety(updatedPlan);
+            var keepUnchecked = ReadyUncheckedPaths(allResetPaths.Where(path => !resetPaths.Contains(path)));
             // A match chosen by hand is no longer one of the episodes sent from the Episodes panel.
             _review = review with { Plan = validated.Plan, Configuration = configuration, Alignment = null };
             RefreshPreviewRows(validated.Plan, allResetPaths);
             if (!operation.IsCurrent) return;
+            // An AI suggestion is only a proposal; the user still checks what is renamed.
+            if (!suggest)
+                SelectCleanResetUnits(validated.Plan, allResetPaths, keepUnchecked);
             StatusMessage =
                 propagatedPreviews.Count > 0
                     ? UiText.Format("HomeSeriesChoiceApplied", propagatedPreviews.Count + 1)
@@ -5247,6 +5254,47 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
         return safePaths;
     }
+
+    // Rows that were ready but left unchecked; a refresh of their unit must not check them again.
+    private HashSet<string> ReadyUncheckedPaths(IEnumerable<string> paths)
+    {
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var candidates = paths.ToHashSet(comparer);
+        return MatchedFiles
+            .Where(row => candidates.Contains(row.FilePath) && row.IsReadyPreview && !row.IsSelected)
+            .Select(row => row.FilePath)
+            .ToHashSet(comparer);
+    }
+
+    /// <summary>
+    /// Checks the units that a Fix match or rematch just replaced when they are as clean as a
+    /// preselected Match result, so the user does not have to find and check them again.
+    /// A unit with a path in <paramref name="keepUnchecked"/> keeps the user's own choice.
+    /// </summary>
+    private void SelectCleanResetUnits(
+        FileOrganizationPlan plan,
+        IReadOnlySet<string> resetPaths,
+        IReadOnlySet<string>? keepUnchecked)
+    {
+        var safe = GetSafeInitialSelectionPaths(plan);
+        var rows = MatchedFiles
+            .Where(row => resetPaths.Contains(row.FilePath) && row.IsReadyPreview)
+            .ToList();
+        var blockedUnits = rows
+            .Where(row => !safe.Contains(row.FilePath) || keepUnchecked?.Contains(row.FilePath) == true)
+            .Select(ReviewUnitKey)
+            .ToHashSet(StringComparer.Ordinal);
+        var selected = rows.Where(row => !blockedUnits.Contains(ReviewUnitKey(row))).ToArray();
+        if (selected.Length == 0)
+            return;
+        SetReviewSelection(selected, selected: true);
+        NotifyReviewSelectionChanged();
+    }
+
+    private static string ReviewUnitKey(FileItemViewModel row) =>
+        row.UnitId == Guid.Empty ? row.FilePath : row.UnitId.ToString("D");
 
     [RelayCommand(CanExecute = nameof(CanEditInput))]
     private void ClearMatches()
