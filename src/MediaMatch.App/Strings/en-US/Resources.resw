@@ -5082,7 +5082,7 @@ Download: https://ffmpeg.org/download.html</value>
     <value>Choose a configured datasource and enter its exact title ID.</value>
   </data>
   <data name="ReviewChooseIdForUnit" xml:space="preserve">
-    <value>Pick a different match for this file, or enter a provider ID such as a TVmaze or TMDb number</value>
+    <value>Enter the exact ID from a configured provider, such as a TVmaze or TMDb number, to fix this match.</value>
   </data>
   <data name="ReviewChooseMatch" xml:space="preserve">
     <value>Choose match for {0}</value>

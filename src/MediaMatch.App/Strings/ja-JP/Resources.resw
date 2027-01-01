@@ -5082,7 +5082,7 @@
     <value>設定済みのデータ ソースを選択し、正確なタイトル ID を入力してください。</value>
   </data>
   <data name="ReviewChooseIdForUnit" xml:space="preserve">
-    <value>このファイルに別の照合候補を選択するか、TVmaze や TMDb の番号などのプロバイダー ID を入力します</value>
+    <value>TVmaze や TMDb の番号など、設定済みのプロバイダーの正確な ID を入力して、この照合を修正します。</value>
   </data>
   <data name="ReviewChooseMatch" xml:space="preserve">
     <value>{0} の照合候補を選択</value>

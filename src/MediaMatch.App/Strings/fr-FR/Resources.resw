@@ -5082,7 +5082,7 @@ Téléchargement : https://ffmpeg.org/download.html</value>
     <value>Choisissez une source de données configurée et saisissez l’ID exact du titre.</value>
   </data>
   <data name="ReviewChooseIdForUnit" xml:space="preserve">
-    <value>Choisissez une autre correspondance pour ce fichier ou saisissez un ID de fournisseur, par exemple un numéro TVmaze ou TMDb</value>
+    <value>Saisissez l’ID exact d’un fournisseur configuré, par exemple un numéro TVmaze ou TMDb, pour corriger cette correspondance.</value>
   </data>
   <data name="ReviewChooseMatch" xml:space="preserve">
     <value>Choisir une correspondance pour {0}</value>
