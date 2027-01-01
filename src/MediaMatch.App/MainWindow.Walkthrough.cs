@@ -41,7 +41,7 @@ public sealed partial class MainWindow
                 !IsCommandConsoleOpen)
                 StartWalkthrough();
         }
-        catch (Exception ex) when (ex is SettingsPersistenceException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CredentialStorageException)
         {
             Log.Warning(ex, "Unable to record the first-run walkthrough; it remains available from Help");
         }
@@ -79,7 +79,7 @@ public sealed partial class MainWindow
     {
         var step = HelpTopic.Steps[index];
         _tourIndex = index;
-        _tourTarget = null;
+        TrackTarget(null);
         TourBack.IsEnabled = index > 0;
         TourProgress.Text = UiText.Format("HelpStep", index + 1, HelpTopic.Steps.Count);
         TourHeading.Text = step.Title;
@@ -87,6 +87,7 @@ public sealed partial class MainWindow
         TourNextLabel.Text = UiText.Get(index + 1 == HelpTopic.Steps.Count ? "HelpFinish" : "HelpNext");
         var announcement = $"{TourProgress.Text}. {step.Title}. {step.Body}";
         AutomationProperties.SetName(TourHeading, announcement);
+        AutomationProperties.SetHelpText(TourNext, announcement);
         TourScroll.ChangeView(null, 0, null, disableAnimation: true);
 
         try
@@ -100,21 +101,31 @@ public sealed partial class MainWindow
                 NavigateToHome(step.Page);
             _navigatingTour = false;
 
+            var page = NavFrame.Content as FrameworkElement;
             await WhenCurrentPageLoadedAsync();
-            if (_tourIndex != index || NavFrame.Content is not FrameworkElement page)
+            if (_tourIndex != index || !ReferenceEquals(page, NavFrame.Content))
                 return;
+            if (page is not { IsLoaded: true })
+                throw new InvalidOperationException("Walkthrough destination did not load.");
 
             page.UpdateLayout();
-            _tourTarget = FindTarget(page, step.TargetId!);
-            _tourTarget?.StartBringIntoView(new BringIntoViewOptions
-            {
-                AnimationDesired = false,
-                VerticalAlignmentRatio = 0,
-                TargetRect = new Rect(0, 0, _tourTarget.ActualWidth, Math.Min(_tourTarget.ActualHeight, 64))
-            });
             PositionSpotlight(null, null);
-            TourNext.Focus(FocusState.Keyboard);
-            LiveRegionAnnouncer.Raise(TourHeading, announcement);
+            if (_tourTarget is { } target)
+            {
+                target.StartBringIntoView(new BringIntoViewOptions
+                {
+                    AnimationDesired = false,
+                    VerticalAlignmentRatio = 0,
+                    TargetRect = new Rect(0, 0, target.ActualWidth, Math.Min(target.ActualHeight, 64))
+                });
+            }
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_tourIndex != index || !ReferenceEquals(page, NavFrame.Content))
+                    return;
+                TourNext.Focus(FocusState.Keyboard);
+                LiveRegionAnnouncer.Raise(TourHeading, announcement);
+            });
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
@@ -125,6 +136,18 @@ public sealed partial class MainWindow
         {
             _navigatingTour = false;
         }
+    }
+
+    // Scrolling a target into view can change its screen position without a layout pass.
+    private void TrackTarget(FrameworkElement? target)
+    {
+        if (ReferenceEquals(target, _tourTarget))
+            return;
+        if (_tourTarget is not null)
+            _tourTarget.EffectiveViewportChanged -= PositionSpotlight;
+        _tourTarget = target;
+        if (target is not null)
+            target.EffectiveViewportChanged += PositionSpotlight;
     }
 
     private static FrameworkElement? FindTarget(DependencyObject root, string id)
@@ -146,7 +169,7 @@ public sealed partial class MainWindow
 
     private void PositionSpotlight(object? sender, object? args)
     {
-        if (!IsWalking || NavFrame.Content is not FrameworkElement page || !page.IsLoaded)
+        if (!IsWalking || _navigatingTour || NavFrame.Content is not FrameworkElement page || !page.IsLoaded)
             return;
 
         var width = TourOverlay.ActualWidth;
@@ -155,25 +178,35 @@ public sealed partial class MainWindow
             return;
 
         var backdrop = new Rect(0, 0, width, height);
-        if (TourBackdrop.Rect != backdrop)
+        var resized = TourBackdrop.Rect != backdrop;
+        if (resized)
             TourBackdrop.Rect = backdrop;
 
         // Dynamic overflow removes commands from the visual tree. In that case point
         // to their command bar (including More), not an invisible flyout item.
         var target = _tourTarget;
-        if (target is not { IsLoaded: true, ActualWidth: > 0, ActualHeight: > 0 })
+        if (resized || target is not { IsLoaded: true, Visibility: Visibility.Visible, ActualWidth: > 0, ActualHeight: > 0 })
         {
             var step = HelpTopic.Steps[_tourIndex];
-            target = _tourTarget = FindTarget(page, step.TargetId!);
+            target = FindTarget(page, step.TargetId!);
             if (target is not { IsLoaded: true, ActualWidth: > 0, ActualHeight: > 0 })
                 target = step.Page == "rename" ? FindTarget(page, "FileMatchingCommandBar") : null;
+            TrackTarget(target);
         }
-        target ??= page;
+        if (target is null)
+        {
+            if (TourCutout.Rect != default)
+                TourCutout.Rect = TourOutline.Rect = default;
+            return;
+        }
+
         var point = target.TransformToVisual(TourOverlay).TransformPoint(default);
         var left = Math.Clamp(point.X - 4, 2, Math.Max(2, width - 2));
         var top = Math.Clamp(point.Y - 4, 2, Math.Max(2, height - 2));
         var right = Math.Min(width - 2, point.X + target.ActualWidth + 4);
-        var bottom = Math.Min(height - 2, point.Y + target.ActualHeight + 4);
+        // The review area and Providers can be taller than the window. Keep their
+        // leading section visible instead of placing the card over the heading.
+        var bottom = Math.Min(Math.Min(height - 2, top + height / 3), point.Y + target.ActualHeight + 4);
         var cutout = new Rect(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
         if (TourCutout.Rect == cutout)
             return;
@@ -181,7 +214,7 @@ public sealed partial class MainWindow
         TourCutout.Rect = TourOutline.Rect = cutout;
         var cardAbove = top + bottom > height;
         Grid.SetRow(TourCard, cardAbove ? 0 : 1);
-        TourCard.VerticalAlignment = cardAbove ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+        TourCard.VerticalAlignment = cardAbove ? VerticalAlignment.Top : VerticalAlignment.Bottom;
     }
 
     private void TourOverlay_LosingFocus(UIElement sender, LosingFocusEventArgs args)
@@ -200,7 +233,7 @@ public sealed partial class MainWindow
             return;
 
         _tourIndex = -1;
-        _tourTarget = null;
+        TrackTarget(null);
         TourOverlay.LayoutUpdated -= PositionSpotlight;
         TourOverlay.Visibility = Visibility.Collapsed;
         try

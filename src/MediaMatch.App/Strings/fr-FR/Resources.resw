@@ -1912,7 +1912,7 @@
     <value>Rechercher et trier les épisodes</value>
   </data>
   <data name="HelpEpisodesBody" xml:space="preserve">
-    <value>Dans Épisodes, recherchez une série et choisissez un résultat. Utilisez les en-têtes pour trier, filtrer ou choisir les colonnes. Envoyez les épisodes sélectionnés vers Renommer et vérifiez les fichiers associés.</value>
+    <value>Dans Épisodes, recherchez une série et choisissez un résultat. Sélectionnez un en-tête pour trier, saisissez un filtre pour réduire la liste ou ouvrez Colonnes pour afficher ou masquer des champs. Envoyez les épisodes sélectionnés vers Renommer et vérifiez les fichiers associés.</value>
   </data>
   <data name="HelpSubtitlesTitle" xml:space="preserve">
     <value>Rechercher et enregistrer des sous-titres</value>

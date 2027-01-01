@@ -39,23 +39,31 @@ public sealed class WalkthroughStartupTests
         WalkthroughStartup.ShouldStart(true, false, EnvironmentValue, captureBuild).Should().BeFalse();
     }
 
-    [Theory]
-    [InlineData(null, true)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    public async Task TryClaimAsync_OnlyOneWindowCanClaimAnUnseenWalkthrough(
-        bool? hasSeen, bool firstClaim)
+    [Fact]
+    public async Task TryClaimAsync_FreshProfile_AllowsOnlyOneWindowAndPersistsBeforeDismissal()
     {
-        var settings = new AppSettings { HasSeenWalkthrough = hasSeen };
-        var repository = new Mock<ISettingsRepository>(MockBehavior.Strict);
-        repository.Setup(r => r.UpdateAsync(It.IsAny<Action<AppSettings>>(), It.IsAny<CancellationToken>()))
-            .Callback<Action<AppSettings>, CancellationToken>((update, _) => update(settings))
-            .Returns(Task.CompletedTask);
+        var directory = Directory.CreateTempSubdirectory("mm_walkthrough_");
+        try
+        {
+            var encryption = Mock.Of<ISettingsEncryption>();
+            using var first = new SettingsRepository(encryption, directory.FullName);
+            using var second = new SettingsRepository(encryption, directory.FullName);
+            var fresh = await first.LoadAsync();
+            WalkthroughStartup.ShouldStart(first.SettingsFileExists(), fresh.HasSeenWalkthrough,
+                _ => null, captureBuild: false).Should().BeTrue();
 
-        (await WalkthroughStartup.TryClaimAsync(repository.Object)).Should().Be(firstClaim);
-        settings.HasSeenWalkthrough.Should().BeTrue();
-        (await WalkthroughStartup.TryClaimAsync(repository.Object)).Should().BeFalse();
-        settings.HasSeenWalkthrough.Should().BeTrue();
+            var results = await Task.WhenAll(
+                WalkthroughStartup.TryClaimAsync(first),
+                WalkthroughStartup.TryClaimAsync(second));
+
+            results.Should().BeEquivalentTo([true, false]);
+            using var reopened = new SettingsRepository(encryption, directory.FullName);
+            (await reopened.LoadAsync()).HasSeenWalkthrough.Should().BeTrue();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     [Fact]

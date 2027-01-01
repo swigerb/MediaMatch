@@ -1912,7 +1912,7 @@
     <value>Find and sort episodes</value>
   </data>
   <data name="HelpEpisodesBody" xml:space="preserve">
-    <value>Search for a series in Episodes and select a result. Use the grid headers to sort, filter or choose columns. Select episodes to send to Rename, then review the paired files.</value>
+    <value>Search for a series in Episodes and select a result. Select a header to sort, type in the filter box to narrow the list, or open Columns to show or hide fields. Send selected episodes to Rename and review the paired files.</value>
   </data>
   <data name="HelpSubtitlesTitle" xml:space="preserve">
     <value>Find and save subtitles</value>

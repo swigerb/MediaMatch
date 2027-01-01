@@ -1912,7 +1912,7 @@
     <value>Folgen suchen und sortieren</value>
   </data>
   <data name="HelpEpisodesBody" xml:space="preserve">
-    <value>Suchen Sie unter „Folgen“ nach einer Serie und wählen Sie einen Treffer. Über die Spaltenköpfe können Sie sortieren, filtern und Spalten auswählen. Senden Sie Folgen an „Umbenennen“ und prüfen Sie die Zuordnung.</value>
+    <value>Suchen Sie unter „Folgen“ nach einer Serie und wählen Sie einen Treffer. Sortieren Sie über die Spaltenköpfe, grenzen Sie die Liste im Filterfeld ein oder blenden Sie unter „Spalten“ Felder ein und aus. Senden Sie ausgewählte Folgen an „Umbenennen“ und prüfen Sie die Zuordnung.</value>
   </data>
   <data name="HelpSubtitlesTitle" xml:space="preserve">
     <value>Untertitel suchen und speichern</value>

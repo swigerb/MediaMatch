@@ -1912,7 +1912,7 @@
     <value>エピソードの検索と並べ替え</value>
   </data>
   <data name="HelpEpisodesBody" xml:space="preserve">
-    <value>「エピソード」でシリーズを検索して結果を選びます。表の見出しで並べ替え、絞り込み、列の選択ができます。エピソードを選んで「名前の変更」に送り、ファイルの組み合わせを確認します。</value>
+    <value>「エピソード」でシリーズを検索して結果を選びます。見出しを選んで並べ替え、フィルター欄で絞り込み、「列」で項目を表示または非表示にします。選択したエピソードを「名前の変更」に送り、ファイルの組み合わせを確認します。</value>
   </data>
   <data name="HelpSubtitlesTitle" xml:space="preserve">
     <value>字幕の検索と保存</value>

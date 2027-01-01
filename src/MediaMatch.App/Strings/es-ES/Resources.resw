@@ -1912,7 +1912,7 @@
     <value>Busca y ordena episodios</value>
   </data>
   <data name="HelpEpisodesBody" xml:space="preserve">
-    <value>Busca una serie en Episodios y selecciona un resultado. Usa los encabezados para ordenar, filtrar o elegir columnas. Envía los episodios seleccionados a Renombrar y revisa los archivos vinculados.</value>
+    <value>Busca una serie en Episodios y selecciona un resultado. Elige un encabezado para ordenar, escribe en el filtro para acotar la lista o abre Columnas para mostrar u ocultar campos. Envía los episodios seleccionados a Renombrar y revisa las parejas.</value>
   </data>
   <data name="HelpSubtitlesTitle" xml:space="preserve">
     <value>Busca y guarda subtítulos</value>
