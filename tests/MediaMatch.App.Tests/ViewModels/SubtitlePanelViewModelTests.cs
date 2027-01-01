@@ -36,6 +36,29 @@ public sealed class SubtitlePanelViewModelTests
     }
 
     [Fact]
+    public void ResultRow_OptionalLines_TakeNoSpaceUntilTheyHaveText()
+    {
+        var byName = new SubtitleResultViewModel { Title = "Episode", Language = "en" };
+        var changes = new List<string?>();
+        byName.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
+
+        byName.HasSourceLabel.Should().BeFalse("a name search has no source video");
+        byName.HasOutputPath.Should().BeFalse();
+        byName.HasStateLabel.Should().BeFalse();
+
+        byName.OutputPath = "C:\\Videos\\Episode.srt";
+        byName.DownloadState = SubtitleDownloadState.Success;
+
+        byName.HasOutputPath.Should().BeTrue();
+        byName.HasStateLabel.Should().BeTrue();
+        changes.Should().Contain([
+            nameof(SubtitleResultViewModel.HasOutputPath),
+            nameof(SubtitleResultViewModel.HasStateLabel)]);
+        CreateResult(Path.Combine(Path.GetTempPath(), "Episode.mkv"))
+            .HasSourceLabel.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task FindAsync_EnglishSelection_SendsProviderLanguageCode()
     {
         var provider = new Mock<ISubtitleProvider>();

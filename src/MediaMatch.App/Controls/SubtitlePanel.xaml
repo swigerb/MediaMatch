@@ -7,6 +7,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:local="using:MediaMatch.App.Controls"
+    xmlns:styles="using:MediaMatch.App.Styles"
     xmlns:vm="using:MediaMatch.App.ViewModels"
     mc:Ignorable="d"
     AllowDrop="True"
@@ -41,11 +42,13 @@
                 </VisualState>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
+        <!-- The results take the remaining height, so the list scrolls (and virtualizes) inside
+             it and Download stays on screen. -->
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
@@ -202,46 +205,58 @@
                 CornerRadius="4"
                 Margin="12,0">
         <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <!-- The header stays put while the rows scroll. Its columns match the row template's. -->
+            <Grid
+                x:Name="SubtitleResultsHeader"
+                Style="{StaticResource GridHeaderRowStyle}"
+                Visibility="{x:Bind ViewModel.HasResults, Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="32" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="120" />
+                    <ColumnDefinition Width="64" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Uid="SubtitlePanelTextBlockTitle" Grid.Column="1" Text="Title" Style="{StaticResource GridHeaderTextStyle}" />
+                <TextBlock x:Uid="SubtitlePanelTextBlockLanguage" Grid.Column="2" Text="Language" Style="{StaticResource GridHeaderTextStyle}" />
+                <TextBlock x:Uid="SubtitlePanelTextBlockCount" Grid.Column="3" Text="Count" Style="{StaticResource GridHeaderTextStyle}" />
+            </Grid>
             <ListView
                 x:Uid="SubtitlePanelSubtitleResultsList"
+                x:Name="SubtitleResultsList"
+                Grid.Row="1"
                 ItemsSource="{x:Bind ViewModel.Results, Mode=OneTime}"
+                ItemContainerStyle="{StaticResource GridRowListViewItemStyle}"
+                styles:GridRows.AlternateBackground="{ThemeResource GridRowAlternateBackgroundBrush}"
                 Visibility="{x:Bind ViewModel.HasResults, Mode=OneWay}"
                 SelectionMode="None"
-                Padding="0,0"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                ScrollViewer.HorizontalScrollMode="Disabled"
                 AutomationProperties.Name="Subtitle results"
                 AutomationProperties.AutomationId="SubtitleResultsList">
-                <ListView.HeaderTemplate>
-                    <DataTemplate>
-                        <Grid Padding="4,8" ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="120" />
-                                <ColumnDefinition Width="80" />
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="32" />
-                            <TextBlock x:Uid="SubtitlePanelTextBlockTitle" Grid.Column="1" Text="Title" FontWeight="SemiBold" Style="{ThemeResource CaptionTextBlockStyle}" />
-                            <TextBlock x:Uid="SubtitlePanelTextBlockLanguage" Grid.Column="2" Text="Language" FontWeight="SemiBold" Style="{ThemeResource CaptionTextBlockStyle}" />
-                            <TextBlock x:Uid="SubtitlePanelTextBlockCount" Grid.Column="3" Text="Count" FontWeight="SemiBold" Style="{ThemeResource CaptionTextBlockStyle}" />
-                        </Grid>
-                    </DataTemplate>
-                </ListView.HeaderTemplate>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="vm:SubtitleResultViewModel">
-                        <Grid Padding="4,4" ColumnSpacing="12"
+                        <Grid Style="{StaticResource GridRowStyle}"
                               AutomationProperties.Name="{x:Bind SelectionAutomationName, Mode=OneWay}">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="32" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="120" />
-                                <ColumnDefinition Width="80" />
+                                <ColumnDefinition Width="64" />
                             </Grid.ColumnDefinitions>
                             <CheckBox
                                 Grid.Column="0"
+                                Style="{StaticResource GridCellCheckBoxStyle}"
                                 IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
                                 AutomationProperties.Name="{x:Bind SelectionAutomationName, Mode=OneWay}" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                <TextBlock Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock
+                                    Text="{x:Bind Title, Mode=OneWay}"
+                                    Style="{StaticResource GridCellTextStyle}"
+                                    ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}" />
                                 <TextBlock
                                     x:Uid="SubtitlePanelTextBlockExactMatch"
                                     Text="Exact match for your video"
@@ -251,6 +266,7 @@
                                     TextWrapping="Wrap" />
                                 <TextBlock
                                     Text="{x:Bind SourceLabel, Mode=OneWay}"
+                                    Visibility="{x:Bind HasSourceLabel, Mode=OneTime}"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Style="{ThemeResource CaptionTextBlockStyle}"
                                     TextWrapping="Wrap"
@@ -258,25 +274,42 @@
                                     ToolTipService.ToolTip="{x:Bind SourceLabel, Mode=OneWay}" />
                                 <TextBlock
                                     Text="{x:Bind OutputPath, Mode=OneWay}"
+                                    Visibility="{x:Bind HasOutputPath, Mode=OneWay}"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Style="{ThemeResource CaptionTextBlockStyle}"
                                     TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
-                                <TextBlock Text="{x:Bind Language, Mode=OneWay}" />
+                                <TextBlock Text="{x:Bind Language, Mode=OneWay}" Style="{StaticResource GridCellTextStyle}" />
                                 <TextBlock
                                     Text="{x:Bind StateLabel, Mode=OneWay}"
+                                    Visibility="{x:Bind HasStateLabel, Mode=OneWay}"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{ThemeResource CaptionTextBlockStyle}" />
+                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                    TextWrapping="WrapWholeWords" />
                             </StackPanel>
-                            <TextBlock Grid.Column="3" Text="{x:Bind SubtitleCount, Mode=OneWay}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="3" Text="{x:Bind SubtitleCount, Mode=OneWay}" Style="{StaticResource GridCellTextStyle}" />
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
 
+            <TextBlock
+                x:Uid="SubtitlePanelEmptyResultsText"
+                Grid.RowSpan="2"
+                Margin="24"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                MaxWidth="480"
+                Text="Subtitles you find appear here. Search by title, use the files loaded in Rename, or drop videos on this page."
+                TextAlignment="Center"
+                TextWrapping="WrapWholeWords"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Visibility="{x:Bind local:SubtitlePanel.ShowEmptyResults(ViewModel.HasResults, ViewModel.IsSearching), Mode=OneWay}" />
+
             <!-- Loading indicator -->
             <ProgressRing
+                Grid.RowSpan="2"
                 IsActive="{x:Bind ViewModel.IsSearching, Mode=OneWay}"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
