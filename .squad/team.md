@@ -37,10 +37,12 @@
 
 ## Model Preferences
 
-**GitHub Copilot** — set by swigerb (2026-12-21) and persisted in `.squad/config.json`:
+**GitHub Copilot** — set by swigerb and persisted in `.squad/config.json`:
 
 - Lead / Architect (Keaton): `claude-opus-5.6`
-- All other agents, including Kobayashi, Scribe and Ralph: `mai-code-2.1` (default)
+- Docs / Release Notes (Baer) and Scribe (session logging): `mai-code-2-flash`
+- All other agents, including developers, Hockney (testing), Kobayashi and Ralph: `mai-code-2.1` (default)
+- Docs-only assignments go to Baer; code and test assignments, including documentation bundled with implementation or tests, stay with the owning developer or tester at the default model. The named specialist overrides above take precedence.
 
 **Claude Code** — set in each charter's `## Model`, which `squad upgrade` copies to `.claude/agents/`:
 

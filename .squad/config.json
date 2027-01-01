@@ -1,7 +1,9 @@
 {
   "version": 1,
   "agentModelOverrides": {
-    "keaton": "claude-opus-5.6"
+    "keaton": "claude-opus-5.6",
+    "baer": "mai-code-2-flash",
+    "scribe": "mai-code-2-flash"
   },
   "defaultModel": "mai-code-2.1",
   "clients": [

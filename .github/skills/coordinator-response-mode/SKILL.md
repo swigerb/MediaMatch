@@ -36,7 +36,7 @@ One agent, minimal prompt:
 
 - *"Fix the typo in README"* → Spawn one agent, no charter, no history read.
 - *"Add a comment to line 42"* → Small scoped edit, minimal context needed.
-- *"What does this function do?"* → `agent_type: "explore"` (Haiku model, fast).
+- *"What does this function do?"* → `agent_type: "explore"` (use the resolved model for the owning specialist; code/test work keeps its configured default).
 - Follow-up edits after a Standard/Full response — context is fresh, skip ceremony.
 
 ## Standard Mode exemplars
