@@ -859,6 +859,43 @@ public sealed class ApplicationCommandExecutorTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExecuteAsync_SeriesLookupRejectedKey_PreservesAllErrorsAndCandidates(bool hasResults)
+    {
+        var diagnostics = new ProviderFailureDiagnostics();
+        var provider = new Mock<IMediaMetadataProvider>();
+        provider.SetupGet(p => p.Id).Returns("tvdb");
+        provider.SetupGet(p => p.DisplayName).Returns("TVDb");
+        provider.SetupGet(p => p.SupportedKinds).Returns(MediaKinds.TvEpisode);
+        provider.SetupGet(p => p.IsConfigured).Returns(true);
+        provider.Setup(p => p.SearchAsync(It.IsAny<MediaSearchQuery>(), It.IsAny<CancellationToken>()))
+            .Callback(() =>
+            {
+                diagnostics.RecordRequestFailure("TVDb", HttpStatusCode.TooManyRequests);
+                diagnostics.RecordAuthenticationFailure("TVDb", HttpStatusCode.Unauthorized, "tvdb_api_key");
+            })
+            .ReturnsAsync(hasResults ? [new MediaCandidate("10", "Dexter", MediaKinds.TvEpisode)] : []);
+        var settings = new Mock<ISettingsRepository>();
+        settings.Setup(s => s.LoadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
+        var executor = CreateExecutor(settings.Object, Mock.Of<IFileOrganizationService>(),
+            providerFailureDiagnostics: diagnostics, providerRegistry: new MediaProviderRegistry([provider.Object]));
+        var output = new CommandOutputOptions(Format: CommandOutputFormat.Json);
+
+        var result = await executor.ExecuteAsync(
+            new LookupRequest(LookupKind.Series, "Dexter", "tvdb", null, null, 10, output),
+            CreateContext(Path.GetTempPath(), new RecordingConsoleOutput(), outputOptions: output));
+
+        result.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        result.EffectiveErrors.Should().Equal(
+            "TVDb rate-limited the request (HTTP 429). Wait and try again.",
+            "TVDb rejected the configured API key (HTTP 401). Update tvdb_api_key.");
+        result.Items!.Value.GetArrayLength().Should().Be(hasResults ? 1 : 0);
+        if (hasResults)
+            result.Items.Value[0].GetProperty("title").GetString().Should().Be("Dexter");
+    }
+
     [Fact]
     public async Task ExecuteAsync_SubtitleProviderForbidden_EmitsJsonError()
     {
@@ -3378,7 +3415,8 @@ public sealed class ApplicationCommandExecutorTests
         IReadOnlyList<IPostProcessAction>? postActions = null,
         IProviderFailureDiagnostics? providerFailureDiagnostics = null,
         IUndoService? undoService = null,
-        IRenameAuditLog? auditLog = null)
+        IRenameAuditLog? auditLog = null,
+        IMediaProviderRegistry? providerRegistry = null)
     {
         var detector = new MediaDetector();
         var discovery = new MediaFileDiscovery(new MediaPathFilter());
@@ -3407,6 +3445,7 @@ public sealed class ApplicationCommandExecutorTests
             metadataRequestContext ?? Mock.Of<IMetadataRequestContext>(),
             postActions,
             providerFailureDiagnostics,
+            providerRegistry: providerRegistry,
             undoService: undoService,
             auditLog: auditLog);
     }

@@ -1367,27 +1367,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     {
         if (ProviderSkipNotice.GetWarnings(failureScope) is { Count: > 0 } warnings)
             result = result with { Warnings = (result.Warnings ?? []).Concat(warnings).ToArray() };
-        if (failureScope is null || failureScope.Failures.Count == 0)
-            return result;
-
-        var providerErrors = failureScope.Failures
-            .Select(failure => failure.Message)
-            .ToArray();
-        var errors = result.EffectiveErrors
-            .Concat(providerErrors)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        var hasConfigurationFailure = failureScope.Failures.Any(
-            failure => failure.IsConfigurationOrAvailabilityFailure);
-        return result with
-        {
-            Status = "error",
-            ExitCode = hasConfigurationFailure
-                ? MediaMatchExitCodes.UsageOrConfiguration
-                : MediaMatchExitCodes.OperationalFailure,
-            Errors = errors,
-            Message = providerErrors[0]
-        };
+        return failureScope is null ? result : result.WithProviderFailures(failureScope.Failures);
     }
 
     private static CommandExecutionResult? ValidateNativeOptions(CommandRequest request)

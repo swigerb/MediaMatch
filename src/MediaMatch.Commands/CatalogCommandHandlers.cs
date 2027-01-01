@@ -319,12 +319,11 @@ public sealed class LookupCommandHandler
                 new MediaSearchQuery(request.Query, kind, Year: request.Year),
                 ct)
             .ConfigureAwait(false);
-        if (results.Count == 0 && scope?.Failures.FirstOrDefault() is { } failure)
-        {
-            return failure.Kind == ProviderFailureKind.Unavailable
-                ? LookupFailed(request, provider, nameof(HttpRequestException))
-                : CommandExecutionResult.Failure(request.Command, failure.Message, MediaMatchExitCodes.OperationalFailure);
-        }
+        // HTTP records unavailability before a provider can report the specific
+        // cause (e.g. a rejected key). Only a lone outage is a transport error.
+        var failures = scope?.Failures ?? [];
+        if (results.Count == 0 && failures is [{ Kind: ProviderFailureKind.Unavailable }])
+            return LookupFailed(request, provider, nameof(HttpRequestException));
 
         var items = results
             .Take(request.Hits)
@@ -365,7 +364,8 @@ public sealed class LookupCommandHandler
             items,
             items.Length == 0
                 ? $"No {provider.DisplayName} results for '{request.Query}'."
-                : $"Use --provider {provider.Id} --candidate <n> or --provider-id <id> with match/rename.");
+                : $"Use --provider {provider.Id} --candidate <n> or --provider-id <id> with match/rename.")
+            .WithProviderFailures(failures.OrderBy(failure => failure.Kind == ProviderFailureKind.Unavailable).ToArray());
     }
 
     private static async Task<CommandExecutionResult> EpisodesAsync(
