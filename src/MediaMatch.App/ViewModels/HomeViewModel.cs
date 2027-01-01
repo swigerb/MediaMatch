@@ -1894,8 +1894,13 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private const int RemoveFromListConfirmationThreshold = 3;
     private bool _skipRemoveFromListConfirmation;
 
-    private static bool IsCheckedFileRow(PairedReviewItemViewModel pair) =>
-        pair.IsIncluded && !pair.IsEpisodeWithoutFile;
+    // While a match still publishes rows, removing rows throws its results away, so a row counts
+    // by its source check, not by the match check that stays off until the match finishes.
+    private bool IsMatchPublishingRows => _operation is { Kind: Work.Preview or Work.Episodes };
+
+    private bool IsCheckedFileRow(PairedReviewItemViewModel pair) =>
+        !pair.IsEpisodeWithoutFile &&
+        (IsMatchPublishingRows && pair.Source is { } source ? source.IsSelected : pair.IsIncluded);
 
     /// <summary>Gets how many checked rows Remove checked files takes off the list.</summary>
     public int CheckedFileCount => PairedReviewRows.Count(IsCheckedFileRow);
@@ -1918,9 +1923,19 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         if (rows.Length == 0 ||
             !await ConfirmRemoveFromListAsync(rows.Count(row => row.Review?.IsCompleted != true), clearList: false))
             return;
-        // The dialog is not modal to background work: only remove the rows the person confirmed.
-        if (!CanReplaceInput ||
-            !PairedReviewRows.Where(IsCheckedFileRow).Select(pair => (pair.Source, pair.Review)).SequenceEqual(rows))
+        // The dialog does not pause background work, so a match can publish or finish rows meanwhile
+        // and change which check a row shows. Remove the confirmed rows that are still listed.
+        var sources = rows.Select(row => row.Source).OfType<FileItemViewModel>()
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+        var reviews = rows.Where(row => row.Source is null).Select(row => row.Review).OfType<FileItemViewModel>()
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+        var confirmed = PairedReviewRows
+            .Where(pair => pair.Source is { } source
+                ? sources.Contains(source)
+                : pair.Review is { } review && reviews.Contains(review))
+            .Select(pair => (pair.Source, pair.Review))
+            .ToArray();
+        if (!CanReplaceInput || confirmed.Length == 0)
         {
             StatusMessage = UiText.Get("HomeRemoveFromListChanged");
             return;
@@ -1929,7 +1944,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         using var transition = new Transition(this);
         RevokePreview();
         InvalidateApprovedPlan(preserveCompletedApplication: HasCompletedBatch);
-        foreach (var (source, review) in rows)
+        foreach (var (source, review) in confirmed)
         {
             if (source is not null)
                 OriginalFiles.Remove(source);
@@ -1944,9 +1959,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             if (_completedItemCount == 0)
                 ResetCompletedBatch();
         }
-        StatusMessage = rows.Length == 1
+        StatusMessage = confirmed.Length == 1
             ? UiText.Get("HomeRemovedFromListOne")
-            : UiText.Format("HomeRemovedFromList", rows.Length);
+            : UiText.Format("HomeRemovedFromList", confirmed.Length);
     }
 
     /// <summary>

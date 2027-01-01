@@ -3303,24 +3303,42 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
-    public async Task RemoveCheckedFiles_CheckedRowsChangeWhileAsking_RemovesNothing()
+    public async Task RemoveCheckedFiles_ListChangesWhileAsking_RemovesOnlyTheConfirmedRowsStillListed()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_remove_changed_").FullName;
         try
         {
             var vm = CreateHomeViewModel();
-            await AddListFilesAsync(vm, root, 4);
+            var sources = await AddListFilesAsync(vm, root, 4);
+            var later = Path.Combine(root, "later.mkv");
+            await File.WriteAllTextAsync(later, "later");
             vm.SelectAllCommand.Execute(null);
             vm.RemoveFromListPrompt = (_, _) =>
             {
-                vm.PairedReviewRows[0].IsIncluded = false;
+                vm.RemoveSelectedCommand.Execute(vm.PairedReviewRows[1].Key);
+                vm.AddFiles([later]);
                 return Task.FromResult(new HomeViewModel.RemoveFromListAnswer(Remove: true, DontAskAgain: false));
             };
 
             await vm.RemoveCheckedFilesCommand.ExecuteAsync(null);
 
-            vm.OriginalFiles.Should().HaveCount(4);
-            vm.StatusMessage.Should().Be(
+            vm.OriginalFiles.Select(file => file.FilePath).Should().Equal(later);
+            vm.StatusMessage.Should().Be("Removed 3 files from the list. Nothing was deleted from disk.");
+            sources.Should().OnlyContain(path => File.Exists(path));
+
+            var emptied = CreateHomeViewModel();
+            await AddListFilesAsync(emptied, Directory.CreateDirectory(Path.Combine(root, "emptied")).FullName, 4);
+            emptied.SelectAllCommand.Execute(null);
+            emptied.RemoveFromListPrompt = (_, _) =>
+            {
+                foreach (var key in emptied.PairedReviewRows.Select(row => row.Key).ToArray())
+                    emptied.RemoveSelectedCommand.Execute(key);
+                return Task.FromResult(new HomeViewModel.RemoveFromListAnswer(Remove: true, DontAskAgain: false));
+            };
+
+            await emptied.RemoveCheckedFilesCommand.ExecuteAsync(null);
+
+            emptied.StatusMessage.Should().Be(
                 "The list changed while you were deciding, so nothing was removed. Check the files and try again.");
         }
         finally
