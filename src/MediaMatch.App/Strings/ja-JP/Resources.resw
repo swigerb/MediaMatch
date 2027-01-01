@@ -2251,7 +2251,7 @@
     <value>データソースが変更されました。「照合」を選択して新しいプレビューを作成してください。</value>
   </data>
   <data name="HomeDatasourceChoiceHint" xml:space="preserve">
-    <value>照合にこのデータソースを使用します。必要なキーを追加していない場合は、設定が開きます。</value>
+    <value>照合にこのデータソースを使用します。まだ設定されていない場合は、設定が開きます。</value>
   </data>
   <data name="HomeDatasourceGone" xml:space="preserve">
     <value>データソース「{0}」は利用できなくなりました。代わりに「自動」が選択されました。</value>

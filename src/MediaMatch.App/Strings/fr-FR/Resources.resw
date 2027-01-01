@@ -2251,7 +2251,7 @@
     <value>Source de données modifiée. Sélectionnez Rechercher pour créer un nouvel aperçu.</value>
   </data>
   <data name="HomeDatasourceChoiceHint" xml:space="preserve">
-    <value>Utiliser cette source de données pour la recherche. Si elle nécessite une clé que vous n’avez pas ajoutée, les paramètres s’ouvrent.</value>
+    <value>Utiliser cette source de données pour la recherche. Si elle n’est pas encore configurée, les paramètres s’ouvrent.</value>
   </data>
   <data name="HomeDatasourceGone" xml:space="preserve">
     <value>La source de données « {0} » n’est plus disponible. Le mode Auto est sélectionné à la place.</value>

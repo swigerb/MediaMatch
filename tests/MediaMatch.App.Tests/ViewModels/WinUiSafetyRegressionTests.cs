@@ -1040,7 +1040,8 @@ public sealed class WinUiSafetyRegressionTests
         datasourceItems.Should().HaveCount(10).And.OnlyContain(item =>
             (string?)item.Attribute("ToolTipService.ToolTip") == "{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}" &&
             (string?)item.Attribute("AutomationProperties.HelpText") == "{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}");
-        UiText.Get("HomeDatasourceChoiceHint").Should().Contain("Settings opens");
+        UiText.Get("HomeDatasourceChoiceHint").Should().Contain("isn't set up yet, Settings opens")
+            .And.NotContain("key", "Settings also opens for a local index that was never downloaded");
 
         Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should()
             .Contain("SetMenuItemHint(clearItem, UiText.Get(\"HomeClearPresetHint\"));")

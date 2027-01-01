@@ -2251,7 +2251,7 @@
     <value>Se cambió el origen de datos. Elige Buscar coincidencias para crear otra vista previa.</value>
   </data>
   <data name="HomeDatasourceChoiceHint" xml:space="preserve">
-    <value>Usar este origen de datos al buscar coincidencias. Si necesita una clave que no has añadido, se abre Configuración.</value>
+    <value>Usar este origen de datos al buscar coincidencias. Si aún no está configurado, se abre Configuración.</value>
   </data>
   <data name="HomeDatasourceGone" xml:space="preserve">
     <value>El origen de datos «{0}» ya no está disponible. Se ha seleccionado Automático en su lugar.</value>

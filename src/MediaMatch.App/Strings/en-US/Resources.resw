@@ -2251,7 +2251,7 @@
     <value>Datasource changed. Choose Match to create a new preview.</value>
   </data>
   <data name="HomeDatasourceChoiceHint" xml:space="preserve">
-    <value>Use this datasource when you match. If it needs a key you have not added, Settings opens.</value>
+    <value>Use this datasource when you match. If it isn't set up yet, Settings opens.</value>
   </data>
   <data name="HomeDatasourceGone" xml:space="preserve">
     <value>The datasource '{0}' is no longer available. Auto is selected instead.</value>

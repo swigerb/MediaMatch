@@ -2251,7 +2251,7 @@
     <value>Datenquelle geändert. Wählen Sie „Abgleichen“, um eine neue Vorschau zu erstellen.</value>
   </data>
   <data name="HomeDatasourceChoiceHint" xml:space="preserve">
-    <value>Diese Datenquelle zum Abgleichen verwenden. Fehlt ein nötiger Schlüssel, öffnen sich die Einstellungen.</value>
+    <value>Diese Datenquelle zum Abgleichen verwenden. Ist sie noch nicht eingerichtet, öffnen sich die Einstellungen.</value>
   </data>
   <data name="HomeDatasourceGone" xml:space="preserve">
     <value>Die Datenquelle „{0}“ ist nicht mehr verfügbar. Stattdessen ist „Automatisch“ ausgewählt.</value>
