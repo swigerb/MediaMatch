@@ -252,7 +252,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 PresetListRequest or PresetShowRequest =>
                     await new PresetCommandHandler(invocationSettings!).ExecuteAsync(request, context, cancellationToken),
                 LookupRequest lookup when _providerRegistry is not null =>
-                    await new LookupCommandHandler(_providerRegistry, dataSources, invocationSettings!)
+                    await new LookupCommandHandler(_providerRegistry, dataSources, invocationSettings!, _providerFailureDiagnostics)
                         .ExecuteAsync(lookup, context, cancellationToken),
                 MissingEpisodesCommandRequest missing when _missingEpisodes is not null =>
                     await new MissingEpisodesCommandHandler(_missingEpisodes, _discovery, invocationSettings!)

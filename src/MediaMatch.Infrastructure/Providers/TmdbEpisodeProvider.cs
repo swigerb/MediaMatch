@@ -76,7 +76,7 @@ public sealed partial class TmdbEpisodeProvider :
             "tv-search",
             query,
             language,
-            "1");
+            "2");
         try
         {
             return await _cache.GetOrCreateAsync<IReadOnlyList<SearchResult>>(cacheKey, async token =>
@@ -93,9 +93,12 @@ public sealed partial class TmdbEpisodeProvider :
                     return Array.Empty<SearchResult>();
 
                 return response.Results
+                    .Where(r => r is not null)
                     .Select(r => new SearchResult(
                         Name: r.Name ?? r.OriginalName ?? string.Empty,
-                        Id: r.Id))
+                        Id: r.Id,
+                        YearRange: SimpleDate.TryParse(r.FirstAirDate)?.Year.ToString(CultureInfo.InvariantCulture),
+                        PosterUrl: r.PosterPath is not null ? $"{config.TmdbImageBaseUrl}{r.PosterPath}" : null))
                     .ToList()
                     .AsReadOnly();
             },
@@ -107,6 +110,11 @@ public sealed partial class TmdbEpisodeProvider :
         catch (HttpRequestException ex) when (IsAuthenticationFailure(ex.StatusCode))
         {
             RecordAuthenticationFailure(ex.StatusCode!.Value);
+            return [];
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException)
+        {
+            _logger.LogWarning("TMDb series search failed: {Failure}", ex.GetType().Name);
             return [];
         }
     }
@@ -127,7 +135,7 @@ public sealed partial class TmdbEpisodeProvider :
             "tv-episodes",
             MetadataCacheKey.SerializeEpisodeIdentity(series.Id, sortOrder),
             language,
-            "1");
+            "2");
         var effectiveTtl = MetadataCachePolicy.GetSeriesTtl(
             series.Status,
             TimeSpan.FromMinutes(config.CacheTtlMinutes));
@@ -182,7 +190,11 @@ public sealed partial class TmdbEpisodeProvider :
                         Special: isSpecial ? ep.EpisodeNumber : null,
                         AirDate: SimpleDate.TryParse(ep.AirDate),
                         SeriesId: series.Id.ToString(CultureInfo.InvariantCulture),
-                        SortOrder: sortOrder));
+                        SortOrder: sortOrder,
+                        Runtime: ep.Runtime,
+                        Rating: ep.VoteAverage,
+                        Overview: ep.Overview,
+                        ProviderId: ep.Id?.ToString(CultureInfo.InvariantCulture)));
 
                     if (!isSpecial) absoluteNumber++;
                 }
@@ -231,7 +243,7 @@ public sealed partial class TmdbEpisodeProvider :
             "tv-info",
             MetadataCacheKey.SerializeIdentity(series.Id, series.Name),
             language,
-            "1");
+            "2");
         try
         {
             return await _cache.GetOrCreateAsync<SeriesInfo>(cacheKey, async token =>
@@ -249,6 +261,8 @@ public sealed partial class TmdbEpisodeProvider :
             var posterUrl = detail.PosterPath is not null
                 ? $"{config.TmdbImageBaseUrl}{detail.PosterPath}"
                 : null;
+            var start = SimpleDate.TryParse(detail.FirstAirDate);
+            var end = detail.Status is "Ended" or "Canceled" ? SimpleDate.TryParse(detail.LastAirDate) : null;
 
                 return new SeriesInfo(
                     Name: detail.Name ?? series.Name,
@@ -260,13 +274,17 @@ public sealed partial class TmdbEpisodeProvider :
                     Runtime: detail.EpisodeRunTime?.FirstOrDefault(),
                     Genres: detail.Genres?.Select(g => g.Name ?? string.Empty).ToList() ?? [],
                     PosterUrl: posterUrl,
-                    StartDate: SimpleDate.TryParse(detail.FirstAirDate),
+                    StartDate: start,
                     ImdbId: detail.ExternalIds?.ImdbId,
                     TmdbId: detail.Id,
                     Language: detail.OriginalLanguage,
                     AliasNames: null,
                     Country: detail.OriginCountry?.FirstOrDefault(),
                     EpisodeCount: detail.NumberOfEpisodes,
+                    SeasonCount: detail.NumberOfSeasons,
+                    YearRange: SeriesInfo.FormatYearRange(start, end),
+                    MediaType: detail.Type,
+                    Votes: detail.VoteCount,
                     ExternalIds: new ExternalIds(
                         ImdbId: detail.ExternalIds?.ImdbId,
                         TmdbId: detail.Id.ToString(CultureInfo.InvariantCulture),
@@ -350,11 +368,22 @@ public sealed partial class TmdbEpisodeProvider :
         public string? Name { get; set; }
         [JsonPropertyName("original_name")]
         public string? OriginalName { get; set; }
+        [JsonPropertyName("first_air_date")]
+        public string? FirstAirDate { get; set; }
+        [JsonPropertyName("poster_path")]
+        public string? PosterPath { get; set; }
     }
 
     private sealed class TmdbTvDetail
     {
         public int Id { get; set; }
+        public string? Type { get; set; }
+        [JsonPropertyName("number_of_seasons")]
+        public int? NumberOfSeasons { get; set; }
+        [JsonPropertyName("vote_count")]
+        public int? VoteCount { get; set; }
+        [JsonPropertyName("last_air_date")]
+        public string? LastAirDate { get; set; }
         public string? Name { get; set; }
         public string? Overview { get; set; }
         public string? Status { get; set; }
@@ -390,11 +419,14 @@ public sealed partial class TmdbEpisodeProvider :
 
     private sealed class TmdbSeasonDetail
     {
-        public List<TmdbEpisode>? Episodes { get; set; }
+        public List<TmdbEpisodeDetail>? Episodes { get; set; }
     }
 
     internal sealed class TmdbEpisodeDetail
     {
+        public int? Id { get; set; }
+        [JsonPropertyName("episode_number")]
+        public int EpisodeNumber { get; set; }
         public string? Name { get; set; }
         public string? Overview { get; set; }
         [JsonPropertyName("air_date")]
@@ -402,15 +434,6 @@ public sealed partial class TmdbEpisodeProvider :
         [JsonPropertyName("vote_average")]
         public double? VoteAverage { get; set; }
         public int? Runtime { get; set; }
-    }
-
-    private sealed class TmdbEpisode
-    {
-        [JsonPropertyName("episode_number")]
-        public int EpisodeNumber { get; set; }
-        public string? Name { get; set; }
-        [JsonPropertyName("air_date")]
-        public string? AirDate { get; set; }
     }
 
     private sealed class TmdbExternalIds

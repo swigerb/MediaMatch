@@ -210,11 +210,13 @@ public sealed class LookupCommandHandler
     private readonly IMediaProviderRegistry _registry;
     private readonly IDataSourceCatalog _dataSources;
     private readonly AppSettings _settings;
+    private readonly IProviderFailureDiagnostics? _failures;
 
     public LookupCommandHandler(
         IMediaProviderRegistry registry,
         IDataSourceCatalog dataSources,
-        AppSettings settings)
+        AppSettings settings,
+        IProviderFailureDiagnostics? failures = null)
     {
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(dataSources);
@@ -222,6 +224,7 @@ public sealed class LookupCommandHandler
         _registry = registry;
         _dataSources = dataSources;
         _settings = settings;
+        _failures = failures;
     }
 
     public async Task<CommandExecutionResult> ExecuteAsync(
@@ -248,12 +251,16 @@ public sealed class LookupCommandHandler
         catch (Exception ex) when (ex is HttpRequestException or TimeoutException or IOException or
                                        TaskCanceledException && !ct.IsCancellationRequested)
         {
-            return CommandExecutionResult.Failure(
-                request.Command,
-                $"{provider.DisplayName} lookup failed ({ex.GetType().Name}). Check connectivity and 'mediamatch providers test {provider.Id}'.",
-                MediaMatchExitCodes.OperationalFailure);
+            return LookupFailed(request, provider, ex.GetType().Name);
         }
     }
+
+    private static CommandExecutionResult LookupFailed(
+        LookupRequest request, IMediaMetadataProvider provider, string reason) =>
+        CommandExecutionResult.Failure(
+            request.Command,
+            $"{provider.DisplayName} lookup failed ({reason}). Check connectivity and 'mediamatch providers test {provider.Id}'.",
+            MediaMatchExitCodes.OperationalFailure);
 
     private IMediaMetadataProvider? ResolveProvider(
         LookupRequest request,
@@ -297,18 +304,28 @@ public sealed class LookupCommandHandler
         return provider;
     }
 
-    private static async Task<CommandExecutionResult> SearchAsync(
+    private async Task<CommandExecutionResult> SearchAsync(
         LookupRequest request,
         IMediaMetadataProvider provider,
         MediaKinds kind,
         CommandExecutionContext context,
         CancellationToken ct)
     {
+        // Episode providers return an empty list on failure. A direct lookup must
+        // still distinguish a failed HTTP request from a successful empty search.
+        using var scope = request.Kind == LookupKind.Series ? _failures?.BeginScope(captureUnavailable: true) : null;
         var results = await provider
             .SearchAsync(
                 new MediaSearchQuery(request.Query, kind, Year: request.Year),
                 ct)
             .ConfigureAwait(false);
+        if (results.Count == 0 && scope?.Failures.FirstOrDefault() is { } failure)
+        {
+            return failure.Kind == ProviderFailureKind.Unavailable
+                ? LookupFailed(request, provider, nameof(HttpRequestException))
+                : CommandExecutionResult.Failure(request.Command, failure.Message, MediaMatchExitCodes.OperationalFailure);
+        }
+
         var items = results
             .Take(request.Hits)
             .Select((candidate, index) => new

@@ -9,13 +9,21 @@ namespace MediaMatch.Core.Models;
 /// <param name="ExternalIds">Known cross-provider identifiers.</param>
 /// <param name="Status">The provider's current series status, when available.</param>
 /// <param name="ProviderId">The stable provider ID when the legacy numeric ID is not sufficient.</param>
+/// <param name="Details">Series details already returned by the search endpoint, if complete.</param>
+/// <param name="YearRange">Year or year range from a summary-only search.</param>
+/// <param name="MediaType">Provider classification from a summary-only search.</param>
+/// <param name="PosterUrl">Poster from a summary-only search.</param>
 public sealed record SearchResult(
     string Name,
     int Id,
     IReadOnlyList<string>? AliasNames = null,
     ExternalIds? ExternalIds = null,
     string? Status = null,
-    string? ProviderId = null)
+    string? ProviderId = null,
+    SeriesInfo? Details = null,
+    string? YearRange = null,
+    string? MediaType = null,
+    string? PosterUrl = null)
 {
     /// <summary>Gets the stable provider ID, including providers with string identities.</summary>
     public string StableId =>

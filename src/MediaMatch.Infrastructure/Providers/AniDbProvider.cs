@@ -88,7 +88,7 @@ public sealed class AniDbProvider :
             "anime-episodes",
             animeId.ToString(CultureInfo.InvariantCulture),
             "en",
-            "1");
+            "2");
         return await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(cacheKey, async token =>
         {
             _logger.LogDebug("AniDB fetching episodes for anime {AnimeId}", animeId);
@@ -151,7 +151,11 @@ public sealed class AniDbProvider :
                     Special: special,
                     AirDate: SimpleDate.TryParse(airDateStr),
                     SeriesId: animeId.ToString(CultureInfo.InvariantCulture),
-                    SortOrder: SortOrder.AbsoluteNumber));
+                    SortOrder: SortOrder.AbsoluteNumber,
+                    Runtime: ParseCount(ep.Element("length")?.Value),
+                    Rating: ParseRating(ep.Element("rating")?.Value),
+                    Overview: ep.Element("summary")?.Value,
+                    ProviderId: ep.Attribute("id")?.Value));
             }
 
             return episodes.OrderBy(e => e.Season).ThenBy(e => e.EpisodeNumber).ToList().AsReadOnly();
@@ -175,7 +179,7 @@ public sealed class AniDbProvider :
             "anime-info",
             animeId.ToString(CultureInfo.InvariantCulture),
             "en",
-            "1");
+            "2");
         return await _cache.GetOrCreateAsync<SeriesInfo>(cacheKey, async token =>
         {
             _logger.LogDebug("AniDB series info: {AnimeId}", animeId);
@@ -191,11 +195,9 @@ public sealed class AniDbProvider :
 
             var description = xml.Element("description")?.Value;
 
-            var startDateStr = xml.Element("startdate")?.Value;
-            var endDateStr = xml.Element("enddate")?.Value;
-
-            var rating = xml.Element("ratings")?.Element("permanent")?.Value;
-            double? ratingValue = rating is not null && double.TryParse(rating, CultureInfo.InvariantCulture, out var r) ? r : null;
+            var start = SimpleDate.TryParse(xml.Element("startdate")?.Value);
+            var end = SimpleDate.TryParse(xml.Element("enddate")?.Value);
+            var rating = xml.Element("ratings")?.Element("permanent");
 
             var genres = xml.Descendants("tag")
                 .Select(t => t.Element("name")?.Value)
@@ -217,11 +219,15 @@ public sealed class AniDbProvider :
                 Overview: description,
                 Network: null,
                 Status: type,
-                Rating: ratingValue,
+                Rating: ParseRating(rating?.Value),
                 Runtime: null,
                 Genres: genres,
-                StartDate: SimpleDate.TryParse(startDateStr),
-                AliasNames: aliases.Count > 0 ? aliases : null);
+                StartDate: start,
+                AliasNames: aliases.Count > 0 ? aliases : null,
+                EpisodeCount: ParseCount(xml.Element("episodecount")?.Value),
+                YearRange: SeriesInfo.FormatYearRange(start, end),
+                MediaType: type,
+                Votes: ParseCount(rating?.Attribute("count")?.Value));
         },
         MetadataCacheJsonSerializerContext.GetTypeInfo<SeriesInfo>(),
         ttl: TimeSpan.FromMinutes(
@@ -231,6 +237,12 @@ public sealed class AniDbProvider :
             !string.IsNullOrWhiteSpace(info.Id) &&
             !string.IsNullOrWhiteSpace(info.Name)).ConfigureAwait(false);
     }
+
+    private static int? ParseCount(string? value) =>
+        int.TryParse(value, CultureInfo.InvariantCulture, out var count) && count > 0 ? count : null;
+
+    private static double? ParseRating(string? value) =>
+        double.TryParse(value, CultureInfo.InvariantCulture, out var rating) && double.IsFinite(rating) ? rating : null;
 
     // ── Rate-limited XML fetching ────────────────────────────────
 

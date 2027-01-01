@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
@@ -56,44 +57,51 @@ public sealed partial class TvMazeEpisodeProvider :
         string query,
         CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(query);
+        if (string.IsNullOrWhiteSpace(query))
+            return [];
+
         var config = GetConfiguration();
         var cacheKey = new MetadataCacheKey(
             "tvmaze",
             "series-search",
             query.Trim(),
             "none",
-            "1");
+            "2");
 
-        return await _cache.GetOrCreateAsync<IReadOnlyList<SearchResult>>(
-            cacheKey,
-            async token =>
-            {
-                var url =
-                    $"{config.TvMazeBaseUrl.TrimEnd('/')}/search/shows?q={Uri.EscapeDataString(query.Trim())}";
-                _logger.LogDebug("TVmaze series search: {Query}", query);
-                var response = await _http
-                    .GetAsync(url, TvMazeJsonContext.Default.ListTvMazeSearchResult, token)
-                    .ConfigureAwait(false);
-                if (response is null)
-                    return Array.Empty<SearchResult>();
-
-                return response
-                    .Where(result =>
-                        result.Show is not null &&
-                        result.Show.Id > 0 &&
-                        !string.IsNullOrWhiteSpace(result.Show.Name))
-                    .Select(result => new SearchResult(
-                        result.Show!.Name!,
-                        result.Show.Id,
-                        Status: result.Show.Status))
-                    .ToList()
-                    .AsReadOnly();
-            },
-            MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<SearchResult>>(),
-            ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
-            ct: ct,
-            isCacheable: static results => results.Count > 0).ConfigureAwait(false);
+        try
+        {
+            return await _cache.GetOrCreateAsync<IReadOnlyList<SearchResult>>(
+                cacheKey,
+                async token =>
+                {
+                    var url =
+                        $"{config.TvMazeBaseUrl.TrimEnd('/')}/search/shows?q={Uri.EscapeDataString(query.Trim())}";
+                    _logger.LogDebug("TVmaze series search: {Query}", query);
+                    var response = await _http
+                        .GetAsync(url, TvMazeJsonContext.Default.ListTvMazeSearchResult, token)
+                        .ConfigureAwait(false);
+                    return (response ?? [])
+                        .Select(result => result?.Show)
+                        .OfType<TvMazeShow>()
+                        .Where(show => show.Id > 0 && !string.IsNullOrWhiteSpace(show.Name))
+                        .Select(show => new SearchResult(
+                            show.Name!,
+                            show.Id,
+                            Status: show.Status,
+                            Details: MapShow(show)))
+                        .ToList()
+                        .AsReadOnly();
+                },
+                MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<SearchResult>>(),
+                ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
+                ct: ct,
+                isCacheable: static results => results.Count > 0).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException)
+        {
+            _logger.LogWarning(ex, "TVmaze series search failed");
+            return [];
+        }
     }
 
     /// <inheritdoc />
@@ -118,7 +126,7 @@ public sealed partial class TvMazeEpisodeProvider :
             "episodes",
             MetadataCacheKey.SerializeEpisodeIdentity(series.Id),
             "none",
-            "1");
+            "2");
 
         var cachedEpisodes = await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(
             cacheKey,
@@ -137,6 +145,7 @@ public sealed partial class TvMazeEpisodeProvider :
 
                 var validRows = response
                     .Where(episode =>
+                        episode is not null &&
                         !string.IsNullOrWhiteSpace(episode.Name) &&
                         episode.Season.HasValue &&
                         episode.Season.Value >= 0 &&
@@ -169,7 +178,11 @@ public sealed partial class TvMazeEpisodeProvider :
                             Special: isSpecial ? episodeNumber : null,
                             AirDate: SimpleDate.TryParse(episode.Airdate),
                             SeriesId: series.Id.ToString(CultureInfo.InvariantCulture),
-                            SortOrder: SortOrder.Airdate);
+                            SortOrder: SortOrder.Airdate,
+                            Runtime: episode.Runtime,
+                            Rating: episode.Rating?.Average,
+                            Overview: AnimeMetadataSupport.PlainText(episode.Summary),
+                            ProviderId: episode.Id?.ToString(CultureInfo.InvariantCulture));
                     })
                     .OrderBy(episode => episode.AirDate ?? new SimpleDate(9999, 12, 31))
                     .ThenBy(episode => episode.Season)
@@ -197,14 +210,17 @@ public sealed partial class TvMazeEpisodeProvider :
     {
         ArgumentNullException.ThrowIfNull(series);
         ValidateSeriesId(series.Id);
+        ct.ThrowIfCancellationRequested();
+        if (series.Details is { } details && details.Id == series.Id.ToString(CultureInfo.InvariantCulture))
+            return details;
+
         var config = GetConfiguration();
         var cacheKey = new MetadataCacheKey(
             "tvmaze",
             "series-info",
             MetadataCacheKey.SerializeIdentity(series.Id, series.Name),
             "none",
-            // Entries of version 1 have HTML in the overview.
-            "2");
+            "3");
 
         return await _cache.GetOrCreateAsync<SeriesInfo>(
             cacheKey,
@@ -229,29 +245,7 @@ public sealed partial class TvMazeEpisodeProvider :
                         $"TVmaze returned an empty name for series {series.Id}");
                 }
 
-                return new SeriesInfo(
-                    Name: response.Name,
-                    Id: response.Id.ToString(CultureInfo.InvariantCulture),
-                    Overview: AnimeMetadataSupport.PlainText(response.Summary),
-                    Network: response.Network?.Name ?? response.WebChannel?.Name,
-                    Status: response.Status,
-                    Rating: response.Rating?.Average,
-                    Runtime: response.AverageRuntime ?? response.Runtime,
-                    Genres: response.Genres?
-                        .Where(genre => !string.IsNullOrWhiteSpace(genre))
-                        .ToList() ?? [],
-                    PosterUrl: response.Image?.Original ?? response.Image?.Medium,
-                    StartDate: SimpleDate.TryParse(response.Premiered),
-                    ImdbId: response.Externals?.Imdb,
-                    Language: response.Language,
-                    AliasNames: series.AliasNames,
-                    Country: response.Network?.Country?.Code ??
-                        response.WebChannel?.Country?.Code,
-                    ExternalIds: new ExternalIds(
-                        ImdbId: response.Externals?.Imdb,
-                        TvdbId: response.Externals?.TheTvdb?.ToString(
-                            CultureInfo.InvariantCulture),
-                        TvMazeId: response.Id.ToString(CultureInfo.InvariantCulture)));
+                return MapShow(response) with { AliasNames = series.AliasNames };
             },
             MetadataCacheJsonSerializerContext.GetTypeInfo<SeriesInfo>(),
             ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
@@ -259,6 +253,33 @@ public sealed partial class TvMazeEpisodeProvider :
             isCacheable: static info =>
                 !string.IsNullOrWhiteSpace(info.Id) &&
                 !string.IsNullOrWhiteSpace(info.Name)).ConfigureAwait(false);
+    }
+
+    private static SeriesInfo MapShow(TvMazeShow show)
+    {
+        var id = show.Id.ToString(CultureInfo.InvariantCulture);
+        var start = SimpleDate.TryParse(show.Premiered);
+        var end = SimpleDate.TryParse(show.Ended);
+        return new SeriesInfo(
+            Name: show.Name!,
+            Id: id,
+            Overview: AnimeMetadataSupport.PlainText(show.Summary),
+            Network: show.Network?.Name ?? show.WebChannel?.Name,
+            Status: show.Status,
+            Rating: show.Rating?.Average,
+            Runtime: show.AverageRuntime ?? show.Runtime,
+            Genres: show.Genres?.Where(genre => !string.IsNullOrWhiteSpace(genre)).ToList() ?? [],
+            PosterUrl: show.Image?.Original ?? show.Image?.Medium,
+            StartDate: start,
+            ImdbId: show.Externals?.Imdb,
+            Language: show.Language,
+            Country: show.Network?.Country?.Code ?? show.WebChannel?.Country?.Code,
+            ExternalIds: new ExternalIds(
+                ImdbId: show.Externals?.Imdb,
+                TvdbId: show.Externals?.TheTvdb?.ToString(CultureInfo.InvariantCulture),
+                TvMazeId: id),
+            YearRange: SeriesInfo.FormatYearRange(start, end),
+            MediaType: show.Type);
     }
 
     private ApiConfiguration GetConfiguration() =>
@@ -281,6 +302,8 @@ public sealed partial class TvMazeEpisodeProvider :
         public int? Runtime { get; set; }
         public int? AverageRuntime { get; set; }
         public string? Premiered { get; set; }
+        public string? Ended { get; set; }
+        public string? Type { get; set; }
         public string? Summary { get; set; }
         public List<string>? Genres { get; set; }
         public TvMazeRating? Rating { get; set; }
@@ -297,6 +320,9 @@ public sealed partial class TvMazeEpisodeProvider :
         public int? Number { get; set; }
         public string? Name { get; set; }
         public string? Airdate { get; set; }
+        public int? Runtime { get; set; }
+        public TvMazeRating? Rating { get; set; }
+        public string? Summary { get; set; }
     }
 
     private sealed class TvMazeRating
