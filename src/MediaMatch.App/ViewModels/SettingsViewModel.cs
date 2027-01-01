@@ -615,13 +615,7 @@ public partial class SettingsViewModel : ViewModelBase
     public string FontPreviewText => UiText.Get("ConfigFontSample");
 
     /// <summary>Font size in pixels for the preview TextBlock.</summary>
-    public double FontPreviewSize => SelectedFontScaleIndex switch
-    {
-        0 => 12.0,
-        2 => 16.0,
-        3 => 18.0,
-        _ => 14.0
-    };
+    public double FontPreviewSize => TypeRamp.BaseSize((FontScale)SelectedFontScaleIndex);
 
     /// <summary>Caption describing the current font scale selection.</summary>
     public string FontPreviewCaption => SelectedFontScaleIndex switch
@@ -2382,39 +2376,12 @@ public partial class SettingsViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Applies the font scale globally by setting FontSize on the NavigationView,
-    /// which cascades to all child controls via WinUI font inheritance.
+    /// Applies the font scale to every screen through the shared type scale resources.
     /// </summary>
     public static void ApplyFontScale(FontScale fontScale)
     {
 #if !MEDIAMATH_TESTS
-        if (App.MainWindow?.Content is FrameworkElement rootElement)
-        {
-            var baseFontSize = fontScale switch
-            {
-                FontScale.Small => 12.0,
-                FontScale.Large => 16.0,
-                FontScale.ExtraLarge => 18.0,
-                _ => 14.0
-            };
-
-            // The root content is a Grid; find the NavigationView inside it
-            // which is a Control and supports FontSize inheritance.
-            if (rootElement is Microsoft.UI.Xaml.Controls.Panel panel)
-            {
-                foreach (var child in panel.Children)
-                {
-                    if (child is Microsoft.UI.Xaml.Controls.Control control)
-                    {
-                        control.FontSize = baseFontSize;
-                    }
-                }
-            }
-            else if (rootElement is Microsoft.UI.Xaml.Controls.Control rootControl)
-            {
-                rootControl.FontSize = baseFontSize;
-            }
-        }
+        TypeRampResources.Apply(fontScale);
 #endif
     }
 

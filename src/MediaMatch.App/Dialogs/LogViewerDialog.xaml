@@ -170,7 +170,7 @@
                     <DataTemplate x:DataType="local:LogEntryViewModel">
                         <Grid Padding="8,4" ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="62" />
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="42" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
@@ -178,7 +178,7 @@
                                 Grid.Column="0"
                                 Text="{x:Bind Timestamp, Mode=OneTime}"
                                 FontFamily="Cascadia Mono,Consolas"
-                                FontSize="11"
+                                FontSize="{ThemeResource MediaMatchSmallCodeFontSize}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 VerticalAlignment="Top" />
                             <!-- Level badge: informational only; filter with the "Log level filter" combo box. -->
@@ -192,7 +192,7 @@
                                     Padding="4,1">
                                     <TextBlock
                                         Text="{x:Bind Level, Mode=OneTime}"
-                                        FontSize="10"
+                                        FontSize="{ThemeResource MediaMatchBadgeFontSize}"
                                         FontWeight="SemiBold"
                                         Foreground="{ThemeResource LogBadgeForegroundBrush}"
                                         HorizontalAlignment="Center" />
@@ -206,7 +206,7 @@
                                     Padding="4,1">
                                     <TextBlock
                                         Text="{x:Bind Level, Mode=OneTime}"
-                                        FontSize="10"
+                                        FontSize="{ThemeResource MediaMatchBadgeFontSize}"
                                         FontWeight="SemiBold"
                                         Foreground="{ThemeResource LogBadgeForegroundBrush}"
                                         HorizontalAlignment="Center" />
@@ -220,7 +220,7 @@
                                     Padding="4,1">
                                     <TextBlock
                                         Text="{x:Bind Level, Mode=OneTime}"
-                                        FontSize="10"
+                                        FontSize="{ThemeResource MediaMatchBadgeFontSize}"
                                         FontWeight="SemiBold"
                                         Foreground="{ThemeResource LogBadgeForegroundBrush}"
                                         HorizontalAlignment="Center" />
@@ -234,7 +234,7 @@
                                     Padding="4,1">
                                     <TextBlock
                                         Text="{x:Bind Level, Mode=OneTime}"
-                                        FontSize="10"
+                                        FontSize="{ThemeResource MediaMatchBadgeFontSize}"
                                         FontWeight="SemiBold"
                                         Foreground="{ThemeResource LogBadgeForegroundBrush}"
                                         HorizontalAlignment="Center" />
@@ -244,7 +244,7 @@
                                 Grid.Column="2"
                                 Text="{x:Bind Message, Mode=OneTime}"
                                 FontFamily="Cascadia Mono,Consolas"
-                                FontSize="12"
+                                FontSize="{ThemeResource CaptionTextBlockFontSize}"
                                 TextWrapping="WrapWholeWords"
                                 Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                 VerticalAlignment="Top" />
@@ -295,27 +295,27 @@
                                 Grid.Column="0"
                                 Text="{x:Bind Timestamp, Mode=OneTime}"
                                 FontFamily="Cascadia Mono,Consolas"
-                                FontSize="11"
+                                FontSize="{ThemeResource MediaMatchSmallCodeFontSize}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock
                                 Grid.Column="1"
                                 Text="{x:Bind OperationName, Mode=OneTime}"
                                 FontFamily="Cascadia Mono,Consolas"
-                                FontSize="11"
+                                FontSize="{ThemeResource MediaMatchSmallCodeFontSize}"
                                 Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                 TextWrapping="WrapWholeWords" />
                             <TextBlock
                                 Grid.Column="2"
                                 Text="{x:Bind Duration, Mode=OneTime}"
                                 FontFamily="Cascadia Mono,Consolas"
-                                FontSize="11"
+                                FontSize="{ThemeResource MediaMatchSmallCodeFontSize}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock
                                 Grid.Row="1"
                                 Grid.ColumnSpan="3"
                                 Text="{x:Bind Tags, Mode=OneTime}"
                                 FontFamily="Cascadia Mono,Consolas"
-                                FontSize="11"
+                                FontSize="{ThemeResource MediaMatchSmallCodeFontSize}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 TextWrapping="WrapWholeWords" />
                         </Grid>
@@ -334,7 +334,6 @@
             <TextBlock
                 x:Name="LogCountText"
                 Grid.Column="0"
-                FontSize="11"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Style="{ThemeResource CaptionTextBlockStyle}" />
             <TextBlock
@@ -343,7 +342,6 @@
                 MinWidth="0"
                 MaxLines="2"
                 VerticalAlignment="Center"
-                FontSize="11"
                 TextAlignment="Right"
                 TextTrimming="CharacterEllipsis"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"

@@ -109,7 +109,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <FontIcon Glyph="&#xE783;" FontSize="14" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                <FontIcon Glyph="&#xE783;" FontSize="{ThemeResource MediaMatchIconFontSize}" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
                 <TextBlock
                     x:Name="ListValidationMessage"
                     Grid.Column="1"
@@ -194,7 +194,7 @@
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 Spacing="8">
-                <FontIcon Glyph="&#xE8A5;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                <FontIcon Glyph="&#xE8A5;" FontSize="{ThemeResource MediaMatchEmptyStateLargeIconFontSize}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                 <TextBlock x:Uid="ListPanelTextBlockLoadFilesForALive" Text="Load files for a live preview."
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            TextAlignment="Center" TextWrapping="Wrap" />

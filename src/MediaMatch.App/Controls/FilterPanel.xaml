@@ -79,7 +79,7 @@
                         AutomationProperties.Name="Load files into Filter"
                         AutomationProperties.AutomationId="FilterLoadButton">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon Glyph="&#xE838;" FontSize="14" />
+                            <FontIcon Glyph="&#xE838;" FontSize="{ThemeResource MediaMatchIconFontSize}" />
                             <TextBlock x:Uid="FilterPanelTextBlockLoad" Text="Load" />
                         </StackPanel>
                     </Button>
@@ -91,7 +91,7 @@
                         AutomationProperties.Name="Clear Filter files"
                         AutomationProperties.AutomationId="FilterClearButton">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                            <FontIcon Glyph="&#xE74D;" FontSize="{ThemeResource MediaMatchIconFontSize}" />
                             <TextBlock x:Uid="FilterPanelTextBlockClear" Text="Clear" />
                         </StackPanel>
                     </Button>
@@ -158,7 +158,7 @@
                         AutomationProperties.Name="Use loaded Rename files"
                         AutomationProperties.AutomationId="UseRenameFilesButton">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon Glyph="&#xE8B8;" FontSize="14" />
+                            <FontIcon Glyph="&#xE8B8;" FontSize="{ThemeResource MediaMatchIconFontSize}" />
                             <TextBlock x:Uid="FilterPanelTextBlockUseLoadedRenameFiles" Text="Use Loaded Rename Files" />
                         </StackPanel>
                     </Button>
@@ -170,7 +170,7 @@
                         AutomationProperties.Name="Send filtered files to Rename"
                         AutomationProperties.AutomationId="SendFilteredFilesButton">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon Glyph="&#xE72A;" FontSize="14" />
+                            <FontIcon Glyph="&#xE72A;" FontSize="{ThemeResource MediaMatchIconFontSize}" />
                             <TextBlock x:Uid="FilterPanelTextBlockSendFilteredFilesToRename" Text="Send Filtered Files to Rename" />
                         </StackPanel>
                     </Button>

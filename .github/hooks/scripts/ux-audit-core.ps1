@@ -107,6 +107,9 @@ function Invoke-UxStaticAudit {
     $colorPattern = [regex]'(?i)#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})(?![0-9a-f])'
     $brushAttributes = [regex]'(?i)(?:Background|Foreground|BorderBrush|Stroke|Fill|Brush|Color)$'
     $staticBrush = [regex]'(?i)^\s*\{StaticResource\s+[^}]*Brush(?:\s*,[^}]*)?\}\s*$'
+    # The Windows app's Font size setting reaches text only through the type scale resources, read
+    # with ThemeResource. A number, or a StaticResource that is read once, keeps text at one size.
+    $fixedFontSize = [regex]'(?i)^\s*(?:[-+]?\d+(?:\.\d+)?(?:px)?|\{StaticResource\s+[^}]*\})\s*$'
     $interactive = @(
         'Button', 'AppBarButton', 'ToggleButton', 'RepeatButton', 'SplitButton',
         'DropDownButton', 'HyperlinkButton', 'TextBox', 'PasswordBox', 'ComboBox',
@@ -133,6 +136,7 @@ function Invoke-UxStaticAudit {
         $existingUxPaths.Add($normalized)
         if (-not (Test-XamlPath $relative)) { continue }
         $audited.Add($normalized)
+        $followsTypeScale = $normalized -match '(?i)^src/MediaMatch\.App/'
 
         $reader = $null
         $stream = $null
@@ -228,8 +232,18 @@ function Invoke-UxStaticAudit {
                             "Setter for '$($setterProperty.Value)' uses StaticResource for a brush; use ThemeResource for runtime theme switching."))
                     }
                 }
+                if ($followsTypeScale -and $null -ne $setterProperty -and $null -ne $setterValue -and
+                    $setterProperty.Value -match '(?i)(^|\.)FontSize$' -and $fixedFontSize.IsMatch($setterValue.Value)) {
+                    $findings.Add((New-UxFinding 'hardcoded-font-size' $normalized $line `
+                        "Setter for '$($setterProperty.Value)' uses a fixed size '$($setterValue.Value)' that ignores the Font size setting; use a text style or a type scale key through ThemeResource (docs/type-scale.md)."))
+                }
 
                 foreach ($attribute in $attributes) {
+                    if ($followsTypeScale -and $attribute.LocalName -match '(?i)(^|\.)FontSize$' -and
+                        $fixedFontSize.IsMatch($attribute.Value)) {
+                        $findings.Add((New-UxFinding 'hardcoded-font-size' $normalized $line `
+                            "$($attribute.Name) uses a fixed size '$($attribute.Value)' that ignores the Font size setting; use a text style or a type scale key through ThemeResource (docs/type-scale.md)."))
+                    }
                     if (-not $approvedThemeDictionary -and
                         $brushAttributes.IsMatch($attribute.Name) -and
                         $colorPattern.IsMatch($attribute.Value)) {

@@ -102,6 +102,8 @@ Both music providers use `IHttpClientFactory` named clients (same pattern as LLM
 
 **Impact:** `SettingsViewModel` now has `FontPreviewText` and `FontPreviewCaption` computed properties. The caption updates when `SelectedFontScaleIndex` changes.
 
+**Superseded (#376):** Inheritance did not reach text styles, control templates, dialogs or fixed sizes, so only the preview changed. The Font size setting now replaces a type scale dictionary read through ThemeResource. Follow `docs/type-scale.md`, and never set a fixed FontSize in the Windows app.
+
 ---
 
 # Fenster — Phase 28 Decisions

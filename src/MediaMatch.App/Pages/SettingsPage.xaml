@@ -93,7 +93,7 @@
                                     <FontIcon
                                         x:Name="PillIcon"
                                         VerticalAlignment="Center"
-                                        FontSize="12"
+                                        FontSize="{ThemeResource MediaMatchIconSmallFontSize}"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Glyph="&#xE946;"
                                         AutomationProperties.AccessibilityView="Raw" />
@@ -318,7 +318,7 @@
 
                         <!-- Deep links need these five cards before the user scrolls the virtualized Items. -->
                         <toolkit:SettingsExpander.ItemsFooter>
-                            <StackPanel>
+                            <StackPanel x:Name="ProviderCardsFooter">
                                 <StackPanel.Resources>
                                     <ResourceDictionary>
                                         <ResourceDictionary.MergedDictionaries>
