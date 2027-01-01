@@ -335,7 +335,9 @@
                     Content="Open Settings"
                     Visibility="Collapsed"
                     Click="WelcomeSettingsButton_Click"
+                    ToolTipService.ToolTip="Add optional provider keys in Settings to use more datasources"
                     AutomationProperties.Name="Open Settings for optional provider keys"
+                    AutomationProperties.HelpText="Add optional provider keys in Settings to use more datasources"
                     AutomationProperties.AutomationId="WelcomeOpenSettingsButton" />
             </InfoBar.ActionButton>
             <InfoBar.Content>
@@ -362,7 +364,9 @@
                         Content="Open Folder"
                         Style="{StaticResource CompletedActionButtonStyle}"
                         Command="{x:Bind ViewModel.OpenCompletedFolderCommand}"
+                        ToolTipService.ToolTip="Show the folder with the finished files in File Explorer"
                         AutomationProperties.Name="Open completed output folder"
+                        AutomationProperties.HelpText="Show the folder with the finished files in File Explorer"
                         AutomationProperties.AutomationId="OpenCompletedFolderButton" />
                     <Button
                         x:Uid="HomePageClearCompletedButton"
@@ -513,7 +517,9 @@
                             IsChecked="{x:Bind ViewModel.IsAutomaticDatasource, Mode=OneWay}"
                             Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
                             CommandParameter="auto"
+                            ToolTipService.ToolTip="Let Media Match detect what each file is and choose a datasource for it"
                             AutomationProperties.Name="Auto datasource"
+                            AutomationProperties.HelpText="Let Media Match detect what each file is and choose a datasource for it"
                             AutomationProperties.AutomationId="DatasourceAutoMenuItem">
                             <RadioMenuFlyoutItem.Icon>
                                 <FontIcon Glyph="&#xE945;" />
@@ -524,7 +530,9 @@
                             x:Uid="HomePageDatasourceTvEpisodesCategoryItem"
                             x:Name="DatasourceTvEpisodesCategoryItem"
                             Text="TV Episodes"
+                            ToolTipService.ToolTip="Choose a datasource for TV series episodes"
                             AutomationProperties.Name="TV Episodes"
+                            AutomationProperties.HelpText="Choose a datasource for TV series episodes"
                             AutomationProperties.AutomationId="DatasourceTvEpisodesCategory">
                             <RadioMenuFlyoutItem
                                 x:Name="DatasourceTvMazeMenuItemControl"
@@ -533,7 +541,9 @@
                                 IsChecked="{x:Bind ViewModel.IsTvMazeDatasource, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
                                 CommandParameter="tvmaze"
+                                ToolTipService.ToolTip="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.Name="{x:Bind ViewModel.TvMazeDatasourceText, Mode=OneTime}"
+                                AutomationProperties.HelpText="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.AutomationId="MatchWithTvMazeMenuItem" />
                             <RadioMenuFlyoutItem
                                 x:Name="DatasourceTmdbTvMenuItemControl"
@@ -542,7 +552,9 @@
                                 IsChecked="{x:Bind ViewModel.IsTmdbTvDatasource, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
                                 CommandParameter="tmdb_tv"
+                                ToolTipService.ToolTip="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.Name="{x:Bind ViewModel.TmdbTvDatasourceText, Mode=OneTime}"
+                                AutomationProperties.HelpText="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.AutomationId="DatasourceTmdbTvMenuItem" />
                             <RadioMenuFlyoutItem
                                 x:Name="DatasourceTvDbMenuItemControl"
@@ -551,7 +563,9 @@
                                 IsChecked="{x:Bind ViewModel.IsTvDbDatasource, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
                                 CommandParameter="tvdb"
+                                ToolTipService.ToolTip="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.Name="{x:Bind ViewModel.TvDbDatasourceText, Mode=OneTime}"
+                                AutomationProperties.HelpText="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.AutomationId="DatasourceTvDbMenuItem" />
                             <RadioMenuFlyoutItem
                                 x:Name="DatasourceOmdbTvMenuItemControl"
@@ -560,14 +574,18 @@
                                 IsChecked="{x:Bind ViewModel.IsOmdbTvDatasource, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
                                 CommandParameter="omdb_tv"
+                                ToolTipService.ToolTip="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.Name="{x:Bind ViewModel.OmdbTvDatasourceText, Mode=OneTime}"
+                                AutomationProperties.HelpText="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.AutomationId="DatasourceOmdbTvMenuItem" />
                         </MenuFlyoutSubItem>
                         <MenuFlyoutSubItem
                             x:Uid="HomePageDatasourceMoviesCategoryItem"
                             x:Name="DatasourceMoviesCategoryItem"
                             Text="Movies"
+                            ToolTipService.ToolTip="Choose a datasource for movies"
                             AutomationProperties.Name="Movies"
+                            AutomationProperties.HelpText="Choose a datasource for movies"
                             AutomationProperties.AutomationId="DatasourceMoviesCategory">
                             <RadioMenuFlyoutItem
                                 x:Name="DatasourceImdbLocalMenuItemControl"
@@ -576,7 +594,9 @@
                                 IsChecked="{x:Bind ViewModel.IsImdbLocalDatasource, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
                                 CommandParameter="imdb-local"
+                                ToolTipService.ToolTip="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.Name="{x:Bind ViewModel.ImdbLocalDatasourceText, Mode=OneTime}"
+                                AutomationProperties.HelpText="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.AutomationId="DatasourceImdbLocalMenuItem" />
                             <RadioMenuFlyoutItem
                                 x:Name="DatasourceWikidataMenuItemControl"
@@ -585,7 +605,9 @@
                                 IsChecked="{x:Bind ViewModel.IsWikidataDatasource, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
                                 CommandParameter="wikidata"
+                                ToolTipService.ToolTip="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.Name="{x:Bind ViewModel.WikidataDatasourceText, Mode=OneTime}"
+                                AutomationProperties.HelpText="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.AutomationId="MatchWithWikidataMenuItem" />
                             <RadioMenuFlyoutItem
                                 x:Name="DatasourceTmdbMovieMenuItemControl"
@@ -594,7 +616,9 @@
                                 IsChecked="{x:Bind ViewModel.IsTmdbMovieDatasource, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
                                 CommandParameter="tmdb"
+                                ToolTipService.ToolTip="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.Name="{x:Bind ViewModel.TmdbMovieDatasourceText, Mode=OneTime}"
+                                AutomationProperties.HelpText="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.AutomationId="DatasourceTmdbMovieMenuItem" />
                             <RadioMenuFlyoutItem
                                 x:Name="DatasourceOmdbMovieMenuItemControl"
@@ -603,14 +627,18 @@
                                 IsChecked="{x:Bind ViewModel.IsOmdbMovieDatasource, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
                                 CommandParameter="omdb"
+                                ToolTipService.ToolTip="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.Name="{x:Bind ViewModel.OmdbMovieDatasourceText, Mode=OneTime}"
+                                AutomationProperties.HelpText="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.AutomationId="DatasourceOmdbMovieMenuItem" />
                         </MenuFlyoutSubItem>
                         <MenuFlyoutSubItem
                             x:Uid="HomePageDatasourceAnimeCategoryItem"
                             x:Name="DatasourceAnimeCategoryItem"
                             Text="Anime"
+                            ToolTipService.ToolTip="Choose a datasource for anime"
                             AutomationProperties.Name="Anime"
+                            AutomationProperties.HelpText="Choose a datasource for anime"
                             AutomationProperties.AutomationId="DatasourceAnimeCategory">
                             <RadioMenuFlyoutItem
                                 x:Name="DatasourceAniListMenuItemControl"
@@ -619,7 +647,9 @@
                                 IsChecked="{x:Bind ViewModel.IsAniListDatasource, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
                                 CommandParameter="anilist"
+                                ToolTipService.ToolTip="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.Name="{x:Bind ViewModel.AniListDatasourceText, Mode=OneTime}"
+                                AutomationProperties.HelpText="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.AutomationId="DatasourceAniListMenuItem" />
                             <RadioMenuFlyoutItem
                                 x:Name="DatasourceJikanMenuItemControl"
@@ -628,7 +658,9 @@
                                 IsChecked="{x:Bind ViewModel.IsJikanDatasource, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
                                 CommandParameter="jikan"
+                                ToolTipService.ToolTip="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.Name="{x:Bind ViewModel.JikanDatasourceText, Mode=OneTime}"
+                                AutomationProperties.HelpText="{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}"
                                 AutomationProperties.AutomationId="DatasourceJikanMenuItem" />
                         </MenuFlyoutSubItem>
                         <MenuFlyoutSeparator />
@@ -636,13 +668,17 @@
                             x:Uid="HomePageAutoMatchOnDropMenuItem"
                             Text="Auto-match on drop"
                             IsChecked="{x:Bind ViewModel.AutoMatchOnDrop, Mode=TwoWay}"
+                            ToolTipService.ToolTip="When on, a match starts as soon as you drop files here"
                             AutomationProperties.Name="Auto-match after a successful new drop"
+                            AutomationProperties.HelpText="When on, a match starts as soon as you drop files here"
                             AutomationProperties.AutomationId="AutoMatchOnDropMenuItem" />
                         <ToggleMenuFlyoutItem
                             x:Uid="HomePageAutoMatchOnDatasourceSwitchMenuItem"
                             Text="Auto-match on datasource switch"
                             IsChecked="{x:Bind ViewModel.AutoMatchOnDatasourceSwitch, Mode=TwoWay}"
+                            ToolTipService.ToolTip="When on, choosing another datasource matches the files again right away"
                             AutomationProperties.Name="Auto-match after changing the datasource"
+                            AutomationProperties.HelpText="When on, choosing another datasource matches the files again right away"
                             AutomationProperties.AutomationId="AutoMatchOnDatasourceSwitchMenuItem" />
                     </MenuFlyout>
                     </SplitButton.Flyout>
@@ -756,10 +792,13 @@
             </AppBarElementContainer>
             <CommandBar.SecondaryCommands>
                 <AppBarButton
+                    x:Uid="HomePageBatchConflictPolicySelector"
                     Label="{x:Bind ViewModel.ConflictPolicyButtonLabel, Mode=OneWay}"
                     Icon="Repair"
                     IsEnabled="{x:Bind ViewModel.HasDestinationConflicts, Mode=OneWay}"
+                    ToolTipService.ToolTip="Choose one way to handle all new names that already exist on disk"
                     AutomationProperties.Name="{x:Bind ViewModel.ConflictPolicyButtonLabel, Mode=OneWay}"
+                    AutomationProperties.HelpText="Choose one way to handle all new names that already exist on disk"
                     AutomationProperties.AutomationId="BatchConflictPolicySelector">
                     <AppBarButton.Flyout>
                         <MenuFlyout Placement="Bottom">
@@ -770,7 +809,9 @@
                                 IsChecked="{x:Bind ViewModel.IsAskConflictPolicy, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.SelectBatchConflictPolicyCommand}"
                                 CommandParameter="Ask"
+                                ToolTipService.ToolTip="Decide each conflict on its own row"
                                 AutomationProperties.Name="Ask: resolve each conflict individually"
+                                AutomationProperties.HelpText="Decide each conflict on its own row"
                                 AutomationProperties.AutomationId="BatchConflictAskMenuItem" />
                             <RadioMenuFlyoutItem
                                 x:Uid="HomePageBatchConflictSkipMenuItem"
@@ -779,7 +820,9 @@
                                 IsChecked="{x:Bind ViewModel.IsSkipConflictPolicy, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.SelectBatchConflictPolicyCommand}"
                                 CommandParameter="Skip"
+                                ToolTipService.ToolTip="Leave out every file whose new name already exists"
                                 AutomationProperties.Name="Skip: skip all selected destination conflicts"
+                                AutomationProperties.HelpText="Leave out every file whose new name already exists"
                                 AutomationProperties.AutomationId="BatchConflictSkipMenuItem" />
                             <RadioMenuFlyoutItem
                                 x:Uid="HomePageBatchConflictAutoNumberMenuItem"
@@ -788,7 +831,9 @@
                                 IsChecked="{x:Bind ViewModel.IsAutoNumberConflictPolicy, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.SelectBatchConflictPolicyCommand}"
                                 CommandParameter="Auto-number"
+                                ToolTipService.ToolTip="Give each conflicting file the next free numbered name"
                                 AutomationProperties.Name="Auto-number: choose available numbered paths"
+                                AutomationProperties.HelpText="Give each conflicting file the next free numbered name"
                                 AutomationProperties.AutomationId="BatchConflictAutoNumberMenuItem" />
                             <RadioMenuFlyoutItem
                                 x:Uid="HomePageBatchConflictReplaceMenuItem"
@@ -797,13 +842,18 @@
                                 IsChecked="{x:Bind ViewModel.IsReplaceConflictPolicy, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.SelectBatchConflictPolicyCommand}"
                                 CommandParameter="Replace"
+                                ToolTipService.ToolTip="Replace the existing files on disk, after you confirm"
                                 AutomationProperties.Name="Replace: review replacement for all selected conflicts"
+                                AutomationProperties.HelpText="Replace the existing files on disk, after you confirm"
                                 AutomationProperties.AutomationId="BatchConflictReplaceMenuItem" />
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem
+                                x:Uid="HomePageApplyBatchConflictPolicyMenuItem"
                                 Text="{x:Bind ViewModel.ApplyConflictPolicyLabel, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.ApplyBatchConflictPolicyCommand}"
+                                ToolTipService.ToolTip="Use the chosen option on every conflict in the preview"
                                 AutomationProperties.Name="{x:Bind ViewModel.ApplyConflictPolicyLabel, Mode=OneWay}"
+                                AutomationProperties.HelpText="Use the chosen option on every conflict in the preview"
                                 AutomationProperties.AutomationId="ApplyBatchConflictPolicyMenuItem" />
                         </MenuFlyout>
                     </AppBarButton.Flyout>
@@ -813,27 +863,35 @@
                     Icon="Sort"
                     Label="Sort source files"
                     Command="{x:Bind ViewModel.SortOriginalFilesCommand}"
+                    ToolTipService.ToolTip="Sort the list by source file name, A to Z"
                     AutomationProperties.Name="Sort source files"
+                    AutomationProperties.HelpText="Sort the list by source file name, A to Z"
                     AutomationProperties.AutomationId="SortSourceFilesButton" />
                 <AppBarButton
                     x:Uid="HomePageRefreshFilesButton"
                     Icon="Refresh"
                     Label="Refresh"
                     Command="{x:Bind ViewModel.RefreshCommand}"
+                    ToolTipService.ToolTip="Reload the list from the added folder to pick up new or removed files. Matches are cleared."
                     AutomationProperties.Name="Refresh source files"
+                    AutomationProperties.HelpText="Reload the list from the added folder to pick up new or removed files. Matches are cleared."
                     AutomationProperties.AutomationId="RefreshFilesButton" />
                 <AppBarButton
                     x:Uid="HomePageEditFormatButton"
                     Icon="Edit"
                     Label="Expression sandbox"
                     Command="{x:Bind ViewModel.EditFormatCommand}"
+                    ToolTipService.ToolTip="Edit and test the naming format, then save it for later matches"
                     AutomationProperties.Name="Open expression sandbox"
+                    AutomationProperties.HelpText="Edit and test the naming format, then save it for later matches"
                     AutomationProperties.AutomationId="EditFormatButton" />
                 <AppBarButton
                     x:Uid="HomePageMediaInfoInspectorButton"
                     Label="MediaInfo inspector"
                     Click="MediaInfoInspector_Click"
+                    ToolTipService.ToolTip="Show a file's technical details, such as its video and audio streams"
                     AutomationProperties.Name="Open MediaInfo Inspector"
+                    AutomationProperties.HelpText="Show a file's technical details, such as its video and audio streams"
                     AutomationProperties.AutomationId="MediaInfoInspectorButton">
                     <AppBarButton.Icon>
                         <FontIcon Glyph="&#xE946;" />
@@ -845,14 +903,18 @@
                     Icon="Sort"
                     Label="Sort preview"
                     Command="{x:Bind ViewModel.SortMatchedFilesCommand}"
+                    ToolTipService.ToolTip="Sort the list by new name, A to Z"
                     AutomationProperties.Name="Sort matched preview"
+                    AutomationProperties.HelpText="Sort the list by new name, A to Z"
                     AutomationProperties.AutomationId="SortMatchedFilesButton" />
                 <AppBarButton
                     x:Uid="HomePageClearMatchesButton"
                     Icon="Delete"
                     Label="Clear preview"
                     Command="{x:Bind ViewModel.ClearMatchesCommand}"
+                    ToolTipService.ToolTip="Remove the matches and new names, but keep the files in the list"
                     AutomationProperties.Name="Clear matched preview"
+                    AutomationProperties.HelpText="Remove the matches and new names, but keep the files in the list"
                     AutomationProperties.AutomationId="ClearMatchesButton" />
             </CommandBar.SecondaryCommands>
         </CommandBar>
@@ -930,7 +992,9 @@
                 HorizontalAlignment="Right"
                 Content="Cancel"
                 Command="{x:Bind ViewModel.CancelBatchCommand}"
+                ToolTipService.ToolTip="Stop the match or file operation that is running"
                 AutomationProperties.Name="Cancel current file operation"
+                AutomationProperties.HelpText="Stop the match or file operation that is running"
                 AutomationProperties.AutomationId="CancelBatchButton" />
         </StackPanel>
         </Grid>
@@ -1086,8 +1150,9 @@
                         IsChecked="{x:Bind ViewModel.AreAllRowsIncluded, Mode=OneWay}"
                         IsEnabled="{x:Bind ViewModel.HasSelectableInclusionRows, Mode=OneWay}"
                         Click="SelectAllIncludedFiles_Click"
+                        ToolTipService.ToolTip="Check or uncheck every row. The current step uses only the checked rows."
                         AutomationProperties.Name="Select all included files"
-                        AutomationProperties.HelpText="Check only the rows that the current step should use."
+                        AutomationProperties.HelpText="Check or uncheck every row. The current step uses only the checked rows."
                         AutomationProperties.AutomationId="SelectAllIncludedFilesCheckBox" />
                 </Grid>
             </Grid>
@@ -1138,13 +1203,17 @@
                                     x:Uid="HomePageEmptyStateAddFilesButton"
                                     Content="Add files"
                                     Command="{x:Bind ViewModel.AddFilesCommand}"
+                                    ToolTipService.ToolTip="Add individual media files"
                                     AutomationProperties.Name="Add files"
+                                    AutomationProperties.HelpText="Add individual media files"
                                     AutomationProperties.AutomationId="EmptyStateAddFilesButton" />
                                 <Button
                                     x:Uid="HomePageEmptyStateAddFolderButton"
                                     Content="Add folder"
                                     Command="{x:Bind ViewModel.AddFolderCommand}"
+                                    ToolTipService.ToolTip="Add all supported files from a folder"
                                     AutomationProperties.Name="Add folder"
+                                    AutomationProperties.HelpText="Add all supported files from a folder"
                                     AutomationProperties.AutomationId="EmptyStateAddFolderButton" />
                             </StackPanel>
                         </StackPanel>
@@ -1373,13 +1442,16 @@
                                             <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
                                         <CheckBox
+                                            x:Uid="HomePagePairedInclusionCheckBox"
                                             Grid.RowSpan="2"
                                             MinWidth="32"
                                             MinHeight="32"
                                             VerticalAlignment="Top"
                                             IsChecked="{x:Bind IsIncluded, Mode=TwoWay}"
                                             IsEnabled="{x:Bind CanChangeInclusion, Mode=OneWay}"
+                                            ToolTipService.ToolTip="Include this file when you match and apply"
                                             AutomationProperties.Name="{x:Bind InclusionAutomationName, Mode=OneWay}"
+                                            AutomationProperties.HelpText="Include this file when you match and apply"
                                             AutomationProperties.AutomationId="PairedInclusionCheckBox" />
                                         <TextBlock
                                             x:Name="SourceFileNameText"
@@ -1418,7 +1490,9 @@
                                                         Tag="{x:Bind Key, Mode=OneWay}"
                                                         Click="MoveSourceUp_Click"
                                                         KeyboardAcceleratorTextOverride="Alt+Up"
+                                                        ToolTipService.ToolTip="Pair this file with the episode one row up"
                                                         AutomationProperties.Name="Move file up"
+                                                        AutomationProperties.HelpText="Pair this file with the episode one row up"
                                                         AutomationProperties.AcceleratorKey="Alt+Up"
                                                         AutomationProperties.AutomationId="MoveSourceUpMenuItem">
                                                         <MenuFlyoutItem.Icon>
@@ -1431,7 +1505,9 @@
                                                         Tag="{x:Bind Key, Mode=OneWay}"
                                                         Click="MoveSourceDown_Click"
                                                         KeyboardAcceleratorTextOverride="Alt+Down"
+                                                        ToolTipService.ToolTip="Pair this file with the episode one row down"
                                                         AutomationProperties.Name="Move file down"
+                                                        AutomationProperties.HelpText="Pair this file with the episode one row down"
                                                         AutomationProperties.AcceleratorKey="Alt+Down"
                                                         AutomationProperties.AutomationId="MoveSourceDownMenuItem">
                                                         <MenuFlyoutItem.Icon>
@@ -1717,7 +1793,9 @@
                                                         Tag="{x:Bind Key, Mode=OneWay}"
                                                         Click="MoveEpisodeUp_Click"
                                                         KeyboardAcceleratorTextOverride="Alt+Up"
+                                                        ToolTipService.ToolTip="Pair this episode with the file one row up"
                                                         AutomationProperties.Name="Move episode up"
+                                                        AutomationProperties.HelpText="Pair this episode with the file one row up"
                                                         AutomationProperties.AcceleratorKey="Alt+Up"
                                                         AutomationProperties.AutomationId="MoveEpisodeUpMenuItem">
                                                         <MenuFlyoutItem.Icon>
@@ -1730,7 +1808,9 @@
                                                         Tag="{x:Bind Key, Mode=OneWay}"
                                                         Click="MoveEpisodeDown_Click"
                                                         KeyboardAcceleratorTextOverride="Alt+Down"
+                                                        ToolTipService.ToolTip="Pair this episode with the file one row down"
                                                         AutomationProperties.Name="Move episode down"
+                                                        AutomationProperties.HelpText="Pair this episode with the file one row down"
                                                         AutomationProperties.AcceleratorKey="Alt+Down"
                                                         AutomationProperties.AutomationId="MoveEpisodeDownMenuItem">
                                                         <MenuFlyoutItem.Icon>
@@ -1795,8 +1875,9 @@
                                                         Text="Choose folder"
                                                         Tag="{x:Bind Key, Mode=OneWay}"
                                                         Click="ChooseDestinationFolder_Click"
+                                                        ToolTipService.ToolTip="Pick a different destination folder for this file"
                                                         AutomationProperties.Name="Choose folder"
-                                                        AutomationProperties.HelpText="Choose folder for this destination"
+                                                        AutomationProperties.HelpText="Pick a different destination folder for this file"
                                                         AutomationProperties.AutomationId="ChooseConflictFolderButton">
                                                         <MenuFlyoutItem.Icon>
                                                             <FontIcon Glyph="&#xE8B7;" />
@@ -1808,8 +1889,9 @@
                                                         Tag="{x:Bind Key, Mode=OneWay}"
                                                         Click="AutoNumberReviewedUnit_Click"
                                                         IsEnabled="{x:Bind CanAutoNumberConflict, Mode=OneWay}"
+                                                        ToolTipService.ToolTip="Give this file the next free numbered name"
                                                         AutomationProperties.Name="Auto-number"
-                                                        AutomationProperties.HelpText="Auto-number this conflicted unit"
+                                                        AutomationProperties.HelpText="Give this file the next free numbered name"
                                                         AutomationProperties.AutomationId="AutoNumberConflictButton">
                                                         <MenuFlyoutItem.Icon>
                                                             <FontIcon Glyph="&#xE8EF;" />
@@ -1821,8 +1903,9 @@
                                                         Tag="{x:Bind Key, Mode=OneWay}"
                                                         Click="ReplaceReviewedUnit_Click"
                                                         IsEnabled="{x:Bind CanReplaceConflict, Mode=OneWay}"
+                                                        ToolTipService.ToolTip="Replace the existing file on disk, after you confirm"
                                                         AutomationProperties.Name="Replace"
-                                                        AutomationProperties.HelpText="Replace reviewed existing file after confirmation"
+                                                        AutomationProperties.HelpText="Replace the existing file on disk, after you confirm"
                                                         AutomationProperties.AutomationId="ReplaceConflictButton">
                                                         <MenuFlyoutItem.Icon>
                                                             <FontIcon Glyph="&#xE8AB;" />
