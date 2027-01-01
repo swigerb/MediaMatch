@@ -143,6 +143,11 @@
             <Setter Property="MinWidth" Value="92" />
             <Setter Property="MinHeight" Value="32" />
         </Style>
+        <!-- HomePage.xaml.cs applies this to the command bar's "..." button so it looks like Add files. -->
+        <Style x:Key="CommandBarMoreButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="MinWidth" Value="40" />
+            <Setter Property="Margin" Value="4,0,0,0" />
+        </Style>
         <Style x:Key="ConflictActionButtonStyle" TargetType="Button">
             <Setter Property="MinWidth" Value="32" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -219,8 +224,11 @@
                         <Setter Target="CompletedBatchActionStrip.Orientation" Value="Vertical" />
                         <Setter Target="AddFilesIcon.Visibility" Value="Collapsed" />
                         <Setter Target="AddFolderIcon.Visibility" Value="Collapsed" />
+                        <Setter Target="TestPlanIcon.Visibility" Value="Collapsed" />
                         <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalAlignment" Value="Left" />
+                        <Setter Target="PresetsPanel.(Grid.Row)" Value="1" />
+                        <Setter Target="PresetsPanel.(Grid.Column)" Value="0" />
                         <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
@@ -232,9 +240,9 @@
                         <Setter Target="CompletedBatchActionStrip.Orientation" Value="Vertical" />
                         <Setter Target="AddFilesIcon.Visibility" Value="Collapsed" />
                         <Setter Target="AddFolderIcon.Visibility" Value="Collapsed" />
+                        <Setter Target="TestPlanIcon.Visibility" Value="Collapsed" />
                         <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalAlignment" Value="Left" />
-                        <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="520" />
@@ -250,6 +258,7 @@
                 <VisualState x:Name="ShortPageHeight">
                     <VisualState.Setters>
                         <Setter Target="FileMatchingCommandBar.Margin" Value="0,4,0,0" />
+                        <Setter Target="PresetsPanel.Margin" Value="0,4,0,0" />
                         <Setter Target="NotificationBar.Margin" Value="0,0,0,4" />
                         <Setter Target="RenameBatchProgressArea.Margin" Value="0,4,0,0" />
                         <Setter Target="RenameModeSummary.Margin" Value="0,4,0,0" />
@@ -363,53 +372,23 @@
             </InfoBar.Content>
         </InfoBar>
 
-        <StackPanel
-            x:Name="PresetsPanel"
-            Grid.Row="1"
-            Orientation="Horizontal"
-            HorizontalAlignment="Right"
-            Spacing="4"
-            VerticalAlignment="Center">
-            <DropDownButton
-                x:Uid="HomePagePresetsDropDown"
-                x:Name="PresetsDropDown"
-                IsEnabled="{x:Bind ViewModel.CanEditInput, Mode=OneWay}"
-                MaxWidth="320"
-                AutomationProperties.Name="Presets"
-                AutomationProperties.AutomationId="HomeRenamePresets"
-                AutomationProperties.AcceleratorKey="Control+P"
-                ToolTipService.ToolTip="Apply a saved preset (Ctrl+P)">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE762;" FontSize="14" />
-                    <TextBlock
-                        MaxWidth="264"
-                        Text="{x:Bind ViewModel.PresetsButtonText, Mode=OneWay}"
-                        TextTrimming="CharacterEllipsis"
-                        ToolTipService.ToolTip="{x:Bind ViewModel.PresetsButtonText, Mode=OneWay}" />
-                </StackPanel>
-                <DropDownButton.Flyout>
-                    <MenuFlyout
-                        x:Uid="HomePagePresetsFlyout"
-                        x:Name="PresetsFlyout"
-                        Placement="BottomEdgeAlignedRight"
-                        Closed="PresetsFlyout_Closed"
-                        AutomationProperties.Name="Presets menu"
-                        AutomationProperties.AutomationId="PresetMenu">
-                        <MenuFlyout.MenuFlyoutPresenterStyle>
-                            <Style TargetType="MenuFlyoutPresenter">
-                                <Setter Property="MinWidth" Value="280" />
-                                <Setter Property="MaxWidth" Value="520" />
-                            </Style>
-                        </MenuFlyout.MenuFlyoutPresenterStyle>
-                    </MenuFlyout>
-                </DropDownButton.Flyout>
-            </DropDownButton>
-        </StackPanel>
+        <!-- Presets shares the command row; NarrowPageLayout moves it below the bar. -->
+        <Grid
+            x:Name="RenameCommandRow"
+            Grid.Row="2"
+            ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
         <CommandBar
             x:Uid="HomePageFileMatchingCommandBar"
             x:Name="FileMatchingCommandBar"
-            Grid.Row="2"
             Margin="0,8,0,0"
             Background="Transparent"
             DefaultLabelPosition="Right"
@@ -418,8 +397,17 @@
             IsOpen="False"
             HorizontalAlignment="Left"
             HorizontalContentAlignment="Left"
+            Loaded="FileMatchingCommandBar_Loaded"
+            Opening="FileMatchingCommandBar_Opening"
+            Closed="FileMatchingCommandBar_Closed"
             AutomationProperties.Name="File matching commands"
             AutomationProperties.AutomationId="FileMatchingCommandBar">
+            <CommandBar.Resources>
+                <!-- Centre the buttons in the 48 px bar so they line up with "..." and Presets. -->
+                <Style TargetType="AppBarElementContainer">
+                    <Setter Property="VerticalContentAlignment" Value="Center" />
+                </Style>
+            </CommandBar.Resources>
             <AppBarElementContainer IsCompact="False">
                 <Button
                     x:Uid="HomePageAddFilesButton"
@@ -612,35 +600,42 @@
                     x:Name="RenameApplyButton"
                     Content="{x:Bind ViewModel.ApplyButtonLabel, Mode=OneWay}"
                     Command="{x:Bind ViewModel.RenameCommand}"
-                    ToolTipService.ToolTip="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.ApplyButtonToolTip, Mode=OneWay}"
                     AutomationProperties.Name="{x:Bind ViewModel.ApplyButtonLabel, Mode=OneWay}"
-                    AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                    AutomationProperties.HelpText="{x:Bind ViewModel.ApplyButtonToolTip, Mode=OneWay}"
                     AutomationProperties.AcceleratorKey="Control+Enter"
                     AutomationProperties.AutomationId="RenameApplyButton" />
             </AppBarElementContainer>
-            <AppBarButton
-                x:Uid="HomePageTestPlanButton"
-                Label="Test Plan"
-                Command="{x:Bind ViewModel.TestPlanCommand}"
-                ToolTipService.ToolTip="Test the reviewed plan without changing files (Ctrl+Shift+T)"
-                AutomationProperties.Name="Test reviewed plan without changing files"
-                AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
-                AutomationProperties.AcceleratorKey="Control+Shift+T"
-                AutomationProperties.AutomationId="TestPlanButton">
-                <AppBarButton.Icon>
-                    <FontIcon Glyph="&#xE8C3;" />
-                </AppBarButton.Icon>
-            </AppBarButton>
-            <AppBarButton
-                Label="{x:Bind ViewModel.SelectedRenameActionLabel, Mode=OneWay}"
-                IsEnabled="{x:Bind ViewModel.CanEditInput, Mode=OneWay}"
-                ToolTipService.ToolTip="{x:Bind ViewModel.SelectedRenameActionAutomationName, Mode=OneWay}"
-                AutomationProperties.Name="{x:Bind ViewModel.SelectedRenameActionAutomationName, Mode=OneWay}"
-                AutomationProperties.AutomationId="RenameActionSelector">
-                <AppBarButton.Icon>
-                    <FontIcon Glyph="&#xE8B8;" />
-                </AppBarButton.Icon>
-                <AppBarButton.Flyout>
+            <AppBarElementContainer IsCompact="False">
+                <Button
+                    x:Uid="HomePageTestPlanButton"
+                    Command="{x:Bind ViewModel.TestPlanCommand}"
+                    ToolTipService.ToolTip="Test plan: check what Apply would do without changing any files (Ctrl+Shift+T)"
+                    AutomationProperties.Name="Test plan: check what Apply would do without changing any files"
+                    AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                    AutomationProperties.AcceleratorKey="Control+Shift+T"
+                    AutomationProperties.AutomationId="TestPlanButton">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon x:Name="TestPlanIcon" Glyph="&#xE9D5;" />
+                        <TextBlock x:Uid="HomePageTextBlockTestPlan" Text="Test Plan" />
+                    </StackPanel>
+                </Button>
+            </AppBarElementContainer>
+            <AppBarElementContainer IsCompact="False">
+                <DropDownButton
+                    x:Name="FileActionDropDown"
+                    IsEnabled="{x:Bind ViewModel.CanEditInput, Mode=OneWay}"
+                    PreviewKeyDown="FileActionDropDown_PreviewKeyDown"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.SelectedRenameActionToolTip, Mode=OneWay}"
+                    AutomationProperties.Name="{x:Bind ViewModel.SelectedRenameActionAutomationName, Mode=OneWay}"
+                    AutomationProperties.HelpText="{x:Bind ViewModel.SelectedRenameActionDescription, Mode=OneWay}"
+                    AutomationProperties.AcceleratorKey="Alt+Down"
+                    AutomationProperties.AutomationId="RenameActionSelector">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="{x:Bind ViewModel.SelectedRenameActionGlyph, Mode=OneWay}" />
+                        <TextBlock Text="{x:Bind ViewModel.FileActionButtonText, Mode=OneWay}" />
+                    </StackPanel>
+                    <DropDownButton.Flyout>
                     <MenuFlyout Placement="Bottom">
                         <RadioMenuFlyoutItem
                             x:Uid="HomePageRenameActionMoveMenuItem"
@@ -649,8 +644,14 @@
                             IsChecked="{x:Bind ViewModel.IsMoveRenameAction, Mode=OneWay}"
                             Command="{x:Bind ViewModel.SelectRenameActionCommand}"
                             CommandParameter="Move"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.MoveActionHint, Mode=OneTime}"
                             AutomationProperties.Name="Move files"
-                            AutomationProperties.AutomationId="RenameActionMoveMenuItem" />
+                            AutomationProperties.HelpText="{x:Bind ViewModel.MoveActionHint, Mode=OneTime}"
+                            AutomationProperties.AutomationId="RenameActionMoveMenuItem">
+                            <RadioMenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE8DE;" />
+                            </RadioMenuFlyoutItem.Icon>
+                        </RadioMenuFlyoutItem>
                         <RadioMenuFlyoutItem
                             x:Uid="HomePageRenameActionCopyMenuItem"
                             Text="Copy"
@@ -658,8 +659,14 @@
                             IsChecked="{x:Bind ViewModel.IsCopyRenameAction, Mode=OneWay}"
                             Command="{x:Bind ViewModel.SelectRenameActionCommand}"
                             CommandParameter="Copy"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.CopyActionHint, Mode=OneTime}"
                             AutomationProperties.Name="Copy files"
-                            AutomationProperties.AutomationId="RenameActionCopyMenuItem" />
+                            AutomationProperties.HelpText="{x:Bind ViewModel.CopyActionHint, Mode=OneTime}"
+                            AutomationProperties.AutomationId="RenameActionCopyMenuItem">
+                            <RadioMenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE8C8;" />
+                            </RadioMenuFlyoutItem.Icon>
+                        </RadioMenuFlyoutItem>
                         <RadioMenuFlyoutItem
                             x:Uid="HomePageRenameActionHardlinkMenuItem"
                             Text="Hardlink"
@@ -667,8 +674,14 @@
                             IsChecked="{x:Bind ViewModel.IsHardlinkRenameAction, Mode=OneWay}"
                             Command="{x:Bind ViewModel.SelectRenameActionCommand}"
                             CommandParameter="Hardlink"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.HardlinkActionHint, Mode=OneTime}"
                             AutomationProperties.Name="Hardlink: create hard links on the same volume"
-                            AutomationProperties.AutomationId="RenameActionHardlinkMenuItem" />
+                            AutomationProperties.HelpText="{x:Bind ViewModel.HardlinkActionHint, Mode=OneTime}"
+                            AutomationProperties.AutomationId="RenameActionHardlinkMenuItem">
+                            <RadioMenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE71B;" />
+                            </RadioMenuFlyoutItem.Icon>
+                        </RadioMenuFlyoutItem>
                         <RadioMenuFlyoutItem
                             x:Uid="HomePageRenameActionSymlinkMenuItem"
                             Text="Symlink"
@@ -676,11 +689,18 @@
                             IsChecked="{x:Bind ViewModel.IsSymlinkRenameAction, Mode=OneWay}"
                             Command="{x:Bind ViewModel.SelectRenameActionCommand}"
                             CommandParameter="Symlink"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.SymlinkActionHint, Mode=OneTime}"
                             AutomationProperties.Name="Symlink: create symbolic links"
-                            AutomationProperties.AutomationId="RenameActionSymlinkMenuItem" />
+                            AutomationProperties.HelpText="{x:Bind ViewModel.SymlinkActionHint, Mode=OneTime}"
+                            AutomationProperties.AutomationId="RenameActionSymlinkMenuItem">
+                            <RadioMenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE8A7;" />
+                            </RadioMenuFlyoutItem.Icon>
+                        </RadioMenuFlyoutItem>
                     </MenuFlyout>
-                </AppBarButton.Flyout>
-            </AppBarButton>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+            </AppBarElementContainer>
             <CommandBar.SecondaryCommands>
                 <AppBarButton
                     Label="{x:Bind ViewModel.ConflictPolicyButtonLabel, Mode=OneWay}"
@@ -791,6 +811,51 @@
                     AutomationProperties.AutomationId="ClearMatchesButton" />
             </CommandBar.SecondaryCommands>
         </CommandBar>
+
+        <StackPanel
+            x:Name="PresetsPanel"
+            Grid.Column="1"
+            Margin="0,8,0,0"
+            Orientation="Horizontal"
+            HorizontalAlignment="Right"
+            Spacing="4"
+            VerticalAlignment="Center">
+            <DropDownButton
+                x:Uid="HomePagePresetsDropDown"
+                x:Name="PresetsDropDown"
+                IsEnabled="{x:Bind ViewModel.CanEditInput, Mode=OneWay}"
+                MaxWidth="320"
+                AutomationProperties.Name="Presets"
+                AutomationProperties.AutomationId="HomeRenamePresets"
+                AutomationProperties.AcceleratorKey="Control+P"
+                ToolTipService.ToolTip="Apply a saved preset (Ctrl+P)">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="&#xE762;" FontSize="14" />
+                    <TextBlock
+                        MaxWidth="264"
+                        Text="{x:Bind ViewModel.PresetsButtonText, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.PresetsButtonText, Mode=OneWay}" />
+                </StackPanel>
+                <DropDownButton.Flyout>
+                    <MenuFlyout
+                        x:Uid="HomePagePresetsFlyout"
+                        x:Name="PresetsFlyout"
+                        Placement="BottomEdgeAlignedRight"
+                        Closed="PresetsFlyout_Closed"
+                        AutomationProperties.Name="Presets menu"
+                        AutomationProperties.AutomationId="PresetMenu">
+                        <MenuFlyout.MenuFlyoutPresenterStyle>
+                            <Style TargetType="MenuFlyoutPresenter">
+                                <Setter Property="MinWidth" Value="280" />
+                                <Setter Property="MaxWidth" Value="520" />
+                            </Style>
+                        </MenuFlyout.MenuFlyoutPresenterStyle>
+                    </MenuFlyout>
+                </DropDownButton.Flyout>
+            </DropDownButton>
+        </StackPanel>
+        </Grid>
 
         <!-- Batch Progress Bar -->
         <Grid

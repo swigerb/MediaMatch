@@ -1938,6 +1938,9 @@
   <data name="HomeApplyButton" xml:space="preserve">
     <value>Aplicar ({0})</value>
   </data>
+  <data name="HomeApplyButtonToolTip" xml:space="preserve">
+    <value>Aplicar usará la acción de archivo: {0}. {1}</value>
+  </data>
   <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
     <value>Los archivos se movieron, pero no se pudieron quitar algunas carpetas de origen vacías: {0}</value>
   </data>
@@ -2200,7 +2203,7 @@
     <value>Copiar</value>
   </data>
   <data name="HomeCopyHint" xml:space="preserve">
-    <value>Crea una copia independiente y conserva el original.</value>
+    <value>Conserva el original y crea una copia completa con el nuevo nombre, lo que usa espacio adicional en disco. Deshacer desde Historial elimina la copia.</value>
   </data>
   <data name="HomeCurrentFolder" xml:space="preserve">
     <value>carpeta actual</value>
@@ -2323,7 +2326,13 @@
     <value>{0} filas con errores</value>
   </data>
   <data name="HomeFileActionName" xml:space="preserve">
-    <value>Acción de archivo: {0}. {1}</value>
+    <value>Acción de archivo: {0}. Abre una lista para elegir Mover, Copiar, Enlace físico o Enlace simbólico.</value>
+  </data>
+  <data name="HomeFileActionButton" xml:space="preserve">
+    <value>Acción de archivo: {0}</value>
+  </data>
+  <data name="HomeFileActionToolTip" xml:space="preserve">
+    <value>Acción de archivo: {0}. {1} Selecciona para elegir Mover, Copiar, Enlace físico o Enlace simbólico (Alt+Flecha abajo).</value>
   </data>
   <data name="HomeFileGone" xml:space="preserve">
     <value>{0} ya no está en la ubicación indicada.</value>
@@ -2353,7 +2362,7 @@
     <value>Enlace físico</value>
   </data>
   <data name="HomeHardlinkHint" xml:space="preserve">
-    <value>Crea un enlace físico solo en el mismo volumen y conserva el original. Si el volumen no es compatible, se bloquea la operación.</value>
+    <value>Añade un segundo nombre para los mismos datos del archivo: no usa espacio adicional y un cambio en uno se ve en ambos. Los dos nombres deben estar en la misma unidad. Deshacer desde Historial quita el nuevo nombre.</value>
   </data>
   <data name="HomeIdPreviewFailed" xml:space="preserve">
     <value>Error en la vista previa con el identificador del proveedor: {0}</value>
@@ -2404,7 +2413,10 @@
     <value>Mover</value>
   </data>
   <data name="HomeMoveHint" xml:space="preserve">
-    <value>Mueve cada origen revisado a su destino y permite deshacer la operación.</value>
+    <value>Mueve cada archivo a su nuevo nombre y carpeta. Puedes deshacerlo desde Historial.</value>
+  </data>
+  <data name="HomeMoreOptions" xml:space="preserve">
+    <value>Más opciones</value>
   </data>
   <data name="HomeMovedDown" xml:space="preserve">
     <value>Se movió {0} hacia abajo.</value>
@@ -2931,14 +2943,11 @@
   <data name="HomePageSortSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ordenar archivos de origen</value>
   </data>
-  <data name="HomePageTestPlanButton.Label" xml:space="preserve">
-    <value>Probar plan</value>
-  </data>
   <data name="HomePageTestPlanButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Probar el plan revisado sin modificar archivos</value>
+    <value>Probar plan: comprobar qué haría Aplicar sin modificar ningún archivo</value>
   </data>
   <data name="HomePageTestPlanButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Probar el plan revisado sin modificar archivos (Ctrl+Shift+T)</value>
+    <value>Probar plan: comprobar qué haría Aplicar sin modificar ningún archivo (Ctrl+Shift+T)</value>
   </data>
   <data name="HomePageTextBlockAddFiles.Text" xml:space="preserve">
     <value>Añadir archivos</value>
@@ -2963,6 +2972,9 @@
   </data>
   <data name="HomePageTextBlockScanning.Text" xml:space="preserve">
     <value>Analizando…</value>
+  </data>
+  <data name="HomePageTextBlockTestPlan.Text" xml:space="preserve">
+    <value>Probar plan</value>
   </data>
   <data name="HomePageWelcomeSettingsButton.Content" xml:space="preserve">
     <value>Abrir configuración</value>
@@ -3244,7 +3256,7 @@
     <value>Enlace simbólico</value>
   </data>
   <data name="HomeSymlinkHint" xml:space="preserve">
-    <value>Crea un enlace simbólico explícito y conserva el original. Si la plataforma no lo permite, se bloquea la operación.</value>
+    <value>Crea un acceso directo con el nuevo nombre que apunta al original, por lo que el original debe quedarse donde está. Windows puede requerir el modo de desarrollador o permisos de administrador. Deshacer desde Historial quita el acceso directo.</value>
   </data>
   <data name="HomeTest" xml:space="preserve">
     <value>Prueba</value>

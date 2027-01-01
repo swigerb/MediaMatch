@@ -1938,6 +1938,9 @@
   <data name="HomeApplyButton" xml:space="preserve">
     <value>Appliquer ({0})</value>
   </data>
+  <data name="HomeApplyButtonToolTip" xml:space="preserve">
+    <value>Appliquer utilisera l’action de fichier : {0}. {1}</value>
+  </data>
   <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
     <value>Vos fichiers ont été déplacés, mais certains dossiers sources vides n’ont pas pu être supprimés : {0}</value>
   </data>
@@ -2200,7 +2203,7 @@
     <value>Copier</value>
   </data>
   <data name="HomeCopyHint" xml:space="preserve">
-    <value>Crée une copie indépendante et conserve l’original.</value>
+    <value>Conserve l’original et crée une copie complète sous le nouveau nom, ce qui utilise de l’espace disque supplémentaire. Annuler depuis Historique supprime la copie.</value>
   </data>
   <data name="HomeCurrentFolder" xml:space="preserve">
     <value>dossier actuel</value>
@@ -2323,7 +2326,13 @@
     <value>{0} lignes en échec</value>
   </data>
   <data name="HomeFileActionName" xml:space="preserve">
-    <value>Action de fichier : {0}. {1}</value>
+    <value>Action de fichier : {0}. Ouvre une liste pour choisir Déplacer, Copier, Lien physique ou Lien symbolique.</value>
+  </data>
+  <data name="HomeFileActionButton" xml:space="preserve">
+    <value>Action de fichier : {0}</value>
+  </data>
+  <data name="HomeFileActionToolTip" xml:space="preserve">
+    <value>Action de fichier : {0}. {1} Sélectionnez pour choisir Déplacer, Copier, Lien physique ou Lien symbolique (Alt+Flèche bas).</value>
   </data>
   <data name="HomeFileGone" xml:space="preserve">
     <value>{0} ne se trouve plus à l’emplacement indiqué.</value>
@@ -2353,7 +2362,7 @@
     <value>Lien physique</value>
   </data>
   <data name="HomeHardlinkHint" xml:space="preserve">
-    <value>Crée un lien physique uniquement sur le même volume et conserve l’original. L’opération est bloquée si le volume n’est pas pris en charge.</value>
+    <value>Ajoute un second nom pour les mêmes données : aucun espace disque supplémentaire, et une modification apparaît sous les deux noms. Les deux noms doivent se trouver sur le même lecteur. Annuler depuis Historique supprime le nouveau nom.</value>
   </data>
   <data name="HomeIdPreviewFailed" xml:space="preserve">
     <value>Échec de l’aperçu par identifiant du fournisseur : {0}</value>
@@ -2404,7 +2413,10 @@
     <value>Déplacer</value>
   </data>
   <data name="HomeMoveHint" xml:space="preserve">
-    <value>Déplace chaque source vérifiée vers sa destination et permet d’annuler l’opération.</value>
+    <value>Déplace chaque fichier vers son nouveau nom et son nouveau dossier. Vous pouvez l’annuler depuis Historique.</value>
+  </data>
+  <data name="HomeMoreOptions" xml:space="preserve">
+    <value>Plus d’options</value>
   </data>
   <data name="HomeMovedDown" xml:space="preserve">
     <value>{0} déplacé vers le bas.</value>
@@ -2931,14 +2943,11 @@
   <data name="HomePageSortSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Trier les fichiers sources</value>
   </data>
-  <data name="HomePageTestPlanButton.Label" xml:space="preserve">
-    <value>Tester le plan</value>
-  </data>
   <data name="HomePageTestPlanButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Tester le plan vérifié sans modifier les fichiers</value>
+    <value>Tester le plan : vérifier ce que ferait Appliquer sans modifier aucun fichier</value>
   </data>
   <data name="HomePageTestPlanButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Tester le plan vérifié sans modifier les fichiers (Ctrl+Shift+T)</value>
+    <value>Tester le plan : vérifier ce que ferait Appliquer sans modifier aucun fichier (Ctrl+Shift+T)</value>
   </data>
   <data name="HomePageTextBlockAddFiles.Text" xml:space="preserve">
     <value>Ajouter des fichiers</value>
@@ -2963,6 +2972,9 @@
   </data>
   <data name="HomePageTextBlockScanning.Text" xml:space="preserve">
     <value>Analyse en cours…</value>
+  </data>
+  <data name="HomePageTextBlockTestPlan.Text" xml:space="preserve">
+    <value>Tester le plan</value>
   </data>
   <data name="HomePageWelcomeSettingsButton.Content" xml:space="preserve">
     <value>Ouvrir les paramètres</value>
@@ -3244,7 +3256,7 @@
     <value>Lien symbolique</value>
   </data>
   <data name="HomeSymlinkHint" xml:space="preserve">
-    <value>Crée un lien symbolique explicite et conserve l’original. L’opération est bloquée si la plateforme ne le permet pas.</value>
+    <value>Crée sous le nouveau nom un raccourci qui pointe vers l’original ; l’original doit donc rester à sa place. Windows peut exiger le mode développeur ou des droits d’administrateur. Annuler depuis Historique supprime le raccourci.</value>
   </data>
   <data name="HomeTest" xml:space="preserve">
     <value>Test</value>

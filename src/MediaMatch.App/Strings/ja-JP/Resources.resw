@@ -1938,6 +1938,9 @@
   <data name="HomeApplyButton" xml:space="preserve">
     <value>適用 ({0})</value>
   </data>
+  <data name="HomeApplyButtonToolTip" xml:space="preserve">
+    <value>適用ではファイル操作「{0}」を使用します。{1}</value>
+  </data>
   <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
     <value>ファイルは移動されましたが、一部の空の元フォルダーを削除できませんでした: {0}</value>
   </data>
@@ -2200,7 +2203,7 @@
     <value>コピー</value>
   </data>
   <data name="HomeCopyHint" xml:space="preserve">
-    <value>独立したコピーを作成し、元のファイルを保持します。</value>
+    <value>元のファイルを残し、新しい名前で完全なコピーを作成します。その分のディスク容量を使用します。履歴から元に戻すとコピーが削除されます。</value>
   </data>
   <data name="HomeCurrentFolder" xml:space="preserve">
     <value>現在のフォルダー</value>
@@ -2323,7 +2326,13 @@
     <value>失敗した行 {0} 件</value>
   </data>
   <data name="HomeFileActionName" xml:space="preserve">
-    <value>ファイル操作: {0}。{1}</value>
+    <value>ファイル操作: {0}。移動、コピー、ハードリンク、シンボリックリンクから選ぶ一覧を開きます。</value>
+  </data>
+  <data name="HomeFileActionButton" xml:space="preserve">
+    <value>ファイル操作: {0}</value>
+  </data>
+  <data name="HomeFileActionToolTip" xml:space="preserve">
+    <value>ファイル操作: {0}。{1} 選択すると、移動、コピー、ハードリンク、シンボリックリンクから選べます (Alt+↓)。</value>
   </data>
   <data name="HomeFileGone" xml:space="preserve">
     <value>{0} は指定された場所にありません。</value>
@@ -2353,7 +2362,7 @@
     <value>ハードリンク</value>
   </data>
   <data name="HomeHardlinkHint" xml:space="preserve">
-    <value>同じボリューム内にのみハードリンクを作成し、元のファイルを保持します。非対応のボリュームでは操作を中止します。</value>
+    <value>同じファイル データに 2 つ目の名前を追加します。追加のディスク容量は使わず、一方への変更はもう一方にも反映されます。両方の名前が同じドライブ上にある必要があります。履歴から元に戻すと新しい名前が削除されます。</value>
   </data>
   <data name="HomeIdPreviewFailed" xml:space="preserve">
     <value>プロバイダー ID によるプレビューに失敗しました: {0}</value>
@@ -2404,7 +2413,10 @@
     <value>移動</value>
   </data>
   <data name="HomeMoveHint" xml:space="preserve">
-    <value>確認済みの各ファイルを保存先に移動します。操作は元に戻せます。</value>
+    <value>各ファイルを新しい名前とフォルダーに移動します。履歴から元に戻せます。</value>
+  </data>
+  <data name="HomeMoreOptions" xml:space="preserve">
+    <value>その他のオプション</value>
   </data>
   <data name="HomeMovedDown" xml:space="preserve">
     <value>{0} を下に移動しました。</value>
@@ -2931,14 +2943,11 @@
   <data name="HomePageSortSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>元のファイルを並べ替える</value>
   </data>
-  <data name="HomePageTestPlanButton.Label" xml:space="preserve">
-    <value>プランをテスト</value>
-  </data>
   <data name="HomePageTestPlanButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>ファイルを変更せずに確認済みプランをテスト</value>
+    <value>プランをテスト: ファイルを変更せずに、適用で何が行われるかを確認します</value>
   </data>
   <data name="HomePageTestPlanButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>ファイルを変更せずに確認済みプランをテスト (Ctrl+Shift+T)</value>
+    <value>プランをテスト: ファイルを変更せずに、適用で何が行われるかを確認します (Ctrl+Shift+T)</value>
   </data>
   <data name="HomePageTextBlockAddFiles.Text" xml:space="preserve">
     <value>ファイルを追加</value>
@@ -2963,6 +2972,9 @@
   </data>
   <data name="HomePageTextBlockScanning.Text" xml:space="preserve">
     <value>スキャン中…</value>
+  </data>
+  <data name="HomePageTextBlockTestPlan.Text" xml:space="preserve">
+    <value>プランをテスト</value>
   </data>
   <data name="HomePageWelcomeSettingsButton.Content" xml:space="preserve">
     <value>設定を開く</value>
@@ -3244,7 +3256,7 @@
     <value>シンボリックリンク</value>
   </data>
   <data name="HomeSymlinkHint" xml:space="preserve">
-    <value>明示的なシンボリックリンクを作成し、元のファイルを保持します。非対応の環境では操作を中止します。</value>
+    <value>新しい名前に、元のファイルを指すショートカットを作成します。そのため、元のファイルは今の場所に置いたままにする必要があります。Windows で開発者モードまたは管理者権限が必要になる場合があります。履歴から元に戻すとショートカットが削除されます。</value>
   </data>
   <data name="HomeTest" xml:space="preserve">
     <value>テスト</value>
