@@ -1375,7 +1375,7 @@
                                         </Border>
                                     </StackPanel>
                                 </toolkit:SettingsCard.Header>
-                                <StackPanel MinWidth="280" MaxWidth="420" Spacing="8">
+                                <controls:FixedColumnPanel Style="{StaticResource ProviderKeyColumnStyle}">
                                     <PasswordBox
                                         x:Uid="SettingsPageMusicKey"
                                         Password="{x:Bind ViewModel.AcoustIdUserKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -1383,7 +1383,7 @@
                                         PlaceholderText="Enter your AcoustID key"
                                         AutomationProperties.AutomationId="SettingsAcoustIdUserKey"
                                         AutomationProperties.Name="Your AcoustID key" />
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <controls:WrappingPanel Spacing="8">
                                         <Button
                                             x:Uid="SettingsPageMusicSaveKey"
                                             Command="{x:Bind ViewModel.SaveAcoustIdUserKeyCommand}"
@@ -1403,8 +1403,8 @@
                                             NavigateUri="https://acoustid.org/api-key"
                                             AutomationProperties.AutomationId="SettingsAcoustIdKeyLink"
                                             AutomationProperties.Name="Open AcoustID key page" />
-                                    </StackPanel>
-                                </StackPanel>
+                                    </controls:WrappingPanel>
+                                </controls:FixedColumnPanel>
                             </toolkit:SettingsCard>
                             <toolkit:SettingsCard
                                 x:Uid="SettingsPageMusicFolderCard"
@@ -1574,7 +1574,7 @@
                                         </controls:StatusPill>
                                     </StackPanel>
                                 </toolkit:SettingsCard.Description>
-                                <StackPanel MinWidth="280" MaxWidth="420" Spacing="8">
+                                <controls:FixedColumnPanel Style="{StaticResource ProviderKeyColumnStyle}">
                                     <ComboBox
                                         x:Uid="SettingsPageAiServiceSelector"
                                         HorizontalAlignment="Stretch"
@@ -1673,7 +1673,7 @@
                                             AutomationProperties.AutomationId="SettingsClearAiService"
                                             AutomationProperties.Name="Turn off and clear all AI services" />
                                     </controls:WrappingPanel>
-                                </StackPanel>
+                                </controls:FixedColumnPanel>
                             </toolkit:SettingsCard>
                             <toolkit:SettingsCard
                                 x:Uid="SettingsPageAiConsentCard"
