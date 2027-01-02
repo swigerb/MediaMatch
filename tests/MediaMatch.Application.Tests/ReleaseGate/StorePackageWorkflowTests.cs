@@ -27,42 +27,55 @@ public sealed class StorePackageWorkflowTests
     }
 
     [Fact]
-    public void Workflow_KeepsWriteAccessToTheAttachJobAndPinsEveryAction()
+    public void Workflow_HasNoWriteAccessAndPinsEveryAction()
     {
         var workflow = ReadWorkflow();
 
         workflow.Should().MatchRegex(@"(?m)^permissions:\s*\n  contents: read\s*$");
-        Regex.Matches(workflow, @"(?m)^\s+contents: write\s*$").Count.Should().Be(1);
-        GetJobBlock(workflow, "attach").Should().Contain("contents: write");
-        GetJobBlock(workflow, "package").Should().NotContain("contents: write");
+        Regex.Matches(workflow, @"(?m)^\s+contents: write\s*$").Count.Should().Be(0);
 
         var references = Regex.Matches(workflow, @"(?m)^\s+(?:- )?uses: (?<ref>\S+)")
             .Select(match => match.Groups["ref"].Value)
             .ToArray();
         references.Should().NotBeEmpty();
         references.Should().OnlyContain(reference =>
-            Regex.IsMatch(reference, @"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$"));
-        workflow.Should().NotContain("gh release create");
-        workflow.Should().NotContain("gh release edit");
-        workflow.Should().NotContain("gh release delete");
+            Regex.IsMatch(reference, @"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$") ||
+            reference == "./.github/workflows/store-wack.yml");
+        workflow.Should().NotContain("gh release");
+    }
+
+    [Fact]
+    public void Workflow_RunsWackOnBothArchitecturesOfEveryManualBuild()
+    {
+        var wackJob = GetJobBlock(ReadWorkflow(), "wack");
+        wackJob.Should().Contain("needs: package")
+            .And.Contain("if: github.event_name == 'workflow_dispatch'")
+            .And.Contain("uses: ./.github/workflows/store-wack.yml");
+
+        var wack = File.ReadAllText(Path.Combine(RepositoryRoot, ".github", "workflows", "store-wack.yml"))
+            .ReplaceLineEndings("\n");
+        var triggers = wack[..wack.IndexOf("\npermissions:", StringComparison.Ordinal)];
+        Regex.Matches(triggers, @"(?m)^  (?<event>[a-z_]+):\s*$")
+            .Select(match => match.Groups["event"].Value)
+            .Should()
+            .Equal("workflow_call", "workflow_dispatch");
+        // Windows Server images produce invalid WACK reports; WACK needs a Windows 11 client.
+        wack.Should().Contain("runs-on: windows-11-arm").And.Contain("arch: [x64, arm64]");
+        wack.Should().NotContain("contents: write");
+        wack.Should().Contain("Assert-StoreWackBaseline.ps1")
+            .And.Contain("scripts\\release\\store-wack-baseline.json")
+            .And.Contain("if ($env:HOST_KIND -ne 'github-hosted')");
+        GetRunBlocks(wack).Should().OnlyContain(block => !block.Contains("${{", StringComparison.Ordinal));
     }
 
     [Fact]
     public void Workflow_PassesInputsAndIdentityThroughEnvironmentNeverRunText()
     {
-        var workflow = ReadWorkflow();
-        var runBlocks = Regex.Matches(
-                workflow,
-                @"(?ms)^        run: \|[ \t]*\n(?<run>.*?)(?=^ {0,9}\S|\z)",
-                RegexOptions.CultureInvariant)
-            .Select(match => match.Groups["run"].Value)
-            .ToArray();
+        var runBlocks = GetRunBlocks(ReadWorkflow());
 
-        runBlocks.Should().HaveCount(5, "the packaged Explorer smoke is a separate run step");
+        runBlocks.Should().HaveCount(4, "the packaged Explorer smoke is a separate run step");
         runBlocks.Should().OnlyContain(block =>
             !block.Contains("${{", StringComparison.Ordinal));
-        GetJobBlock(workflow, "attach").Should().Contain(
-            "$env:RELEASE_TAG -cnotmatch '^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$'");
     }
 
     [Fact]
@@ -95,6 +108,14 @@ public sealed class StorePackageWorkflowTests
 
     private static string ReadWorkflow() =>
         File.ReadAllText(WorkflowPath).ReplaceLineEndings("\n");
+
+    private static string[] GetRunBlocks(string workflow) =>
+        Regex.Matches(
+                workflow,
+                @"(?ms)^        run: \|[ \t]*\n(?<run>.*?)(?=^ {0,9}\S|\z)",
+                RegexOptions.CultureInvariant)
+            .Select(match => match.Groups["run"].Value)
+            .ToArray();
 
     private static string GetJobBlock(string workflow, string jobName)
     {

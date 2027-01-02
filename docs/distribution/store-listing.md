@@ -94,8 +94,9 @@ update one another; migration and coexistence have not been qualified.
 
 The owner reviews the listing, policy, privacy URL, screenshots, age rating,
 price, markets and timing; confirms the product identity, exact package
-versions and hashes against `store-build-evidence.json`; and reviews any
-optional WACK qualification evidence from #246 and #247.
+versions and hashes against `store-build-evidence.json`; and checks that both
+WACK jobs of the Store upload package run passed
+([How to cut a release](../releasing.md#5-check-the-wack-results)).
 Only after explicit approval may the owner manually complete the
 [MSIX submission](https://learn.microsoft.com/windows/apps/publish/publish-your-app/msix/create-app-submission)
 and private account and agreement steps. No GitHub release triggers submission.

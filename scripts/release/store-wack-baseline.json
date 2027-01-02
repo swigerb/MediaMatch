@@ -1,0 +1,23 @@
+{
+  "About": "Windows App Certification Kit results that Media Match accepts for its Store upload. store-wack.yml fails when a report has any other non-PASS result. Change this file only with a reason, in the same pull request as the change that causes it. See docs/releasing.md.",
+  "AllowedOverallResults": [
+    "PASS",
+    "WARNING"
+  ],
+  "Findings": [
+    {
+      "Index": "88",
+      "Name": "Blocked executables",
+      "Optional": "TRUE",
+      "Result": "FAIL",
+      "Reason": "Optional test. It lists references to process-launch APIs (ShellExecuteW, CreateProcessW, Process.Start) in the app, the .NET runtime and the Windows App SDK bootstrapper, and the word 'bash' in clrjit.dll and in MediaMatch.Commands.dll, which prints shell completion scripts. Media Match opens folders and links through the shell and runs the helper tools the user configures; it starts no blocked executable. Optional tests do not block certification. Seen in the WACK runs of 1.0.0.0, 1.0.1.0 and 1.4.0."
+    },
+    {
+      "Index": "92",
+      "Name": "DPIAwarenessValidation",
+      "Optional": "FALSE",
+      "Result": "WARNING",
+      "Reason": "WACK cannot read the .NET app host ('Failed to process the binary MediaMatch.App.exe') and then reports that the app is not DPI aware. src/MediaMatch.App/app.manifest declares PerMonitorV2, and the app runs per-monitor aware. A warning does not block certification. Seen in the WACK runs of 1.0.0.0, 1.0.1.0 and 1.4.0."
+    }
+  ]
+}

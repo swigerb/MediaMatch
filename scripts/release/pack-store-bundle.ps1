@@ -102,7 +102,7 @@ public static class MediaMatchStorePackageIdentity
         throw 'Reserved-identity packaging requires a clean source checkout.'
     }
     if ([string]::IsNullOrWhiteSpace($BuildRun)) {
-        throw 'Reserved builds require a build-run identifier for qualification evidence.'
+        throw 'Reserved builds require a build-run identifier for the build ledger.'
     }
 }
 if (-not (Test-Path -LiteralPath $MakeAppxPath -PathType Leaf)) {
@@ -231,14 +231,5 @@ if ($LocalValidation) {
     Write-Warning 'Local validation bundle uses placeholder identity and is not an upload candidate.'
 }
 else {
-    [ordered]@{
-        SourceCommit = $head
-        BuildRun = $BuildRun
-        StoreId = $StoreId
-        PackageFamilyName = $ExpectedPackageFamilyName
-        PackageVersion = $ExpectedVersion
-        UploadSha256 = (Get-FileHash -LiteralPath $upload -Algorithm SHA256).Hash
-        Targets = @()
-    } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $root 'qualification.json') -Encoding utf8
     Write-Warning 'Owner must independently verify package family name, Store ID, version history and symbol requirements before any submission.'
 }

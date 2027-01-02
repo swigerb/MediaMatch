@@ -8,16 +8,17 @@ Partner Center upload, follow [How to cut a release](../releasing.md).
 ## What the automation produces
 
 A manual run of **Store upload package** on `main` builds the unsigned x64 and ARM64 MSIX files,
-bundles them, and publishes these assets as a workflow artifact (and, when `release_tag` is given,
-on that GitHub release, which must still be a draft built from the same commit). Every file gets a
-signed build record that `gh attestation verify <file> --repo swigerb/MediaMatch` checks:
+bundles them, publishes these assets as the workflow artifact `store-assets-<run ID>`, and then runs
+the Windows App Certification Kit on both architectures
+([`store-wack.yml`](../../.github/workflows/store-wack.yml)). Every file gets a signed build record
+that `gh attestation verify <file> --repo swigerb/MediaMatch` checks:
 
 | File | Use |
 | --- | --- |
 | `MediaMatch-<version>.msixupload` | The package to upload in Partner Center (bundle plus both symbol packages). |
-| `MediaMatch-<version>.msixbundle` | The same bundle without symbols, for installed validation. |
+| `MediaMatch-<version>.msixbundle` | The same bundle without symbols. WACK tests the packages inside it. |
 | `MediaMatch-<version>-store-listing.zip` | The listing folder: one CSV and the PNG screenshots. Unzip it before importing. |
-| `store-build-evidence.json`, `qualification.json` | Source commit, run, identity and SHA-256 of every file. |
+| `store-build-evidence.json` | The build ledger: source commit, run, identity and SHA-256 of every file. |
 | `SHA256SUMS.store.txt` | Checksums of everything above. |
 
 The same listing folder is committed under
@@ -50,13 +51,15 @@ straight from a checkout.
 
 1. Set the effective date in [`site/privacy.html`](../../site/privacy.html) (search for `RELEASE DATE`)
    before `dev` goes to `main`, and check the published page afterwards.
-2. Run the Windows App Certification Kit on the exact package that will be uploaded, and review the
-   report. Do this for every Store submission.
+2. Check that the **WACK / WACK x64** and **WACK / WACK arm64** jobs of the Store upload package run
+   passed. Every
+   Store submission needs this. [How to cut a release](../releasing.md#5-check-the-wack-results)
+   says how to read a failure and lists the two known results.
 
 ## Submit
 
-1. Use only the upload promoted by [Store qualification](store-qualification.md). A build-only
-   artifact is not qualified. Verify the listing ZIP against `SHA256SUMS.store.txt` and unzip it.
+1. Use the `.msixupload` from that run, and no other build. Verify the listing ZIP against
+   `SHA256SUMS.store.txt` and unzip it.
 2. In Partner Center open [Media Match](https://partner.microsoft.com/en-US/dashboard/products/9PCSMGZFZ92Q/overview) and choose **Start update** or resume the existing draft. Do not create a new product.
 3. **Packages:** upload `MediaMatch-<version>.msixupload`. Confirm that x64 and ARM64 are both listed.
    The first submission used `1.0.0.0`; never overwrite it with a diagnostic build.
