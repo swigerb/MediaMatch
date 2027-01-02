@@ -587,6 +587,13 @@ public sealed class PairedReviewTests
         pair.PreviewWarning.Should().BeEmpty();
         pair.HasPreviewNote.Should().BeTrue();
         pair.PreviewNote.Should().Be(EpisodeTitleNote);
+        pair.PreviewNoteDetails.Should().Be(Lines(
+            "Episode title was changed to make a valid file name.",
+            "Original: Cat's in the Bag...",
+            "New: Cat's in the Bag",
+            "Why: Windows file names cannot end with a dot or a space.",
+            string.Empty,
+            "This is only a note. The file can still be renamed."));
         review.PreviewWarning.Should().Be(EpisodeTitleNote, "the original and adjusted titles stay intact");
         review.AutomationName.Should().EndWith(", note: " + EpisodeTitleNote).And.NotContain("warning:");
     }
@@ -614,6 +621,10 @@ public sealed class PairedReviewTests
         pair.PreviewWarning.Should().Be(conflict);
         pair.HasPreviewNote.Should().Be(withNote);
         pair.PreviewNote.Should().Be(withNote ? EpisodeTitleNote : string.Empty);
+        if (withNote)
+            pair.PreviewNoteDetails.Should().StartWith("Episode title was changed").And.NotContain("already exists");
+        else
+            pair.PreviewNoteDetails.Should().BeEmpty("a blocking error is not a naming note");
         review.AutomationName.Should().Contain(", warning: " + conflict);
         if (withNote)
             review.AutomationName.Should().EndWith(", note: " + EpisodeTitleNote);
@@ -637,6 +648,58 @@ public sealed class PairedReviewTests
         review.DisplayPreviewWarning.Should().Be("Pattern produced empty result");
         review.DisplayPreviewNote.Should().Be(note);
     }
+
+    [Theory]
+    [InlineData("Who: Me / You", "Who Me - You", "Windows file names cannot contain \\ / : * ? \" < > | or control characters.")]
+    [InlineData("Tab\there", "Tab-here", "Windows file names cannot contain \\ / : * ? \" < > | or control characters.")]
+    [InlineData("Cat's in the Bag... ", "Cat's in the Bag", "Windows file names cannot end with a dot or a space.")]
+    [InlineData("nul.mkv", "nul-.mkv", "Windows reserves this name for a device, such as CON or NUL.")]
+    public void SafeNamingNote_Details_ExplainEachRuleInPlainWords(string original, string adjusted, string reason)
+    {
+        // The parser only accepts the real sanitizer output, so a wrong adjusted value leaves no details.
+        var review = Review(
+            @"C:\Incoming\Show.S01E01.mkv",
+            "Show.S01E01.mkv",
+            success: true,
+            SafeNamingAdjustment.Format("Episode title", original, adjusted));
+
+        review.DisplayPreviewNoteDetails.Should().Be(Lines(
+            "Episode title was changed to make a valid file name.",
+            $"Original: {original}",
+            $"New: {adjusted}",
+            $"Why: {reason}",
+            string.Empty,
+            "This is only a note. The file can still be renamed."));
+    }
+
+    [Fact]
+    public void SafeNamingNote_Details_ListEveryAdjustmentAndEveryReason()
+    {
+        var review = Review(
+            @"C:\Incoming\Show.S01E01.mkv",
+            "Show.S01E01.mkv",
+            success: true,
+            [
+                SafeNamingAdjustment.Format("Series name", "CON.", "CON-"),
+                SafeNamingAdjustment.Format("Episode title", "Who?", "Who-")
+            ]);
+
+        review.DisplayPreviewNoteDetails.Should().Be(Lines(
+            "Series name was changed to make a valid file name.",
+            "Original: CON.",
+            "New: CON-",
+            "Why: Windows file names cannot end with a dot or a space.",
+            "Why: Windows reserves this name for a device, such as CON or NUL.",
+            string.Empty,
+            "Episode title was changed to make a valid file name.",
+            "Original: Who?",
+            "New: Who-",
+            "Why: Windows file names cannot contain \\ / : * ? \" < > | or control characters.",
+            string.Empty,
+            "This is only a note. The file can still be renamed."));
+    }
+
+    private static string Lines(params string[] lines) => string.Join(Environment.NewLine, lines);
 
     private static HomeViewModel CreateViewModel(
         string root,

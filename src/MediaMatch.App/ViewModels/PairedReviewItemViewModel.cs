@@ -140,6 +140,9 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     /// <summary>Gets the matched poster address, or an empty string.</summary>
     public string ArtworkUrl => _review?.ArtworkUrl ?? string.Empty;
 
+    /// <summary>Gets the large poster and match details, or null before a match.</summary>
+    public MediaPreviewInfo? PreviewInfo => _review?.PreviewInfo;
+
     /// <summary>Gets the semantic color of the row's rail and badge.</summary>
     public ProviderStatusTone ReviewTone => _review switch
     {
@@ -241,6 +244,9 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
 
     /// <summary>Gets informational notes, such as safe file naming adjustments, shown without error styling.</summary>
     public string PreviewNote => _review?.DisplayPreviewNote ?? string.Empty;
+
+    /// <summary>Gets the original value, the new value and the reason for each note, shown on hover and focus.</summary>
+    public string PreviewNoteDetails => _review?.DisplayPreviewNoteDetails ?? string.Empty;
     public bool HasPreviewNote => !string.IsNullOrWhiteSpace(PreviewNote);
     public bool IsReviewMatched => _review?.IsReadyPreview == true;
     public bool IsCompleted => _review?.IsCompleted == true;

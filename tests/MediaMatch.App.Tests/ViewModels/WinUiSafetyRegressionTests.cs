@@ -118,9 +118,31 @@ public sealed class WinUiSafetyRegressionTests
         ((int?)inclusion.Attribute("MinWidth")).Should().Be(32);
         ((int?)inclusion.Attribute("MinHeight")).Should().Be(32);
         ((int?)inclusion.Attribute("Grid.RowSpan")).Should().Be(2);
-        proposal.Descendants().Where(element => element.Name.LocalName == "Button")
-            .Select(element => ((int?)element.Attribute("Width"), (int?)element.Attribute("Height")))
-            .Should().HaveCount(5).And.OnlyContain(size => size.Item1 == 32 && size.Item2 == 32);
+        var buttons = proposal.Descendants().Where(element => element.Name.LocalName == "Button").ToArray();
+        buttons.Should().HaveCount(5).And.OnlyContain(button =>
+            (int?)button.Attribute("Height") == 32 &&
+            ((int?)button.Attribute("Width") ?? (int?)button.Attribute("MinWidth")) == 32);
+        var fixMatch = buttons.Single(button =>
+            (string?)button.Attribute("AutomationProperties.AutomationId") == "MatchByProviderIdButton");
+        fixMatch.Attribute("Width").Should().BeNull("the Fix match label must never be clipped");
+        fixMatch.Descendants().Should().Contain(element =>
+            (string?)element.Attribute(x + "Uid") == "HomePageFixMatchText" &&
+            (string?)element.Attribute("Text") == "Fix match…");
+        // The status and every button are centered on the whole card, not on its first two lines.
+        var centered = buttons.Where(button => button.Parent == proposal)
+            .Append(Named("ReviewStatusBadge"))
+            .Append(fixMatch.Ancestors().First(element => element.Parent == proposal))
+            .ToArray();
+        centered.Should().HaveCount(4).And.OnlyContain(element =>
+            (int?)element.Attribute("Grid.RowSpan") == 5 &&
+            (string?)element.Attribute("VerticalAlignment") == "Center");
+        new[] { source, proposal }.Should().OnlyContain(card =>
+            (string?)card.Attribute("VerticalAlignment") == "Center");
+        ((string?)inclusion.Attribute("VerticalAlignment")).Should().Be("Center");
+        ((string?)Named("RemovePairButton").Attribute("Opacity")).Should().BeNull(
+            "the remove button is always visible, not only on hover or focus");
+        row.Attributes().Select(attribute => attribute.Name.LocalName)
+            .Should().NotContain(["PointerEntered", "PointerExited", "GotFocus", "LostFocus"]);
 
         // MinHeight alone missed the measured 88 px pitch: both cards added vertical padding.
         const double sourceContent = 20 + 16; // Body + caption, taller than one 32 DIP input.
@@ -129,7 +151,10 @@ public sealed class WinUiSafetyRegressionTests
         ((int?)artwork.Attribute("Width"), (int?)artwork.Attribute("Height")).Should().Be((32, 46));
         ((string?)artwork.Attribute("Margin")).Should().Be(
             "{x:Bind local:HomePage.ArtworkMargin(ReviewLayout.IsWide), Mode=OneWay}");
-        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should().Contain("new(8, isWide ? 4 : 31, 0, 2);");
+        ((string?)artwork.Attribute("VerticalAlignment")).Should().Be(
+            "{x:Bind local:HomePage.ArtworkVerticalAlignment(ReviewLayout.IsWide), Mode=OneWay}");
+        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should().Contain("new(8, isWide ? 4 : 31, 0, 2);")
+            .And.Contain("isWide ? VerticalAlignment.Center : VerticalAlignment.Top;");
         var chrome = Vertical(row, "Margin") + Vertical(row, "BorderThickness");
         var sourceHeight = sourceContent + Vertical(source, "Padding");
         var proposalHeight = proposalContent + Vertical(proposal, "Padding");
@@ -2059,6 +2084,10 @@ public sealed class WinUiSafetyRegressionTests
             grid.Descendants(presentationNamespace + "AdaptiveTrigger").Should().BeEmpty();
             grid.Element(presentationNamespace + "Grid.ColumnDefinitions")!.Elements()
                 .Select(column => (string?)column.Attribute("Width")).Should().Equal("*", "*");
+            grid.Element(presentationNamespace + "Grid.ColumnDefinitions")!.Elements()
+                .Select(column => (string?)column.Attribute("MaxWidth")).Should().Equal(
+                    ["{StaticResource PairedSourceColumnMaxWidth}", null],
+                    "the matched name stays next to its source on a wide window, and the headings stay over their columns");
             grid.Element(presentationNamespace + "Grid.RowDefinitions")!.Elements().Take(2)
                 .Select(row => (string?)row.Attribute("Height")).Should().Equal("Auto", "Auto");
             var source = Named(sourceName);
@@ -3121,6 +3150,13 @@ public sealed class WinUiSafetyRegressionTests
             (string?)element.Attribute(xamlNamespace + "Name") == "PreviewNotePanel");
         ((string?)notePanel.Attribute("Visibility")).Should().Be(
             "{x:Bind HasPreviewNote, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+        // Hover and keyboard focus both show the original value, the new value and the reason.
+        ((string?)notePanel.Attribute("IsTabStop")).Should().Be("True");
+        ((string?)notePanel.Attribute("UseSystemFocusVisuals")).Should().Be("True");
+        ((string?)notePanel.Attribute("Background")).Should().Be("Transparent", "the whole note must be a hover target");
+        ((string?)notePanel.Attribute("ToolTipService.ToolTip")).Should().Be("{x:Bind PreviewNoteDetails, Mode=OneWay}");
+        ((string?)notePanel.Attribute("AutomationProperties.Name")).Should().Be("{x:Bind PreviewNote, Mode=OneWay}");
+        ((string?)notePanel.Attribute("AutomationProperties.HelpText")).Should().Be("{x:Bind PreviewNoteDetails, Mode=OneWay}");
         var noteIcon = notePanel.Elements().Single(element => element.Name.LocalName == "FontIcon");
         ((string?)noteIcon.Attribute("Glyph")).Should().Be("\uE946", "an Info glyph marks the note without relying on color");
         ((string?)noteIcon.Attribute("Foreground")).Should().Be("{ThemeResource TextFillColorSecondaryBrush}");
@@ -3139,6 +3175,8 @@ public sealed class WinUiSafetyRegressionTests
         badge.Attribute("Visibility").Should().BeNull("every state needs text and an icon, not only a color");
         ((string?)badge.Attribute("Tag")).Should().Be("{x:Bind ReviewStateGlyph, Mode=OneWay}");
         badge.Elements().Single().Attribute("Text")!.Value.Should().Be("{x:Bind ReviewStatusLabel, Mode=OneWay}");
+        ((string?)badge.Elements().Single().Attribute("Style")).Should().Be(
+            "{StaticResource BodyTextBlockStyle}", "the status is one text size step above a caption");
         var rail = row.Elements().Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "PairedReviewRail");
         new[] { badge, rail }.Should().OnlyContain(element =>
             (string?)element.Attribute("Tone") == "{x:Bind ReviewTone, Mode=OneWay}");

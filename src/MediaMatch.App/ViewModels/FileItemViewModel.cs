@@ -75,12 +75,13 @@ public partial class FileItemViewModel : ViewModelBase
         ProviderSource = identity?.ProviderSource ?? string.Empty;
         MatchIdentity = identity?.DisplayText ?? string.Empty;
         ProviderId = identity?.ProviderId ?? string.Empty;
-        ArtworkUrl = identity?.PosterUrl ??
-            preview.Candidates?.FirstOrDefault(candidate =>
-                identity is not null &&
+        var matchedCandidate = identity is null
+            ? null
+            : preview.Candidates?.FirstOrDefault(candidate =>
                 candidate.ProviderId == identity.ProviderId &&
-                candidate.ProviderSource == identity.ProviderSource)?.PosterUrl ??
-            string.Empty;
+                candidate.ProviderSource == identity.ProviderSource);
+        ArtworkUrl = identity?.PosterUrl ?? matchedCandidate?.PosterUrl ?? string.Empty;
+        PreviewInfo = MediaPreviewInfo.FromIdentity(identity, ArtworkUrl, preview.MatchConfidence, matchedCandidate);
         UnitId = preview.UnitId;
         ConflictResolution = preview.ConflictResolution;
         ExistingDestinationSha256 = preview.ExistingDestinationSha256;
@@ -210,6 +211,10 @@ public partial class FileItemViewModel : ViewModelBase
     [ObservableProperty]
     public partial string ArtworkUrl { get; set; } = string.Empty;
 
+    /// <summary>Gets the large poster and match details shown when the user points at the poster.</summary>
+    [ObservableProperty]
+    public partial MediaPreviewInfo? PreviewInfo { get; private set; }
+
     /// <summary>Gets the atomic companion unit that owns this reviewed row.</summary>
     [ObservableProperty]
     public partial Guid UnitId { get; set; }
@@ -290,6 +295,9 @@ public partial class FileItemViewModel : ViewModelBase
 
     /// <summary>Gets localized informational notes, such as safe file naming adjustments, that do not block Apply.</summary>
     public string DisplayPreviewNote => DisplayPreviewLines(notes: true);
+
+    /// <summary>Gets what each safe naming adjustment changed and why, for the note's tooltip.</summary>
+    public string DisplayPreviewNoteDetails => SafeNamingNote.Details(PreviewWarning.Split(Environment.NewLine));
 
     /// <summary>Gets <see cref="DisplayPreviewWarning"/> with file names in place of full paths.</summary>
     public string CompactPreviewWarning => DisplayPreviewLines(notes: false, ShortenPath);
@@ -775,6 +783,7 @@ public partial class FileItemViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(DisplayPreviewWarning));
         OnPropertyChanged(nameof(DisplayPreviewNote));
+        OnPropertyChanged(nameof(DisplayPreviewNoteDetails));
         OnPropertyChanged(nameof(AutomationName));
     }
 

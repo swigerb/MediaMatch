@@ -2853,6 +2853,9 @@
   <data name="HomePageFileMatchingCommandBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Comandos de identificación de archivos</value>
   </data>
+  <data name="HomePageFixMatchText.Text" xml:space="preserve">
+    <value>Corregir coincidencia…</value>
+  </data>
   <data name="HomePageInspectRenameFileMediaInfo.Text" xml:space="preserve">
     <value>Inspeccionar con MediaInfo</value>
   </data>
@@ -2944,7 +2947,7 @@
     <value>Volver a generar la propuesta de esta fila con la búsqueda automática</value>
   </data>
   <data name="HomePageRemovePairButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Quitar archivo de la lista</value>
+    <value>Quitar este archivo de la lista. El archivo del disco no se elimina.</value>
   </data>
   <data name="HomePageRemovePairedFileMenuItem.Text" xml:space="preserve">
     <value>Quitar de la lista</value>
@@ -4059,6 +4062,48 @@
   <data name="MediaInfoInspectorDialogTextBlockNoMediaFileSelected.Text" xml:space="preserve">
     <value>Ningún archivo multimedia seleccionado</value>
   </data>
+  <data name="MediaPreviewAired" xml:space="preserve">
+    <value>Emitido</value>
+  </data>
+  <data name="MediaPreviewAutomationName" xml:space="preserve">
+    <value>Detalles de la coincidencia: {0}</value>
+  </data>
+  <data name="MediaPreviewConfidence" xml:space="preserve">
+    <value>Confianza de la coincidencia</value>
+  </data>
+  <data name="MediaPreviewDetailLabel" xml:space="preserve">
+    <value>{0}:</value>
+  </data>
+  <data name="MediaPreviewGenres" xml:space="preserve">
+    <value>Géneros</value>
+  </data>
+  <data name="MediaPreviewHelpText" xml:space="preserve">
+    <value>Señale el póster, vaya a él con la tecla Tab o tóquelo para ver un póster más grande y los detalles de la coincidencia. Pulse Esc para cerrarlos.</value>
+  </data>
+  <data name="MediaPreviewNetwork" xml:space="preserve">
+    <value>Cadena</value>
+  </data>
+  <data name="MediaPreviewNoPoster" xml:space="preserve">
+    <value>No hay ningún póster disponible</value>
+  </data>
+  <data name="MediaPreviewRating" xml:space="preserve">
+    <value>Valoración</value>
+  </data>
+  <data name="MediaPreviewRatingValue" xml:space="preserve">
+    <value>{0}/10</value>
+  </data>
+  <data name="MediaPreviewReleased" xml:space="preserve">
+    <value>Estreno</value>
+  </data>
+  <data name="MediaPreviewSource" xml:space="preserve">
+    <value>Fuente</value>
+  </data>
+  <data name="MediaPreviewStatus" xml:space="preserve">
+    <value>Estado</value>
+  </data>
+  <data name="MediaPreviewStudio" xml:space="preserve">
+    <value>Estudio</value>
+  </data>
   <data name="MediaServerConnected" xml:space="preserve">
     <value>Conectado</value>
   </data>
@@ -5160,7 +5205,7 @@ Descarga: https://ffmpeg.org/download.html</value>
     <value>Elija una fuente de datos configurada e introduzca el ID exacto del título.</value>
   </data>
   <data name="ReviewChooseIdForUnit" xml:space="preserve">
-    <value>Elija un ID exacto de un proveedor configurado para este grupo revisado</value>
+    <value>Escriba el ID exacto de un proveedor configurado, como un número de TVmaze o TMDb, para corregir esta coincidencia.</value>
   </data>
   <data name="ReviewChooseMatch" xml:space="preserve">
     <value>Elegir coincidencia para {0}</value>
@@ -5346,7 +5391,7 @@ Descarga: https://ffmpeg.org/download.html</value>
     <value>Buscar coincidencias por ID de proveedor</value>
   </data>
   <data name="ReviewMatchFileById" xml:space="preserve">
-    <value>Buscar coincidencias para {0} por ID de proveedor</value>
+    <value>Corregir coincidencia de {0}</value>
   </data>
   <data name="ReviewMatchToPropose" xml:space="preserve">
     <value>Elija «Buscar coincidencias» para crear una propuesta</value>
@@ -5665,6 +5710,30 @@ Descarga: https://ffmpeg.org/download.html</value>
   </data>
   <data name="ReviewRevertedOne" xml:space="preserve">
     <value>Se ha revertido {0} archivo</value>
+  </data>
+  <data name="ReviewSafeNameChanged" xml:space="preserve">
+    <value>Se ha cambiado {0} para que el nombre de archivo sea válido.</value>
+  </data>
+  <data name="ReviewSafeNameInfo" xml:space="preserve">
+    <value>Es solo una nota. El archivo se puede cambiar de nombre igualmente.</value>
+  </data>
+  <data name="ReviewSafeNameNew" xml:space="preserve">
+    <value>Nuevo: {0}</value>
+  </data>
+  <data name="ReviewSafeNameOriginal" xml:space="preserve">
+    <value>Original: {0}</value>
+  </data>
+  <data name="ReviewSafeNameReasonCharacters" xml:space="preserve">
+    <value>Los nombres de archivo de Windows no pueden contener \ / : * ? " &lt; &gt; | ni caracteres de control.</value>
+  </data>
+  <data name="ReviewSafeNameReasonEnd" xml:space="preserve">
+    <value>Los nombres de archivo de Windows no pueden terminar en un punto ni en un espacio.</value>
+  </data>
+  <data name="ReviewSafeNameReasonReserved" xml:space="preserve">
+    <value>Windows reserva este nombre para un dispositivo, como CON o NUL.</value>
+  </data>
+  <data name="ReviewSafeNameWhy" xml:space="preserve">
+    <value>Motivo: {0}</value>
   </data>
   <data name="ReviewSearchDatasource" xml:space="preserve">
     <value>Buscar en la fuente de datos</value>

@@ -25,7 +25,9 @@ public sealed record MatchIdentity(
     [property: JsonIgnore] string? Status = null,
     ExternalIds? ExternalIds = null,
     string? ProviderKey = null,
-    [property: JsonIgnore] SimpleDate? AirDate = null)
+    [property: JsonIgnore] SimpleDate? AirDate = null,
+    [property: JsonIgnore] IReadOnlyList<string>? Genres = null,
+    [property: JsonIgnore] double? Rating = null)
 {
     /// <summary>Creates identity evidence from the exact provider match used by preview.</summary>
     public static MatchIdentity From(MatchResult result)
@@ -49,7 +51,9 @@ public sealed record MatchIdentity(
                 PosterUrl: result.MovieInfo?.PosterUrl,
                 PremiereYear: result.Movie.Year,
                 ExternalIds: result.MovieInfo?.ExternalIds ?? result.Movie.ExternalIds,
-                ProviderKey: result.ProviderKey);
+                ProviderKey: result.ProviderKey,
+                Genres: result.MovieInfo?.Genres,
+                Rating: result.MovieInfo?.Rating);
         }
 
         if (result.Episode is not null)
@@ -73,7 +77,9 @@ public sealed record MatchIdentity(
                 result.SeriesInfo?.Status,
                 result.SeriesInfo?.ExternalIds,
                 result.ProviderKey,
-                result.Episode.AirDate);
+                result.Episode.AirDate,
+                result.SeriesInfo?.Genres,
+                result.SeriesInfo?.Rating);
         }
 
         if (result.Music is not null)
