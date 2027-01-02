@@ -1936,7 +1936,7 @@
     <value>設定：プロバイダーと API キー</value>
   </data>
   <data name="HelpProvidersBody" xml:space="preserve">
-    <value>各プロバイダーに「無料」か「有料」かが表示されます。TVmaze はキー不要です。必要なプロバイダーでは自分の API キーを入力してテストします。このガイドはヘルプから再度開始できます。</value>
+    <value>「設定」&gt;「プロバイダー」のバッジはすべて「無料」です。TMDB と TVDB のキーは無料で取得できますが、TheTVDB のオプションの PIN には有料のサブスクリプションが必要です。「AI による提案」で「有料」と表示されるのは OpenAI と Azure OpenAI だけです。TVmaze はキー不要です。必要な API キーは「設定」で入力してテストします。このガイドはヘルプから再度開始できます。</value>
   </data>
   <data name="HelpShortcutsTitle" xml:space="preserve">
     <value>キーボード ショートカットとビルド情報</value>

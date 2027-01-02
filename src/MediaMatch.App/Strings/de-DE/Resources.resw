@@ -1936,7 +1936,7 @@
     <value>Einstellungen: Anbieter und API-Schlüssel</value>
   </data>
   <data name="HelpProvidersBody" xml:space="preserve">
-    <value>Jeder Anbieter zeigt, ob er „Kostenlos“ oder „Kostenpflichtig“ ist. TVmaze benötigt keinen Schlüssel. Bei Bedarf geben Sie Ihren API-Schlüssel ein und testen ihn. Der Rundgang ist jederzeit in der Hilfe verfügbar.</value>
+    <value>Unter „Einstellungen“ &gt; „Anbieter“ sind alle Einträge als „Kostenlos“ gekennzeichnet. TMDB und TVDB bieten kostenlose Schlüssel an. Die optionale PIN von TheTVDB erfordert ein kostenpflichtiges Abo. Unter „KI-Vorschläge“ steht „Kostenpflichtig“ nur bei OpenAI und Azure OpenAI. TVmaze benötigt keinen Schlüssel. Geben Sie benötigte API-Schlüssel in den Einstellungen ein und testen Sie sie. Starten Sie den Rundgang erneut über die Hilfe.</value>
   </data>
   <data name="HelpShortcutsTitle" xml:space="preserve">
     <value>Tastenkombinationen und Buildinformationen</value>

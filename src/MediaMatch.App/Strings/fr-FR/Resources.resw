@@ -1936,7 +1936,7 @@
     <value>Paramètres : fournisseurs et clés API</value>
   </data>
   <data name="HelpProvidersBody" xml:space="preserve">
-    <value>Chaque fournisseur indique s’il est Gratuit ou Payant. TVmaze fonctionne sans clé. Si une clé API est requise, saisissez la vôtre et testez-la. Vous pouvez relancer cette visite depuis l’aide.</value>
+    <value>Dans Paramètres &gt; Fournisseurs, toutes les étiquettes indiquent « Gratuit ». TMDB et TVDB proposent des clés gratuites, mais le code PIN facultatif de TheTVDB nécessite un abonnement payant. Dans Suggestions de l’IA, seuls OpenAI et Azure OpenAI affichent « Payant ». TVmaze fonctionne sans clé. Saisissez et testez les clés API requises dans Paramètres. Vous pouvez relancer cette visite depuis l’aide.</value>
   </data>
   <data name="HelpShortcutsTitle" xml:space="preserve">
     <value>Raccourcis clavier et version</value>
