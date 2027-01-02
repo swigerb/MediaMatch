@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
@@ -8,8 +9,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace MediaMatch.Infrastructure.Platform;
 
 /// <summary>Starts helper tools by full path and stops them on a timeout or when cancelled.</summary>
-public sealed class HelperToolRunner : IHelperToolRunner
+public sealed partial class HelperToolRunner : IHelperToolRunner
 {
+    private const uint FailCriticalErrors = 0x0001;
+
     private readonly ILogger<HelperToolRunner> _logger;
 
     /// <summary>Initializes the runner.</summary>
@@ -43,7 +46,7 @@ public sealed class HelperToolRunner : IHelperToolRunner
         using var process = new Process { StartInfo = startInfo };
         try
         {
-            process.Start();
+            StartWithoutErrorDialogs(process);
         }
         catch (Exception ex) when (ex is Win32Exception or IOException or InvalidOperationException)
         {
@@ -90,6 +93,31 @@ public sealed class HelperToolRunner : IHelperToolRunner
             HelperToolOutcome.Exited, process.ExitCode, outputText, errorText, truncated);
     }
 
+    // For a file that is not a program, such as an .exe without a Windows program header, Windows shows
+    // "Unsupported 16-Bit Application" and Process.Start waits until someone clicks OK. Failing
+    // critical errors on this thread makes the start fail instead; the tool keeps the default error mode.
+    private static void StartWithoutErrorDialogs(Process process)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            process.Start();
+            return;
+        }
+
+        var previous = NativeMethods.GetThreadErrorMode();
+        var changed = (previous & FailCriticalErrors) == 0
+            && NativeMethods.SetThreadErrorMode(previous | FailCriticalErrors, out _);
+        try
+        {
+            process.Start();
+        }
+        finally
+        {
+            if (changed)
+                NativeMethods.SetThreadErrorMode(previous, out _);
+        }
+    }
+
     private static async Task<(string Text, bool Truncated)> ReadAsync(StreamReader reader, int maxLength)
     {
         var text = new StringBuilder();
@@ -129,5 +157,15 @@ public sealed class HelperToolRunner : IHelperToolRunner
         {
             _logger.LogDebug(ex, "Helper tool had already exited or could not be stopped completely");
         }
+    }
+
+    internal static partial class NativeMethods
+    {
+        [LibraryImport("kernel32.dll")]
+        internal static partial uint GetThreadErrorMode();
+
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool SetThreadErrorMode(uint dwNewMode, out uint lpOldMode);
     }
 }
