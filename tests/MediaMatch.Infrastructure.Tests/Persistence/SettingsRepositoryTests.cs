@@ -466,6 +466,7 @@ public sealed class SettingsRepositoryTests
             original.RenamePatterns.MoviePattern = "MOVIE-{n}";
             original.RenamePatterns.SeriesPattern = "SERIES-{n}";
             original.RenamePatterns.AnimePattern = "ANIME-{n}";
+            original.RenamePatterns.NamingStyle = "Jellyfin";
             original.OutputFolders.MoviesRoot = "/out/movies";
             original.OutputFolders.SeriesRoot = "/out/series";
             original.Presets.Add(new PresetDefinitionSettings
@@ -515,6 +516,7 @@ public sealed class SettingsRepositoryTests
             loaded.RenamePatterns.MoviePattern.Should().Be("MOVIE-{n}");
             loaded.RenamePatterns.SeriesPattern.Should().Be("SERIES-{n}");
             loaded.RenamePatterns.AnimePattern.Should().Be("ANIME-{n}");
+            loaded.RenamePatterns.NamingStyle.Should().Be("Jellyfin");
             loaded.OutputFolders.MoviesRoot.Should().Be("/out/movies");
             loaded.OutputFolders.SeriesRoot.Should().Be("/out/series");
 

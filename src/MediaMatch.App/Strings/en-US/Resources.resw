@@ -349,7 +349,7 @@
     <value>Current datasource: {0}</value>
   </data>
   <data name="ConfigCustomReady" xml:space="preserve">
-    <value>Custom naming is ready. Edit the patterns below.</value>
+    <value>Custom naming is now active. Edit the patterns below.</value>
   </data>
   <data name="ConfigDark" xml:space="preserve">
     <value>Dark</value>
@@ -559,7 +559,7 @@
     <value>in place</value>
   </data>
   <data name="ConfigInPlaceApplied" xml:space="preserve">
-    <value>Simple in-place naming applied. Files stay in their current folders.</value>
+    <value>Simple In-Place naming is now active. Files stay in their current folders.</value>
   </data>
   <data name="ConfigIndexAccessFailed" xml:space="preserve">
     <value>The local IMDb index could not be accessed. Close other MediaMatch windows, check access, and try Repair / Re-download.</value>
@@ -898,7 +898,7 @@
     <value>{0} - Movies</value>
   </data>
   <data name="ConfigNamingApplied" xml:space="preserve">
-    <value>{0} naming applied. Valid changes save automatically.</value>
+    <value>{0} naming is now active.</value>
   </data>
   <data name="ConfigNestedToken" xml:space="preserve">
     <value>Unbalanced '{0}' at position {1}; nested template tokens are not supported.</value>
@@ -6447,7 +6447,7 @@ Download: https://ffmpeg.org/download.html</value>
     <value>Custom</value>
   </data>
   <data name="SettingsPageSettingsCustomNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Use custom naming style</value>
+    <value>Custom naming style</value>
   </data>
   <data name="SettingsPageSettingsDestinationPreviewCard.Description" xml:space="preserve">
     <value>Rendered from synthetic examples.</value>
@@ -6486,13 +6486,13 @@ Download: https://ffmpeg.org/download.html</value>
     <value>Simple In-Place</value>
   </data>
   <data name="SettingsPageSettingsInPlaceNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Use simple in-place naming style</value>
+    <value>Simple In-Place naming style</value>
   </data>
   <data name="SettingsPageSettingsJellyfinNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Use Jellyfin naming style</value>
+    <value>Jellyfin naming style</value>
   </data>
   <data name="SettingsPageSettingsKodiNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Use Kodi naming style</value>
+    <value>Kodi naming style</value>
   </data>
   <data name="SettingsPageSettingsMaintenanceGroup.Description" xml:space="preserve">
     <value>Cache and application updates.</value>
@@ -6567,7 +6567,7 @@ Download: https://ffmpeg.org/download.html</value>
     <value>Rename pattern settings</value>
   </data>
   <data name="SettingsPageSettingsPlexNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Use Plex naming style</value>
+    <value>Plex naming style</value>
   </data>
   <data name="SettingsPageSettingsRenamePreview.Title" xml:space="preserve">
     <value>Destination preview</value>

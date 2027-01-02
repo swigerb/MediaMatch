@@ -349,7 +349,7 @@
     <value>Aktuelle Datenquelle: {0}</value>
   </data>
   <data name="ConfigCustomReady" xml:space="preserve">
-    <value>Die benutzerdefinierte Benennung ist bereit. Bearbeiten Sie die Muster unten.</value>
+    <value>Die benutzerdefinierte Benennung ist jetzt aktiv. Bearbeiten Sie die Muster unten.</value>
   </data>
   <data name="ConfigDark" xml:space="preserve">
     <value>Dunkel</value>
@@ -559,7 +559,7 @@
     <value>am selben Ort</value>
   </data>
   <data name="ConfigInPlaceApplied" xml:space="preserve">
-    <value>Die einfache Benennung vor Ort wurde angewendet. Die Dateien bleiben in ihren aktuellen Ordnern.</value>
+    <value>Die einfache Benennung vor Ort ist jetzt aktiv. Die Dateien bleiben in ihren aktuellen Ordnern.</value>
   </data>
   <data name="ConfigIndexAccessFailed" xml:space="preserve">
     <value>Auf den lokalen IMDb-Index konnte nicht zugegriffen werden. Schließen Sie andere MediaMatch-Fenster, prüfen Sie den Zugriff und wählen Sie „Reparieren / Erneut herunterladen“.</value>
@@ -898,7 +898,7 @@
     <value>{0} - Filme</value>
   </data>
   <data name="ConfigNamingApplied" xml:space="preserve">
-    <value>Das Namensschema für {0} wurde angewendet. Gültige Änderungen werden automatisch gespeichert.</value>
+    <value>Das Namensschema für {0} ist jetzt aktiv.</value>
   </data>
   <data name="ConfigNestedToken" xml:space="preserve">
     <value>Ungepaartes „{0}“ an Position {1}. Verschachtelte Vorlagentoken werden nicht unterstützt.</value>
@@ -6447,7 +6447,7 @@ Download: https://ffmpeg.org/download.html</value>
     <value>Benutzerdefiniert</value>
   </data>
   <data name="SettingsPageSettingsCustomNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Eigenes Namensschema verwenden</value>
+    <value>Benutzerdefiniertes Namensschema</value>
   </data>
   <data name="SettingsPageSettingsDestinationPreviewCard.Description" xml:space="preserve">
     <value>Anhand von Beispieldaten erstellt.</value>
@@ -6486,13 +6486,13 @@ Download: https://ffmpeg.org/download.html</value>
     <value>Einfach vor Ort</value>
   </data>
   <data name="SettingsPageSettingsInPlaceNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Einfaches Namensschema im selben Ordner verwenden</value>
+    <value>Namensschema: Einfach vor Ort</value>
   </data>
   <data name="SettingsPageSettingsJellyfinNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Jellyfin-Namensschema verwenden</value>
+    <value>Jellyfin-Namensschema</value>
   </data>
   <data name="SettingsPageSettingsKodiNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Kodi-Namensschema verwenden</value>
+    <value>Kodi-Namensschema</value>
   </data>
   <data name="SettingsPageSettingsMaintenanceGroup.Description" xml:space="preserve">
     <value>Cache und App-Updates.</value>
@@ -6567,7 +6567,7 @@ Download: https://ffmpeg.org/download.html</value>
     <value>Einstellungen für Umbenennungsmuster</value>
   </data>
   <data name="SettingsPageSettingsPlexNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Plex-Namensschema verwenden</value>
+    <value>Plex-Namensschema</value>
   </data>
   <data name="SettingsPageSettingsRenamePreview.Title" xml:space="preserve">
     <value>Zielvorschau</value>

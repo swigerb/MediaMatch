@@ -349,7 +349,7 @@
     <value>Origen de datos actual: {0}</value>
   </data>
   <data name="ConfigCustomReady" xml:space="preserve">
-    <value>El formato de nombres personalizado está listo. Edita los patrones a continuación.</value>
+    <value>El formato de nombres personalizado ya está activo. Edita los patrones a continuación.</value>
   </data>
   <data name="ConfigDark" xml:space="preserve">
     <value>Oscuro</value>
@@ -559,7 +559,7 @@
     <value>en la misma carpeta</value>
   </data>
   <data name="ConfigInPlaceApplied" xml:space="preserve">
-    <value>Se ha aplicado el formato de nombres sencillo sin mover archivos. Los archivos permanecen en sus carpetas actuales.</value>
+    <value>El formato de nombres sencillo sin mover archivos ya está activo. Los archivos permanecen en sus carpetas actuales.</value>
   </data>
   <data name="ConfigIndexAccessFailed" xml:space="preserve">
     <value>No se ha podido acceder al índice local de IMDb. Cierra las demás ventanas de MediaMatch, comprueba el acceso y elige Reparar / Volver a descargar.</value>
@@ -898,7 +898,7 @@
     <value>{0} - Películas</value>
   </data>
   <data name="ConfigNamingApplied" xml:space="preserve">
-    <value>Se ha aplicado el formato de nombres de {0}. Los cambios válidos se guardan automáticamente.</value>
+    <value>El formato de nombres de {0} ya está activo.</value>
   </data>
   <data name="ConfigNestedToken" xml:space="preserve">
     <value>«{0}» sin pareja en la posición {1}. No se admiten tokens de plantilla anidados.</value>
@@ -6447,7 +6447,7 @@ Descarga: https://ffmpeg.org/download.html</value>
     <value>Personalizado</value>
   </data>
   <data name="SettingsPageSettingsCustomNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Usar estilo de nombres personalizado</value>
+    <value>Estilo de nombres personalizado</value>
   </data>
   <data name="SettingsPageSettingsDestinationPreviewCard.Description" xml:space="preserve">
     <value>Generada con ejemplos ficticios.</value>
@@ -6486,13 +6486,13 @@ Descarga: https://ffmpeg.org/download.html</value>
     <value>En la misma carpeta</value>
   </data>
   <data name="SettingsPageSettingsInPlaceNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Usar nombres sencillos en la misma carpeta</value>
+    <value>Estilo de nombres: En la misma carpeta</value>
   </data>
   <data name="SettingsPageSettingsJellyfinNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Usar estilo de nombres de Jellyfin</value>
+    <value>Estilo de nombres de Jellyfin</value>
   </data>
   <data name="SettingsPageSettingsKodiNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Usar estilo de nombres de Kodi</value>
+    <value>Estilo de nombres de Kodi</value>
   </data>
   <data name="SettingsPageSettingsMaintenanceGroup.Description" xml:space="preserve">
     <value>Caché y actualizaciones de la aplicación.</value>
@@ -6567,7 +6567,7 @@ Descarga: https://ffmpeg.org/download.html</value>
     <value>Configuración de patrones de nombres</value>
   </data>
   <data name="SettingsPageSettingsPlexNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Usar estilo de nombres de Plex</value>
+    <value>Estilo de nombres de Plex</value>
   </data>
   <data name="SettingsPageSettingsRenamePreview.Title" xml:space="preserve">
     <value>Vista previa del destino</value>
