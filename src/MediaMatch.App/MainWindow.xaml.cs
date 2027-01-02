@@ -187,6 +187,8 @@ public sealed partial class MainWindow : Window
 
     private void MainWindow_Closed(object sender, WindowEventArgs args)
     {
+        _windowClosed = true;
+        StopWalkthrough(restorePage: false);
         ConsolePane.ViewModel.Dispose();
         if (_windowContent is not null)
             _windowContent.Loaded -= Content_Loaded;
@@ -201,18 +203,21 @@ public sealed partial class MainWindow : Window
         SplashFadeOut.Completed += (_, _) =>
         {
             SplashOverlay.Visibility = Visibility.Collapsed;
+            if (_offerWalkthrough)
+                OfferWalkthrough();
         };
         SplashFadeOut.Begin();
     }
 
     private void TitleBar_PaneToggleRequested(TitleBar sender, object args)
     {
-        NavView.IsPaneOpen = !NavView.IsPaneOpen;
+        if (!IsWalking)
+            NavView.IsPaneOpen = !NavView.IsPaneOpen;
     }
 
     private void TitleBar_BackRequested(TitleBar sender, object args)
     {
-        if (NavFrame.CanGoBack)
+        if (!IsWalking && NavFrame.CanGoBack)
             NavFrame.GoBack();
     }
 
@@ -243,6 +248,16 @@ public sealed partial class MainWindow : Window
 
     private async void Shell_PreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
+        if (IsWalking)
+        {
+            if (args.Key == VirtualKey.Escape)
+            {
+                args.Handled = true;
+                StopWalkthrough();
+            }
+            return;
+        }
+
         if (KeyboardShortcutPolicy.IsConsoleToggleChord(
                 args.Key == VirtualKey.C,
                 IsKeyDown(VirtualKey.Control),
@@ -278,6 +293,9 @@ public sealed partial class MainWindow : Window
 
     public bool HasOpenModalDialog()
     {
+        if (IsWalking)
+            return true;
+
         if (Content is not FrameworkElement { XamlRoot: { } root })
             return false;
 
@@ -524,6 +542,9 @@ public sealed partial class MainWindow : Window
                     case "history":
                         NavigateToPage(typeof(HistoryPage));
                         break;
+                    case "help":
+                        NavigateToPage(typeof(HelpPage));
+                        break;
                     case "about":
                         NavigateToPage(typeof(AboutPage));
                         break;
@@ -621,6 +642,7 @@ public sealed partial class MainWindow : Window
             "home" => HomeItemForMode(NormalizeHomeMode(section)),
             "settings" => NavView.SettingsItem,
             "history" => HistoryNavigationItem,
+            "help" => HelpNavigationItem,
             "about" => AboutNavigationItem,
             _ => null
         };
@@ -631,6 +653,9 @@ public sealed partial class MainWindow : Window
 
     private void NavFrame_Navigated(object sender, NavigationEventArgs e)
     {
+        if (IsWalking && !_navigatingTour)
+            StopWalkthrough(restorePage: false);
+
         // Rename keeps its page while the user is in Settings; bring it up to a theme or Font size changed there.
         ThemeRefresh.RefreshWhenShown(e.Content as FrameworkElement);
 
@@ -647,6 +672,8 @@ public sealed partial class MainWindow : Window
             ClearShellStatus();
             if (e.SourcePageType == typeof(HistoryPage))
                 SetSelectedItem(HistoryNavigationItem);
+            else if (e.SourcePageType == typeof(HelpPage))
+                SetSelectedItem(HelpNavigationItem);
             else if (e.SourcePageType == typeof(AboutPage))
                 SetSelectedItem(AboutNavigationItem);
             else if (e.SourcePageType == typeof(SettingsPage) &&

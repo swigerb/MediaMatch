@@ -45,6 +45,9 @@ public sealed class AppSettings
     /// <summary>Visible Episodes grid column keys, or null to use the default layout.</summary>
     public List<string>? EpisodeColumns { get; set; }
 
+    /// <summary>Null on older profiles, false to request the Windows walkthrough again.</summary>
+    public bool? HasSeenWalkthrough { get; set; }
+
     /// <summary>
     /// Enable opportunistic matching when strict matching (≥0.85) fails.
     /// Falls back to a 0.60 threshold and returns ranked suggestions.

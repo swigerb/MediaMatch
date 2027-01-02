@@ -159,6 +159,19 @@
                         </NavigationViewItem.Icon>
                     </NavigationViewItem>
                     <NavigationViewItem
+                        x:Uid="MainWindowHelpNavigationItem"
+                        x:Name="HelpNavigationItem"
+                        Content="Help"
+                        Tag="help"
+                        AccessKey="P"
+                        ToolTipService.ToolTip="Search Help or start the walkthrough"
+                        AutomationProperties.Name="Help"
+                        AutomationProperties.AutomationId="MainNavigationHelp">
+                        <NavigationViewItem.Icon>
+                            <SymbolIcon Symbol="Help" />
+                        </NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                    <NavigationViewItem
                         x:Uid="MainWindowAboutNavigationItem"
                         x:Name="AboutNavigationItem"
                         Content="About"
@@ -340,6 +353,103 @@
                 <FontIcon Glyph="&#xE9D9;" FontSize="{ThemeResource MediaMatchIconFontSize}"
                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </Button>
+        </Grid>
+
+        <Grid
+            x:Name="TourOverlay"
+            Grid.Row="1"
+            Grid.RowSpan="2"
+            Canvas.ZIndex="90"
+            Visibility="Collapsed"
+            Background="Transparent"
+            TabFocusNavigation="Cycle"
+            LosingFocus="TourOverlay_LosingFocus"
+            AutomationProperties.AutomationId="Walkthrough">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Path Grid.RowSpan="2" Fill="{ThemeResource SmokeFillColorDefaultBrush}" IsHitTestVisible="False">
+                <Path.Data>
+                    <GeometryGroup FillRule="EvenOdd">
+                        <RectangleGeometry x:Name="TourBackdrop" />
+                        <RectangleGeometry x:Name="TourCutout" />
+                    </GeometryGroup>
+                </Path.Data>
+            </Path>
+            <Path Grid.RowSpan="2" Stroke="{ThemeResource AccentFillColorDefaultBrush}" StrokeThickness="3"
+                  IsHitTestVisible="False">
+                <Path.Data>
+                    <RectangleGeometry x:Name="TourOutline" />
+                </Path.Data>
+            </Path>
+            <Grid
+                x:Name="TourCard"
+                Grid.Row="1"
+                Margin="12"
+                MaxWidth="520"
+                Padding="16"
+                RowSpacing="12"
+                VerticalAlignment="Top"
+                Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="{ThemeResource OverlayCornerRadius}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <ScrollViewer x:Name="TourScroll" VerticalScrollBarVisibility="Auto"
+                              IsTabStop="True" UseSystemFocusVisuals="True"
+                              AutomationProperties.AutomationId="WalkthroughInstructions"
+                              AutomationProperties.Name="{x:Bind TourProgress.Text, Mode=OneWay}">
+                    <StackPanel Margin="0,0,12,0" Spacing="6">
+                        <TextBlock x:Name="TourProgress"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Style="{StaticResource CaptionTextBlockStyle}" />
+                        <TextBlock x:Name="TourHeading"
+                                   TextWrapping="Wrap"
+                                   Style="{StaticResource SubtitleTextBlockStyle}"
+                                   AutomationProperties.LiveSetting="Polite"
+                                   AutomationProperties.HeadingLevel="Level1" />
+                        <TextBlock x:Name="TourDescription" TextWrapping="Wrap" />
+                    </StackPanel>
+                </ScrollViewer>
+                <Grid Grid.Row="1" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="TourSkip"
+                            HorizontalAlignment="Stretch"
+                            Click="TourSkip_Click"
+                            AutomationProperties.AutomationId="WalkthroughSkip"
+                            AutomationProperties.Name="{x:Bind SkipText, Mode=OneTime}"
+                            ToolTipService.ToolTip="{x:Bind SkipHint, Mode=OneTime}">
+                        <TextBlock Text="{x:Bind SkipText, Mode=OneTime}" TextWrapping="Wrap" />
+                    </Button>
+                    <Button x:Name="TourBack"
+                            Grid.Column="1"
+                            HorizontalAlignment="Stretch"
+                            Click="TourBack_Click"
+                            AutomationProperties.AutomationId="WalkthroughBack"
+                            AutomationProperties.Name="{x:Bind BackText, Mode=OneTime}"
+                            ToolTipService.ToolTip="{x:Bind BackText, Mode=OneTime}">
+                        <TextBlock Text="{x:Bind BackText, Mode=OneTime}" TextWrapping="Wrap" />
+                    </Button>
+                    <Button x:Name="TourNext"
+                            Grid.Column="2"
+                            HorizontalAlignment="Stretch"
+                            Style="{StaticResource AccentButtonStyle}"
+                            Click="TourNext_Click"
+                            AutomationProperties.AutomationId="WalkthroughNext"
+                            AutomationProperties.Name="{x:Bind TourNextLabel.Text, Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind TourNextLabel.Text, Mode=OneWay}">
+                        <TextBlock x:Name="TourNextLabel" TextWrapping="Wrap" />
+                    </Button>
+                </Grid>
+            </Grid>
         </Grid>
 
         <!-- Splash Screen Overlay -->

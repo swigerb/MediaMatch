@@ -4440,6 +4440,10 @@ public sealed class WinUiSafetyRegressionTests
 
         app.Should().Contain("MainWindow.NavigateToHome(firstRun: true);")
             .And.NotContain("NavigateToSettings(firstRun:");
+        var walkthroughRoute = app[app.IndexOf("WalkthroughStartup.ShouldStart(", StringComparison.Ordinal)..
+            app.IndexOf("MainWindow.OfferWalkthroughAfterSplash();", StringComparison.Ordinal)];
+        walkthroughRoute.Should().Contain("MainWindow.NavigateToHome(firstRun: !settingsExist);",
+            "the welcome must be available on a fresh install even if the tour cannot start");
         homeCode.Should().Contain("SetAutomationId(NotificationBar, \"HomeNotificationBar\")");
         homeXaml.Should().Contain("AutomationProperties.AutomationId=\"WorkflowGuidanceBar\"")
             .And.Contain("CloseButtonClick=\"NotificationBar_CloseButtonClick\"")
@@ -4670,7 +4674,7 @@ public sealed class WinUiSafetyRegressionTests
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
 
-        liveRegions.Should().HaveCount(36);
+        liveRegions.Should().HaveCount(38);
         liveRegions.Select(region =>
                 (string?)region.Attribute(xamlNamespace + "Name"))
             .Should().OnlyContain(name => name != null,
@@ -4888,7 +4892,7 @@ public sealed class WinUiSafetyRegressionTests
         var files = SourceXamlFiles(sourceDirectory).ToList();
         var expectedHeadCounts = new Dictionary<string, (int Xaml, int Items)>
         {
-            ["MediaMatch.App"] = (24, 12),
+            ["MediaMatch.App"] = (25, 13),
             ["MediaMatch.App.Linux"] = (19, 5),
             ["MediaMatch.App.macOS"] = (19, 5),
             ["MediaMatch.App.Web"] = (18, 5)

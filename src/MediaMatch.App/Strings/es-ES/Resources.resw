@@ -1932,6 +1932,141 @@
   <data name="FilterPanelUseRenameFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Usar archivos cargados en Renombrar</value>
   </data>
+  <data name="HelpPageHeading.Text" xml:space="preserve">
+    <value>Ayuda</value>
+  </data>
+  <data name="HelpPageStart.Content" xml:space="preserve">
+    <value>Iniciar el recorrido</value>
+  </data>
+  <data name="HelpPageStart.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Iniciar el recorrido</value>
+  </data>
+  <data name="HelpPageStart.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Explora la aplicación sin modificar tus archivos</value>
+  </data>
+  <data name="HelpPageSearch.Header" xml:space="preserve">
+    <value>Buscar en la ayuda</value>
+  </data>
+  <data name="HelpPageSearch.PlaceholderText" xml:space="preserve">
+    <value>Escribe un tema o comando</value>
+  </data>
+  <data name="HelpPageSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Buscar en la ayuda</value>
+  </data>
+  <data name="HelpPageSearch.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Buscar en títulos y artículos</value>
+  </data>
+  <data name="HelpPageEmpty.Text" xml:space="preserve">
+    <value>No se encontraron temas. Prueba otra palabra o borra la búsqueda.</value>
+  </data>
+  <data name="HelpBack" xml:space="preserve">
+    <value>Atrás</value>
+  </data>
+  <data name="HelpNext" xml:space="preserve">
+    <value>Siguiente</value>
+  </data>
+  <data name="HelpFinish" xml:space="preserve">
+    <value>Finalizar</value>
+  </data>
+  <data name="HelpSkip" xml:space="preserve">
+    <value>Omitir y no volver a mostrar</value>
+  </data>
+  <data name="HelpSkipHint" xml:space="preserve">
+    <value>Pulsa Esc para omitir. Puedes volver a empezar desde Ayuda.</value>
+  </data>
+  <data name="HelpStep" xml:space="preserve">
+    <value>Paso {0} de {1}</value>
+  </data>
+  <data name="HelpAddTitle" xml:space="preserve">
+    <value>Renombrar: añade archivos</value>
+  </data>
+  <data name="HelpAddBody" xml:space="preserve">
+    <value>Te damos la bienvenida a Media Match. Selecciona Añadir archivos o Añadir carpeta, o arrastra contenido a Renombrar. Vaciar lista permite volver a empezar sin borrar archivos del disco.</value>
+  </data>
+  <data name="HelpMatchTitle" xml:space="preserve">
+    <value>Elige una fuente y busca coincidencias</value>
+  </data>
+  <data name="HelpMatchBody" xml:space="preserve">
+    <value>Abre la flecha junto a Buscar coincidencias y elige una fuente, como TVmaze para episodios, o la selección automática. Usa Buscar coincidencias para ver los nombres antes de cambiar archivos.</value>
+  </data>
+  <data name="HelpReviewTitle" xml:space="preserve">
+    <value>Revisa las filas y corrige coincidencias</value>
+  </data>
+  <data name="HelpReviewBody" xml:space="preserve">
+    <value>Compara los archivos de origen con los nombres propuestos. Usa Corregir coincidencia para cambiar un título o episodio. Marca solo las filas que quieras aplicar. Quitar una fila no borra el archivo.</value>
+  </data>
+  <data name="HelpPresetsTitle" xml:space="preserve">
+    <value>Reutiliza los preajustes</value>
+  </data>
+  <data name="HelpPresetsBody" xml:space="preserve">
+    <value>Abre Preajustes en la barra de comandos de Renombrar (Ctrl+P). Elige una configuración guardada o edita los preajustes. Comprueba la fuente, el patrón de nombre y el destino antes de aplicar.</value>
+  </data>
+  <data name="HelpPatternsTitle" xml:space="preserve">
+    <value>Estilos y patrones de nombres</value>
+  </data>
+  <data name="HelpPatternsBody" xml:space="preserve">
+    <value>En Configuración, elige un estilo o personaliza los patrones de series, películas y anime. Previsualiza la expresión en el editor, guárdala en el patrón correspondiente y vuelve a buscar coincidencias.</value>
+  </data>
+  <data name="HelpActionTitle" xml:space="preserve">
+    <value>Elige una acción de archivo</value>
+  </data>
+  <data name="HelpActionBody" xml:space="preserve">
+    <value>Abre el menú de acciones en Renombrar. Mover cambia la ubicación. Copiar crea otro archivo. Un enlace físico comparte datos en el mismo volumen. Un enlace simbólico depende de que la ruta original siga siendo válida.</value>
+  </data>
+  <data name="HelpTestTitle" xml:space="preserve">
+    <value>Prueba el plan sin cambiar archivos</value>
+  </data>
+  <data name="HelpTestBody" xml:space="preserve">
+    <value>Selecciona Probar plan para detectar conflictos en los destinos revisados. Resuelve los avisos antes de continuar. Si falta un comando en una ventana estrecha, abre el menú …</value>
+  </data>
+  <data name="HelpApplyTitle" xml:space="preserve">
+    <value>Aplica los cambios marcados</value>
+  </data>
+  <data name="HelpApplyBody" xml:space="preserve">
+    <value>Comprueba el número de Aplicar y el destino de cada archivo marcado. Selecciona Aplicar solo cuando quieras efectuar los cambios. Usa Deshacer lote (Ctrl+Z) para revertir el lote completado.</value>
+  </data>
+  <data name="HelpHistoryTitle" xml:space="preserve">
+    <value>Historial y deshacer</value>
+  </data>
+  <data name="HelpHistoryBody" xml:space="preserve">
+    <value>En Historial, elige una sesión. Usa Deshacer sesión para todo el lote o marca archivos para deshacer solo sus cambios. Borrar el historial elimina los registros, no los cambios.</value>
+  </data>
+  <data name="HelpEpisodesTitle" xml:space="preserve">
+    <value>Busca y ordena episodios</value>
+  </data>
+  <data name="HelpEpisodesBody" xml:space="preserve">
+    <value>Busca una serie en Episodios y selecciona un resultado. Elige un encabezado para ordenar, escribe en el filtro para acotar la lista o abre Columnas para mostrar u ocultar campos. Envía los episodios seleccionados a Renombrar y revisa las parejas.</value>
+  </data>
+  <data name="HelpSubtitlesTitle" xml:space="preserve">
+    <value>Busca y guarda subtítulos</value>
+  </data>
+  <data name="HelpSubtitlesBody" xml:space="preserve">
+    <value>En Subtítulos, escribe un título o usa los archivos cargados, elige un idioma y pulsa Buscar. Cancelar detiene una búsqueda larga. Marca los resultados y elige dónde guardarlos. OpenSubtitles requiere una clave de API.</value>
+  </data>
+  <data name="HelpToolsTitle" xml:space="preserve">
+    <value>Herramientas: sumas de comprobación, filtro y lista</value>
+  </data>
+  <data name="HelpToolsBody" xml:space="preserve">
+    <value>Calcula sumas de comprobación o verifica un manifiesto. Filtro agrupa los archivos por tipo y muestra datos deducidos del nombre. Lista genera una secuencia con un patrón, inicio, paso y fin.</value>
+  </data>
+  <data name="HelpSettingsTitle" xml:space="preserve">
+    <value>Configuración: apariencia y destinos</value>
+  </data>
+  <data name="HelpSettingsBody" xml:space="preserve">
+    <value>Abre Configuración (Ctrl+,) para cambiar el tema y el tamaño de fuente, elegir carpetas de salida y configurar los archivos asociados. Comprueba el destino en Renombrar antes de aplicar.</value>
+  </data>
+  <data name="HelpProvidersTitle" xml:space="preserve">
+    <value>Configuración: proveedores y claves de API</value>
+  </data>
+  <data name="HelpProvidersBody" xml:space="preserve">
+    <value>En Configuración &gt; Proveedores, todas las etiquetas indican «Gratis». TMDB y TVDB ofrecen claves gratuitas, pero el PIN opcional de TheTVDB requiere una suscripción de pago. En Sugerencias de IA, solo OpenAI y Azure OpenAI muestran «De pago». TVmaze no necesita clave. Introduce y prueba las claves de API necesarias en Configuración. Puedes repetir el recorrido desde Ayuda.</value>
+  </data>
+  <data name="HelpShortcutsTitle" xml:space="preserve">
+    <value>Métodos abreviados e información de compilación</value>
+  </data>
+  <data name="HelpShortcutsBody" xml:space="preserve">
+    <value>Pulsa F1 para ver los métodos abreviados. Ctrl+Mayús+C muestra u oculta la consola de comandos. Selecciona la versión del pie de página para abrir Acerca de y copiar la versión y el entorno para informar de un error.</value>
+  </data>
   <data name="HistoryPageClearHistoryButton.Label" xml:space="preserve">
     <value>Borrar historial</value>
   </data>
@@ -4106,6 +4241,15 @@
   </data>
   <data name="LogWarning" xml:space="preserve">
     <value>Advertencia</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.Content" xml:space="preserve">
+    <value>Ayuda</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ayuda</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Buscar en la ayuda o iniciar el recorrido</value>
   </data>
   <data name="MainWindowAboutNavigationItem.Content" xml:space="preserve">
     <value>Acerca de</value>

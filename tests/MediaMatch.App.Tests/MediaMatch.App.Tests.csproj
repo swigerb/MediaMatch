@@ -60,6 +60,7 @@
     <Compile Include="..\..\src\MediaMatch.App\Controls\MediaPreviewPlacement.cs" Link="LinkedSources\MediaPreviewPlacement.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\PairedReviewItemViewModel.cs" Link="LinkedSources\PairedReviewItemViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\HomeViewModel.cs" Link="LinkedSources\HomeViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\HelpViewModel.cs" Link="LinkedSources\HelpViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\HomeViewModel.Alignment.cs" Link="LinkedSources\HomeViewModel.Alignment.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Pages\HomePage.xaml.cs" Link="LinkedSources\HomePage.xaml.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\BatchProgressViewModel.cs" Link="LinkedSources\BatchProgressViewModel.cs" />
@@ -104,6 +105,7 @@
     <Compile Include="..\..\src\MediaMatch.App\Services\HomeNotificationState.cs" Link="LinkedSources\HomeNotificationState.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\HomeShellStatusLayoutPolicy.cs" Link="LinkedSources\HomeShellStatusLayoutPolicy.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\SettingsStartupState.cs" Link="LinkedSources\SettingsStartupState.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\WalkthroughStartup.cs" Link="LinkedSources\WalkthroughStartup.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\SettingsPersistenceCoordinator.cs" Link="LinkedSources\SettingsPersistenceCoordinator.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\CoordinatedSettingsRepository.cs" Link="LinkedSources\CoordinatedSettingsRepository.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\WorkflowServiceRegistration.cs" Link="LinkedSources\WorkflowServiceRegistration.cs" />
