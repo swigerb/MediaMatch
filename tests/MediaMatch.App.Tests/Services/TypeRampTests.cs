@@ -32,8 +32,8 @@ public sealed class TypeRampTests
     [Fact]
     public void AppXaml_TypeScaleDictionary_HoldsTheMediumSizes()
     {
-        // TypeRampResources replaces this dictionary when the setting changes, so a size that is only
-        // in App.xaml would be lost, and one that is only in TypeRamp would be missing at startup.
+        // App.xaml holds the Medium sizes for anything created before TypeRampResources applies the
+        // saved setting, so they must match TypeRamp.
         var dictionary = AppResources().Element(Presentation("ResourceDictionary.MergedDictionaries"))!
             .Elements(Presentation("ResourceDictionary"))
             .Single(element => element.Elements(Xaml + "Double").Any(size =>
@@ -104,6 +104,55 @@ public sealed class TypeRampTests
         failures.Should().BeEmpty(
             "a fixed size, a StaticResource or a size outside the type scale ignores the Font size setting; " +
             "use a text style or a type scale key through ThemeResource (docs/type-scale.md)");
+    }
+
+    [Fact]
+    public void Write_DictionaryWithOldSizes_ReplacesEverySizeAndKeepsOtherKeys()
+    {
+        var resources = new Dictionary<object, object> { ["OtherKey"] = "kept" };
+        TypeRamp.Write(resources, FontScale.Small);
+
+        TypeRamp.Write(resources, FontScale.ExtraLarge);
+
+        resources.Should().HaveCount(TypeRamp.Keys.Count + 1);
+        resources["OtherKey"].Should().Be("kept");
+        foreach (var (key, size) in TypeRamp.Sizes(FontScale.ExtraLarge))
+            resources[key].Should().Be(size, key);
+    }
+
+    [Fact]
+    public void LibraryKeys_AreTypeScaleKeys()
+    {
+        TypeRamp.LibraryKeys.Should().NotBeEmpty().And.BeSubsetOf(TypeRamp.Keys);
+    }
+
+    [Fact]
+    public void WindowsApp_TypeScaleAttach_OnlyInPageConstructors()
+    {
+        // Changing an element's resources while it is in the window breaks the Light and Dark themes
+        // (docs/type-scale.md), so a scope is only attached while the page is being created.
+        var appDirectory = Path.Combine(FindRepositoryRoot(), "src", "MediaMatch.App");
+        var member = new Regex(@"^\s*(public|internal|private|protected)\b[^=;]*?\b(?<name>\w+)\s*\(");
+        var failures = new List<string>();
+
+        foreach (var file in Directory.GetFiles(appDirectory, "*.cs", SearchOption.AllDirectories)
+                     .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") &&
+                                    !path.EndsWith("TypeRampResources.cs", StringComparison.Ordinal)))
+        {
+            var lines = File.ReadAllLines(file);
+            var className = Path.GetFileName(file).Split('.')[0];
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (!lines[i].Contains("TypeRampResources.AttachTo(", StringComparison.Ordinal))
+                    continue;
+
+                var enclosing = lines.Take(i).Reverse().Select(line => member.Match(line)).FirstOrDefault(match => match.Success);
+                if (enclosing?.Groups["name"].Value != className)
+                    failures.Add($"{Path.GetRelativePath(appDirectory, file)}:{i + 1}");
+            }
+        }
+
+        failures.Should().BeEmpty("a type scale scope may only be attached in a page's constructor");
     }
 
     private static XElement AppResources() =>

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -5,10 +7,12 @@ using Microsoft.UI.Xaml.Media;
 namespace MediaMatch.App.Services;
 
 /// <summary>
-/// Makes text inside some Windows control templates follow the Font size setting. The AppBarButton,
+/// Makes text inside some control templates follow the Font size setting. The AppBarButton,
 /// AppBarToggleButton and ContentDialog templates give their labels and titles a fixed size, and the
 /// InfoBar template reads its title and message sizes only once. App.xaml and DialogService turn this
 /// on for those controls, and their text then gets its size from the type scale whenever it changes.
+/// Windows Community Toolkit settings cards take their description size from the type scale copy their
+/// page was created with; this resizes the cards of a page that stays on screen through a change.
 /// </summary>
 public static class TemplateTextTypeScale
 {
@@ -29,7 +33,13 @@ public static class TemplateTextTypeScale
         ("Title", "SubtitleTextBlockFontSize"),
     ];
 
+    private static readonly (string Part, string Key)[] SettingsCardParts =
+    [
+        ("PART_DescriptionPresenter", "SettingsCardDescriptionFontSize"),
+    ];
+
     private static readonly List<WeakReference<Control>> Controls = [];
+    private static readonly ConditionalWeakTable<FrameworkElement, object> WatchedCardHosts = new();
 
     public static readonly DependencyProperty IsEnabledProperty = DependencyProperty.RegisterAttached(
         "IsEnabled",
@@ -41,9 +51,13 @@ public static class TemplateTextTypeScale
 
     public static void SetIsEnabled(DependencyObject element, bool value) => element.SetValue(IsEnabledProperty, value);
 
-    /// <summary>Resizes the template text of every control that has been shown.</summary>
-    internal static void Refresh()
+    /// <summary>
+    /// Resizes the template text of every control that has been shown, and of the settings cards in the
+    /// window, including cards their expanders create later.
+    /// </summary>
+    internal static void Refresh(DependencyObject window)
     {
+        WatchSettingsCards(window);
         Controls.RemoveAll(reference => !reference.TryGetTarget(out _));
         foreach (var reference in Controls)
         {
@@ -62,13 +76,38 @@ public static class TemplateTextTypeScale
             control.Loaded += Control_Loaded;
     }
 
-    private static void Control_Loaded(object sender, RoutedEventArgs args)
+    private static void Control_Loaded(object sender, RoutedEventArgs args) => Track((Control)sender);
+
+    private static void Track(Control control)
     {
-        var control = (Control)sender;
         if (!Controls.Exists(reference => reference.TryGetTarget(out var tracked) && ReferenceEquals(tracked, control)))
             Controls.Add(new WeakReference<Control>(control));
 
-        ApplySizes(control);
+        if (control.IsLoaded)
+            ApplySizes(control);
+    }
+
+    private static void WatchSettingsCards(DependencyObject element)
+    {
+        switch (element)
+        {
+            case SettingsCard card:
+                card.Loaded -= Control_Loaded;
+                card.Loaded += Control_Loaded;
+                Track(card);
+                break;
+            case ItemsRepeater repeater when WatchedCardHosts.TryAdd(repeater, repeater):
+                repeater.ElementPrepared += (_, prepared) => WatchSettingsCards(prepared.Element);
+                break;
+            case SettingsExpander expander when WatchedCardHosts.TryAdd(expander, expander):
+                // A collapsed expander may create its list only when it opens.
+                expander.Expanded += (_, _) => expander.DispatcherQueue.TryEnqueue(() => WatchSettingsCards(expander));
+                break;
+        }
+
+        var count = VisualTreeHelper.GetChildrenCount(element);
+        for (var i = 0; i < count; i++)
+            WatchSettingsCards(VisualTreeHelper.GetChild(element, i));
     }
 
     private static void ApplySizes(Control control)
@@ -78,6 +117,7 @@ public static class TemplateTextTypeScale
         {
             InfoBar => InfoBarParts,
             ContentDialog => DialogParts,
+            SettingsCard => SettingsCardParts,
             _ => CommandButtonParts,
         };
         foreach (var (part, key) in parts)
@@ -86,6 +126,9 @@ public static class TemplateTextTypeScale
             {
                 case TextBlock text:
                     text.FontSize = sizes[key];
+                    break;
+                case ContentPresenter presenter:
+                    presenter.FontSize = sizes[key];
                     break;
                 case Control partControl:
                     partControl.FontSize = sizes[key];

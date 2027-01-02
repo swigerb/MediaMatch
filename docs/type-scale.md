@@ -67,18 +67,26 @@ and to the type scale dictionary in `App.xaml` with the same Medium value.
 
 - `TypeRamp` calculates every key's size for a setting: the Medium size × base ÷ 14, rounded to a
   whole pixel.
-- `App.xaml` merges a type scale dictionary after `XamlControlsResources`. WinUI can't change keys
-  loaded from XAML, so `TypeRampResources.Apply` replaces the whole dictionary. It does this at
-  startup before the main window exists, and again whenever the setting changes. Then it makes
-  the screen read its `ThemeResource` values again.
-- Pages kept in the navigation cache (Rename) are refreshed the next time they are shown
-  (`TypeRampResources.RefreshIfStale` in `MainWindow.NavFrame_Navigated`).
+- `App.xaml` holds the Medium sizes in a type scale dictionary after `XamlControlsResources`.
+  WinUI can't change keys loaded from XAML, so at startup, before the main window exists,
+  `TypeRampResources.Apply` merges a dictionary created in code after it. When the setting
+  changes, it writes the new sizes into that dictionary, resizes the template parts described
+  below, and makes the window read its `ThemeResource` values again (`ThemeRefresh.Refresh`).
+- Change sizes only in the application resources while the window is open. Changing the
+  resources of an element that is in the window, even adding a dictionary to them, makes WinUI
+  take theme colors from the Windows theme instead of the app's Light or Dark setting at the
+  next theme change. On the window root the change fails with E_POINTER.
+- Pages kept in the navigation cache (Rename, Episodes, Subtitles and Tools) miss both Font size
+  and theme changes: `ThemeResource` values, and colors that templates set in visual states such
+  as the InfoBar background, keep their old values. `ThemeRefresh.RefreshWhenShown` in
+  `MainWindow.NavFrame_Navigated` refreshes such a page the next time it is shown.
 - Controls from other libraries look up their own defaults before the application resources, but
-  they check the resources of the elements above them first. The main window root and the
-  Settings `ProviderCardsFooter` (which merges the Community Toolkit `SettingsExpander`
-  dictionary) each hold a copy of the type scale through `TypeRampResources.AttachTo`. If you
-  merge a library dictionary into an element's resources, call `AttachTo` on that element.
-- Some Windows templates use fixed sizes: command bar button labels, InfoBar title and message, and the ContentDialog
+  they check the resources of the elements above them first. `TypeRamp.LibraryKeys` lists the
+  sizes a library also defines, such as the Community Toolkit `SettingsCardDescriptionFontSize`.
+  A page that shows such controls, and any element that merges a library dictionary (the Settings
+  `ProviderCardsFooter`), calls `TypeRampResources.AttachTo` in the page constructor, before it
+  is shown; `TypeRampTests` checks that. That copy is never changed, so `TemplateTextTypeScale`
+  sets the size of the setting card descriptions on a page that stays open through a change.- Some Windows templates use fixed sizes: command bar button labels, InfoBar title and message, and the ContentDialog
   title. The attached property `TemplateTextTypeScale.IsEnabled` resizes those template parts. `App.xaml` turns it on
   for `AppBarButton`, `AppBarToggleButton` and `InfoBar`, and `DialogService` turns it on for dialogs. If you write
   your own style for one of these controls, base it on the implicit style or set the property yourself.

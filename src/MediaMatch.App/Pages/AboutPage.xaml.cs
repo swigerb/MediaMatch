@@ -13,6 +13,8 @@ public sealed partial class AboutPage : Page
     {
         ViewModel = App.GetService<AboutViewModel>();
         InitializeComponent();
+        // Settings cards look up the toolkit's own sizes before the application resources.
+        TypeRampResources.AttachTo(this);
         DataContext = ViewModel;
         _copyStatusObserver = new(
             ViewModel,

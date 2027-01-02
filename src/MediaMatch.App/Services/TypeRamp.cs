@@ -59,7 +59,13 @@ public static class TypeRamp
     /// <summary>Gets every resource key the type scale sets.</summary>
     public static IReadOnlyList<string> Keys { get; } = DefaultSizes.Select(size => size.Key).ToArray();
 
-    /// <summary>Gets a key that only the type scale dictionary defines, so it can be found and replaced.</summary>
+    /// <summary>
+    /// Gets the keys that a library also defines for its own controls. Those controls find the library's
+    /// value before the application resources, so a page showing them needs its own copy of these keys.
+    /// </summary>
+    public static IReadOnlyList<string> LibraryKeys { get; } = new[] { "SettingsCardDescriptionFontSize" };
+
+    /// <summary>Gets a key that only the type scale dictionary in App.xaml defines, so tests can find it.</summary>
     public const string MarkerKey = "MediaMatchIconFontSize";
 
     /// <summary>Gets the base text size in pixels for a Font size setting.</summary>
@@ -70,6 +76,15 @@ public static class TypeRamp
         FontScale.ExtraLarge => 18,
         _ => DefaultBaseSize
     };
+
+    /// <summary>
+    /// Writes the sizes for a Font size setting into a resource dictionary, replacing the values it holds.
+    /// </summary>
+    public static void Write(IDictionary<object, object> resources, FontScale scale)
+    {
+        foreach (var (key, size) in Sizes(scale))
+            resources[key] = size;
+    }
 
     /// <summary>Gets the size of every type scale resource for a Font size setting.</summary>
     public static IReadOnlyDictionary<string, double> Sizes(FontScale scale)

@@ -56,8 +56,8 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        if (Content is FrameworkElement typeScaleRoot)
-            TypeRampResources.AttachTo(typeScaleRoot);
+        if (Content is FrameworkElement root)
+            ThemeRefresh.Watch(root);
         Activated += (_, args) => IsInForeground = args.WindowActivationState != WindowActivationState.Deactivated;
 
         ExtendsContentIntoTitleBar = true;
@@ -631,8 +631,8 @@ public sealed partial class MainWindow : Window
 
     private void NavFrame_Navigated(object sender, NavigationEventArgs e)
     {
-        // Rename keeps its page while the user is in Settings; bring it up to a Font size changed there.
-        TypeRampResources.RefreshIfStale(e.Content as FrameworkElement);
+        // Rename keeps its page while the user is in Settings; bring it up to a theme or Font size changed there.
+        ThemeRefresh.RefreshWhenShown(e.Content as FrameworkElement);
 
         if (e.SourcePageType == typeof(HomePage))
         {

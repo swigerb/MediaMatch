@@ -62,8 +62,7 @@ public partial class App : Microsoft.UI.Xaml.Application
     {
         var startupSettings = _serviceProvider.GetRequiredService<SettingsStartupState>();
         // Set the type scale before any screen exists so everything is created at the saved size.
-        if (!startupSettings.LoadFailed)
-            TypeRampResources.Apply(startupSettings.Settings.FontScale);
+        TypeRampResources.Apply(startupSettings.LoadFailed ? FontScale.Medium : startupSettings.Settings.FontScale);
 
         Log.Information("Startup phase {StartupPhase}", "Main window");
         MainWindow = new MainWindow();
@@ -184,6 +183,8 @@ public partial class App : Microsoft.UI.Xaml.Application
             callback => MainWindow.DispatcherQueue.TryEnqueue(() => callback()),
             () =>
             {
+                // High contrast changed; a cached page misses it until it is shown again.
+                ThemeRefresh.Invalidate();
                 if (MainWindow.Content is FrameworkElement rootElement)
                     SettingsViewModel.UpdateTitleBarColors(rootElement.ActualTheme);
             });
