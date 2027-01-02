@@ -5741,8 +5741,17 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SettingsPageAiGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Paramètres des suggestions de l’IA</value>
   </data>
-  <data name="SettingsPageAiServiceCard.Header" xml:space="preserve">
+  <data name="SettingsPageAiServiceName" xml:space="preserve">
     <value>Service d’IA</value>
+  </data>
+  <data name="SettingsPageAiOpenAiCost" xml:space="preserve">
+    <value>OpenAI facture chaque requête sur votre compte.</value>
+  </data>
+  <data name="SettingsPageAiAzureOpenAiCost" xml:space="preserve">
+    <value>Azure facture chaque requête sur votre abonnement.</value>
+  </data>
+  <data name="SettingsPageAiOllamaCost" xml:space="preserve">
+    <value>Logiciel libre et gratuit qui s’exécute sur votre ordinateur ou sur un serveur de votre choix.</value>
   </data>
   <data name="SettingsPageAiServiceDescription.Text" xml:space="preserve">
     <value>Seul le nom de fichier est utilisé, et uniquement lorsque vous demandez une suggestion. OpenAI et Azure OpenAI utilisent votre propre compte et peuvent vous facturer. Ollama est gratuit et peut fonctionner sur cet ordinateur.</value>
@@ -6086,11 +6095,14 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SettingsPageMusicClearFpcalc.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Rechercher fpcalc automatiquement</value>
   </data>
-  <data name="SettingsPageMusicKeyCard.Header" xml:space="preserve">
+  <data name="SettingsPageMusicKeyName" xml:space="preserve">
     <value>Clé AcoustID</value>
   </data>
   <data name="SettingsPageMusicKeyCard.Description" xml:space="preserve">
     <value>Votre propre clé gratuite, obtenue sur acoustid.org. Media Match envoie l’empreinte sonore et la durée d’un morceau, jamais le morceau lui-même.</value>
+  </data>
+  <data name="SettingsPageMusicKeyCost" xml:space="preserve">
+    <value>Gratuit avec un compte AcoustID pour un usage non commercial. Un usage commercial nécessite une offre payante.</value>
   </data>
   <data name="SettingsPageMusicKey.PlaceholderText" xml:space="preserve">
     <value>Saisissez votre clé AcoustID</value>
@@ -6338,8 +6350,11 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsCardLocalOfflineIndex.Description" xml:space="preserve">
     <value>Identifiez films et séries hors connexion, sans clé.</value>
   </data>
-  <data name="SettingsPageSettingsCardLocalOfflineIndex.Header" xml:space="preserve">
+  <data name="SettingsPageSettingsLocalOfflineIndexName" xml:space="preserve">
     <value>Index local hors connexion</value>
+  </data>
+  <data name="SettingsPageSettingsLocalOfflineIndexCost" xml:space="preserve">
+    <value>Gratuit pour un usage personnel et non commercial, sans compte. Utilise les IMDb Non-Commercial Datasets.</value>
   </data>
   <data name="SettingsPageSettingsCardMetadataCache.Description" xml:space="preserve">
     <value>Supprime les réponses de métadonnées mises en cache.</value>
@@ -6515,6 +6530,9 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsOmdbProviderDescription.Text" xml:space="preserve">
     <value>Métadonnées supplémentaires pour les films et épisodes.</value>
   </data>
+  <data name="SettingsPageSettingsOmdbProviderCost" xml:space="preserve">
+    <value>Clé gratuite par e-mail, jusqu’à 1 000 requêtes par jour. Les soutiens Patreon en obtiennent davantage.</value>
+  </data>
   <data name="SettingsPageSettingsOpenSubtitlesKeyLink.Content" xml:space="preserve">
     <value>Obtenir une clé ↗</value>
   </data>
@@ -6523,6 +6541,9 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageSettingsOpenSubtitlesProviderDescription.Text" xml:space="preserve">
     <value>Recherche et téléchargement de sous-titres.</value>
+  </data>
+  <data name="SettingsPageSettingsOpenSubtitlesProviderCost" xml:space="preserve">
+    <value>Clé gratuite avec un compte OpenSubtitles. Les téléchargements sont limités chaque jour.</value>
   </data>
   <data name="SettingsPageSettingsOutputFoldersGroup.Description" xml:space="preserve">
     <value>Conservez les fichiers sur place ou classez-les par destination. Les modifications sont enregistrées immédiatement.</value>
@@ -6629,6 +6650,18 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsTmdbProviderDescription.Text" xml:space="preserve">
     <value>Métadonnées enrichies pour les films et la télévision.</value>
   </data>
+  <data name="SettingsPageSettingsTmdbProviderCost" xml:space="preserve">
+    <value>Gratuit avec un compte TMDB pour un usage non commercial. Un usage commercial nécessite une licence payante.</value>
+  </data>
+  <data name="SettingsProviderCostFree" xml:space="preserve">
+    <value>Gratuit</value>
+  </data>
+  <data name="SettingsProviderCostPaid" xml:space="preserve">
+    <value>Payant</value>
+  </data>
+  <data name="SettingsProviderCostAccessibleName" xml:space="preserve">
+    <value>{0}, {1}</value>
+  </data>
   <data name="SettingsPageSettingsTvdbKeyLink.Content" xml:space="preserve">
     <value>Obtenir une clé ↗</value>
   </data>
@@ -6646,6 +6679,9 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageSettingsTvdbProviderDescription.Text" xml:space="preserve">
     <value>Clé de projet TheTVDB v4. Le code PIN d’abonné est facultatif.</value>
+  </data>
+  <data name="SettingsPageSettingsTvdbProviderCost" xml:space="preserve">
+    <value>Clé gratuite avec un compte TheTVDB pour les projets réalisant moins de 50 000 $ par an. Le code PIN facultatif nécessite un abonnement payant.</value>
   </data>
   <data name="SettingsPageSettingsUpdateAvailable.Title" xml:space="preserve">
     <value>Mise à jour disponible</value>

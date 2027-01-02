@@ -5741,8 +5741,17 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageAiGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>AI suggestion settings</value>
   </data>
-  <data name="SettingsPageAiServiceCard.Header" xml:space="preserve">
+  <data name="SettingsPageAiServiceName" xml:space="preserve">
     <value>AI service</value>
+  </data>
+  <data name="SettingsPageAiOpenAiCost" xml:space="preserve">
+    <value>OpenAI charges your account for each request.</value>
+  </data>
+  <data name="SettingsPageAiAzureOpenAiCost" xml:space="preserve">
+    <value>Azure charges your subscription for each request.</value>
+  </data>
+  <data name="SettingsPageAiOllamaCost" xml:space="preserve">
+    <value>Free, open-source software that runs on your computer or a server you choose.</value>
   </data>
   <data name="SettingsPageAiServiceDescription.Text" xml:space="preserve">
     <value>Only the file name is used, and only when you choose Suggest a match. OpenAI and Azure OpenAI use your own account and may charge you. Ollama is free and can run on this computer.</value>
@@ -6086,11 +6095,14 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageMusicClearFpcalc.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Find fpcalc automatically</value>
   </data>
-  <data name="SettingsPageMusicKeyCard.Header" xml:space="preserve">
+  <data name="SettingsPageMusicKeyName" xml:space="preserve">
     <value>AcoustID key</value>
   </data>
   <data name="SettingsPageMusicKeyCard.Description" xml:space="preserve">
     <value>Your own free key from acoustid.org. Media Match sends the sound fingerprint and length of a song, never the song itself.</value>
+  </data>
+  <data name="SettingsPageMusicKeyCost" xml:space="preserve">
+    <value>Free with an AcoustID account for non-commercial use. Commercial use needs a paid plan.</value>
   </data>
   <data name="SettingsPageMusicKey.PlaceholderText" xml:space="preserve">
     <value>Enter your AcoustID key</value>
@@ -6338,8 +6350,11 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsCardLocalOfflineIndex.Description" xml:space="preserve">
     <value>Keyless offline movie and series identity matching.</value>
   </data>
-  <data name="SettingsPageSettingsCardLocalOfflineIndex.Header" xml:space="preserve">
+  <data name="SettingsPageSettingsLocalOfflineIndexName" xml:space="preserve">
     <value>Local Offline Index</value>
+  </data>
+  <data name="SettingsPageSettingsLocalOfflineIndexCost" xml:space="preserve">
+    <value>Free for personal and non-commercial use, with no account. Uses the IMDb Non-Commercial Datasets.</value>
   </data>
   <data name="SettingsPageSettingsCardMetadataCache.Description" xml:space="preserve">
     <value>Remove cached metadata responses.</value>
@@ -6515,6 +6530,9 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsOmdbProviderDescription.Text" xml:space="preserve">
     <value>Additional movie and episode metadata.</value>
   </data>
+  <data name="SettingsPageSettingsOmdbProviderCost" xml:space="preserve">
+    <value>Free key by email, up to 1,000 requests a day. Patreon supporters get more.</value>
+  </data>
   <data name="SettingsPageSettingsOpenSubtitlesKeyLink.Content" xml:space="preserve">
     <value>Get key ↗</value>
   </data>
@@ -6523,6 +6541,9 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageSettingsOpenSubtitlesProviderDescription.Text" xml:space="preserve">
     <value>Subtitle searches and downloads.</value>
+  </data>
+  <data name="SettingsPageSettingsOpenSubtitlesProviderCost" xml:space="preserve">
+    <value>Free key with an OpenSubtitles account. Downloads are limited each day.</value>
   </data>
   <data name="SettingsPageSettingsOutputFoldersGroup.Description" xml:space="preserve">
     <value>Keep files in place or organize by destination. Changes save immediately.</value>
@@ -6629,6 +6650,18 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsTmdbProviderDescription.Text" xml:space="preserve">
     <value>Expanded movie and TV metadata.</value>
   </data>
+  <data name="SettingsPageSettingsTmdbProviderCost" xml:space="preserve">
+    <value>Free with a TMDB account for non-commercial use. Commercial use needs a paid license.</value>
+  </data>
+  <data name="SettingsProviderCostFree" xml:space="preserve">
+    <value>Free</value>
+  </data>
+  <data name="SettingsProviderCostPaid" xml:space="preserve">
+    <value>Paid</value>
+  </data>
+  <data name="SettingsProviderCostAccessibleName" xml:space="preserve">
+    <value>{0}, {1}</value>
+  </data>
   <data name="SettingsPageSettingsTvdbKeyLink.Content" xml:space="preserve">
     <value>Get key ↗</value>
   </data>
@@ -6646,6 +6679,9 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageSettingsTvdbProviderDescription.Text" xml:space="preserve">
     <value>Project key for TheTVDB v4; subscriber PIN is optional.</value>
+  </data>
+  <data name="SettingsPageSettingsTvdbProviderCost" xml:space="preserve">
+    <value>Free key with a TheTVDB account for projects earning under $50,000 a year. The optional PIN needs a paid subscription.</value>
   </data>
   <data name="SettingsPageSettingsUpdateAvailable.Title" xml:space="preserve">
     <value>Update Available</value>

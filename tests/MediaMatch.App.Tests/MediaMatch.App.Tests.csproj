@@ -90,6 +90,7 @@
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SettingsViewModel.cs" Link="LinkedSources\SettingsViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\TypeRamp.cs" Link="LinkedSources\TypeRamp.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\StaleContentTracker.cs" Link="LinkedSources\StaleContentTracker.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\ProviderCost.cs" Link="LinkedSources\ProviderCost.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\LocalImdbIndexViewModel.cs" Link="LinkedSources\LocalImdbIndexViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\LocalImdbIndexAnnouncementPolicy.cs" Link="LinkedSources\LocalImdbIndexAnnouncementPolicy.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\ProgressBarAccessibleName.cs" Link="LinkedSources\ProgressBarAccessibleName.cs" />

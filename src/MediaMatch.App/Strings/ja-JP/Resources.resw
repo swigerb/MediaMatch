@@ -5741,8 +5741,17 @@
   <data name="SettingsPageAiGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>AI による提案の設定</value>
   </data>
-  <data name="SettingsPageAiServiceCard.Header" xml:space="preserve">
+  <data name="SettingsPageAiServiceName" xml:space="preserve">
     <value>AI サービス</value>
+  </data>
+  <data name="SettingsPageAiOpenAiCost" xml:space="preserve">
+    <value>OpenAI はリクエストごとにアカウントに課金します。</value>
+  </data>
+  <data name="SettingsPageAiAzureOpenAiCost" xml:space="preserve">
+    <value>Azure はリクエストごとにサブスクリプションに課金します。</value>
+  </data>
+  <data name="SettingsPageAiOllamaCost" xml:space="preserve">
+    <value>コンピューターまたは選んだサーバーで動作する、無料のオープンソース ソフトウェアです。</value>
   </data>
   <data name="SettingsPageAiServiceDescription.Text" xml:space="preserve">
     <value>使用されるのはファイル名だけで、照合候補の提案を選択したときに限られます。OpenAI と Azure OpenAI は自分のアカウントを使用し、料金が発生する場合があります。Ollama は無料で、このコンピューターで実行できます。</value>
@@ -6086,11 +6095,14 @@
   <data name="SettingsPageMusicClearFpcalc.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>fpcalc を自動検出</value>
   </data>
-  <data name="SettingsPageMusicKeyCard.Header" xml:space="preserve">
+  <data name="SettingsPageMusicKeyName" xml:space="preserve">
     <value>AcoustID キー</value>
   </data>
   <data name="SettingsPageMusicKeyCard.Description" xml:space="preserve">
     <value>acoustid.org で取得する自分専用の無料キーです。Media Match が送信するのは曲の音声フィンガープリントと長さだけで、曲自体は送信しません。</value>
+  </data>
+  <data name="SettingsPageMusicKeyCost" xml:space="preserve">
+    <value>非商用なら AcoustID アカウントで無料で利用できます。商用利用には有料プランが必要です。</value>
   </data>
   <data name="SettingsPageMusicKey.PlaceholderText" xml:space="preserve">
     <value>AcoustID キーを入力</value>
@@ -6338,8 +6350,11 @@
   <data name="SettingsPageSettingsCardLocalOfflineIndex.Description" xml:space="preserve">
     <value>キーなしで映画やシリーズをオフライン照合できます。</value>
   </data>
-  <data name="SettingsPageSettingsCardLocalOfflineIndex.Header" xml:space="preserve">
+  <data name="SettingsPageSettingsLocalOfflineIndexName" xml:space="preserve">
     <value>ローカル オフライン インデックス</value>
+  </data>
+  <data name="SettingsPageSettingsLocalOfflineIndexCost" xml:space="preserve">
+    <value>個人的かつ非商用の利用なら、アカウントなしで無料です。IMDb Non-Commercial Datasets を使用します。</value>
   </data>
   <data name="SettingsPageSettingsCardMetadataCache.Description" xml:space="preserve">
     <value>キャッシュに保存したメタデータの応答を削除します。</value>
@@ -6515,6 +6530,9 @@
   <data name="SettingsPageSettingsOmdbProviderDescription.Text" xml:space="preserve">
     <value>映画やエピソードの追加メタデータ。</value>
   </data>
+  <data name="SettingsPageSettingsOmdbProviderCost" xml:space="preserve">
+    <value>メールで無料キーを取得でき、1 日 1,000 リクエストまで利用できます。Patreon の支援者は上限が増えます。</value>
+  </data>
   <data name="SettingsPageSettingsOpenSubtitlesKeyLink.Content" xml:space="preserve">
     <value>キーを取得 ↗</value>
   </data>
@@ -6523,6 +6541,9 @@
   </data>
   <data name="SettingsPageSettingsOpenSubtitlesProviderDescription.Text" xml:space="preserve">
     <value>字幕の検索とダウンロード。</value>
+  </data>
+  <data name="SettingsPageSettingsOpenSubtitlesProviderCost" xml:space="preserve">
+    <value>OpenSubtitles アカウントで無料キーを取得できます。1 日のダウンロード数には上限があります。</value>
   </data>
   <data name="SettingsPageSettingsOutputFoldersGroup.Description" xml:space="preserve">
     <value>元の場所に残すか、保存先別に整理します。変更はすぐに保存されます。</value>
@@ -6629,6 +6650,18 @@
   <data name="SettingsPageSettingsTmdbProviderDescription.Text" xml:space="preserve">
     <value>映画やテレビ番組の詳細なメタデータ。</value>
   </data>
+  <data name="SettingsPageSettingsTmdbProviderCost" xml:space="preserve">
+    <value>非商用なら TMDB アカウントで無料で利用できます。商用利用には有料ライセンスが必要です。</value>
+  </data>
+  <data name="SettingsProviderCostFree" xml:space="preserve">
+    <value>無料</value>
+  </data>
+  <data name="SettingsProviderCostPaid" xml:space="preserve">
+    <value>有料</value>
+  </data>
+  <data name="SettingsProviderCostAccessibleName" xml:space="preserve">
+    <value>{0}、{1}</value>
+  </data>
   <data name="SettingsPageSettingsTvdbKeyLink.Content" xml:space="preserve">
     <value>キーを取得 ↗</value>
   </data>
@@ -6646,6 +6679,9 @@
   </data>
   <data name="SettingsPageSettingsTvdbProviderDescription.Text" xml:space="preserve">
     <value>TheTVDB v4 のプロジェクト キー。加入者 PIN は任意です。</value>
+  </data>
+  <data name="SettingsPageSettingsTvdbProviderCost" xml:space="preserve">
+    <value>年間売上 50,000 ドル未満のプロジェクトは TheTVDB アカウントで無料キーを取得できます。任意の PIN には有料サブスクリプションが必要です。</value>
   </data>
   <data name="SettingsPageSettingsUpdateAvailable.Title" xml:space="preserve">
     <value>更新があります</value>
