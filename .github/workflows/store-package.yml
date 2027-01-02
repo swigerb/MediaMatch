@@ -1,5 +1,12 @@
 name: Store upload package
 
+# Builds the Microsoft Store upload from main and then runs WACK on it (store-wack.yml).
+#   gh workflow run store-package.yml --repo swigerb/MediaMatch --ref main -f store_version=<Major.Minor.Build>.0
+# The artifact store-assets-<run ID> holds MediaMatch-<version>.msixupload (what Partner Center takes),
+# the same bundle without symbols, the zipped listing folder, the build ledger store-build-evidence.json
+# and SHA256SUMS.store.txt. Submit the upload only when both WACK jobs of the same run passed.
+# The whole release is in docs/releasing.md.
+
 on:
   workflow_dispatch:
     inputs:
@@ -13,14 +20,11 @@ on:
         required: false
         type: string
         default: ''
-      release_tag:
-        description: Optional tag of an unpublished draft release (for example v1.0.0) built from this commit, to attach the Store assets to
-        required: false
-        type: string
-        default: ''
   pull_request:
     paths:
       - .github/workflows/store-package.yml
+      # GitHub loads the called WACK workflow when this one starts, so a PR run also checks its syntax.
+      - .github/workflows/store-wack.yml
       - store-submission/**
       - scripts/release/pack-store*.ps1
       - scripts/release/Test-Store*.ps1
@@ -218,7 +222,6 @@ jobs:
               -Destination (Join-Path $stage "MediaMatch-$env:STORE_VERSION.msixupload")
             Copy-Item -LiteralPath (Join-Path $package 'MediaMatch.msixbundle') `
               -Destination (Join-Path $stage "MediaMatch-$env:STORE_VERSION.msixbundle")
-            Copy-Item -LiteralPath (Join-Path $package 'qualification.json') -Destination $stage
           }
           $sums = Get-ChildItem -LiteralPath $stage -File | Sort-Object Name | ForEach-Object {
             "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
@@ -228,10 +231,10 @@ jobs:
           $summary = @('### Store upload package', '', '```text') + $sums + '```'
           if ($env:RESERVED -eq 'true') {
             $summary += @(
-              '', 'Owner steps in Partner Center (the only manual part):',
+              '', 'Owner steps in Partner Center (the only manual part), after WACK x64 and WACK arm64 of this run pass:',
               "1. Packages: upload ``MediaMatch-$env:STORE_VERSION.msixupload``.",
               "2. Store listings > Import listings > Import folder: select the extracted ``MediaMatch-$env:NUMERIC_VERSION-store-listing`` folder.",
-              '3. Complete properties, age rating and pricing, then submit.')
+              '3. Submit for certification. docs/releasing.md has every step.')
           } else {
             $summary += @('', 'Validation run with the placeholder identity; this is not an upload candidate.')
           }
@@ -265,35 +268,12 @@ jobs:
         with:
           subject-path: store-assets/*
 
-  attach:
-    name: Attach Store assets to the draft release
-    needs: attest
-    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
-    runs-on: ubuntu-latest
+  wack:
+    name: WACK
+    needs: package
+    # Only a manual run builds the upload with the reserved Store identity that WACK installs.
+    if: github.event_name == 'workflow_dispatch'
     permissions:
-      contents: write
-    steps:
-      - name: Download Store assets
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: store-assets-${{ github.run_id }}
-          path: store-assets
-
-      - name: Attach to the draft release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          if ($env:RELEASE_TAG -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
-            throw 'release_tag must be a stable v<Major>.<Minor>.<Patch> tag.'
-          }
-          # A published release may be immutable, and its files must match their own commit.
-          $release = gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY `
-            --json isDraft,targetCommitish | ConvertFrom-Json
-          if (-not $release.isDraft -or $release.targetCommitish -cne $env:GITHUB_SHA) {
-            throw "Release '$env:RELEASE_TAG' must be a draft that targets $env:GITHUB_SHA."
-          }
-          $assets = @(Get-ChildItem -LiteralPath store-assets -File | Select-Object -ExpandProperty FullName)
-          gh release upload $env:RELEASE_TAG @assets --repo $env:GITHUB_REPOSITORY
+      contents: read
+      actions: read
+    uses: ./.github/workflows/store-wack.yml

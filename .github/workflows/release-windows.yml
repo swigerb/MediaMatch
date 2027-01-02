@@ -18,14 +18,6 @@ on:
         required: true
         type: boolean
         default: true
-      store_wack_run_id:
-        description: Optional successful Store qualification Actions run ID; verified against the release SHA when supplied (supply both Store fields or neither)
-        required: false
-        type: string
-      store_upload_sha256:
-        description: Optional SHA-256 of the promoted Store .msixupload in that run (supply both Store fields or neither)
-        required: false
-        type: string
       prerelease:
         description: Mark the draft release as a prerelease; must agree with the version label
         required: true
@@ -148,16 +140,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
-          RELEASE_SOURCE_SHA: ${{ steps.metadata.outputs.source_sha }}
-          STORE_WACK_RUN: ${{ inputs.store_wack_run_id }}
-          STORE_UPLOAD_SHA256: ${{ inputs.store_upload_sha256 }}
         run: |
-          $storeEvidenceSupplied = -not [string]::IsNullOrWhiteSpace($env:STORE_WACK_RUN) -or
-            -not [string]::IsNullOrWhiteSpace($env:STORE_UPLOAD_SHA256)
-          if ($storeEvidenceSupplied) {
-            .\scripts\release\Assert-StoreWackRun.ps1 -Repository $env:GITHUB_REPOSITORY `
-              -SourceSha $env:RELEASE_SOURCE_SHA -RunId $env:STORE_WACK_RUN -UploadSha256 $env:STORE_UPLOAD_SHA256
-          }
           .\scripts\release\Assert-WindowsReleaseAbsent.ps1 `
             -Repository $env:GITHUB_REPOSITORY `
             -Tag $env:RELEASE_TAG
@@ -370,8 +353,6 @@ jobs:
           RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
           RELEASE_TITLE_SUFFIX: ${{ inputs.release_title_suffix }}
           RELEASE_PRERELEASE: ${{ steps.metadata.outputs.prerelease }}
-          STORE_WACK_RUN: ${{ inputs.store_wack_run_id }}
-          STORE_UPLOAD_SHA256: ${{ inputs.store_upload_sha256 }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $expectedPrerelease = [bool]::Parse($env:RELEASE_PRERELEASE)
@@ -386,12 +367,6 @@ jobs:
           $prereleaseArguments = @()
           if ($expectedPrerelease) {
             $prereleaseArguments += '--prerelease'
-          }
-          $storeEvidenceSupplied = -not [string]::IsNullOrWhiteSpace($env:STORE_WACK_RUN) -or
-            -not [string]::IsNullOrWhiteSpace($env:STORE_UPLOAD_SHA256)
-          if ($storeEvidenceSupplied) {
-            .\scripts\release\Assert-StoreWackRun.ps1 -Repository $env:GITHUB_REPOSITORY `
-              -SourceSha $env:RELEASE_SOURCE_SHA -RunId $env:STORE_WACK_RUN -UploadSha256 $env:STORE_UPLOAD_SHA256
           }
           gh release create $env:RELEASE_TAG `
             --draft `

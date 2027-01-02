@@ -98,7 +98,7 @@ swigerb is the only credited contributor. In every commit, pull request, comment
 
 ### Releases
 
-Cut every release with the checklist in `docs/releasing.md`: prepare it on `dev`, ship `dev` to `main` with a merge commit, then run the release workflows from `main`.
+Cut every release with the checklist in `docs/releasing.md`: prepare it on `dev`, ship `dev` to `main` with a merge commit, then run the release workflows from `main`. Every Store submission needs the WACK x64 and WACK arm64 jobs of its Store upload package run to pass; never run WACK on your own Windows profile. The reasons behind the workflows are in the "Facts behind the process" section of `docs/releasing.md`. Squad's `release-process` and `versioning-policy` skills describe how the Squad tool itself is released; don't follow them for Media Match.
 
 ### Error Handling
 

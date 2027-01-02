@@ -9,4 +9,3 @@
 /tests/ci/ @swigerb
 /scripts/release/ @swigerb
 /infra/ux-runner/ @swigerb
-/infra/store-wack/ @swigerb

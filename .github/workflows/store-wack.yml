@@ -1,0 +1,382 @@
+name: Store WACK
+
+# Runs the Windows App Certification Kit (WACK) on the x64 and ARM64 packages of a Store upload and
+# compares the reports with scripts/release/store-wack-baseline.json. Every Store submission needs
+# both WACK jobs green first; docs/releasing.md explains how to read the results.
+#
+# store-package.yml calls this workflow after each manual build, so normally you never start it.
+# To test an upload that was built earlier, start it with that Store upload package run's ID:
+#   gh workflow run store-wack.yml --repo swigerb/MediaMatch --ref main -f store_run_id=<run ID>
+# A failed WACK job can also be rerun in place: gh run rerun <run ID> --repo swigerb/MediaMatch --failed
+#
+# Why WACK runs here and not on a PC:
+# - WACK installs the package. On a Windows profile that has Media Match from the Store, a test copy
+#   replaces the Store install, and removing it deletes the app's settings and history. A GitHub-hosted
+#   runner is discarded after the job, together with the test certificate and the install.
+# - WACK needs a Windows 11 client. windows-11-arm is one; reports from Windows Server images such as
+#   windows-2025 are not valid. Both architectures run on windows-11-arm, x64 under emulation.
+
+on:
+  workflow_call:
+    inputs:
+      store_run_id:
+        description: Store upload package run whose artifact to test; empty tests the calling run
+        required: false
+        type: string
+        default: ''
+  workflow_dispatch:
+    inputs:
+      store_run_id:
+        description: ID of a finished manual Store upload package run on main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  wack:
+    name: WACK ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    env:
+      ARCH: ${{ matrix.arch }}
+      STORE_RUN_ID: ${{ inputs.store_run_id || github.run_id }}
+      STORE_PACKAGE_NAME: ${{ vars.MEDIAMATCH_STORE_PACKAGE_NAME }}
+      STORE_PUBLISHER: ${{ vars.MEDIAMATCH_STORE_PUBLISHER }}
+      STORE_PACKAGE_FAMILY_NAME: ${{ vars.MEDIAMATCH_STORE_PACKAGE_FAMILY_NAME }}
+    steps:
+      - name: Checkout the WACK scripts
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Find the Store build to test
+        id: source
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_RUN: ${{ inputs.store_run_id }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:REQUESTED_RUN)) {
+            # Called by store-package.yml: test the artifact this run built from github.sha.
+            $sha = $env:GITHUB_SHA
+          } else {
+            if ($env:REQUESTED_RUN -notmatch '^[0-9]+$') { throw 'store_run_id must be a numeric run ID.' }
+            $run = Invoke-RestMethod -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/runs/$env:REQUESTED_RUN" `
+              -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+            # Only a manual run on main builds the upload with the reserved Store identity. The run may have
+            # failed as a whole when its own WACK jobs failed, so only require that it finished.
+            if ($run.path -cne '.github/workflows/store-package.yml' -or $run.event -cne 'workflow_dispatch' -or
+                $run.head_branch -cne 'main') {
+              throw "Run $env:REQUESTED_RUN is not a manual Store upload package run on main ($($run.path), $($run.event), $($run.head_branch))."
+            }
+            if ($run.status -cne 'completed') { throw "Run $env:REQUESTED_RUN has not finished yet." }
+            $sha = $run.head_sha
+          }
+          "sha=$sha" >> $env:GITHUB_OUTPUT
+          "Testing the Store upload from run $env:STORE_RUN_ID, built from $sha."
+
+      - name: Checkout the app project of that build
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          path: source
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: src/MediaMatch.App/MediaMatch.App.csproj
+          sparse-checkout-cone-mode: false
+
+      - name: Download the Store assets of this run
+        if: inputs.store_run_id == ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: store-assets-${{ github.run_id }}
+          path: store-assets
+
+      - name: Download the Store assets of run ${{ inputs.store_run_id }}
+        if: inputs.store_run_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: store-assets-${{ inputs.store_run_id }}
+          path: store-assets
+          run-id: ${{ inputs.store_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Verify the upload and extract the ${{ matrix.arch }} package
+        id: package
+        shell: pwsh
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # store-build-evidence.json is the build ledger: source commit, identity and the SHA-256 of every file.
+          $ledger = Get-Content -LiteralPath store-assets\store-build-evidence.json -Raw | ConvertFrom-Json
+          if ($ledger.SourceSha -cne $env:SOURCE_SHA -or $ledger.SourceDirty -ne $false -or $ledger.LocalValidation -ne $false) {
+            throw "The Store assets are not a clean reserved-identity build of $env:SOURCE_SHA."
+          }
+          if ($ledger.Version -cnotmatch '^[1-9][0-9]*\.[0-9]+\.[0-9]+\.0$') { throw "Unexpected Store version '$($ledger.Version)'." }
+          if ($ledger.PackageName -cne $env:STORE_PACKAGE_NAME -or $ledger.Publisher -cne $env:STORE_PUBLISHER -or
+              $ledger.PackageFamilyNameOwnerSupplied -cne $env:STORE_PACKAGE_FAMILY_NAME) {
+            throw 'The build identity differs from the MEDIAMATCH_STORE_* repository variables.'
+          }
+          $sums = Get-Content -LiteralPath store-assets\SHA256SUMS.store.txt
+          foreach ($name in "MediaMatch-$($ledger.Version).msixupload", "MediaMatch-$($ledger.Version).msixbundle") {
+            $line = @($sums | Where-Object { $_ -match "\s\*?$([regex]::Escape($name))$" })
+            if ($line.Count -ne 1) { throw "$name is not listed once in SHA256SUMS.store.txt." }
+            $actual = (Get-FileHash -LiteralPath (Join-Path store-assets $name) -Algorithm SHA256).Hash
+            if ($actual -ine ($line[0] -split '\s+')[0]) { throw "$name does not match SHA256SUMS.store.txt." }
+            "$name matches SHA256SUMS.store.txt ($actual)"
+          }
+
+          # The .msixbundle holds one MSIX per architecture, and the ledger lists each by its name inside the
+          # bundle, for example MediaMatch.App_1.4.0.0_x64.msix.
+          $work = New-Item -ItemType Directory -Force -Path (Join-Path $env:RUNNER_TEMP "wack-$env:ARCH")
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "store-assets\MediaMatch-$($ledger.Version).msixbundle").Path)
+          try {
+            $entries = @($zip.Entries | Where-Object { $_.FullName -notmatch '/' -and $_.Name -like "*_$($env:ARCH).msix" })
+            if ($entries.Count -ne 1) { throw "Expected one $env:ARCH package in the bundle, found $($entries.Count)." }
+            $package = Join-Path $work.FullName $entries[0].Name
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entries[0], $package, $true)
+          } finally { $zip.Dispose() }
+          $recorded = @($ledger.Files | Where-Object Name -ceq $entries[0].Name)
+          $hash = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash
+          if ($recorded.Count -ne 1 -or $hash -ine $recorded[0].Sha256) { throw "$($entries[0].Name) does not match the build ledger." }
+          "$($entries[0].Name) matches the build ledger ($hash)"
+
+          # From 1.0.1 the package depends on the Windows App Runtime framework instead of carrying it.
+          $zip = [IO.Compression.ZipFile]::OpenRead($package)
+          try {
+            $manifest = [xml]::new()
+            $manifest.Load($zip.GetEntry('AppxManifest.xml').Open())
+          } finally { $zip.Dispose() }
+          $dependency = @($manifest.Package.Dependencies.PackageDependency | Where-Object { $_.Name -like 'Microsoft.WindowsAppRuntime.*' })
+          if ($dependency.Count -ne 1) { throw "Expected one Windows App Runtime dependency, found $($dependency.Count)." }
+          "Depends on $($dependency[0].Name) $($dependency[0].MinVersion) or later"
+          "package=$package" >> $env:GITHUB_OUTPUT
+          "framework_name=$($dependency[0].Name)" >> $env:GITHUB_OUTPUT
+          "framework_min=$($dependency[0].MinVersion)" >> $env:GITHUB_OUTPUT
+
+      - name: Get the Microsoft-signed Windows App Runtime framework
+        id: framework
+        shell: pwsh
+        env:
+          FRAMEWORK_NAME: ${{ steps.package.outputs.framework_name }}
+          FRAMEWORK_MIN: ${{ steps.package.outputs.framework_min }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The runner doesn't have the framework. Take Microsoft's signed MSIX from the same
+          # Microsoft.WindowsAppSDK.Runtime NuGet package version that the build referenced.
+          [xml]$project = Get-Content -LiteralPath source\src\MediaMatch.App\MediaMatch.App.csproj -Raw
+          $reference = @($project.SelectNodes("//PackageReference[@Include='Microsoft.WindowsAppSDK.Runtime']"))
+          if ($reference.Count -ne 1) { throw 'MediaMatch.App.csproj must reference Microsoft.WindowsAppSDK.Runtime once.' }
+          $version = $reference[0].GetAttribute('Version')
+          $id = 'microsoft.windowsappsdk.runtime'
+          $nupkg = Join-Path $env:RUNNER_TEMP "$id.$version.nupkg"
+          Invoke-WebRequest -UseBasicParsing -OutFile $nupkg -Uri "https://api.nuget.org/v3-flatcontainer/$id/$version/$id.$version.nupkg"
+          # Use win10-x64 or win10-arm64. The win10-arm64ec copy in the same package is not validly signed.
+          $framework = Join-Path $env:RUNNER_TEMP "wack-$env:ARCH\framework.msix"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead($nupkg)
+          try {
+            $entry = $zip.GetEntry("tools/MSIX/win10-$env:ARCH/$env:FRAMEWORK_NAME.msix")
+            if (-not $entry) { throw "$id $version has no $env:ARCH $env:FRAMEWORK_NAME.msix." }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $framework, $true)
+          } finally { $zip.Dispose() }
+          $signature = Get-AuthenticodeSignature -LiteralPath $framework
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+            throw "The framework MSIX is not validly signed by Microsoft ($($signature.Status))."
+          }
+          $zip = [IO.Compression.ZipFile]::OpenRead($framework)
+          try {
+            $manifest = [xml]::new()
+            $manifest.Load($zip.GetEntry('AppxManifest.xml').Open())
+          } finally { $zip.Dispose() }
+          $identity = $manifest.Package.Identity
+          if ($identity.Name -cne $env:FRAMEWORK_NAME -or $identity.ProcessorArchitecture -ine $env:ARCH -or
+              [version]$identity.Version -lt [version]$env:FRAMEWORK_MIN) {
+            throw "Wrong framework: $($identity.Name) $($identity.Version) $($identity.ProcessorArchitecture)."
+          }
+          "Framework: $($identity.Name) $($identity.Version) $($identity.ProcessorArchitecture) from $id $version, signed by Microsoft"
+          "path=$framework" >> $env:GITHUB_OUTPUT
+
+      - name: Install the App Certification Kit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $os = Get-CimInstance Win32_OperatingSystem
+          "OS: $($os.Caption) build $($os.BuildNumber), $($os.OSArchitecture)"
+          $logs = Join-Path $env:RUNNER_TEMP "wack-$env:ARCH"
+          function Find-KitTool([string]$Name) {
+            foreach ($root in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+              $kits = Join-Path $root 'Windows Kits\10'
+              if (Test-Path -LiteralPath $kits) {
+                $hit = Get-ChildItem -LiteralPath $kits -Recurse -Filter $Name -File -ErrorAction SilentlyContinue |
+                  Select-Object -First 1 -ExpandProperty FullName
+                if ($hit) { return $hit }
+              }
+            }
+          }
+          $appcert = Find-KitTool 'appcert.exe'
+          if (-not $appcert) {
+            # The runner image has the Windows SDK but not WACK. This is Microsoft's Windows SDK 10.0.26100
+            # installer, the URL in the Microsoft.WindowsSDK.10.0.26100 WinGet manifest.
+            $setup = Join-Path $env:RUNNER_TEMP 'winsdksetup.exe'
+            Invoke-WebRequest -UseBasicParsing -OutFile $setup `
+              -Uri 'https://download.microsoft.com/download/f4b30f2a-4fc3-430e-9b03-c842b5f5f9f1/KIT_BUNDLE_WINDOWSSDK_MEDIACREATION/winsdksetup.exe'
+            $signature = Get-AuthenticodeSignature -LiteralPath $setup
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+              throw 'The Windows SDK installer is not validly signed by Microsoft.'
+            }
+            # On ARM64, "winsdksetup /features OptionId.WindowsAppCertificationKit" installs nothing. Download an
+            # offline layout and install only the three x64 App Certification Kit MSIs. The x86 set installs the
+            # same files into the same folder, and mixing them breaks WACK ("Failed to load AppxPackaging.dll").
+            $layout = Join-Path $env:RUNNER_TEMP 'sdk-layout'
+            $p = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList '/layout', $layout, '/quiet', '/norestart', '/ceip', 'off',
+              '/log', (Join-Path $logs 'winsdksetup-layout.log')
+            "SDK layout exit code: $($p.ExitCode)"
+            $msis = @(Get-ChildItem -LiteralPath $layout -Recurse -File -Filter '*.msi' -ErrorAction SilentlyContinue)
+            foreach ($pattern in @('Certification Kit Native Components-x64', 'Certification Kit x64-x86', 'Certification Kit x64 \(OnecoreUAP\)')) {
+              $msi = $msis | Where-Object { $_.Name -match $pattern } | Select-Object -First 1
+              if (-not $msi) { throw "The SDK layout has no installer matching '$pattern'." }
+              $log = Join-Path $logs ($msi.BaseName + '.install.log')
+              $m = Start-Process -FilePath msiexec.exe -Wait -PassThru -ArgumentList '/i', "`"$($msi.FullName)`"", '/qn', '/norestart', '/l*v', "`"$log`""
+              "$($msi.Name): exit $($m.ExitCode)"
+              if ($m.ExitCode -notin 0, 3010) { throw "Installing $($msi.Name) failed ($($m.ExitCode))." }
+            }
+            $appcert = Find-KitTool 'appcert.exe'
+          }
+          if (-not $appcert) { throw 'appcert.exe (Windows App Certification Kit) could not be installed.' }
+          $hostArch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
+          $signtool = @(
+            foreach ($root in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+              Get-ChildItem (Join-Path $root 'Windows Kits\10\bin\10.0.*\*\signtool.exe') -File -ErrorAction SilentlyContinue
+            }
+          ) | Where-Object { $_.Directory.Name -in @($hostArch, 'x64') } |
+            Sort-Object @{ Expression = { [version]$_.Directory.Parent.Name }; Descending = $true },
+              @{ Expression = { $_.Directory.Name -eq $hostArch }; Descending = $true } |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $signtool) { throw 'signtool.exe was not found.' }
+          "appcert $((Get-Item -LiteralPath $appcert).VersionInfo.FileVersion): $appcert"
+          "signtool: $signtool"
+          "APPCERT=$appcert" >> $env:GITHUB_ENV
+          "SIGNTOOL=$signtool" >> $env:GITHUB_ENV
+
+      - name: Sign a test copy, install it and run WACK
+        id: wack
+        shell: pwsh
+        env:
+          HOST_KIND: ${{ runner.environment }}
+          PACKAGE: ${{ steps.package.outputs.package }}
+          FRAMEWORK: ${{ steps.framework.outputs.path }}
+          FRAMEWORK_NAME: ${{ steps.package.outputs.framework_name }}
+          FRAMEWORK_MIN: ${{ steps.package.outputs.framework_min }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Everything below changes the machine: it trusts a new root certificate and installs packages.
+          if ($env:HOST_KIND -ne 'github-hosted') { throw 'WACK runs only on a disposable GitHub-hosted runner.' }
+          $ledger = Get-Content -LiteralPath store-assets\store-build-evidence.json -Raw | ConvertFrom-Json
+          $work = Join-Path $env:RUNNER_TEMP "wack-$env:ARCH"
+
+          # The upload is unsigned; Microsoft signs it after certification. Windows installs only signed
+          # packages, so sign a copy with a throwaway certificate whose subject is the Store publisher.
+          # The copy is only for this test and never leaves the runner.
+          $signed = Join-Path $work 'test-signed.msix'
+          Copy-Item -LiteralPath $env:PACKAGE -Destination $signed
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $ledger.Publisher -KeyUsage DigitalSignature `
+            -FriendlyName 'Media Match WACK test (throwaway)' -CertStoreLocation 'Cert:\CurrentUser\My' `
+            -NotAfter (Get-Date).AddDays(2) -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+          $cer = Join-Path $env:RUNNER_TEMP 'wack-test.cer'
+          Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+          Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
+          Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\Root' | Out-Null
+          & $env:SIGNTOOL sign /fd SHA256 /sha1 $cert.Thumbprint /s My $signed
+          if ($LASTEXITCODE -ne 0) { throw "signtool sign failed ($LASTEXITCODE)." }
+          & $env:SIGNTOOL verify /pa $signed
+          if ($LASTEXITCODE -ne 0) { throw "signtool verify failed ($LASTEXITCODE)." }
+
+          # Install the framework on its own first. On windows-11-arm the Widgets app
+          # (MicrosoftWindows.Client.WebExperience) keeps the ARM64 framework in use, so installing both
+          # together fails with 0x80073D02. -ForceApplicationShutdown closes it, which is fine here only
+          # because the runner is discarded.
+          $present = @(Get-AppxPackage -Name $env:FRAMEWORK_NAME | Where-Object {
+            "$($_.Architecture)" -ieq $env:ARCH -and [version]$_.Version -ge [version]$env:FRAMEWORK_MIN })
+          if ($present.Count -eq 0) {
+            Add-AppxPackage -Path $env:FRAMEWORK -ForceApplicationShutdown -ErrorAction Stop
+          }
+          Add-AppxPackage -Path $signed -ForceApplicationShutdown -ErrorAction Stop
+          $installed = @(Get-AppxPackage -Name $ledger.PackageName)
+          if ($installed.Count -ne 1) { throw "Expected one installed $($ledger.PackageName), found $($installed.Count)." }
+          $installed = $installed[0]
+          if ($installed.PackageFamilyName -cne $ledger.PackageFamilyNameOwnerSupplied) {
+            throw "Installed family $($installed.PackageFamilyName) differs from the reserved $($ledger.PackageFamilyNameOwnerSupplied)."
+          }
+          "Installed $($installed.PackageFullName) with $(@($installed.Dependencies | ForEach-Object PackageFullName) -join ', ')"
+
+          $report = Join-Path $work "$env:ARCH-wack-report.xml"
+          & $env:APPCERT test -packagefullname $installed.PackageFullName -reportoutputpath $report
+          $exit = $LASTEXITCODE
+          if (-not (Test-Path -LiteralPath $report -PathType Leaf)) {
+            # A stale WACK state can stop it writing a report. Reset it once; never do this on your own PC.
+            "WACK wrote no report (exit $exit). Resetting WACK and running it once more."
+            & $env:APPCERT reset
+            & $env:APPCERT test -packagefullname $installed.PackageFullName -reportoutputpath $report
+            $exit = $LASTEXITCODE
+          }
+          if (-not (Test-Path -LiteralPath $report -PathType Leaf)) { throw "WACK wrote no report (exit $exit)." }
+          "WACK exit code: $exit"
+          "report=$report" >> $env:GITHUB_OUTPUT
+          "package_full_name=$($installed.PackageFullName)" >> $env:GITHUB_OUTPUT
+
+      - name: Compare the report with the known WACK results
+        shell: pwsh
+        env:
+          REPORT: ${{ steps.wack.outputs.report }}
+          PACKAGE_FULL_NAME: ${{ steps.wack.outputs.package_full_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ledger = Get-Content -LiteralPath store-assets\store-build-evidence.json -Raw | ConvertFrom-Json
+          $work = Join-Path $env:RUNNER_TEMP "wack-$env:ARCH"
+          # Test-StoreWackReport.ps1 checks that the report is complete and names this exact package.
+          $summary = Join-Path $work "$env:ARCH-wack-summary.json"
+          & .\scripts\release\Test-StoreWackReport.ps1 -Report $env:REPORT -ExpectedArchitecture $env:ARCH `
+            -ExpectedPackageName $ledger.PackageName -ExpectedDisplayName $ledger.DisplayName `
+            -ExpectedPublisher $ledger.Publisher -ExpectedPublisherDisplayName $ledger.PublisherDisplayName `
+            -ExpectedPackageFullName $env:PACKAGE_FULL_NAME -ExpectedVersion $ledger.Version `
+            -ExpectedSha256 (Get-FileHash -LiteralPath $env:REPORT -Algorithm SHA256).Hash -CreateEvidenceFromReport |
+            Set-Content -LiteralPath $summary -Encoding utf8
+          $markdown = Join-Path $work "$env:ARCH-wack-summary.md"
+          try {
+            .\scripts\release\Assert-StoreWackBaseline.ps1 -Summary $summary `
+              -Baseline scripts\release\store-wack-baseline.json -MarkdownPath $markdown
+          } finally {
+            if (Test-Path -LiteralPath $markdown) {
+              (@("### WACK ${env:ARCH}, $env:PACKAGE_FULL_NAME", '') + @(Get-Content -LiteralPath $markdown)) -join "`n" >> $env:GITHUB_STEP_SUMMARY
+            }
+          }
+
+      - name: Upload the WACK report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: wack-${{ matrix.arch }}-${{ env.STORE_RUN_ID }}
+          path: |
+            ${{ runner.temp }}\wack-${{ matrix.arch }}\*.xml
+            ${{ runner.temp }}\wack-${{ matrix.arch }}\*.json
+            ${{ runner.temp }}\wack-${{ matrix.arch }}\*.md
+            ${{ runner.temp }}\wack-${{ matrix.arch }}\*.log
+          if-no-files-found: warn
+          retention-days: 30

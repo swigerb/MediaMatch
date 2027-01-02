@@ -8,10 +8,9 @@ in [#38](https://github.com/swigerb/MediaMatch/issues/38) and has reserved the
 app name in Partner Center under `MightyB`. Do not reserve or create another
 product.
 
-[Media Match 1.0.0.0](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) is live.
-On December 24, 2026, the public catalog listed x64 and ARM64. Certification
-of that submission does not qualify the localized 1.1.1.0 update. Track
-installed upgrade and retention checks in [#38](https://github.com/swigerb/MediaMatch/issues/38).
+[Media Match](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) has been live in
+the Store for x64 and ARM64 since December 24, 2026 (1.0.0.0). Every update
+follows [How to cut a release](../releasing.md).
 
 MediaMatch's Store upload is built by
 [`store-package.yml`](../../.github/workflows/store-package.yml), and the Partner
@@ -20,14 +19,10 @@ folder; see [Submit Media Match to the Microsoft Store](store-submission.md).
 The owner supplies the exact Product identity values of the reserved Media
 Match product as repository variables and performs the Partner Center steps:
 uploading the `.msixupload`, importing the listing, properties, age rating,
-pricing and submission. Hosted builds do not include the native
-installed-validation and WACK gate described below; that optional self-hosted
-gate can still be run before upload, and Microsoft certification runs its own
-checks ([#246](https://github.com/swigerb/MediaMatch/issues/246),
-[#247](https://github.com/swigerb/MediaMatch/issues/247),
-[#248](https://github.com/swigerb/MediaMatch/issues/248)). Do not upload,
-publish, or associate a package until the owner confirms those identity values
-and approves the submission.
+pricing and submission. Each manual build also runs the Windows App
+Certification Kit (WACK) on both architectures
+([`store-wack.yml`](../../.github/workflows/store-wack.yml)); submit only an
+upload whose WACK jobs passed. Microsoft certification then runs its own checks.
 
 ## Distribution channels
 
@@ -90,7 +85,7 @@ These are separate from the Product identity values.
 | Item | Current state |
 | --- | --- |
 | Package version for first submission | `1.0.0.0`. Use a higher approved version with revision zero for subsequent submissions. |
-| Store architectures | x64 and native ARM64 in one bundle; native installed validation is not part of the hosted build ([#246](https://github.com/swigerb/MediaMatch/issues/246), [#247](https://github.com/swigerb/MediaMatch/issues/247)) |
+| Store architectures | x64 and native ARM64 in one bundle. WACK tests both for every build. |
 | Privacy policy URL | `https://swigerb.github.io/MediaMatch/privacy.html`, published with the project site from `site/privacy.html` (the [draft notes](store-privacy-policy.md) record the verification basis) |
 | Listing text, screenshots and captions | Committed under `store-submission/listing-imports` and described in the [listing field map](store-listing.md). Category, price and age rating remain owner decisions in Partner Center. |
 | `runFullTrust` certification justification | In the [listing field map](store-listing.md); owner confirmation required |
@@ -120,8 +115,8 @@ The Store property group in `src\MediaMatch.App\MediaMatch.App.csproj`:
 - leaves the package at `artifacts\store-local-validation` during unreserved
   validation.
 
-Microsoft re-signs Store MSIX packages after certification. A local
-development certificate is needed only for sideloading a copy for WACK;
+Microsoft re-signs Store MSIX packages after certification. The WACK workflow
+signs a test copy with a throwaway certificate on a disposable runner;
 production signing material must not be committed.
 
 The Store workflow checks both packages' manifest registrations and PE architecture,
@@ -139,48 +134,25 @@ dotnet test .\tests\MediaMatch.App.Tests -p:MediaMatchStore=true --filter "Fully
 .\scripts\release\pack-store.ps1 -LocalValidation -RuntimeIdentifier win-x64
 ```
 
-After the owner supplies the exact Media Match identity, use a clean checkout
-of the reviewed commit and run the private qualification build:
-
-```powershell
-.\scripts\release\pack-store-bundle.ps1 `
-    -ExpectedPackageName '<Partner Center Identity/Name>' `
-    -ExpectedPublisher '<Partner Center Identity/Publisher>' `
-    -ExpectedVersion '<Major.Minor.Build.0>' `
-    -ExpectedDisplayName '<reserved Media Match display name>' `
-    -ExpectedPublisherDisplayName '<PublisherDisplayName>' `
-    -ExpectedPackageFamilyName '<Media Match package family name>' `
-    -StoreId '<Media Match Store ID>' `
-    -SourceSha '<full reviewed commit SHA>' `
-    -BuildRun '<unique local build-run identifier>' `
-    -PdbCmfPath '<installed Hostx64\x64\mspdbcmf.exe>' `
-    -ArtifactRoot '<new output directory>'
-```
-
-The workflow supplies the Actions run ID automatically; local builds must
-provide an explicit unique build-run identifier. The source manifest remains
-a placeholder. Each reserved build generates its
-own manifest from the supplied inputs, compiles both architectures, bundles
-them, and verifies the hashes of the embedded packages and bundle. The manual
-`store-qualification.yml` workflow builds from integrated `main`, runs installed WACK
-on native x64 and ARM64, and promotes only the verified original upload to a private
-handoff. See the [release gate](store-qualification.md#release-gate). A local build
-is not release evidence. No signing material, native reports or packages are uploaded
-as public Actions artifacts; the workflow does not publish or submit. Choose a fresh
-`-ArtifactRoot` for each build; existing output is never deleted.
+Only `store-package.yml` builds an upload. On a clean checkout of `main` it runs
+`pack-store-bundle.ps1` with the reserved identity from the `MEDIAMATCH_STORE_*`
+repository variables and the Actions run ID as the build-run identifier. The
+script can run locally with the same parameters, but a local build is not a
+release candidate: submit only uploads from the workflow. The source manifest
+remains a placeholder. Each reserved build generates its own manifest from the
+supplied inputs, compiles both architectures, bundles them, and verifies the
+hashes of the embedded packages and bundle. The workflow never calls Partner
+Center. A local run needs a fresh `-ArtifactRoot` each time; existing output is
+never deleted.
 
 The package family name is checked against the supplied package name and
 publisher using the Windows package identity API. The Store ID remains
 owner-supplied and must be compared with Partner Center; the owner must also
 confirm the version is increasing. Symbol generation requires the installed
 Visual C++ `Hostx64\x64\mspdbcmf.exe`; pass its full path when the .NET
-build does not discover it automatically. Resolve the Store symbol requirements
-before treating an upload as submission-ready.
-The qualification builder currently requires one `.appxsym` from each
-architecture and includes both in the upload; missing symbols stop upload
-creation rather than being treated as a successful qualification.
-The installed Visual C++ tool produced both x64 and ARM64 symbol packages in
-placeholder local builds; these are not evidence of a reserved-identity build.
+build does not discover it automatically.
+The builder requires one `.appxsym` from each architecture and includes both in
+the upload; missing symbols stop the build.
 
 `Test-StorePayload.ps1` rejects PodWin's product identity, signatures, updater content,
 architecture mismatches, unexpected capabilities, non-final version shapes,
@@ -189,10 +161,9 @@ package name and requires a `CN=<GUID>` publisher even when the expected
 arguments match the placeholder. The explicit placeholder is allowed only
 by `pack-store.ps1 -LocalValidation` (validator `-AllowUnreservedIdentity`).
 
-Placeholder local-validation packages are never submission candidates. Neither
-identity confirmation nor WACK and native qualification is implied by a
-successful build. The Windows Desktop minimum is Windows 11 build 22000;
-runtime support still needs confirmation on the actual target machines.
+Placeholder local-validation packages are never submission candidates, and a
+successful build doesn't mean WACK passed. The Windows Desktop minimum is
+Windows 11 build 22000.
 
 ## Manifest and certification scope
 
@@ -202,22 +173,15 @@ full-trust access to local media paths and its configured tools. The app
 currently has no code usage supporting the removed `systemAIModels`
 capability, so it must not be declared.
 
-Before a real submission:
+Before each submission, follow [How to cut a release](../releasing.md). In short:
 
 1. Confirm that every app claim, privacy statement, and declared capability
    matches the final binary.
-2. Confirm the package's supported Windows floor on actual clean machines.
-3. Build once from the integrated release SHA, including both architectures in one
-   unsigned upload **before** native tests; record the upload and package hashes.
-4. Install, launch and run Windows App Certification Kit on the two native Windows 11
-   disposable targets using test-signed copies of those exact package payloads.
-5. Test install, first launch, rename workflows, update UI, accessibility, and
-   uninstall.
-6. Provide real Store screenshots and a privacy policy URL.
-7. Submit only the promoted unsigned `.msixupload`, after comparing its SHA-256
-   with the successful gate and obtaining owner approval. Do not rebuild it. The local WACK
-   signature and certificate are never submitted.
-8. Complete certification, age rating, agreements, and publication in Partner
+2. Build the upload once, from `main`, with `store-package.yml`. Never rebuild
+   it after WACK has run.
+3. Submit only that `.msixupload`, after the run's WACK x64 and WACK arm64 jobs
+   passed. The WACK test signature and certificate are never submitted.
+4. Complete certification, age rating, agreements, and publication in Partner
    Center. These steps require the owner.
 
 ## Official requirements
@@ -232,5 +196,5 @@ Before a real submission:
 The key current requirements used here are exact case-sensitive identity
 matching, a four-part package version with Revision `0`, Release packages,
 minimal capabilities, an unsigned MSIX upload that Microsoft re-signs, a
-privacy policy for a packaged WinUI desktop app, local package/WACK testing,
+privacy policy for a packaged WinUI desktop app, WACK testing,
 and Microsoft Store-managed update delivery.

@@ -72,7 +72,7 @@ that warning.
 The root `LICENSE`, `THIRD_PARTY_NOTICES.md`, and every file under `THIRD_PARTY_LICENSES` are copied
 verbatim into the publish payload. Packaging fails if any source is missing, if a published file
 hash differs from its source, or if the corresponding Velopack `lib\app` entry is absent or changed.
-The same fail-closed notice checks apply to Windows CLI ZIP and NAS package inputs.
+The same fail-closed notice checks apply to Windows CLI ZIP inputs.
 
 The license file is first-party MIT metadata, not a third-party notice bundle. Every release still
 requires a payload-derived third-party notice inventory: package references, build-only tools,
@@ -97,18 +97,8 @@ test and packaging gates. Set `create_draft=false` for a local-only package and 
 verification; this path performs no GitHub release operation.
 
 The direct channel (the Velopack Setup installers, portable ZIPs, update feeds and checksums for
-`win-x64` and `win-arm64`) does not depend on Microsoft Store qualification. The Store evidence
-inputs are optional and must be supplied together:
-
-```powershell
-  -f store_wack_run_id=<successful-store-actions-run-id> -f store_upload_sha256=<64-hex-upload-digest>
-```
-
-When they are supplied, GitHub must report the matching `store-qualification.yml` workflow, SHA,
-build, both successful native WACK jobs and the exact digest-named promotion job in the same
-attempt. The workflow checks this before building and again immediately before creating a draft.
-Supplying only one of the two inputs fails. The Store upload itself is produced separately by
-[`store-package.yml`](#store-upload-package).
+`win-x64` and `win-arm64`) does not depend on the Microsoft Store build. The Store upload and its
+WACK check are produced separately by [`store-package.yml`](#store-upload-package).
 
 Set `create_draft=true` to continue through the Releases API only after the local package is
 verified. Release discovery lists every release, including drafts, across all pages and fails
@@ -162,40 +152,27 @@ runner is not native Windows 11 designer sign-off.
 The whole release, from the last merge to the Partner Center upload, is in
 [How to cut a release](../../docs/releasing.md). This section covers the Windows workflow's rules.
 
-The stable path remains default-OFF. The normal workflow inputs still select a prerelease. A
-label-less stable version must be prepared separately and dispatched with `prerelease=false`;
-`prerelease=true` is rejected for a label-less version, and `prerelease=false` is rejected for a
-version with a prerelease label.
+The workflow's `prerelease` input defaults to `true`, so dispatch a stable release with
+`prerelease=false`. `prerelease=true` is rejected for a label-less version, and `prerelease=false`
+is rejected for a version with a prerelease label.
 
-1. Prepare the stable version and its `docs\releases\windows-<Version>.md` notes in the held
-   release lane. Set the effective date on `site/privacy.html` (search for `RELEASE DATE`) before `dev`
-   goes to `main`, because that merge publishes the page. Explain the unsigned SmartScreen warning. Builds from 1.3.0
-   update themselves on request; older ones need the installer.
-2. Dispatch the Windows candidate workflow for the exact source SHA with `create_draft=true` and
-   `prerelease=false`. The workflow creates a private draft containing both the unchanged
-   `win-x64` channel and the separate `win-arm64` channel (Setup installer, portable ZIP,
-   full package, small update, update feeds and checksums for each); it never publishes it.
-3. Confirm the local and downloaded-candidate verification results, the exact tag and source SHA,
-   the expected draft/non-prerelease flags, and the release asset set.
-4. Obtain independent code review and the required native maintainer checks, including the
-   preview-to-stable and ARM64-native paths. Resolve pending D-Q3 (no automatic NAS/WinGet),
-   D-Q5 (stable `win-x64` channel), and D-Q7 (unsigned installer) decisions.
-5. Before publishing, verify that the draft target still matches the approved integrated source.
-   The maintainer publishes the verified draft by hand only after all required gates pass, for
-   example `gh release edit v1.4.0 --draft=false --latest`. Wait for a green workflow run first: a
-   published release can't receive missing files. To include the Store or NAS packages, dispatch
-   `store-package.yml` or `nas-build.yml` with `release_tag` from the same `main` commit while the
-   release is still a draft. `winget-publish.yml` remains a separate explicit dispatch after
-   publication.
+1. Prepare the version and its `docs\releases\windows-<Version>.md` notes on `dev`, as
+   [How to cut a release](../../docs/releasing.md) lists. Explain the unsigned SmartScreen warning.
+   Builds from 1.3.0 update themselves on request; older ones need the installer.
+2. Dispatch the Windows candidate workflow on `main` with `create_draft=true` and
+   `prerelease=false`. The workflow creates a private draft containing both the `win-x64` channel
+   and the separate `win-arm64` channel (Setup installer, portable ZIP, full package, small update,
+   update feeds and checksums for each); it never publishes it.
+3. Check the draft: the exact tag, the target commit (the `main` commit you shipped), the
+   non-prerelease flag and the asset set.
+4. Publish the draft by hand only after the run has finished, for example
+   `gh release edit v1.4.0 --draft=false --latest`. A published release can't receive missing files.
+5. Dispatch `winget-publish.yml` with the release tag. Publishing doesn't start it. It verifies the
+   published files, updates the Homebrew tap and prepares the WinGet manifests; it never changes
+   the release.
 
-After independent review, any native Windows 11 sign-off, and maintainer approval, publish the draft
-from the GitHub Releases page or with an explicit maintainer command. Publishing does not trigger
-Homebrew or WinGet automation. The maintainer must explicitly dispatch `winget-publish.yml` with the
-label-less stable release tag. It verifies the published files, updates the Homebrew tap and prepares
-the WinGet manifests; it never changes the release.
-The release workflow never performs that transition or dispatch. Roll back an unwanted candidate
-before publication by deleting that specific draft release manually. The workflow does not perform
-deletion or mutate an existing release.
+To drop an unwanted candidate before publication, delete that draft release by hand. The workflow
+never deletes or changes an existing release.
 
 ### Immutable releases
 
@@ -212,7 +189,7 @@ It is separate from the direct release so a Store problem never blocks the GitHu
 | Trigger | What it builds |
 | --- | --- |
 | `pull_request` touching the Store packaging inputs | A placeholder-identity bundle (`-LocalValidation`) and a validation of the listing folder. Not uploadable. |
-| `workflow_dispatch` on `main` | The unsigned x64 and ARM64 MSIX files, the `.msixbundle`, the `.msixupload` (bundle plus both `.appxsym` symbol packages), the zipped listing folder and `SHA256SUMS.store.txt`. |
+| `workflow_dispatch` on `main` | The unsigned x64 and ARM64 MSIX files, the `.msixbundle`, the `.msixupload` (bundle plus both `.appxsym` symbol packages), the zipped listing folder and `SHA256SUMS.store.txt`, then WACK on both architectures (`store-wack.yml`). |
 
 The reserved Store identity comes from repository variables (Partner Center > Media Match >
 Product identity). These are public identifiers, not secrets; the run fails early and names any
@@ -229,12 +206,17 @@ gh workflow run store-package.yml --repo swigerb/MediaMatch --ref main -f store_
 ```
 
 `pack-store-bundle.ps1` recomputes the package family name from the supplied name and publisher and
-refuses a mismatch, so a mistyped value cannot produce a package. The optional `release_tag` input
-attaches the assets to that GitHub release (the only job with `contents: write`). The release must
-still be a draft that targets the dispatched commit. A separate job signs a build record for every
-Store file. The
-workflow never calls Partner Center: uploading the `.msixupload` and importing the listing remain
-manual owner steps, described in [Store submission](../../docs/distribution/store-submission.md).
+refuses a mismatch, so a mistyped value cannot produce a package. A separate job signs a build
+record for every Store file. The workflow never calls Partner Center: uploading the `.msixupload`
+and importing the listing remain manual owner steps, described in
+[Store submission](../../docs/distribution/store-submission.md).
+
+After the build, `store-wack.yml` installs a test-signed copy of each architecture's package on a
+disposable `windows-11-arm` runner, runs the Windows App Certification Kit, checks the report with
+`Test-StoreWackReport.ps1` and compares it with `store-wack-baseline.json` through
+`Assert-StoreWackBaseline.ps1`. A WACK result that the baseline doesn't list fails the job. The
+reasons behind each step are in the workflow's comments and in
+[How to cut a release](../../docs/releasing.md#5-check-the-wack-results).
 
 `scripts\release\Test-StoreListingFolder.ps1 -Folder <listing folder>` validates a Partner Center
 **Import folder** package before it ships: exactly one root `.csv` with the exported
@@ -274,39 +256,6 @@ until the harness can attach a debug-output listener.
 High Contrast is enabled through the guest's Windows accessibility state and the run fails if that
 state cannot be confirmed. `completion.json` is written only after all theme and window-state
 captures succeed.
-
-## Preview.3 upgrade test plan
-
-Run this plan only inside a fresh Windows Sandbox after receiving the final source commit SHA. Map
-the preserved preview.2 and candidate preview.3 release directories read-only and a result directory
-read-write; never use the host profile or the user's installed application.
-
-1. Record the source SHA and verify the preserved preview.2 `Setup.exe` SHA-256 is
-   `02886C636BE7EF183326C4304E78C0418B1DE725AFA04D814739CAE354742EA6`. Stop on any mismatch.
-2. Install preview.2 from that `Setup.exe`. In `%LOCALAPPDATA%\MediaMatch`, write deterministic
-   sentinel `settings.json` and `undo.json` files with unique text, then hash both files and record
-   the hashes.
-3. Install preview.3 `Setup.exe` over preview.2. Before launch, confirm that the two sentinel hashes
-   are unchanged.
-4. Extract the preview.3 `*-win-x64-preview-full.nupkg`. Generate SHA-256 manifests for every
-   file under `lib\app` and for the installed current payload under
-   `%LOCALAPPDATA%\MediaMatch.Desktop`, allowing only Velopack's expected control files outside
-   `lib\app`. Every packaged payload path and hash must match; specifically require `LICENSE.txt`.
-5. Launch the installed current `MediaMatch.App.exe` in the guest and run:
-
-   ```powershell
-   .\scripts\release\smoke-windows.ps1 `
-     -ExePath "$env:LOCALAPPDATA\MediaMatch.Desktop\current\MediaMatch.App.exe" `
-     -ReleaseGate
-   ```
-
-6. Run `sandbox-visual.ps1` against a published preview.3 payload mapped read-only, and retain all
-   PNG, tab-order, and completion JSON files as after evidence.
-7. Uninstall MediaMatch from the guest. Verify `%LOCALAPPDATA%\MediaMatch.Desktop` no longer exists
-   and verify the `settings.json` and `undo.json` hashes still exactly match the recorded sentinels.
-8. Record the preview.2/preview.3 installer hashes, package hash, source SHA, payload-manifest hash,
-   UIA result, High Contrast result, screenshot paths, and sentinel before/after hashes in the
-   release evidence.
 
 ## Windows UI smoke test
 
