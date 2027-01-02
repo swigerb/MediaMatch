@@ -59,6 +59,149 @@ public sealed class SubtitlePanelViewModelTests
     }
 
     [Fact]
+    public async Task CancelSearch_MidSearch_KeepsFoundResultsAndStopsTheFileLoop()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_subtitle_cancel_").FullName;
+        try
+        {
+            var videos = new[] { "Show.S01E01.mkv", "Show.S01E02.mkv", "Show.S01E03.mkv" }
+                .Select(name => Path.Combine(root, name))
+                .ToArray();
+            foreach (var video in videos)
+                await File.WriteAllTextAsync(video, video);
+            var secondStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var secondCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var provider = new Mock<ISubtitleProvider>();
+            provider.SetupGet(service => service.IsAvailable).Returns(true);
+            provider.Setup(service => service.SearchAsync(
+                    "Show.S01E01", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync([new SubtitleDescriptor("First", "en", SubtitleFormat.SubRip, "OpenSubtitles", "1")]);
+            provider.Setup(service => service.SearchAsync(
+                    "Show.S01E02", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Returns(async (string _, string _, CancellationToken token) =>
+                {
+                    secondStarted.TrySetResult();
+                    using var registration = token.Register(() => secondCancelled.TrySetResult());
+                    await Task.Delay(Timeout.Infinite, token);
+                    return (IReadOnlyList<SubtitleDescriptor>)[];
+                });
+            var vm = CreateViewModel(provider.Object);
+            vm.SetLoadedFilesProvider(() => videos);
+
+            var search = vm.UseLoadedFilesCommand.ExecuteAsync(null);
+            await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            vm.IsSearching.Should().BeTrue();
+            vm.StatusMessage.Should().Be("Searching file 2 of 3... Select Cancel or press Esc to stop.");
+            vm.CancelSearchCommand.Execute(null);
+
+            vm.IsSearching.Should().BeFalse("the spinner stops as soon as the search is cancelled");
+            vm.StatusMessage.Should().Be("Search cancelled. 1 result(s) kept.");
+            await secondCancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await search.WaitAsync(TimeSpan.FromSeconds(10));
+            vm.Results.Select(result => result.Title).Should().Equal("First");
+            vm.CanDownload.Should().BeFalse();
+            vm.Results[0].IsSelected = true;
+            vm.CanDownload.Should().BeTrue("results found before the cancel stay selectable");
+            vm.StatusMessage.Should().Be("Search cancelled. 1 result(s) kept.");
+            provider.Verify(service => service.SearchAsync(
+                "Show.S01E03", It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never,
+                "the loop over the loaded files stops at the cancelled file");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CancelSearch_BeforeAnyResults_StopsAndTheNextSearchRuns()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var provider = new Mock<ISubtitleProvider>();
+        provider.SetupGet(service => service.IsAvailable).Returns(true);
+        provider.Setup(service => service.SearchAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(async (string query, string _, CancellationToken token) =>
+            {
+                if (Interlocked.Increment(ref calls) == 1)
+                {
+                    started.TrySetResult();
+                    await Task.Delay(Timeout.Infinite, token);
+                }
+
+                return (IReadOnlyList<SubtitleDescriptor>)
+                    [new SubtitleDescriptor(query, "en", SubtitleFormat.SubRip, "OpenSubtitles", query)];
+            });
+        var vm = CreateViewModel(provider.Object);
+        vm.SearchQuery = "From";
+
+        var first = vm.FindCommand.ExecuteAsync(null);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        vm.StatusMessage.Should().Be("Searching for \"From\"... Select Cancel or press Esc to stop.");
+        vm.CancelSearchCommand.Execute(null);
+        await first.WaitAsync(TimeSpan.FromSeconds(10));
+
+        vm.IsSearching.Should().BeFalse();
+        vm.Results.Should().BeEmpty();
+        vm.StatusMessage.Should().Be("Search cancelled. 0 result(s) kept.");
+        vm.FindCommand.CanExecute(null).Should().BeTrue();
+
+        await vm.FindCommand.ExecuteAsync(null);
+
+        vm.Results.Select(result => result.Title).Should().Equal("From");
+        vm.StatusMessage.Should().Be("1 subtitle(s) found.");
+    }
+
+    [Fact]
+    public async Task CancelSearch_ProviderIgnoresTheToken_DropsTheLateReply()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reply = new TaskCompletionSource<IReadOnlyList<SubtitleDescriptor>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new Mock<ISubtitleProvider>();
+        provider.SetupGet(service => service.IsAvailable).Returns(true);
+        provider.Setup(service => service.SearchAsync(
+                "From", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                started.TrySetResult();
+                return reply.Task;
+            });
+        var vm = CreateViewModel(provider.Object);
+        vm.SearchQuery = "From";
+
+        var search = vm.FindCommand.ExecuteAsync(null);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        vm.CancelSearchCommand.Execute(null);
+        reply.SetResult([new SubtitleDescriptor("Late", "en", SubtitleFormat.SubRip, "OpenSubtitles", "late")]);
+        await search.WaitAsync(TimeSpan.FromSeconds(10));
+
+        vm.Results.Should().BeEmpty("a reply that arrives after the cancel adds nothing");
+        vm.IsSearching.Should().BeFalse();
+        vm.StatusMessage.Should().Be("Search cancelled. 0 result(s) kept.");
+    }
+
+    [Fact]
+    public async Task CancelSearch_WhenIdleOrTwice_ChangesNothing()
+    {
+        var provider = CreateSearchAndDownloadProvider();
+        var vm = CreateViewModel(provider.Object);
+        vm.SearchQuery = "From";
+        await vm.FindCommand.ExecuteAsync(null);
+
+        vm.CancelSearchCommand.CanExecute(null).Should().BeTrue(
+            "a focused Cancel must stay enabled while a search winds down");
+        vm.CancelSearchCommand.Execute(null);
+        vm.CancelSearchCommand.Execute(null);
+
+        vm.IsSearching.Should().BeFalse();
+        vm.Results.Should().ContainSingle();
+        vm.StatusMessage.Should().Be("1 subtitle(s) found.");
+    }
+
+    [Fact]
     public async Task FindAsync_EnglishSelection_SendsProviderLanguageCode()
     {
         var provider = new Mock<ISubtitleProvider>();

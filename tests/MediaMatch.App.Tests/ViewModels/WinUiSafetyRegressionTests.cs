@@ -1656,9 +1656,11 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("AutomationProperties.AutomationId=\"HistoryEntryRevertCheckBox\"");
 
         subtitles.Should().Contain("Command=\"{x:Bind ViewModel.FindCommand}\"")
+            .And.Contain("Command=\"{x:Bind ViewModel.CancelSearchCommand}\"")
             .And.Contain("Command=\"{x:Bind ViewModel.ChooseDestinationCommand}\"")
             .And.Contain("Command=\"{x:Bind ViewModel.DownloadSelectedCommand}\"");
         subtitles.Should().Contain("AutomationProperties.AutomationId=\"FindSubtitlesButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"CancelSubtitleSearchButton\"")
             .And.Contain("AutomationProperties.AutomationId=\"ChooseSubtitleFolderButton\"")
             .And.Contain("AutomationProperties.AutomationId=\"DownloadSelectedSubtitlesButton\"");
 
@@ -1773,7 +1775,8 @@ public sealed class WinUiSafetyRegressionTests
         ((int?)searchSpan.Attribute("Value")).Should().Be(toolbarColumnCount,
             "the narrow search row should span the entire toolbar");
         subtitle.Should().Contain("Target=\"LanguageSelector.(Grid.Row)\" Value=\"1\"");
-        subtitle.Should().Contain("Target=\"FindSubtitlesButton.(Grid.Row)\" Value=\"1\"");
+        subtitle.Should().Contain("Target=\"FindActions.(Grid.Row)\" Value=\"1\"",
+            "Find and its Cancel button move to the second row together");
         subtitle.Should().NotContain("<StackPanel Grid.Row=\"0\" Orientation=\"Horizontal\"");
         var destination = subtitleDocument.Descendants(presentationNamespace + "TextBox")
             .Single(element => (string?)element.Attribute("AutomationProperties.AutomationId") == "SubtitleDestinationPath");

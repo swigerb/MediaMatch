@@ -5099,11 +5099,17 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="PanelSearchSubtitles" xml:space="preserve">
     <value>Search for subtitles to begin.</value>
   </data>
+  <data name="PanelSearchCancelHint" xml:space="preserve">
+    <value>Select Cancel or press Esc to stop.</value>
+  </data>
+  <data name="PanelSearchCancelled" xml:space="preserve">
+    <value>Search cancelled. {0} result(s) kept.</value>
+  </data>
   <data name="PanelSearching" xml:space="preserve">
     <value>Searching for "{0}"...</value>
   </data>
-  <data name="PanelSearchingLoadedFiles" xml:space="preserve">
-    <value>Searching {0} loaded file(s)...</value>
+  <data name="PanelSearchingFileProgress" xml:space="preserve">
+    <value>Searching file {0} of {1}...</value>
   </data>
   <data name="PanelSeason" xml:space="preserve">
     <value>Season {0}</value>
@@ -7313,6 +7319,12 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SubtitlePanelFindSubtitlesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Find subtitles</value>
   </data>
+  <data name="SubtitlePanelCancelSearchButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Cancel search</value>
+  </data>
+  <data name="SubtitlePanelCancelSearchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Stop searching and keep the results found so far (Esc)</value>
+  </data>
   <data name="SubtitlePanelFixSubtitleApiKeyButton.Content" xml:space="preserve">
     <value>Open API key settings</value>
   </data>
@@ -7372,6 +7384,9 @@ Download: https://ffmpeg.org/download.html</value>
   </data>
   <data name="SubtitlePanelTextBlockExactMatch.Text" xml:space="preserve">
     <value>Exact match for your video</value>
+  </data>
+  <data name="SubtitlePanelTextBlockCancelSearch.Text" xml:space="preserve">
+    <value>Cancel</value>
   </data>
   <data name="SubtitlePanelTextBlockFind.Text" xml:space="preserve">
     <value>Find</value>
