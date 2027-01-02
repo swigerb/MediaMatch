@@ -45,7 +45,8 @@ public sealed class ProviderCost(string provider, ProviderCostKind kind, string 
 /// TheTVDB https://thetvdb.com/api-information/signup ("Free - requires attribution" under $50k a year)
 /// and https://thetvdb.com/subscribe (the PIN comes with a paid subscription),
 /// OpenSubtitles https://opensubtitles.tawk.help/article/about-the-api ("API access is free for everyone", with
-/// a daily download limit; Media Match never logs in, so a VIP account doesn't raise it),
+/// "Without an account: You can download up to 5 subtitles per day"; Media Match never logs in, so an account
+/// or VIP package doesn't raise it),
 /// AcoustID https://acoustid.org/webservice ("provided for free for non-commercial use only"),
 /// OpenAI https://platform.openai.com/docs/pricing and Azure OpenAI
 /// https://azure.microsoft.com/pricing/details/azure-openai/ (pay per token),

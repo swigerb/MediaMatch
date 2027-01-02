@@ -5,6 +5,26 @@ All notable changes to MediaMatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0](docs/releases/windows-1.4.0.md)
+
+- **Help:** a new **Help** page has short articles that you can search. **Start the walkthrough** shows you around the app in 11 steps without changing your files. On a new installation it starts when Media Match first opens, and **Esc**, **Skip** or **Finish** closes it for good.
+- The bottom of every page shows your Media Match version and where it came from: Microsoft Store, GitHub (Velopack) or a direct build. Select it to open **About**.
+- On the Rename page, the new name now sits next to the original file on a wide window, and every row is centered. The status is one size larger, the provider ID button reads **Fix match…**, and the remove button is always visible. It takes the file off the list and never deletes it from disk.
+- Point at a matched row's poster on the Rename page, or tab to it, to see a larger poster with the match details: title, episode or year, provider and ID, confidence, date, genres, rating and plot.
+- A row stays checked when only a character in the title was changed to make a valid file name. A row that you fix with **Fix match…**, **Choose match** or **Rematch** is checked when it is as clean as a preselected match.
+- Remove files from the Rename list with the new **Remove** menu: **Remove checked files** (**Ctrl+Delete**) or **Clear list** (**Ctrl+Shift+Delete**). Nothing is deleted from disk, and removing more than three files that aren't applied yet asks first.
+- **Test Plan**, the file action and **More options (…)** look and act like buttons. The file action shows the chosen action, such as **File action: Move**, and **Apply** says which action it will use. **Presets** sits on the same row as **Add files**.
+- Every control and menu item on the Rename page has a tooltip, and screen readers read the same text.
+- **Episodes** shows more details for each series in the search results, with the full plot in a tooltip. The episodes of the selected series appear in a grid that you can sort by any column, filter by text, season and air date, and set up with **Columns**. Your columns are saved. A series that doesn't exist is now told apart from a service that can't be reached, in the app and the CLI.
+- **Subtitles** has a **Cancel** button (**Esc**) while a search runs. It stops the request in flight, and the results found so far stay in the list.
+- **Font size** in **Settings** now changes the text on every screen, including **Episodes** and **Subtitles**.
+- Message bars, such as **API key required** on **Subtitles**, follow a switch between the light and dark themes right away instead of keeping the old colors.
+- Each provider in **Settings** says whether it is **Free** or **Paid**, with the terms in a tooltip. Every provider under **Providers** is free. Under **AI suggestions**, OpenAI and Azure OpenAI are paid and Ollama is free.
+- The API key boxes and their **Test**, **Save**, **Clear** and **Get key** buttons line up, however long the saved key is. The Movie, Series and Anime pattern boxes are the same width. In a narrow window, wide rows in **Settings** move below their labels instead of being cut off.
+- **Naming style** in **Settings** shows the active style as a radio button, and Media Match remembers it. Choosing a style shows a message under the styles that says it is now active. Editing a pattern by hand switches to **Custom**.
+- A helper tool path that points at a file that isn't a Windows program no longer makes Windows show "Unsupported 16-Bit Application" and wait for a click. Media Match reports that the tool couldn't start.
+- The OpenSubtitles limit is now given as 5 downloads a day without signing in, as [OpenSubtitles documents](https://opensubtitles.tawk.help/article/about-the-api). Media Match never signs in to OpenSubtitles.
+
 ## [1.3.0](docs/releases/windows-1.3.0.md)
 
 - **Watch a folder:** choose your downloads folder in **Settings**, and Media Match matches new files there once they have finished downloading. A bar in the app and a Windows notification tell you when files are ready to review. Media Match must be open, but it can be minimized, and **Start with Windows** can open it that way when you sign in. **Rename confident matches automatically** is off by default. Those renames appear in **History**, where you can revert them.

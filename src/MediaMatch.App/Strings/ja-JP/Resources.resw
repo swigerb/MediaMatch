@@ -7152,7 +7152,7 @@
     <value>字幕の検索とダウンロード。</value>
   </data>
   <data name="SettingsPageSettingsOpenSubtitlesProviderCost" xml:space="preserve">
-    <value>OpenSubtitles アカウントで無料キーを取得できます。1 日のダウンロード数には上限があります。</value>
+    <value>OpenSubtitles アカウントで無料キーを取得でき、1 日 5 件までダウンロードできます。</value>
   </data>
   <data name="SettingsPageSettingsOutputFoldersGroup.Description" xml:space="preserve">
     <value>元の場所に残すか、保存先別に整理します。変更はすぐに保存されます。</value>

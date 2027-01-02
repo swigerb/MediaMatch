@@ -7152,7 +7152,7 @@ Téléchargement : https://ffmpeg.org/download.html</value>
     <value>Recherche et téléchargement de sous-titres.</value>
   </data>
   <data name="SettingsPageSettingsOpenSubtitlesProviderCost" xml:space="preserve">
-    <value>Clé gratuite avec un compte OpenSubtitles. Les téléchargements sont limités chaque jour.</value>
+    <value>Clé gratuite avec un compte OpenSubtitles, jusqu’à 5 téléchargements par jour.</value>
   </data>
   <data name="SettingsPageSettingsOutputFoldersGroup.Description" xml:space="preserve">
     <value>Conservez les fichiers sur place ou classez-les par destination. Les modifications sont enregistrées immédiatement.</value>

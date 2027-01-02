@@ -2,9 +2,9 @@
 
 Rename and organize movies, TV episodes and anime on Windows 11. Compare each original filename with its proposed name, fix mismatches and apply only the changes you approve.
 
-[Get Media Match from the Microsoft Store](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) · [GitHub downloads](https://github.com/swigerb/MediaMatch/releases/latest) · [What's new in 1.3.0](docs/releases/windows-1.3.0.md) · [Command line](#command-line)
+[Get Media Match from the Microsoft Store](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) · [GitHub downloads](https://github.com/swigerb/MediaMatch/releases/latest) · [What's new in 1.4.0](docs/releases/windows-1.4.0.md) · [Command line](#command-line)
 
-![Rename review showing original files beside their proposed names](store-submission/listing-imports/1.3.0/MediaMatch-1.3.0-store-listing/screenshots/01-rename-review-light.png)
+![Rename review showing original files beside their proposed names](store-submission/listing-imports/1.4.0/MediaMatch-1.4.0-store-listing/screenshots/01-rename-review-light.png)
 
 ## Downloads
 
@@ -63,7 +63,7 @@ For very large selections, select the containing folder or use smaller batches. 
 - **Review:** Right-click a row to change the match, edit its format or reorder files. Resolve conflicts by editing, skipping, numbering or choosing another folder.
 - **Tools:** Browse episodes, find subtitles, verify checksums, filter files and export lists. Install FFmpeg for stream details and tokens such as `{resolution}`, `{vc}`, `{channels}` and `{hdr}`. Media Match finds it on your PATH, or you can choose the files under **Helper tools** in **Settings**.
 - **Music:** Songs with a title, artist and album in their tags are named offline. To identify other songs by their sound, install [Chromaprint](https://acoustid.org/chromaprint) (`winget install AcoustID.Chromaprint`) and add your free [AcoustID key](https://acoustid.org/api-key) under **Music** in **Settings**. Media Match sends the sound fingerprint and length of a song, never the song itself.
-- **Subtitles:** Add a free [OpenSubtitles](https://www.opensubtitles.com/en/consumers) API key in **Settings**. It allows 100 downloads a day without signing in. Subtitles made for your exact video file are listed first and marked.
+- **Subtitles:** Add a free [OpenSubtitles](https://www.opensubtitles.com/en/consumers) API key in **Settings**. It allows 5 downloads a day without signing in. Subtitles made for your exact video file are listed first and marked.
 - **Media servers:** Connect Plex or Jellyfin in **Settings** and turn on **Refresh after rename** to update the library after each rename.
 - **Watch a folder:** Choose your downloads folder in **Settings**. While Media Match is open, also minimized, it matches new files once they have finished downloading and tells you when they are ready to review. Renaming confident matches automatically is a separate choice that is off by default, and you can revert those renames in **History**.
 - **AI suggestions:** Optional and off by default. Choose OpenAI, Azure OpenAI or [Ollama](https://ollama.com) in **Settings**, then use **Suggest a match** on a file that didn't match. Media Match sends only the file name, asks you first unless Ollama runs on your PC, and shows only titles that a metadata provider confirms. OpenAI and Azure OpenAI may charge your account.
