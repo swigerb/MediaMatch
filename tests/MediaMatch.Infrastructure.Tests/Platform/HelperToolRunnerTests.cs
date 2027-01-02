@@ -3,6 +3,7 @@ using System.Text.Json;
 using FluentAssertions;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Platform;
+using MediaMatch.Infrastructure.Tests.FileSystem;
 
 namespace MediaMatch.Infrastructure.Tests.Platform;
 
@@ -88,9 +89,26 @@ public sealed class HelperToolRunnerTests
         var file = Path.Combine(folder.Path, "tool.exe");
         await File.WriteAllTextAsync(file, "not a program");
 
-        var result = await _runner.RunAsync(new HelperToolRequest(file, [], LongTimeout));
+        // If Windows shows its "Unsupported 16-Bit Application" dialog, the start waits for a click; fail instead.
+        var result = await Task.Run(() => _runner.RunAsync(new HelperToolRequest(file, [], LongTimeout)))
+            .WaitAsync(LongTimeout);
 
         result.Outcome.Should().Be(HelperToolOutcome.NotStarted);
+    }
+
+    [WindowsFact]
+    public async Task RunAsync_FileThatIsNotAProgram_LeavesTheCallersErrorModeUnchanged()
+    {
+        using var folder = new TempFolder();
+        var file = Path.Combine(folder.Path, "tool.exe");
+        await File.WriteAllTextAsync(file, "not a program");
+        var before = HelperToolRunner.NativeMethods.GetThreadErrorMode();
+
+        var run = _runner.RunAsync(new HelperToolRequest(file, [], LongTimeout));
+        var after = HelperToolRunner.NativeMethods.GetThreadErrorMode();
+
+        (await run).Outcome.Should().Be(HelperToolOutcome.NotStarted);
+        after.Should().Be(before);
     }
 
     [Fact]
