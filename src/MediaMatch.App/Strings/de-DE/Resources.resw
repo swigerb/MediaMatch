@@ -6812,6 +6812,9 @@ Download: https://ffmpeg.org/download.html</value>
   <data name="SubtitlePanelDownloadSelectedSubtitlesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Wählen Sie einen Zielordner und mindestens einen Untertitel.</value>
   </data>
+  <data name="SubtitlePanelEmptyResultsText.Text" xml:space="preserve">
+    <value>Gefundene Untertitel werden hier angezeigt. Suchen Sie nach dem Titel, verwenden Sie die in „Umbenennen“ geladenen Dateien oder ziehen Sie Videos auf diese Seite.</value>
+  </data>
   <data name="SubtitlePanelFindSubtitlesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Untertitel suchen</value>
   </data>

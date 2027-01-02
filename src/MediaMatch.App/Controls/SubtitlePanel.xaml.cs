@@ -55,6 +55,9 @@ public sealed partial class SubtitlePanel : UserControl
     public static Visibility ShowDownloadHint(bool canDownload) =>
         canDownload ? Visibility.Collapsed : Visibility.Visible;
 
+    public static Visibility ShowEmptyResults(bool hasResults, bool isSearching) =>
+        hasResults || isSearching ? Visibility.Collapsed : Visibility.Visible;
+
     private void SubtitlePanel_DragOver(object sender, Microsoft.UI.Xaml.DragEventArgs e)
     {
         e.Handled = true;

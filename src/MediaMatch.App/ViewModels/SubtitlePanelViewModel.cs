@@ -866,12 +866,17 @@ public partial class SubtitleResultViewModel : ViewModelBase
     /// <summary>Gets or sets the per-item download outcome.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StateLabel))]
+    [NotifyPropertyChangedFor(nameof(HasStateLabel))]
     public partial SubtitleDownloadState DownloadState { get; set; } =
         SubtitleDownloadState.NotStarted;
 
     /// <summary>Gets or sets the saved output path or error detail.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOutputPath))]
     public partial string OutputPath { get; set; } = string.Empty;
+
+    /// <summary>Gets whether there is a saved path or error to show, so an empty line takes no space.</summary>
+    public bool HasOutputPath => !string.IsNullOrWhiteSpace(OutputPath);
 
     /// <summary>Gets or sets the underlying subtitle descriptor from the provider.</summary>
     public SubtitleDescriptor Descriptor { get; set; } = null!;
@@ -900,6 +905,9 @@ public partial class SubtitleResultViewModel : ViewModelBase
             ? string.Empty
             : UiText.Format("PanelSourceVideo", SourceVideoPath);
 
+    /// <summary>Gets whether the result came from a source video, so a name search shows no empty line.</summary>
+    public bool HasSourceLabel => !string.IsNullOrWhiteSpace(SourceVideoPath);
+
     /// <summary>Gets a visible label for the per-item download outcome.</summary>
     public string StateLabel => DownloadState switch
     {
@@ -907,6 +915,9 @@ public partial class SubtitleResultViewModel : ViewModelBase
         SubtitleDownloadState.Error => UiText.Get("PanelError"),
         _ => string.Empty
     };
+
+    /// <summary>Gets whether a download outcome is shown under the language.</summary>
+    public bool HasStateLabel => DownloadState != SubtitleDownloadState.NotStarted;
 }
 
 /// <summary>Represents a subtitle row's latest download outcome.</summary>

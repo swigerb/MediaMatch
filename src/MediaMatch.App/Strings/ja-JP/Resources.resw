@@ -6812,6 +6812,9 @@
   <data name="SubtitlePanelDownloadSelectedSubtitlesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>保存先フォルダーと字幕を 1 件以上選択してください。</value>
   </data>
+  <data name="SubtitlePanelEmptyResultsText.Text" xml:space="preserve">
+    <value>見つかった字幕はここに表示されます。タイトルで検索するか、［名前の変更］で読み込んだファイルを使うか、このページに動画をドロップしてください。</value>
+  </data>
   <data name="SubtitlePanelFindSubtitlesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>字幕を検索</value>
   </data>

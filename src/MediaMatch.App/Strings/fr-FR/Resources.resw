@@ -6812,6 +6812,9 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SubtitlePanelDownloadSelectedSubtitlesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Choisissez un dossier et sélectionnez au moins un sous-titre.</value>
   </data>
+  <data name="SubtitlePanelEmptyResultsText.Text" xml:space="preserve">
+    <value>Les sous-titres trouvés s’affichent ici. Recherchez par titre, utilisez les fichiers chargés dans Renommer ou déposez des vidéos sur cette page.</value>
+  </data>
   <data name="SubtitlePanelFindSubtitlesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Rechercher des sous-titres</value>
   </data>
