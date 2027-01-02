@@ -347,7 +347,8 @@ internal sealed class CliCommandExecutor(
                 return await new LookupCommandHandler(
                         services.GetRequiredService<IMediaProviderRegistry>(),
                         DataSources(),
-                        configuration.Settings)
+                        configuration.Settings,
+                        services.GetService<IProviderFailureDiagnostics>())
                     .ExecuteAsync(lookup, context, cancellationToken)
                     .ConfigureAwait(false);
             case MissingEpisodesCommandRequest missing:

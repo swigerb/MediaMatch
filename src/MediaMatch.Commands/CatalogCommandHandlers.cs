@@ -210,11 +210,13 @@ public sealed class LookupCommandHandler
     private readonly IMediaProviderRegistry _registry;
     private readonly IDataSourceCatalog _dataSources;
     private readonly AppSettings _settings;
+    private readonly IProviderFailureDiagnostics? _failures;
 
     public LookupCommandHandler(
         IMediaProviderRegistry registry,
         IDataSourceCatalog dataSources,
-        AppSettings settings)
+        AppSettings settings,
+        IProviderFailureDiagnostics? failures = null)
     {
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(dataSources);
@@ -222,6 +224,7 @@ public sealed class LookupCommandHandler
         _registry = registry;
         _dataSources = dataSources;
         _settings = settings;
+        _failures = failures;
     }
 
     public async Task<CommandExecutionResult> ExecuteAsync(
@@ -248,12 +251,16 @@ public sealed class LookupCommandHandler
         catch (Exception ex) when (ex is HttpRequestException or TimeoutException or IOException or
                                        TaskCanceledException && !ct.IsCancellationRequested)
         {
-            return CommandExecutionResult.Failure(
-                request.Command,
-                $"{provider.DisplayName} lookup failed ({ex.GetType().Name}). Check connectivity and 'mediamatch providers test {provider.Id}'.",
-                MediaMatchExitCodes.OperationalFailure);
+            return LookupFailed(request, provider, ex.GetType().Name);
         }
     }
+
+    private static CommandExecutionResult LookupFailed(
+        LookupRequest request, IMediaMetadataProvider provider, string reason) =>
+        CommandExecutionResult.Failure(
+            request.Command,
+            $"{provider.DisplayName} lookup failed ({reason}). Check connectivity and 'mediamatch providers test {provider.Id}'.",
+            MediaMatchExitCodes.OperationalFailure);
 
     private IMediaMetadataProvider? ResolveProvider(
         LookupRequest request,
@@ -297,18 +304,33 @@ public sealed class LookupCommandHandler
         return provider;
     }
 
-    private static async Task<CommandExecutionResult> SearchAsync(
+    private async Task<CommandExecutionResult> SearchAsync(
         LookupRequest request,
         IMediaMetadataProvider provider,
         MediaKinds kind,
         CommandExecutionContext context,
         CancellationToken ct)
     {
+        // Providers can return an empty list on failure as well as on a genuine miss.
+        using var scope = _failures?.BeginScope(captureUnavailable: true);
         var results = await provider
             .SearchAsync(
                 new MediaSearchQuery(request.Query, kind, Year: request.Year),
                 ct)
             .ConfigureAwait(false);
+        var failures = scope?.Failures ?? [];
+        if (failures.Count > 0)
+        {
+            // A TVDb token refresh can recover from an HTTP 401. Keep explicit
+            // provider errors even when the search returned partial results.
+            if (results.Count > 0)
+                failures = failures.Where(failure => failure.Kind != ProviderFailureKind.Unavailable).ToArray();
+            else if (failures is [{ Kind: ProviderFailureKind.Unavailable }])
+                return LookupFailed(request, provider, nameof(HttpRequestException));
+            else
+                failures = failures.OrderBy(failure => failure.Kind == ProviderFailureKind.Unavailable).ToArray();
+        }
+
         var items = results
             .Take(request.Hits)
             .Select((candidate, index) => new
@@ -348,7 +370,8 @@ public sealed class LookupCommandHandler
             items,
             items.Length == 0
                 ? $"No {provider.DisplayName} results for '{request.Query}'."
-                : $"Use --provider {provider.Id} --candidate <n> or --provider-id <id> with match/rename.");
+                : $"Use --provider {provider.Id} --candidate <n> or --provider-id <id> with match/rename.")
+            .WithProviderFailures(failures);
     }
 
     private static async Task<CommandExecutionResult> EpisodesAsync(

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
@@ -248,7 +249,7 @@ public partial class OmdbMovieProvider :
         CancellationToken ct = default)
     {
         var config = GetConfiguration();
-        if (string.IsNullOrWhiteSpace(config.OmdbApiKey))
+        if (string.IsNullOrWhiteSpace(config.OmdbApiKey) || string.IsNullOrWhiteSpace(query))
             return [];
 
         var cacheKey = new MetadataCacheKey(
@@ -256,7 +257,7 @@ public partial class OmdbMovieProvider :
             "series-search",
             query,
             config.Language,
-            "1");
+            "2");
         try
         {
             return await _cache.GetOrCreateAsync<IReadOnlyList<OmdbSeriesMatch>>(
@@ -277,12 +278,15 @@ public partial class OmdbMovieProvider :
                         return [];
                     }
 
-                    return response!.Search
-                        .Where(item => !string.IsNullOrWhiteSpace(item.ImdbId))
+                    return (response!.Search ?? [])
+                        .Where(item => item is not null && !string.IsNullOrWhiteSpace(item.ImdbId))
                         .Select(item => new OmdbSeriesMatch(
                             item.Title ?? string.Empty,
                             item.ImdbId!,
-                            ParseYear(item.Year)))
+                            ParseYear(item.Year),
+                            Available(item.Year),
+                            Available(item.Type),
+                            Available(item.Poster)))
                         .ToList()
                         .AsReadOnly();
                 },
@@ -295,6 +299,11 @@ public partial class OmdbMovieProvider :
             ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
             RecordAuthenticationFailure(ex.StatusCode!.Value);
+            return [];
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException)
+        {
+            _logger.LogWarning("OMDb series search failed: {Failure}", ex.GetType().Name);
             return [];
         }
     }
@@ -319,7 +328,7 @@ public partial class OmdbMovieProvider :
             "season-episodes",
             MetadataCacheKey.SerializeIdentity(seriesImdbId, season),
             config.Language,
-            "1");
+            "2");
         try
         {
             return await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(
@@ -341,7 +350,7 @@ public partial class OmdbMovieProvider :
                     }
 
                     return (response!.Episodes ?? [])
-                        .Where(item => ParsePositiveInt(item.Episode, 0) > 0)
+                        .Where(item => item is not null && ParsePositiveInt(item.Episode, 0) > 0)
                         .Select(item => new Episode(
                             response.Title ?? seriesName,
                             item.Season ?? season,
@@ -351,7 +360,11 @@ public partial class OmdbMovieProvider :
                             SeriesId: seriesImdbId,
                             ExternalIds: ExternalIds.Create(
                                 ExternalIdType.Imdb,
-                                item.ImdbId)))
+                                item.ImdbId),
+                            Runtime: ParseRuntime(item.Runtime),
+                            Rating: ParseDouble(item.ImdbRating),
+                            Overview: Available(item.Plot),
+                            ProviderId: Available(item.ImdbId)))
                         .OrderBy(item => item.EpisodeNumber)
                         .ToList()
                         .AsReadOnly();
@@ -378,9 +391,8 @@ public partial class OmdbMovieProvider :
         if (!TryNormalizeSeriesImdbId(seriesImdbId, out seriesImdbId))
             return [];
 
-        var detail = await GetSeriesDetailAsync(seriesImdbId, ct).ConfigureAwait(false);
-        var totalSeasons = ParsePositiveInt(detail?.TotalSeasons, 0);
-        if (detail is null || totalSeasons <= 0)
+        var detail = await GetSeriesInfoAsync(seriesImdbId, ct).ConfigureAwait(false);
+        if (detail?.SeasonCount is not int totalSeasons)
             return [];
 
         var episodes = new List<Episode>();
@@ -389,7 +401,7 @@ public partial class OmdbMovieProvider :
             episodes.AddRange(
                 await GetSeasonEpisodesAsync(
                     seriesImdbId,
-                    detail.Title ?? seriesImdbId,
+                    detail.Name,
                     season,
                     ct).ConfigureAwait(false));
         }
@@ -442,7 +454,11 @@ public partial class OmdbMovieProvider :
                 SeriesId: response.SeriesId ?? seriesTitle,
                 ExternalIds: ExternalIds.Create(
                     ExternalIdType.Imdb,
-                    response.ImdbId));
+                    response.ImdbId),
+                Runtime: ParseRuntime(response.Runtime),
+                Rating: ParseDouble(response.ImdbRating),
+                Overview: Available(response.Plot),
+                ProviderId: Available(response.ImdbId));
         }
         catch (HttpRequestException ex) when (
             ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
@@ -459,59 +475,63 @@ public partial class OmdbMovieProvider :
         if (!TryNormalizeSeriesImdbId(seriesImdbId, out seriesImdbId))
             return null;
 
-        var detail = await GetSeriesDetailAsync(seriesImdbId, ct).ConfigureAwait(false);
-        return detail is null
-            ? null
-            : new SeriesInfo(
-                detail.Title ?? seriesImdbId,
-                seriesImdbId,
-                detail.Plot,
-                null,
-                null,
-                ParseDouble(detail.ImdbRating),
-                ParseRuntime(detail.Runtime),
-                ParseList(detail.Genre),
-                PosterUrl: detail.Poster is "N/A" ? null : detail.Poster,
-                Language: detail.Language,
-                EpisodeCount: null,
-                ExternalIds: ExternalIds.Create(
-                    ExternalIdType.Imdb,
-                    detail.ImdbId ?? seriesImdbId));
-    }
-
-    private async Task<OmdbSeriesDetail?> GetSeriesDetailAsync(
-        string seriesImdbId,
-        CancellationToken ct)
-    {
-        if (!TryNormalizeSeriesImdbId(seriesImdbId, out seriesImdbId))
-            return null;
-
         var config = GetConfiguration();
         if (string.IsNullOrWhiteSpace(config.OmdbApiKey))
             return null;
 
+        var cacheKey = new MetadataCacheKey("omdb", "series-info", seriesImdbId, config.Language, "1");
         try
         {
-            var url =
-                $"{config.OmdbBaseUrl}/?apikey={Uri.EscapeDataString(config.OmdbApiKey)}" +
-                $"&i={Uri.EscapeDataString(seriesImdbId)}&type=series&plot=full";
-            var response = await _http.GetAsync(
-                    url,
-                    OmdbJsonContext.Default.OmdbSeriesDetail,
-                    ct)
-                .ConfigureAwait(false);
-            if (!IsSuccess(response?.Response))
-            {
-                LogProviderError(response?.Error);
-                return null;
-            }
+            return await _cache.GetOrCreateAsync<SeriesInfo?>(
+                cacheKey,
+                async token =>
+                {
+                    var url =
+                        $"{config.OmdbBaseUrl}/?apikey={Uri.EscapeDataString(config.OmdbApiKey)}" +
+                        $"&i={Uri.EscapeDataString(seriesImdbId)}&type=series&plot=full";
+                    var detail = await _http.GetAsync(url, OmdbJsonContext.Default.OmdbSeriesDetail, token)
+                        .ConfigureAwait(false);
+                    if (detail is null || !IsSuccess(detail.Response))
+                    {
+                        LogProviderError(detail?.Error);
+                        return null;
+                    }
 
-            return response;
+                    return new SeriesInfo(
+                        Available(detail.Title) ?? seriesImdbId,
+                        seriesImdbId,
+                        Available(detail.Plot),
+                        Available(detail.Network) ?? Available(detail.Production),
+                        Available(detail.Status),
+                        ParseDouble(detail.ImdbRating),
+                        ParseRuntime(detail.Runtime),
+                        ParseList(detail.Genre),
+                        PosterUrl: Available(detail.Poster),
+                        StartDate: SimpleDate.TryParse(detail.Released),
+                        ImdbId: seriesImdbId,
+                        Language: Available(detail.Language),
+                        Country: Available(detail.Country),
+                        EpisodeCount: ParseCount(detail.TotalEpisodes),
+                        ExternalIds: ExternalIds.Create(ExternalIdType.Imdb, detail.ImdbId ?? seriesImdbId),
+                        YearRange: Available(detail.Year),
+                        MediaType: Available(detail.Type),
+                        SeasonCount: ParseCount(detail.TotalSeasons),
+                        Votes: ParseCount(detail.ImdbVotes));
+                },
+                MetadataCacheJsonSerializerContext.GetTypeInfo<SeriesInfo?>(),
+                ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
+                ct: ct,
+                isCacheable: static info => info is not null).ConfigureAwait(false);
         }
         catch (HttpRequestException ex) when (
             ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
             RecordAuthenticationFailure(ex.StatusCode!.Value);
+            return null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException)
+        {
+            _logger.LogWarning("OMDb series detail lookup failed: {Failure}", ex.GetType().Name);
             return null;
         }
     }
@@ -535,6 +555,16 @@ public partial class OmdbMovieProvider :
 
     private static bool IsSuccess(string? value) =>
         string.Equals(value, "True", StringComparison.OrdinalIgnoreCase);
+
+    private static string? Available(string? value) =>
+        string.IsNullOrWhiteSpace(value) || value.Trim().Equals("N/A", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : value.Trim();
+
+    private static int? ParseCount(string? value) =>
+        int.TryParse(value, NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var count) && count > 0
+            ? count
+            : null;
 
     private static int ParsePositiveInt(string? value, int fallback) =>
         int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) &&
@@ -628,6 +658,8 @@ public partial class OmdbMovieProvider :
     {
         public string? Title { get; set; }
         public string? Year { get; set; }
+        public string? Type { get; set; }
+        public string? Poster { get; set; }
         [JsonPropertyName("imdbID")]
         public string? ImdbId { get; set; }
     }
@@ -663,6 +695,9 @@ public partial class OmdbMovieProvider :
 
     private sealed class OmdbSeasonEpisode
     {
+        public string? Runtime { get; set; }
+        public string? ImdbRating { get; set; }
+        public string? Plot { get; set; }
         public string? Title { get; set; }
         public string? Released { get; set; }
         public string? Episode { get; set; }
@@ -673,6 +708,9 @@ public partial class OmdbMovieProvider :
 
     private sealed class OmdbEpisodeDetail
     {
+        public string? Runtime { get; set; }
+        public string? ImdbRating { get; set; }
+        public string? Plot { get; set; }
         public string? Title { get; set; }
         public string? Released { get; set; }
         public string? Season { get; set; }
@@ -689,6 +727,15 @@ public partial class OmdbMovieProvider :
     private sealed class OmdbSeriesDetail
     {
         public string? Title { get; set; }
+        public string? Type { get; set; }
+        public string? Year { get; set; }
+        public string? Released { get; set; }
+        public string? Status { get; set; }
+        public string? Country { get; set; }
+        public string? Production { get; set; }
+        public string? Network { get; set; }
+        public string? ImdbVotes { get; set; }
+        public string? TotalEpisodes { get; set; }
         [JsonPropertyName("imdbID")]
         public string? ImdbId { get; set; }
         public string? Runtime { get; set; }
@@ -712,4 +759,5 @@ public partial class OmdbMovieProvider :
 }
 
 /// <summary>A series match returned by OMDb.</summary>
-public sealed record OmdbSeriesMatch(string Title, string ImdbId, int Year);
+public sealed record OmdbSeriesMatch(
+    string Title, string ImdbId, int Year, string? YearRange = null, string? MediaType = null, string? PosterUrl = null);

@@ -1482,6 +1482,129 @@
   <data name="ConsoleUsage" xml:space="preserve">
     <value>Erreur d’utilisation (code 2)</value>
   </data>
+  <data name="EpisodeAscending" xml:space="preserve">
+    <value>Tri croissant</value>
+  </data>
+  <data name="EpisodeClearFilters.Content" xml:space="preserve">
+    <value>Effacer les filtres</value>
+  </data>
+  <data name="EpisodeClearFilters.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Effacer les filtres des épisodes</value>
+  </data>
+  <data name="EpisodeClearSeason" xml:space="preserve">
+    <value>Désélectionner les épisodes visibles : {0}</value>
+  </data>
+  <data name="EpisodeClearVisible" xml:space="preserve">
+    <value>Désélectionner tous les épisodes visibles</value>
+  </data>
+  <data name="EpisodeColumnCode" xml:space="preserve">
+    <value>Code</value>
+  </data>
+  <data name="EpisodeColumnDate" xml:space="preserve">
+    <value>Diffusion</value>
+  </data>
+  <data name="EpisodeColumnEnd" xml:space="preserve">
+    <value>Dernier épisode de la plage</value>
+  </data>
+  <data name="EpisodeColumnNumber" xml:space="preserve">
+    <value>Épisode</value>
+  </data>
+  <data name="EpisodeColumnOverview" xml:space="preserve">
+    <value>Résumé</value>
+  </data>
+  <data name="EpisodeColumnProvider" xml:space="preserve">
+    <value>ID de l’épisode</value>
+  </data>
+  <data name="EpisodeColumnRating" xml:space="preserve">
+    <value>Note</value>
+  </data>
+  <data name="EpisodeColumnRuntime" xml:space="preserve">
+    <value>Durée</value>
+  </data>
+  <data name="EpisodeColumnSeason" xml:space="preserve">
+    <value>Saison</value>
+  </data>
+  <data name="EpisodeColumnSeries" xml:space="preserve">
+    <value>Série</value>
+  </data>
+  <data name="EpisodeColumnSeriesId" xml:space="preserve">
+    <value>ID de la série</value>
+  </data>
+  <data name="EpisodeColumnSpecial" xml:space="preserve">
+    <value>Numéro du hors-série</value>
+  </data>
+  <data name="EpisodeColumnTitle" xml:space="preserve">
+    <value>Titre</value>
+  </data>
+  <data name="EpisodeColumnsLoadFailed" xml:space="preserve">
+    <value>Impossible de charger les colonnes d’épisodes enregistrées.</value>
+  </data>
+  <data name="EpisodeColumnsMenu.Content" xml:space="preserve">
+    <value>Colonnes</value>
+  </data>
+  <data name="EpisodeColumnsMenu.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Choisir les colonnes des épisodes</value>
+  </data>
+  <data name="EpisodeColumnsSaveFailed" xml:space="preserve">
+    <value>Impossible d’enregistrer les colonnes des épisodes. Les modifications ne s’appliquent qu’à cette session.</value>
+  </data>
+  <data name="EpisodeDateFilter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Filtrer par date de diffusion</value>
+  </data>
+  <data name="EpisodeDescending" xml:space="preserve">
+    <value>Tri décroissant</value>
+  </data>
+  <data name="EpisodeFromDate.Header" xml:space="preserve">
+    <value>Diffusion à partir du</value>
+  </data>
+  <data name="EpisodeFromDate.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Diffusion à partir du</value>
+  </data>
+  <data name="EpisodeGridFilter.PlaceholderText" xml:space="preserve">
+    <value>Filtrer les épisodes sur tous les champs</value>
+  </data>
+  <data name="EpisodeGridFilter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Filtrer les épisodes sur tous les champs</value>
+  </data>
+  <data name="EpisodeMatches" xml:space="preserve">
+    <value>{0} sur {1} affichés</value>
+  </data>
+  <data name="EpisodeMinutes" xml:space="preserve">
+    <value>{0} min</value>
+  </data>
+  <data name="EpisodeProviderLabel" xml:space="preserve">
+    <value>ID fournisseur : {0}</value>
+  </data>
+  <data name="EpisodeRatingLabel" xml:space="preserve">
+    <value>Note : {0}</value>
+  </data>
+  <data name="EpisodeSeasonCount" xml:space="preserve">
+    <value>Saisons : {0}</value>
+  </data>
+  <data name="EpisodeSelectAllVisible" xml:space="preserve">
+    <value>Sélectionner tous les épisodes visibles</value>
+  </data>
+  <data name="EpisodeSelectSeason" xml:space="preserve">
+    <value>Sélectionner les épisodes visibles : {0}</value>
+  </data>
+  <data name="EpisodeSelectionMenu.Content" xml:space="preserve">
+    <value>Sélection</value>
+  </data>
+  <data name="EpisodeSelectionMenu.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sélectionner les épisodes visibles</value>
+  </data>
+  <data name="EpisodeSelectionMenu.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Sélectionnez tout ou une saison. Seuls les épisodes visibles sont concernés.</value>
+  </data>
+  <data name="EpisodeToDate.Header" xml:space="preserve">
+    <value>Diffusion jusqu’au</value>
+  </data>
+  <data name="EpisodeToDate.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Diffusion jusqu’au</value>
+  </data>
+  <data name="EpisodeVoteCount" xml:space="preserve">
+    <value>Votes : {0:N0}</value>
+  </data>
   <data name="EpisodeResultsScrollViewer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Résultats des épisodes</value>
   </data>
@@ -1495,7 +1618,7 @@
     <value>Source de données</value>
   </data>
   <data name="EpisodesPanelEpisodeGroupsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Épisodes regroupés par saison</value>
+    <value>Épisodes</value>
   </data>
   <data name="EpisodesPanelEpisodeLanguageSelector.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Langue</value>

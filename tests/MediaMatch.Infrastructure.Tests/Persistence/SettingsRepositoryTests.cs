@@ -103,6 +103,32 @@ public sealed class SettingsRepositoryTests
     }
 
     [Fact]
+    public async Task UpdateAsync_EpisodeColumns_RoundTripsWithoutReplacingOtherSettings()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            var path = Path.Combine(dir, "settings.json");
+            await File.WriteAllTextAsync(path, """{"cacheDurationMinutes":35,"futureOption":true}""");
+            using (var repo = new SettingsRepository(new PassthroughEncryption(), dir))
+            {
+                (await repo.LoadAsync()).EpisodeColumns.Should().BeNull();
+                await repo.UpdateAsync(settings => settings.EpisodeColumns = ["Title", "AirDate"]);
+            }
+
+            using var reopened = new SettingsRepository(new PassthroughEncryption(), dir);
+            var settings = await reopened.LoadAsync();
+            settings.EpisodeColumns.Should().Equal("Title", "AirDate");
+            settings.CacheDurationMinutes.Should().Be(35);
+            JsonNode.Parse(await File.ReadAllTextAsync(path))!["futureOption"]!.GetValue<bool>().Should().BeTrue();
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
+    [Fact]
     public async Task LoadAsync_MigratesPresetShortcutsAndSeedsMissingStarters()
     {
         var dir = CreateTempSettingsDir();

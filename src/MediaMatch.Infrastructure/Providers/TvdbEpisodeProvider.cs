@@ -86,7 +86,7 @@ public sealed partial class TvdbEpisodeProvider :
             "series-search",
             query,
             GetLanguage(config),
-            "1");
+            "2");
         try
         {
             return await _cache.GetOrCreateAsync<IReadOnlyList<SearchResult>>(cacheKey, async token =>
@@ -104,12 +104,15 @@ public sealed partial class TvdbEpisodeProvider :
                     return Array.Empty<SearchResult>();
 
                 return response.Data
-                    .Where(r => int.TryParse(r.TvdbId, out _))
+                    .Where(r => int.TryParse(r?.TvdbId, CultureInfo.InvariantCulture, out _))
                     .Select(r => new SearchResult(
                         Name: r.Name ?? string.Empty,
                         Id: int.Parse(r.TvdbId!, CultureInfo.InvariantCulture),
                         AliasNames: r.Aliases,
-                        Status: r.Status))
+                        Status: r.Status,
+                        YearRange: r.Year,
+                        MediaType: r.Type,
+                        PosterUrl: r.ImageUrl))
                     .ToList()
                     .AsReadOnly();
             },
@@ -130,6 +133,11 @@ public sealed partial class TvdbEpisodeProvider :
                 (int)ex.StatusCode.Value);
             return [];
         }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or InvalidOperationException)
+        {
+            _logger.LogWarning("TVDb series search failed: {Failure}", ex.GetType().Name);
+            return [];
+        }
     }
 
     /// <inheritdoc />
@@ -147,7 +155,7 @@ public sealed partial class TvdbEpisodeProvider :
             "episodes",
             MetadataCacheKey.SerializeEpisodeIdentity(series.Id, sortOrder),
             GetLanguage(config),
-            "1");
+            "2");
         var isPartial = false;
         try
         {
@@ -192,7 +200,10 @@ public sealed partial class TvdbEpisodeProvider :
                         Special: ep.SeasonNumber == 0 ? ep.Number : null,
                         AirDate: SimpleDate.TryParse(ep.Aired),
                         SeriesId: series.Id.ToString(CultureInfo.InvariantCulture),
-                        SortOrder: sortOrder));
+                        SortOrder: sortOrder,
+                        Runtime: ep.Runtime,
+                        Overview: ep.Overview,
+                        ProviderId: ep.Id?.ToString(CultureInfo.InvariantCulture)));
                 }
 
                 // TVDb v4 paginates; check if there's more
@@ -247,7 +258,7 @@ public sealed partial class TvdbEpisodeProvider :
             "series-info",
             MetadataCacheKey.SerializeIdentity(series.Id, series.Name),
             GetLanguage(config),
-            "1");
+            "2");
         try
         {
             return await _cache.GetOrCreateAsync<SeriesInfo>(cacheKey, async token =>
@@ -267,6 +278,8 @@ public sealed partial class TvdbEpisodeProvider :
                 ?? throw new InvalidOperationException($"TVDb returned empty data for series {series.Id}");
 
             var posterUrl = detail.Image;
+            var start = SimpleDate.TryParse(detail.FirstAired);
+            var end = detail.Status?.Name is "Ended" or "Canceled" ? SimpleDate.TryParse(detail.LastAired) : null;
 
                 return new SeriesInfo(
                     Name: detail.Name ?? series.Name,
@@ -278,8 +291,11 @@ public sealed partial class TvdbEpisodeProvider :
                     Runtime: detail.AverageRuntime,
                     Genres: detail.Genres?.Select(g => g.Name ?? string.Empty).ToList() ?? [],
                     PosterUrl: posterUrl,
-                    StartDate: SimpleDate.TryParse(detail.FirstAired),
+                    StartDate: start,
                     Language: detail.OriginalLanguage,
+                    Country: detail.OriginalCountry,
+                    YearRange: SeriesInfo.FormatYearRange(start, end),
+                    MediaType: series.MediaType,
                     AliasNames: detail.Aliases?.Select(a => a.Name ?? string.Empty).ToList(),
                     ExternalIds: ExternalIds.Create(
                         ExternalIdType.Tvdb,
@@ -490,6 +506,10 @@ public sealed partial class TvdbEpisodeProvider :
     {
         [JsonPropertyName("tvdb_id")]
         public string? TvdbId { get; set; }
+        [JsonPropertyName("image_url")]
+        public string? ImageUrl { get; set; }
+        public string? Year { get; set; }
+        public string? Type { get; set; }
         public string? Name { get; set; }
         public List<string>? Aliases { get; set; }
         public string? Status { get; set; }
@@ -502,6 +522,9 @@ public sealed partial class TvdbEpisodeProvider :
 
     private sealed class TvdbEpisode
     {
+        public int? Id { get; set; }
+        public int? Runtime { get; set; }
+        public string? Overview { get; set; }
         public int SeasonNumber { get; set; }
         public int Number { get; set; }
         public string? Name { get; set; }
@@ -515,6 +538,8 @@ public sealed partial class TvdbEpisodeProvider :
         public string? Overview { get; set; }
         public string? Image { get; set; }
         public string? FirstAired { get; set; }
+        public string? LastAired { get; set; }
+        public string? OriginalCountry { get; set; }
         public string? OriginalLanguage { get; set; }
         public double? Score { get; set; }
         public int? AverageRuntime { get; set; }

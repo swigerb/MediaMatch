@@ -20,6 +20,10 @@ namespace MediaMatch.Core.Models;
 /// <param name="AliasNames">Alternative titles or aliases for the series.</param>
 /// <param name="Country">The primary origin country, when supplied by the provider.</param>
 /// <param name="EpisodeCount">The provider-supplied episode count, when available.</param>
+/// <param name="YearRange">Release year or span of years, including open-ended ranges.</param>
+/// <param name="MediaType">The provider's classification, such as series or scripted.</param>
+/// <param name="SeasonCount">Number of seasons reported by the provider.</param>
+/// <param name="Votes">Number of votes contributing to the rating.</param>
 public sealed record SeriesInfo(
     string Name,
     string? Id,
@@ -38,4 +42,15 @@ public sealed record SeriesInfo(
     IReadOnlyList<string>? AliasNames = null,
     string? Country = null,
     int? EpisodeCount = null,
-    ExternalIds? ExternalIds = null);
+    ExternalIds? ExternalIds = null,
+    string? YearRange = null,
+    string? MediaType = null,
+    int? SeasonCount = null,
+    int? Votes = null)
+{
+    /// <summary>Combines known release years without implying an end date for ongoing series.</summary>
+    public static string? FormatYearRange(SimpleDate? start, SimpleDate? end) =>
+        start is { } first && end is { } last && last.Year > first.Year
+            ? FormattableString.Invariant($"{first.Year}\u2013{last.Year}")
+            : start?.Year.ToString(System.Globalization.CultureInfo.InvariantCulture);
+}

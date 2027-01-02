@@ -87,7 +87,10 @@ public sealed class TvdbEpisodeProviderTests
     [Fact]
     public async Task SearchAsync_AuthenticatesFirst_ThenSearches()
     {
-        const string searchJson = """{"status":"success","data":[{"tvdb_id":"1","name":"Breaking Bad","aliases":["BB"]}]}""";
+        const string searchJson = """
+            {"status":"success","data":[{"tvdb_id":"1","name":"Breaking Bad","aliases":["BB"],
+             "type":"series","image_url":"https://img.tvdb.com/bb.jpg","year":"2008"}]}
+            """;
         var requestLog = new List<string>();
         string? loginBody = null;
         string? authorization = null;
@@ -120,6 +123,9 @@ public sealed class TvdbEpisodeProviderTests
         results[0].Name.Should().Be("Breaking Bad");
         results[0].Id.Should().Be(1);
         results[0].AliasNames.Should().Contain("BB");
+        results[0].MediaType.Should().Be("series");
+        results[0].YearRange.Should().Be("2008");
+        results[0].PosterUrl.Should().Be("https://img.tvdb.com/bb.jpg");
 
         requestLog.Should().HaveCount(2);
         requestLog[0].Should().Contain("/login");
@@ -330,7 +336,12 @@ public sealed class TvdbEpisodeProviderTests
     [Fact]
     public async Task GetEpisodesAsync_ValidSeries_ReturnsEpisodes()
     {
-        const string episodesJson = """{"status":"success","data":{"episodes":[{"seasonNumber":1,"number":1,"name":"Pilot","aired":"2008-01-20","absoluteNumber":1}]}}""";
+        const string episodesJson = """
+            {"status":"success","data":{"episodes":[
+              {"id":349232,"seasonNumber":1,"number":1,"name":"Pilot","aired":"2008-01-20",
+               "absoluteNumber":1,"runtime":58,"overview":"Walt makes a plan."}
+            ]}}
+            """;
         var handler = CreateUrlRoutingHandler(new Dictionary<string, string>
         {
             { "/login", _loginResponse },
@@ -347,6 +358,9 @@ public sealed class TvdbEpisodeProviderTests
         episodes[0].EpisodeNumber.Should().Be(1);
         episodes[0].Title.Should().Be("Pilot");
         episodes[0].AbsoluteNumber.Should().Be(1);
+        episodes[0].ProviderId.Should().Be("349232");
+        episodes[0].Runtime.Should().Be(58);
+        episodes[0].Overview.Should().Be("Walt makes a plan.");
     }
 
     [Fact]
@@ -427,6 +441,7 @@ public sealed class TvdbEpisodeProviderTests
                     "name":"Breaking Bad","overview":"A teacher...",
                     "image":"https://img.tvdb.com/bb.jpg","firstAired":"2008-01-20",
                     "originalLanguage":"en","score":9.0,"averageRuntime":47,
+                    "originalCountry":"US","lastAired":"2013-09-29",
                     "originalNetwork":{"name":"AMC"},
                     "status":{"name":"Ended"},
                     "genres":[{"name":"Drama"}],
@@ -449,6 +464,8 @@ public sealed class TvdbEpisodeProviderTests
         info.Network.Should().Be("AMC");
         info.Status.Should().Be("Ended");
         info.Rating.Should().Be(9.0);
+        info.Country.Should().Be("US");
+        info.YearRange.Should().Be("2008\u20132013");
         info.Runtime.Should().Be(47);
         info.Genres.Should().ContainSingle().Which.Should().Be("Drama");
         info.PosterUrl.Should().Be("https://img.tvdb.com/bb.jpg");
