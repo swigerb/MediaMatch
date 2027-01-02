@@ -1443,6 +1443,17 @@ public sealed class SettingsViewModelTests
         settings.RenamePatterns.NamingStyle.Should().Be(NamingStyles.Custom);
     }
 
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("   ", null)]
+    [InlineData(null, null)]
+    [InlineData("{n}/Season {s00}/{n} - {s00e00} - {t} [{vf}] {group}{extension}",
+        "{n}/Season {s00}/{n} - {s00e00} - {t} [{vf}] {group}{extension}")]
+    public void PatternToolTip_Pattern_ShowsTheWholePatternOrNothingWhenEmpty(
+        string? pattern,
+        string? expected) =>
+        SettingsViewModel.PatternToolTip(pattern).Should().Be(expected);
+
     private static Mock<ISettingsRepository> CreatePersistingRepository(AppSettings settings)
     {
         var repository = new Mock<ISettingsRepository>();

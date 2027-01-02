@@ -218,6 +218,13 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>Gets whether custom naming is active.</summary>
     public bool IsCustomNamingStyle => ActiveNamingStyle == NamingStyles.Custom;
 
+    /// <summary>
+    /// Returns the tooltip for a pattern box: the whole pattern, which can be longer than the box,
+    /// or none while the box is empty.
+    /// </summary>
+    public static string? PatternToolTip(string? pattern) =>
+        string.IsNullOrWhiteSpace(pattern) ? null : pattern;
+
     /// <summary>Gets the confirmation shown beside the naming styles after one is chosen.</summary>
     [ObservableProperty]
     public partial string NamingStyleMessage { get; private set; } = string.Empty;
