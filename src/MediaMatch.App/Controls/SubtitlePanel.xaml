@@ -99,7 +99,7 @@
                 AutomationProperties.HelpText="Searches with the video files loaded in Rename. Available after you load a video in Rename."
                 AutomationProperties.AutomationId="UseLoadedSubtitleFilesButton">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE8B7;" FontSize="14" />
+                    <FontIcon Glyph="&#xE8B7;" FontSize="{ThemeResource MediaMatchIconFontSize}" />
                     <TextBlock x:Uid="SubtitlePanelTextBlockUseLoadedFiles" Text="Use Loaded Files" />
                 </StackPanel>
             </Button>
@@ -115,7 +115,7 @@
                 AutomationProperties.AutomationId="FindSubtitlesButton"
                 Style="{ThemeResource AccentButtonStyle}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE11A;" FontSize="14" />
+                    <FontIcon Glyph="&#xE11A;" FontSize="{ThemeResource MediaMatchIconFontSize}" />
                     <TextBlock x:Uid="SubtitlePanelTextBlockFind" Text="Find" />
                 </StackPanel>
             </Button>
@@ -331,7 +331,7 @@
                 AutomationProperties.AutomationId="DownloadSelectedSubtitlesButton"
                 ToolTipService.ToolTip="Choose a destination folder and select at least one subtitle.">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE118;" FontSize="14" />
+                    <FontIcon Glyph="&#xE118;" FontSize="{ThemeResource MediaMatchIconFontSize}" />
                     <TextBlock x:Uid="SubtitlePanelTextBlockDownloadSelected" Text="Download Selected" />
                 </StackPanel>
             </Button>

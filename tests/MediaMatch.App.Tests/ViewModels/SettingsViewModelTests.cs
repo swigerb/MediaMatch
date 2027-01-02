@@ -245,6 +245,37 @@ public sealed class SettingsViewModelTests
         reloaded.SelectedThemeIndex.Should().Be((int)ThemeMode.Dark);
     }
 
+    [Theory]
+    [InlineData(ThemeMode.Light, FontScale.Large)]
+    [InlineData(ThemeMode.Dark, FontScale.ExtraLarge)]
+    [InlineData(ThemeMode.Light, FontScale.Small)]
+    public async Task SelectedFontScaleIndex_ExplicitTheme_PersistsFontScaleAndKeepsTheme(
+        ThemeMode theme, FontScale fontScale)
+    {
+        // Changing the Font size under an explicit Light or Dark theme once left the window with
+        // the Windows theme's colors; the size change must never touch the theme setting.
+        var settings = new AppSettings { ThemeMode = theme, FontScale = FontScale.Medium };
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>(
+                (update, _) => update(settings))
+            .Returns(Task.CompletedTask);
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.SelectedFontScaleIndex = (int)fontScale;
+        await viewModel.WaitForPendingSettingsSavesAsync();
+
+        settings.FontScale.Should().Be(fontScale);
+        settings.ThemeMode.Should().Be(theme);
+        viewModel.SelectedThemeIndex.Should().Be((int)theme);
+        viewModel.FontPreviewSize.Should().Be(TypeRamp.BaseSize(fontScale));
+    }
+
     [Fact]
     public async Task SelectedThemeIndex_PersistenceFails_ReportsError()
     {

@@ -27,6 +27,10 @@ public sealed partial class SettingsPage : Page
     {
         ViewModel = App.GetService<SettingsViewModel>();
         InitializeComponent();
+        // Settings cards look up the toolkit's own sizes before the application resources.
+        TypeRampResources.AttachTo(this);
+        // This panel merges the toolkit's settings dictionary, whose sizes would win over the type scale.
+        TypeRampResources.AttachTo(ProviderCardsFooter);
         _providerFocus = new PageFocusReturn(this);
         Loaded += (_, _) =>
         {

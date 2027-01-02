@@ -134,7 +134,7 @@
                 AutomationProperties.Name="No history">
                 <FontIcon
                     HorizontalAlignment="Center"
-                    FontSize="48"
+                    FontSize="{ThemeResource MediaMatchEmptyStateLargeIconFontSize}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Glyph="&#xE81C;" />
                 <TextBlock
@@ -237,7 +237,7 @@
                                             Grid.Column="0"
                                             Grid.RowSpan="2"
                                             VerticalAlignment="Center"
-                                            FontSize="20"
+                                            FontSize="{ThemeResource MediaMatchIconLargeFontSize}"
                                             Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                             Glyph="&#xE8B7;" />
 
@@ -376,7 +376,7 @@
                                         <FontIcon
                                             Grid.Column="1"
                                             VerticalAlignment="Center"
-                                            FontSize="12"
+                                            FontSize="{ThemeResource MediaMatchIconSmallFontSize}"
                                             Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                             Glyph="&#xE72A;" />
                                         <StackPanel Grid.Column="2" MinWidth="0" Spacing="2">

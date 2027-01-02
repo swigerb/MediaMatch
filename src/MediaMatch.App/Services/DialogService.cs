@@ -42,6 +42,11 @@ public sealed class DialogService : IDialogService
         if (!new AccessibilitySettings().HighContrast)
             dialog.RequestedTheme = rootElement.ActualTheme;
 
+        // Dialogs open outside the window content, so their unstyled text needs the base size here,
+        // and their title, which Windows gives a fixed size, needs it from the type scale.
+        dialog.FontSize = TypeRamp.Sizes(TypeRampResources.Applied)["ControlContentThemeFontSize"];
+        TemplateTextTypeScale.SetIsEnabled(dialog, true);
+
         dialog.Opened += WrapActions;
         try
         {

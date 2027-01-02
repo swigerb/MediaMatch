@@ -46,6 +46,7 @@
             <NavigationView
                 x:Uid="MainWindowNavView"
                 x:Name="NavView"
+                FontSize="{ThemeResource ControlContentThemeFontSize}"
                 IsBackButtonVisible="Collapsed"
                 IsPaneToggleButtonVisible="False"
                 IsSettingsVisible="True"
@@ -236,6 +237,7 @@
             <controls:CommandConsolePane
                 x:Name="ConsolePane"
                 Grid.Row="2"
+                FontSize="{ThemeResource ControlContentThemeFontSize}"
                 Visibility="Collapsed" />
         </Grid>
 
@@ -272,13 +274,14 @@
                 AutomationProperties.Name="Toggle command console"
                 AutomationProperties.AcceleratorKey="Control+Shift+C"
                 AutomationProperties.AutomationId="MainNavigationConsole">
-                <FontIcon Glyph="&#xE756;" FontSize="14"
+                <FontIcon Glyph="&#xE756;" FontSize="{ThemeResource MediaMatchIconFontSize}"
                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </Button>
             <TextBlock
                 x:Name="StatusMessageText"
                 Margin="40,0,68,0"
                 VerticalAlignment="Center"
+                FontSize="{ThemeResource ControlContentThemeFontSize}"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 TextWrapping="Wrap"
                 AutomationProperties.LiveSetting="Polite"
@@ -289,6 +292,7 @@
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 Padding="4,6"
+                FontSize="{ThemeResource ControlContentThemeFontSize}"
                 TextAlignment="Center"
                 TextWrapping="Wrap"
                 IsTextSelectionEnabled="True"
@@ -303,6 +307,7 @@
                 Margin="40,0,68,0"
                 TextAlignment="Right"
                 VerticalAlignment="Center"
+                FontSize="{ThemeResource ControlContentThemeFontSize}"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 TextWrapping="Wrap"
                 AutomationProperties.AutomationId="HomeStatusMetrics" />
@@ -332,7 +337,7 @@
                 VerticalAlignment="Center"
                 AutomationProperties.Name="Open log viewer"
                 AutomationProperties.AutomationId="LogViewerButton">
-                <FontIcon Glyph="&#xE9D9;" FontSize="14"
+                <FontIcon Glyph="&#xE9D9;" FontSize="{ThemeResource MediaMatchIconFontSize}"
                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </Button>
         </Grid>

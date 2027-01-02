@@ -137,7 +137,7 @@
                                 TextWrapping="Wrap" />
                             <TextBlock
                                 FontFamily="Consolas"
-                                FontSize="12"
+                                FontSize="{ThemeResource CaptionTextBlockFontSize}"
                                 TextWrapping="Wrap"
                                 Visibility="{x:Bind local:SfvPanel.BoolToVisibility(CanCopyHash), Mode=OneWay}">
                                 <Run x:Uid="SfvPanelRunActual" Text="Actual: " /><Run Text="{x:Bind HashValue, Mode=OneWay}" />
@@ -148,7 +148,7 @@
                                 Visibility="{x:Bind local:SfvPanel.IsInProgress(State), Mode=OneWay}" />
                             <TextBlock
                                 FontFamily="Consolas"
-                                FontSize="12"
+                                FontSize="{ThemeResource CaptionTextBlockFontSize}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 TextWrapping="Wrap"
                                 Visibility="{x:Bind local:SfvPanel.ShowExpectedHash(State), Mode=OneWay}">
@@ -166,7 +166,7 @@
             VerticalAlignment="Center"
             Spacing="8"
             Visibility="{x:Bind local:SfvPanel.BoolToVisibility(ViewModel.ShowEmptyState), Mode=OneWay}">
-            <FontIcon Glyph="&#xE73E;" FontSize="36" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+            <FontIcon Glyph="&#xE73E;" FontSize="{ThemeResource MediaMatchEmptyStateIconFontSize}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4">
                 <HyperlinkButton
                     x:Uid="SfvPanelHyperlinkButtonLoad"

@@ -758,6 +758,40 @@ public sealed class UxAuditHookTests
     }
 
     [Theory]
+    [InlineData("<TextBlock FontSize=\"12\" />")]
+    [InlineData("<FontIcon Glyph=\"&#xE700;\" FontSize=\"14.5\" />")]
+    [InlineData("<TextBlock FontSize=\"{StaticResource CaptionTextBlockFontSize}\" />")]
+    [InlineData("<Setter Property=\"FontSize\" Value=\"16\" />")]
+    public void StaticAudit_WindowsAppFixedFontSize_ReportsHardcodedFontSize(string content)
+    {
+        const string page = "src/MediaMatch.App/Pages/Page.xaml";
+        using var repo = GitFixture.Create();
+        repo.Write(page, Xaml(content));
+
+        using var result = RunStatic(repo, page);
+
+        result.RootElement.GetProperty("verdict").GetString().Should().Be("NOT_SIGNED_OFF");
+        result.RootElement.GetProperty("findings").EnumerateArray()
+            .Should().Contain(x => x.GetProperty("rule").GetString() == "hardcoded-font-size");
+    }
+
+    [Theory]
+    [InlineData("src/MediaMatch.App/Pages/Page.xaml", "<TextBlock FontSize=\"{ThemeResource CaptionTextBlockFontSize}\" />")]
+    [InlineData("src/MediaMatch.App/Pages/Page.xaml", "<TextBlock FontSize=\"{x:Bind ViewModel.FontPreviewSize, Mode=OneWay}\" />")]
+    [InlineData("src/MediaMatch.App/Pages/Page.xaml", "<Setter Property=\"FontSize\" Value=\"{ThemeResource ControlContentThemeFontSize}\" />")]
+    [InlineData("src/MediaMatch.App.Web/Pages/Page.xaml", "<TextBlock FontSize=\"12\" />")]
+    public void StaticAudit_FontSizeFromTypeScaleOrHeadWithoutIt_IsSignedOff(string page, string content)
+    {
+        using var repo = GitFixture.Create();
+        repo.Write(page, Xaml(content));
+
+        using var result = RunStatic(repo, page);
+
+        result.RootElement.GetProperty("verdict").GetString().Should().Be("SIGNED_OFF");
+        result.RootElement.GetProperty("findings").GetArrayLength().Should().Be(0);
+    }
+
+    [Theory]
     [InlineData("<TextBlock Text=\"Ready\" />", "SIGNED_OFF")]
     [InlineData("<TextBlock Foreground=\"#FFF\" />", "NOT_SIGNED_OFF")]
     public void StaticAudit_ExtendedWindowsRoot_ReadsXamlWithoutUriFailure(string content, string verdict)

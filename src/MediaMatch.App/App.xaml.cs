@@ -60,6 +60,10 @@ public partial class App : Microsoft.UI.Xaml.Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
+        var startupSettings = _serviceProvider.GetRequiredService<SettingsStartupState>();
+        // Set the type scale before any screen exists so everything is created at the saved size.
+        TypeRampResources.Apply(startupSettings.LoadFailed ? FontScale.Medium : startupSettings.Settings.FontScale);
+
         Log.Information("Startup phase {StartupPhase}", "Main window");
         MainWindow = new MainWindow();
         MainWindow.AppWindow.Closing += OnMainWindowClosing;
@@ -71,7 +75,6 @@ public partial class App : Microsoft.UI.Xaml.Application
         _themeSettings.Changed += OnThemeSettingsChanged;
 
         string initialPage;
-        var startupSettings = _serviceProvider.GetRequiredService<SettingsStartupState>();
         if (startupSettings.LoadFailed)
         {
             Log.Warning(
@@ -180,6 +183,8 @@ public partial class App : Microsoft.UI.Xaml.Application
             callback => MainWindow.DispatcherQueue.TryEnqueue(() => callback()),
             () =>
             {
+                // High contrast changed; a cached page misses it until it is shown again.
+                ThemeRefresh.Invalidate();
                 if (MainWindow.Content is FrameworkElement rootElement)
                     SettingsViewModel.UpdateTitleBarColors(rootElement.ActualTheme);
             });
@@ -260,11 +265,8 @@ public partial class App : Microsoft.UI.Xaml.Application
     }
 #endif
 
-    private static void ApplySavedAppearance(AppSettings settings)
-    {
+    private static void ApplySavedAppearance(AppSettings settings) =>
         SettingsViewModel.ApplyTheme(settings.ThemeMode);
-        SettingsViewModel.ApplyFontScale(settings.FontScale);
-    }
 
     private static IServiceProvider ConfigureServices()
     {
