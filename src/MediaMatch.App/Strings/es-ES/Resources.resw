@@ -1936,7 +1936,7 @@
     <value>Configuración: proveedores y claves de API</value>
   </data>
   <data name="HelpProvidersBody" xml:space="preserve">
-    <value>Consulta las etiquetas Gratis o De pago en Proveedores. TVmaze funciona sin clave. Si el proveedor la requiere, introduce tu propia clave de API y pruébala. Puedes repetir el recorrido desde Ayuda.</value>
+    <value>Cada proveedor indica si es Gratis o De pago. TVmaze funciona sin clave. Si el proveedor la requiere, introduce tu propia clave de API y pruébala. Puedes repetir el recorrido desde Ayuda.</value>
   </data>
   <data name="HelpShortcutsTitle" xml:space="preserve">
     <value>Métodos abreviados e información de compilación</value>

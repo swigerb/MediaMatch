@@ -1936,7 +1936,7 @@
     <value>Settings: providers and API keys</value>
   </data>
   <data name="HelpProvidersBody" xml:space="preserve">
-    <value>Check the Free or Paid label under Providers. TVmaze works without a key. For a provider that needs one, enter your own API key and test it. You can replay this tour from Help.</value>
+    <value>Each provider shows whether it is Free or Paid. TVmaze works without a key. For a provider that needs one, enter your own API key and test it. You can replay this tour from Help.</value>
   </data>
   <data name="HelpShortcutsTitle" xml:space="preserve">
     <value>Keyboard shortcuts and build information</value>

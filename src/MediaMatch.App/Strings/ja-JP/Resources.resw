@@ -1936,7 +1936,7 @@
     <value>設定：プロバイダーと API キー</value>
   </data>
   <data name="HelpProvidersBody" xml:space="preserve">
-    <value>「プロバイダー」の無料・有料の表示を確認します。TVmaze はキー不要です。必要なプロバイダーでは自分の API キーを入力してテストします。このガイドはヘルプから再度開始できます。</value>
+    <value>各プロバイダーに「無料」か「有料」かが表示されます。TVmaze はキー不要です。必要なプロバイダーでは自分の API キーを入力してテストします。このガイドはヘルプから再度開始できます。</value>
   </data>
   <data name="HelpShortcutsTitle" xml:space="preserve">
     <value>キーボード ショートカットとビルド情報</value>

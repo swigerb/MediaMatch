@@ -1936,7 +1936,7 @@
     <value>Paramètres : fournisseurs et clés API</value>
   </data>
   <data name="HelpProvidersBody" xml:space="preserve">
-    <value>Consultez les mentions Gratuit ou Payant dans Fournisseurs. TVmaze fonctionne sans clé. Si une clé API est requise, saisissez la vôtre et testez-la. Vous pouvez relancer cette visite depuis l’aide.</value>
+    <value>Chaque fournisseur indique s’il est Gratuit ou Payant. TVmaze fonctionne sans clé. Si une clé API est requise, saisissez la vôtre et testez-la. Vous pouvez relancer cette visite depuis l’aide.</value>
   </data>
   <data name="HelpShortcutsTitle" xml:space="preserve">
     <value>Raccourcis clavier et version</value>

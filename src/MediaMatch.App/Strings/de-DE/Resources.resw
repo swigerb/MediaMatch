@@ -1936,7 +1936,7 @@
     <value>Einstellungen: Anbieter und API-Schlüssel</value>
   </data>
   <data name="HelpProvidersBody" xml:space="preserve">
-    <value>Achten Sie unter „Anbieter“ auf „Kostenlos“ oder „Kostenpflichtig“. TVmaze benötigt keinen Schlüssel. Bei Bedarf geben Sie Ihren API-Schlüssel ein und testen ihn. Der Rundgang ist jederzeit in der Hilfe verfügbar.</value>
+    <value>Jeder Anbieter zeigt, ob er „Kostenlos“ oder „Kostenpflichtig“ ist. TVmaze benötigt keinen Schlüssel. Bei Bedarf geben Sie Ihren API-Schlüssel ein und testen ihn. Der Rundgang ist jederzeit in der Hilfe verfügbar.</value>
   </data>
   <data name="HelpShortcutsTitle" xml:space="preserve">
     <value>Tastenkombinationen und Buildinformationen</value>
