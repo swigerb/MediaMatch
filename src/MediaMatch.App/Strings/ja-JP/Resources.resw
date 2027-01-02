@@ -2085,6 +2085,9 @@
   <data name="HomeLibraryRefreshStarted" xml:space="preserve">
     <value>ライブラリの更新を開始しました: {0}。</value>
   </data>
+  <data name="HomeListCleared" xml:space="preserve">
+    <value>一覧をクリアしました。ディスクからは何も削除されていません。ファイルを追加して開始してください。</value>
+  </data>
   <data name="HomePageMoveEpisodeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>この側を別の行にドラッグするか、Alt+↑ または Alt+↓ を押します</value>
   </data>
@@ -2285,6 +2288,12 @@
   </data>
   <data name="HomeChooseMatchHint" xml:space="preserve">
     <value>マークされた各行で「照合結果を選択」を使うと、新しい名前をプレビューできます。</value>
+  </data>
+  <data name="HomeClearListConfirm" xml:space="preserve">
+    <value>一覧をクリア</value>
+  </data>
+  <data name="HomeClearListTitle" xml:space="preserve">
+    <value>一覧をクリアして最初からやり直しますか？</value>
   </data>
   <data name="HomeClearPreset" xml:space="preserve">
     <value>プリセットの選択を解除</value>
@@ -2778,6 +2787,18 @@
   <data name="HomePageClearCompletedButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>完了した行だけをクリアし、保留中のプレビューは残します</value>
   </data>
+  <data name="HomePageClearListMenuItem.Text" xml:space="preserve">
+    <value>一覧をクリア</value>
+  </data>
+  <data name="HomePageClearListMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>すべてのファイル、一致結果、プレビューを一覧から削除して、最初からやり直せるようにします。ディスクからは何も削除されません。</value>
+  </data>
+  <data name="HomePageClearListMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>一覧をクリア</value>
+  </data>
+  <data name="HomePageClearListMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>すべてのファイル、一致結果、プレビューを一覧から削除して、最初からやり直せるようにします。ディスクからは何も削除されません。</value>
+  </data>
   <data name="HomePageClearMatchesButton.Label" xml:space="preserve">
     <value>プレビューをクリア</value>
   </data>
@@ -2940,15 +2961,6 @@
   <data name="HomePageRefreshFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>元のファイルを更新</value>
   </data>
-  <data name="HomePageClearSourceFilesButton.Label" xml:space="preserve">
-    <value>一覧をクリア</value>
-  </data>
-  <data name="HomePageClearSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>ファイル自体は変更されません。</value>
-  </data>
-  <data name="HomePageClearSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>すべてのファイルを一覧から削除</value>
-  </data>
   <data name="HomePageRematchReviewRowMenuItem.Text" xml:space="preserve">
     <value>行を再照合</value>
   </data>
@@ -2957,6 +2969,21 @@
   </data>
   <data name="HomePageRematchReviewRowMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>自動照合でこの行の候補を作り直す</value>
+  </data>
+  <data name="HomePageRemoveCheckedFilesMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>チェックした行を一覧から削除します。ディスクからは何も削除されません。</value>
+  </data>
+  <data name="HomePageRemoveCheckedFilesMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>チェックした行を一覧から削除します。ディスクからは何も削除されません。</value>
+  </data>
+  <data name="HomePageRemoveFilesDropDown.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>チェックしたファイルを削除するか、一覧全体をクリアして最初からやり直すための一覧を開きます。ディスクからは何も削除されません。</value>
+  </data>
+  <data name="HomePageRemoveFilesDropDown.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ファイルを一覧から削除</value>
+  </data>
+  <data name="HomePageRemoveFilesDropDown.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ファイルを一覧から削除します。ディスクからは何も削除されません。</value>
   </data>
   <data name="HomePageRemovePairButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>このファイルを一覧から削除します。ディスク上のファイルは削除されません。</value>
@@ -3096,6 +3123,9 @@
   <data name="HomePageTextBlockMatchedNames.Text" xml:space="preserve">
     <value>照合後の名前</value>
   </data>
+  <data name="HomePageTextBlockRemoveFiles.Text" xml:space="preserve">
+    <value>一覧から削除</value>
+  </data>
   <data name="HomePageTextBlockScanning.Text" xml:space="preserve">
     <value>スキャン中…</value>
   </data>
@@ -3215,6 +3245,30 @@
   </data>
   <data name="HomeRematching" xml:space="preserve">
     <value>{0} を再照合中...</value>
+  </data>
+  <data name="HomeRemoveCheckedConfirm" xml:space="preserve">
+    <value>一覧から削除</value>
+  </data>
+  <data name="HomeRemoveCheckedFiles" xml:space="preserve">
+    <value>チェックしたファイルを一覧から削除 ({0})</value>
+  </data>
+  <data name="HomeRemoveCheckedTitle" xml:space="preserve">
+    <value>チェックしたファイルを一覧から削除しますか？</value>
+  </data>
+  <data name="HomeRemoveFromListChanged" xml:space="preserve">
+    <value>確認中に一覧が変更されたため、何も削除されませんでした。ファイルを確認してからやり直してください。</value>
+  </data>
+  <data name="HomeRemoveFromListDontAsk" xml:space="preserve">
+    <value>Media Match を閉じるまで確認しない</value>
+  </data>
+  <data name="HomeRemoveFromListPrompt" xml:space="preserve">
+    <value>まだ適用していない {0} 件のファイルが、一致結果とともに一覧から削除されます。ディスクからは何も削除されず、いつでもファイルを追加し直せます。</value>
+  </data>
+  <data name="HomeRemovedFromList" xml:space="preserve">
+    <value>{0} 件のファイルを一覧から削除しました。ディスクからは何も削除されていません。</value>
+  </data>
+  <data name="HomeRemovedFromListOne" xml:space="preserve">
+    <value>1 件のファイルを一覧から削除しました。ディスクからは何も削除されていません。</value>
   </data>
   <data name="HomeRenameBusy" xml:space="preserve">
     <value>「名前の変更」で処理中です。完了してからもう一度お試しください。</value>
@@ -3501,11 +3555,20 @@
   <data name="KeyboardShortcutsDialogTextBlockApplyTheReviewedPlan.Text" xml:space="preserve">
     <value>確認したプランを適用</value>
   </data>
+  <data name="KeyboardShortcutsDialogTextBlockClearTheList.Text" xml:space="preserve">
+    <value>一覧をクリアして最初からやり直す</value>
+  </data>
   <data name="KeyboardShortcutsDialogTextBlockCtrl1Through6.Text" xml:space="preserve">
     <value>Ctrl + 1 から 6</value>
   </data>
+  <data name="KeyboardShortcutsDialogTextBlockCtrlDelete.Text" xml:space="preserve">
+    <value>Ctrl + 削除</value>
+  </data>
   <data name="KeyboardShortcutsDialogTextBlockCtrlShift1Through9.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ctrl + Shift + 1 から 9</value>
+  </data>
+  <data name="KeyboardShortcutsDialogTextBlockCtrlShiftDelete.Text" xml:space="preserve">
+    <value>Ctrl + Shift + 削除</value>
   </data>
   <data name="KeyboardShortcutsDialogTextBlockDelete.Text" xml:space="preserve">
     <value>削除</value>
@@ -3536,6 +3599,9 @@
   </data>
   <data name="KeyboardShortcutsDialogTextBlockRefreshTheFileList.Text" xml:space="preserve">
     <value>ファイル一覧を更新</value>
+  </data>
+  <data name="KeyboardShortcutsDialogTextBlockRemoveCheckedFiles.Text" xml:space="preserve">
+    <value>チェックしたファイルを一覧から削除</value>
   </data>
   <data name="KeyboardShortcutsDialogTextBlockRemoveFocusedFile.Text" xml:space="preserve">
     <value>フォーカスのあるファイルを一覧から削除</value>

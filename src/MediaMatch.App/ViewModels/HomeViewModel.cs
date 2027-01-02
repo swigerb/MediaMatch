@@ -857,6 +857,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         OnPropertyChanged(nameof(ReadyReviewFilterLabel));
         OnPropertyChanged(nameof(NeedsReviewFilterLabel));
         OnPropertyChanged(nameof(ShowEmptyReviewFilter));
+        OnPropertyChanged(nameof(CheckedFileCount));
+        OnPropertyChanged(nameof(RemoveCheckedFilesLabel));
+        OnPropertyChanged(nameof(CanRemoveCheckedFiles));
     }
 
     public PairedReviewLayout ReviewLayout { get; } = new();
@@ -883,6 +886,13 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// native dialog when this hook is not supplied.
     /// </summary>
     internal Func<string, LlmDestination, Task<SuggestionConsent>>? SuggestionConsentPrompt { get; set; }
+
+    /// <summary>
+    /// Asks before more than a few files that are not applied yet leave the list. It receives that
+    /// count and whether the whole list is cleared. Production uses the native dialog when this hook
+    /// is not supplied.
+    /// </summary>
+    internal Func<int, bool, Task<RemoveFromListAnswer>>? RemoveFromListPrompt { get; set; }
 
     /// <summary>Optional review hook for testing same-series batch propagation.</summary>
     public Func<
@@ -1560,6 +1570,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             }
             OnPropertyChanged(nameof(FileCount));
             OnPropertyChanged(nameof(HasFiles));
+            OnPropertyChanged(nameof(CanRemoveFiles));
             ClearFilesCommand.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(HasNoFiles));
             OnPropertyChanged(nameof(ShowEmptyState));
@@ -1881,11 +1892,92 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private bool CanClearFiles => CanEditInput && HasFiles;
 
-    /// <summary>Removes every row from the list without touching the files on disk.</summary>
+    // Ask before more than this many files that are not applied yet leave the list.
+    private const int RemoveFromListConfirmationThreshold = 3;
+    private bool _skipRemoveFromListConfirmation;
+
+    // While a match still publishes rows, removing rows throws its results away, so a row counts
+    // by its source check, not by the match check that stays off until the match finishes.
+    private bool IsMatchPublishingRows => _operation is { Kind: Work.Preview or Work.Episodes };
+
+    private bool IsCheckedFileRow(PairedReviewItemViewModel pair) =>
+        !pair.IsEpisodeWithoutFile &&
+        (IsMatchPublishingRows && pair.Source is { } source ? source.IsSelected : pair.IsIncluded);
+
+    /// <summary>Gets how many checked rows Remove checked files takes off the list.</summary>
+    public int CheckedFileCount => PairedReviewRows.Count(IsCheckedFileRow);
+
+    /// <summary>Gets the Remove checked files menu text, which includes the checked row count.</summary>
+    public string RemoveCheckedFilesLabel => UiText.Format("HomeRemoveCheckedFiles", CheckedFileCount);
+
+    /// <summary>Gets whether files can leave the list, which enables the Remove drop-down.</summary>
+    public bool CanRemoveFiles => CanClearFiles;
+
+    /// <summary>Gets whether Remove checked files can run now.</summary>
+    public bool CanRemoveCheckedFiles => CanEditInput && CheckedFileCount > 0;
+
+    /// <summary>Removes the checked rows from the list without touching the files on disk.</summary>
+    [RelayCommand(CanExecute = nameof(CanRemoveCheckedFiles))]
+    private async Task RemoveCheckedFilesAsync()
+    {
+        if (!CanReplaceInput) return;
+        var rows = PairedReviewRows.Where(IsCheckedFileRow).Select(pair => (pair.Source, pair.Review)).ToArray();
+        if (rows.Length == 0 ||
+            !await ConfirmRemoveFromListAsync(rows.Count(row => row.Review?.IsCompleted != true), clearList: false))
+            return;
+        // The dialog does not pause background work, so a match can publish or finish rows meanwhile
+        // and change which check a row shows. Remove the confirmed rows that are still listed.
+        var sources = rows.Select(row => row.Source).OfType<FileItemViewModel>()
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+        var reviews = rows.Where(row => row.Source is null).Select(row => row.Review).OfType<FileItemViewModel>()
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+        var confirmed = PairedReviewRows
+            .Where(pair => pair.Source is { } source
+                ? sources.Contains(source)
+                : pair.Review is { } review && reviews.Contains(review))
+            .Select(pair => (pair.Source, pair.Review))
+            .ToArray();
+        if (!CanReplaceInput || confirmed.Length == 0)
+        {
+            StatusMessage = UiText.Get("HomeRemoveFromListChanged");
+            return;
+        }
+
+        using var transition = new Transition(this);
+        RevokePreview();
+        InvalidateApprovedPlan(preserveCompletedApplication: HasCompletedBatch);
+        foreach (var (source, review) in confirmed)
+        {
+            if (source is not null)
+                OriginalFiles.Remove(source);
+            if (review is not null)
+                MatchedFiles.Remove(review);
+        }
+        if (!HasFiles)
+            _discardPendingRows = true;
+        if (HasCompletedBatch)
+        {
+            _completedItemCount = MatchedFiles.Count(file => file.IsCompleted);
+            if (_completedItemCount == 0)
+                ResetCompletedBatch();
+        }
+        StatusMessage = confirmed.Length == 1
+            ? UiText.Get("HomeRemovedFromListOne")
+            : UiText.Format("HomeRemovedFromList", confirmed.Length);
+    }
+
+    /// <summary>
+    /// Starts over: removes every row, its match and preview, the filter and notifications,
+    /// without touching the files on disk. Running preview work is cancelled and its rows ignored.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(CanClearFiles))]
-    private void ClearFiles()
+    private async Task ClearFilesAsync()
     {
         if (!CanReplaceInput || !HasFiles) return;
+        var pending = PairedReviewRows.Count(pair => !pair.IsEpisodeWithoutFile && pair.Review?.IsCompleted != true);
+        if (!await ConfirmRemoveFromListAsync(pending, clearList: true) || !CanReplaceInput || !HasFiles)
+            return;
+
         using var transition = new Transition(this);
         RevokePreview();
         InvalidateApprovedPlan(preserveCompletedApplication: HasCompletedBatch);
@@ -1894,7 +1986,18 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _discardPendingRows = true;
         if (HasCompletedBatch)
             ResetCompletedBatch();
-        UpdateStatusMessage();
+        _notificationService?.Clear();
+        StatusMessage = UiText.Get("HomeListCleared");
+    }
+
+    private async Task<bool> ConfirmRemoveFromListAsync(int pending, bool clearList)
+    {
+        if (pending <= RemoveFromListConfirmationThreshold || _skipRemoveFromListConfirmation)
+            return true;
+        var answer = await (RemoveFromListPrompt ?? AskToRemoveFromListAsync)(pending, clearList);
+        if (answer.Remove && answer.DontAskAgain)
+            _skipRemoveFromListConfirmation = true;
+        return answer.Remove;
     }
 
 #if !MEDIAMATH_TESTS
@@ -5621,6 +5724,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// <summary>The answer to whether a file name may be sent to an AI service.</summary>
     internal readonly record struct SuggestionConsent(bool Send, bool Remember);
 
+    /// <summary>The answer to whether files may leave the list, and whether to stop asking this session.</summary>
+    internal readonly record struct RemoveFromListAnswer(bool Remove, bool DontAskAgain);
+
     private sealed record PreviewConfiguration(
         IReadOnlyDictionary<string, string> Patterns, RenameDestinations Destinations,
         bool IncludeCompanions, bool RemoveEmptyFolders)
@@ -6034,6 +6140,38 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         var isAllowed = await GetDialogService().ShowAsync(dialog) == ContentDialogResult.Primary;
         return new SuggestionConsent(isAllowed, isAllowed && remember.IsChecked == true);
     }
+
+    private async Task<RemoveFromListAnswer> AskToRemoveFromListAsync(int pending, bool clearList)
+    {
+        var dontAsk = new CheckBox
+        {
+            Content = new TextBlock
+            {
+                Text = UiText.Get("HomeRemoveFromListDontAsk"),
+                TextWrapping = TextWrapping.Wrap
+            }
+        };
+        AutomationProperties.SetName(dontAsk, UiText.Get("HomeRemoveFromListDontAsk"));
+        AutomationProperties.SetAutomationId(dontAsk, "RemoveFromListDontAskAgain");
+        var content = new StackPanel { Spacing = 12 };
+        content.Children.Add(new TextBlock
+        {
+            Text = UiText.Format("HomeRemoveFromListPrompt", pending),
+            TextWrapping = TextWrapping.Wrap
+        });
+        content.Children.Add(dontAsk);
+        var dialog = new ContentDialog
+        {
+            Title = UiText.Get(clearList ? "HomeClearListTitle" : "HomeRemoveCheckedTitle"),
+            Content = new ScrollViewer { Content = content },
+            PrimaryButtonText = UiText.Get(clearList ? "HomeClearListConfirm" : "HomeRemoveCheckedConfirm"),
+            CloseButtonText = UiText.Get("HomeCancel"),
+            DefaultButton = ContentDialogButton.Close
+        };
+        AutomationProperties.SetAutomationId(dialog, "RemoveFromListDialog");
+        var remove = await GetDialogService().ShowAsync(dialog) == ContentDialogResult.Primary;
+        return new RemoveFromListAnswer(remove, remove && dontAsk.IsChecked == true);
+    }
 #endif
 
     /// <summary>
@@ -6107,6 +6245,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private static Task<SuggestionConsent> AskToSendFileNameAsync(string fileName, LlmDestination destination) =>
         Task.FromResult(default(SuggestionConsent));
+
+    // Tests without a prompt hook act as a person who confirms.
+    private static Task<RemoveFromListAnswer> AskToRemoveFromListAsync(int pending, bool clearList) =>
+        Task.FromResult(new RemoveFromListAnswer(Remove: true, DontAskAgain: false));
 #endif
 
     // ── Preset support ──────────────────────────────────────────────
@@ -6161,7 +6303,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     {
         NotifyReviewStateChanged();
         OnPropertyChanged(nameof(CanEditInput));
+        OnPropertyChanged(nameof(CanRemoveFiles));
+        OnPropertyChanged(nameof(CanRemoveCheckedFiles));
         RemoveSelectedCommand.NotifyCanExecuteChanged();
+        RemoveCheckedFilesCommand.NotifyCanExecuteChanged();
         ClearFilesCommand.NotifyCanExecuteChanged();
         RefreshCommand.NotifyCanExecuteChanged();
         ClearMatchesCommand.NotifyCanExecuteChanged();
@@ -6202,6 +6347,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         OnPropertyChanged(nameof(PrimaryAction));
         OnPropertyChanged(nameof(ApplyButtonLabel));
         SelectAllReviewedCommand.NotifyCanExecuteChanged();
+        RemoveCheckedFilesCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanApplyRenames));
         OnPropertyChanged(nameof(CanMatchFiles));
         NotifyWorkflowGuidanceChanged();

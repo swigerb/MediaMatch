@@ -675,6 +675,23 @@ public sealed partial class HomePage : Page
             PresetsDropDown.Focus(FocusState.Programmatic);
     }
 
+    private async void RemoveCheckedFilesMenuItem_Click(object sender, RoutedEventArgs e) =>
+        await RunBulkRemovalAsync(ViewModel.RemoveCheckedFilesCommand);
+
+    private async void ClearListMenuItem_Click(object sender, RoutedEventArgs e) =>
+        await RunBulkRemovalAsync(ViewModel.ClearFilesCommand);
+
+    // The removed rows or the now-disabled Remove button may have had focus. Keep keyboard
+    // focus on the page: on the list while rows remain, otherwise on Add files.
+    private async Task RunBulkRemovalAsync(IAsyncRelayCommand command)
+    {
+        if (!command.CanExecute(null))
+            return;
+        await command.ExecuteAsync(null);
+        if (FocusManager.GetFocusedElement(XamlRoot) is not Control { IsEnabled: true })
+            (ViewModel.HasFiles ? (Control)PairedReviewList : AddFilesButton).Focus(FocusState.Programmatic);
+    }
+
     private void ApplyPresetSelection(
         Core.Configuration.PresetDefinitionSettings preset)
     {
@@ -911,6 +928,9 @@ public sealed partial class HomePage : Page
             {
                 if (args.Key == VirtualKey.Delete)
                 {
+                    // Ctrl+Delete and Ctrl+Shift+Delete are the bulk removal shortcuts.
+                    if (MainWindow.IsKeyDown(VirtualKey.Control))
+                        return;
                     RemovePair(pair.Key);
                     PairedReviewList.Focus(FocusState.Programmatic);
                     args.Handled = true;
@@ -1216,6 +1236,23 @@ public sealed partial class HomePage : Page
             case VirtualKey.Delete when sender.Modifiers == VirtualKeyModifiers.None:
                 if (IsRenameModeActive && TryRemoveFocusedPair())
                     args.Handled = true;
+                break;
+
+            case VirtualKey.Delete when sender.Modifiers == VirtualKeyModifiers.Control:
+                if (!IsRenameModeActive)
+                    return;
+                args.Handled = true;
+                if (canRunRenameCommand(ViewModel.RemoveCheckedFilesCommand.CanExecute(null)))
+                    await RunBulkRemovalAsync(ViewModel.RemoveCheckedFilesCommand);
+                break;
+
+            case VirtualKey.Delete when
+                sender.Modifiers == (VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift):
+                if (!IsRenameModeActive)
+                    return;
+                args.Handled = true;
+                if (canRunRenameCommand(ViewModel.ClearFilesCommand.CanExecute(null)))
+                    await RunBulkRemovalAsync(ViewModel.ClearFilesCommand);
                 break;
 
             case VirtualKey.Z when sender.Modifiers == VirtualKeyModifiers.Control:
