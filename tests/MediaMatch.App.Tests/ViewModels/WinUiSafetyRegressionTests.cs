@@ -4888,7 +4888,7 @@ public sealed class WinUiSafetyRegressionTests
         var files = SourceXamlFiles(sourceDirectory).ToList();
         var expectedHeadCounts = new Dictionary<string, (int Xaml, int Items)>
         {
-            ["MediaMatch.App"] = (23, 11),
+            ["MediaMatch.App"] = (24, 12),
             ["MediaMatch.App.Linux"] = (19, 5),
             ["MediaMatch.App.macOS"] = (19, 5),
             ["MediaMatch.App.Web"] = (18, 5)
