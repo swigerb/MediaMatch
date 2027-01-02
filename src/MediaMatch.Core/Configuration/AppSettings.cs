@@ -297,6 +297,12 @@ public sealed class RenameSettings
 
     /// <summary>Gets or sets the rename pattern for anime episodes.</summary>
     public string AnimePattern { get; set; } = DefaultAnimePattern;
+
+    /// <summary>
+    /// Gets or sets the naming style last chosen in Settings. Plex, Jellyfin and Kodi share
+    /// one pattern set, so only this name tells them apart. See <see cref="NamingStyles"/>.
+    /// </summary>
+    public string NamingStyle { get; set; } = string.Empty;
 }
 
 /// <summary>

@@ -741,47 +741,66 @@
                                 Header="Naming style"
                                 IsClickEnabled="False"
                                 AutomationProperties.AutomationId="SettingsNamingStyleCard">
-                                <StackPanel MinWidth="260" Spacing="8">
-                                    <Button
+                                <StackPanel Width="320" Spacing="4">
+                                    <!-- Standalone radios: a RadioButtons group selects on arrow keys, which would apply
+                                         every style passed over, and Simple In-Place clears the output folders. -->
+                                    <RadioButton
                                         x:Uid="SettingsPageSettingsPlexNamingStyle"
-                                        HorizontalAlignment="Stretch"
                                         Command="{x:Bind ViewModel.ApplyNamingStyleCommand}"
                                         CommandParameter="Plex"
                                         Content="Plex"
+                                        GroupName="SettingsNamingStyle"
+                                        IsChecked="{x:Bind ViewModel.IsPlexNamingStyle, Mode=OneWay}"
+                                        IsEnabled="{x:Bind ViewModel.HasLoadedSettings, Mode=OneWay}"
                                         AutomationProperties.AutomationId="SettingsPlexNamingStyle"
-                                        AutomationProperties.Name="Use Plex naming style" />
-                                    <Button
+                                        AutomationProperties.Name="Plex naming style" />
+                                    <RadioButton
                                         x:Uid="SettingsPageSettingsJellyfinNamingStyle"
-                                        HorizontalAlignment="Stretch"
                                         Command="{x:Bind ViewModel.ApplyNamingStyleCommand}"
                                         CommandParameter="Jellyfin"
                                         Content="Jellyfin"
+                                        GroupName="SettingsNamingStyle"
+                                        IsChecked="{x:Bind ViewModel.IsJellyfinNamingStyle, Mode=OneWay}"
+                                        IsEnabled="{x:Bind ViewModel.HasLoadedSettings, Mode=OneWay}"
                                         AutomationProperties.AutomationId="SettingsJellyfinNamingStyle"
-                                        AutomationProperties.Name="Use Jellyfin naming style" />
-                                    <Button
+                                        AutomationProperties.Name="Jellyfin naming style" />
+                                    <RadioButton
                                         x:Uid="SettingsPageSettingsKodiNamingStyle"
-                                        HorizontalAlignment="Stretch"
                                         Command="{x:Bind ViewModel.ApplyNamingStyleCommand}"
                                         CommandParameter="Kodi"
                                         Content="Kodi"
+                                        GroupName="SettingsNamingStyle"
+                                        IsChecked="{x:Bind ViewModel.IsKodiNamingStyle, Mode=OneWay}"
+                                        IsEnabled="{x:Bind ViewModel.HasLoadedSettings, Mode=OneWay}"
                                         AutomationProperties.AutomationId="SettingsKodiNamingStyle"
-                                        AutomationProperties.Name="Use Kodi naming style" />
-                                    <Button
+                                        AutomationProperties.Name="Kodi naming style" />
+                                    <RadioButton
                                         x:Uid="SettingsPageSettingsInPlaceNamingStyle"
-                                        HorizontalAlignment="Stretch"
                                         Command="{x:Bind ViewModel.ApplyNamingStyleCommand}"
                                         CommandParameter="Simple In-Place"
                                         Content="Simple In-Place"
+                                        GroupName="SettingsNamingStyle"
+                                        IsChecked="{x:Bind ViewModel.IsInPlaceNamingStyle, Mode=OneWay}"
+                                        IsEnabled="{x:Bind ViewModel.HasLoadedSettings, Mode=OneWay}"
                                         AutomationProperties.AutomationId="SettingsInPlaceNamingStyle"
-                                        AutomationProperties.Name="Use simple in-place naming style" />
-                                    <Button
+                                        AutomationProperties.Name="Simple In-Place naming style" />
+                                    <RadioButton
                                         x:Uid="SettingsPageSettingsCustomNamingStyle"
-                                        HorizontalAlignment="Stretch"
                                         Command="{x:Bind ViewModel.ApplyNamingStyleCommand}"
                                         CommandParameter="Custom"
                                         Content="Custom"
+                                        GroupName="SettingsNamingStyle"
+                                        IsChecked="{x:Bind ViewModel.IsCustomNamingStyle, Mode=OneWay}"
+                                        IsEnabled="{x:Bind ViewModel.HasLoadedSettings, Mode=OneWay}"
                                         AutomationProperties.AutomationId="SettingsCustomNamingStyle"
-                                        AutomationProperties.Name="Use custom naming style" />
+                                        AutomationProperties.Name="Custom naming style" />
+                                    <InfoBar
+                                        Margin="0,4,0,0"
+                                        IsClosable="True"
+                                        IsOpen="{x:Bind ViewModel.IsNamingStyleMessageOpen, Mode=TwoWay}"
+                                        Message="{x:Bind ViewModel.NamingStyleMessage, Mode=OneWay}"
+                                        Severity="Success"
+                                        AutomationProperties.AutomationId="SettingsNamingStyleConfirmation" />
                                 </StackPanel>
                             </toolkit:SettingsCard>
                             <toolkit:SettingsCard x:Uid="SettingsPageSettingsCardMoviePattern" Header="Movie pattern" IsClickEnabled="False">

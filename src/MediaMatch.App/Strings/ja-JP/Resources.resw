@@ -349,7 +349,7 @@
     <value>現在のデータソース: {0}</value>
   </data>
   <data name="ConfigCustomReady" xml:space="preserve">
-    <value>カスタム命名規則の準備ができました。以下のパターンを編集してください。</value>
+    <value>カスタム命名規則が有効になりました。以下のパターンを編集してください。</value>
   </data>
   <data name="ConfigDark" xml:space="preserve">
     <value>ダーク</value>
@@ -559,7 +559,7 @@
     <value>同じ場所</value>
   </data>
   <data name="ConfigInPlaceApplied" xml:space="preserve">
-    <value>同じ場所でのシンプルな命名規則を適用しました。ファイルは現在のフォルダーに残ります。</value>
+    <value>同じ場所でのシンプルな命名規則が有効になりました。ファイルは現在のフォルダーに残ります。</value>
   </data>
   <data name="ConfigIndexAccessFailed" xml:space="preserve">
     <value>ローカル IMDb インデックスにアクセスできませんでした。ほかの MediaMatch ウィンドウを閉じ、アクセス権を確認してから [修復 / 再ダウンロード] をお試しください。</value>
@@ -898,7 +898,7 @@
     <value>{0} - 映画</value>
   </data>
   <data name="ConfigNamingApplied" xml:space="preserve">
-    <value>{0} の命名規則を適用しました。有効な変更は自動的に保存されます。</value>
+    <value>{0} の命名規則が有効になりました。</value>
   </data>
   <data name="ConfigNestedToken" xml:space="preserve">
     <value>位置 {1} の「{0}」に対応する記号がありません。テンプレート トークンの入れ子はサポートされていません。</value>
@@ -6570,7 +6570,7 @@
     <value>カスタム</value>
   </data>
   <data name="SettingsPageSettingsCustomNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>カスタムの命名スタイルを使用</value>
+    <value>カスタムの命名スタイル</value>
   </data>
   <data name="SettingsPageSettingsDestinationPreviewCard.Description" xml:space="preserve">
     <value>サンプル データから生成します。</value>
@@ -6609,13 +6609,13 @@
     <value>元の場所で変更</value>
   </data>
   <data name="SettingsPageSettingsInPlaceNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>元の場所で単純な命名スタイルを使用</value>
+    <value>命名スタイル: 元の場所で変更</value>
   </data>
   <data name="SettingsPageSettingsJellyfinNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Jellyfin の命名スタイルを使用</value>
+    <value>Jellyfin の命名スタイル</value>
   </data>
   <data name="SettingsPageSettingsKodiNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Kodi の命名スタイルを使用</value>
+    <value>Kodi の命名スタイル</value>
   </data>
   <data name="SettingsPageSettingsMaintenanceGroup.Description" xml:space="preserve">
     <value>キャッシュとアプリの更新。</value>
@@ -6690,7 +6690,7 @@
     <value>名前変更パターンの設定</value>
   </data>
   <data name="SettingsPageSettingsPlexNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Plex の命名スタイルを使用</value>
+    <value>Plex の命名スタイル</value>
   </data>
   <data name="SettingsPageSettingsRenamePreview.Title" xml:space="preserve">
     <value>保存先のプレビュー</value>

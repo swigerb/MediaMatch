@@ -73,6 +73,7 @@ public partial class SettingsViewModel : ViewModelBase
     private int _appearanceInputVersion;
     private int _patternSaveVersion;
     private int _patternInputVersion;
+    private bool _applyingNamingStyle;
     private int _outputFolderSaveVersion;
     private int _fileHandlingSaveVersion;
     private int _mediaServerRefreshSaveVersion;
@@ -192,6 +193,38 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     public partial string AnimeRenamePattern { get; set; } =
         RenameSettings.DefaultAnimePattern;
+
+    /// <summary>Gets the naming style that the rename patterns follow. See <see cref="NamingStyles"/>.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPlexNamingStyle))]
+    [NotifyPropertyChangedFor(nameof(IsJellyfinNamingStyle))]
+    [NotifyPropertyChangedFor(nameof(IsKodiNamingStyle))]
+    [NotifyPropertyChangedFor(nameof(IsInPlaceNamingStyle))]
+    [NotifyPropertyChangedFor(nameof(IsCustomNamingStyle))]
+    public partial string ActiveNamingStyle { get; private set; } = NamingStyles.Plex;
+
+    /// <summary>Gets whether Plex naming is active.</summary>
+    public bool IsPlexNamingStyle => ActiveNamingStyle == NamingStyles.Plex;
+
+    /// <summary>Gets whether Jellyfin naming is active.</summary>
+    public bool IsJellyfinNamingStyle => ActiveNamingStyle == NamingStyles.Jellyfin;
+
+    /// <summary>Gets whether Kodi naming is active.</summary>
+    public bool IsKodiNamingStyle => ActiveNamingStyle == NamingStyles.Kodi;
+
+    /// <summary>Gets whether Simple In-Place naming is active.</summary>
+    public bool IsInPlaceNamingStyle => ActiveNamingStyle == NamingStyles.SimpleInPlace;
+
+    /// <summary>Gets whether custom naming is active.</summary>
+    public bool IsCustomNamingStyle => ActiveNamingStyle == NamingStyles.Custom;
+
+    /// <summary>Gets the confirmation shown beside the naming styles after one is chosen.</summary>
+    [ObservableProperty]
+    public partial string NamingStyleMessage { get; private set; } = string.Empty;
+
+    /// <summary>Gets or sets whether the naming style confirmation is open.</summary>
+    [ObservableProperty]
+    public partial bool IsNamingStyleMessageOpen { get; set; }
 
     /// <summary>Gets or sets the output folder for renamed movies.</summary>
     [ObservableProperty]
@@ -627,21 +660,32 @@ public partial class SettingsViewModel : ViewModelBase
         _ => UiText.Get("ConfigMediumCaption")
     };
 
-    partial void OnMovieRenamePatternChanged(string value)
-    {
-        UpdateRenamePreview();
-        QueuePatternPersistence();
-    }
+    partial void OnMovieRenamePatternChanged(string value) => OnRenamePatternChanged();
 
-    partial void OnSeriesRenamePatternChanged(string value)
-    {
-        UpdateRenamePreview();
-        QueuePatternPersistence();
-    }
+    partial void OnSeriesRenamePatternChanged(string value) => OnRenamePatternChanged();
 
-    partial void OnAnimeRenamePatternChanged(string value)
+    partial void OnAnimeRenamePatternChanged(string value) => OnRenamePatternChanged();
+
+    private void OnRenamePatternChanged()
     {
         UpdateRenamePreview();
+        if (_applyingNamingStyle)
+            return;
+
+        if (!IsLoading)
+        {
+            var style = NamingStyles.Resolve(
+                ActiveNamingStyle,
+                MovieRenamePattern,
+                SeriesRenamePattern,
+                AnimeRenamePattern);
+            if (style != ActiveNamingStyle)
+            {
+                ActiveNamingStyle = style;
+                IsNamingStyleMessageOpen = false;
+            }
+        }
+
         QueuePatternPersistence();
     }
 
@@ -896,6 +940,12 @@ public partial class SettingsViewModel : ViewModelBase
             MovieRenamePattern = settings.RenamePatterns.MoviePattern;
             SeriesRenamePattern = settings.RenamePatterns.SeriesPattern;
             AnimeRenamePattern = settings.RenamePatterns.AnimePattern;
+            ActiveNamingStyle = NamingStyles.Resolve(
+                settings.RenamePatterns.NamingStyle,
+                MovieRenamePattern,
+                SeriesRenamePattern,
+                AnimeRenamePattern);
+            IsNamingStyleMessageOpen = false;
 
             MovieOutputFolder = settings.OutputFolders.MoviesRoot;
             SeriesOutputFolder = settings.OutputFolders.SeriesRoot;
@@ -938,36 +988,52 @@ public partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     private void ApplyNamingStyle(string? style)
     {
-        switch (style)
+        var namingStyle = NamingStyles.Normalize(style);
+        if (namingStyle is null)
+            return;
+
+        _applyingNamingStyle = true;
+        try
         {
-            case "Plex":
-            case "Jellyfin":
-            case "Kodi":
-                MovieRenamePattern = RenameSettings.DefaultMoviePattern;
-                SeriesRenamePattern = RenameSettings.DefaultSeriesPattern;
-                AnimeRenamePattern = RenameSettings.DefaultAnimePattern;
-                SetStatus(
-                    UiText.Format("ConfigNamingApplied", style),
-                    SettingsStatusSeverity.Informational);
-                break;
-            case "Simple In-Place":
-                MovieRenamePattern = "{n} ({y}){extension}";
-                SeriesRenamePattern =
-                    "{n} - {s00e00} - {t}{extension}";
-                AnimeRenamePattern =
-                    "{n} - {s00e00} - {t}{extension}";
-                MovieOutputFolder = string.Empty;
-                SeriesOutputFolder = string.Empty;
-                SetStatus(
-                    UiText.Get("ConfigInPlaceApplied"),
-                    SettingsStatusSeverity.Informational);
-                break;
-            case "Custom":
-                SetStatus(
-                    UiText.Get("ConfigCustomReady"),
-                    SettingsStatusSeverity.Informational);
-                break;
+            switch (namingStyle)
+            {
+                case NamingStyles.Plex:
+                case NamingStyles.Jellyfin:
+                case NamingStyles.Kodi:
+                    MovieRenamePattern = RenameSettings.DefaultMoviePattern;
+                    SeriesRenamePattern = RenameSettings.DefaultSeriesPattern;
+                    AnimeRenamePattern = RenameSettings.DefaultAnimePattern;
+                    break;
+                case NamingStyles.SimpleInPlace:
+                    MovieRenamePattern = NamingStyles.InPlaceMoviePattern;
+                    SeriesRenamePattern = NamingStyles.InPlaceSeriesPattern;
+                    AnimeRenamePattern = NamingStyles.InPlaceAnimePattern;
+                    MovieOutputFolder = string.Empty;
+                    SeriesOutputFolder = string.Empty;
+                    break;
+            }
         }
+        finally
+        {
+            _applyingNamingStyle = false;
+        }
+
+        ActiveNamingStyle = namingStyle;
+        QueuePatternPersistence(fromNamingStyle: true);
+
+        // The confirmation beside the styles replaces an earlier "saved" banner at the top of the page.
+        if (StatusSeverity == SettingsStatusSeverity.Success)
+            StatusMessage = string.Empty;
+
+        // Reopen the confirmation so screen readers announce it again.
+        IsNamingStyleMessageOpen = false;
+        NamingStyleMessage = namingStyle switch
+        {
+            NamingStyles.SimpleInPlace => UiText.Get("ConfigInPlaceApplied"),
+            NamingStyles.Custom => UiText.Get("ConfigCustomReady"),
+            _ => UiText.Format("ConfigNamingApplied", namingStyle)
+        };
+        IsNamingStyleMessageOpen = true;
     }
 
     [RelayCommand(CanExecute = nameof(CanSaveTmdbApiKey))]
@@ -1746,7 +1812,7 @@ public partial class SettingsViewModel : ViewModelBase
         }
     }
 
-    private void QueuePatternPersistence()
+    private void QueuePatternPersistence(bool fromNamingStyle = false)
     {
         if (IsLoading ||
             !HasLoadedSettings ||
@@ -1758,7 +1824,8 @@ public partial class SettingsViewModel : ViewModelBase
         var snapshot = (
             MovieRenamePattern,
             SeriesRenamePattern,
-            AnimeRenamePattern);
+            AnimeRenamePattern,
+            ActiveNamingStyle);
         var inputVersion = ++_patternInputVersion;
         if (!TryValidateRenamePatterns(
                 snapshot.MovieRenamePattern,
@@ -1781,7 +1848,9 @@ public partial class SettingsViewModel : ViewModelBase
                 inputVersion,
                 snapshot.MovieRenamePattern,
                 snapshot.SeriesRenamePattern,
-                snapshot.AnimeRenamePattern));
+                snapshot.AnimeRenamePattern,
+                snapshot.ActiveNamingStyle,
+                fromNamingStyle));
     }
 
     private async Task PersistPatternsAsync(
@@ -1789,7 +1858,9 @@ public partial class SettingsViewModel : ViewModelBase
         int inputVersion,
         string movie,
         string series,
-        string anime)
+        string anime,
+        string namingStyle,
+        bool fromNamingStyle)
     {
         if (version != Volatile.Read(ref _patternSaveVersion))
             return;
@@ -1801,12 +1872,15 @@ public partial class SettingsViewModel : ViewModelBase
                 settings.RenamePatterns.MoviePattern = movie;
                 settings.RenamePatterns.SeriesPattern = series;
                 settings.RenamePatterns.AnimePattern = anime;
+                settings.RenamePatterns.NamingStyle = namingStyle;
             });
         }
         catch (Exception)
         {
             if (version == Volatile.Read(ref _patternSaveVersion))
             {
+                if (fromNamingStyle)
+                    IsNamingStyleMessageOpen = false;
                 SetStatus(
                     UiText.Get("ConfigPatternsFailed"),
                     SettingsStatusSeverity.Error);
@@ -1825,7 +1899,8 @@ public partial class SettingsViewModel : ViewModelBase
         }
 
         if (version == Volatile.Read(ref _patternSaveVersion) &&
-            inputVersion == Volatile.Read(ref _patternInputVersion))
+            inputVersion == Volatile.Read(ref _patternInputVersion) &&
+            !fromNamingStyle)
             SetStatus(UiText.Get("ConfigPatternsSaved"), SettingsStatusSeverity.Success);
     }
 
@@ -1919,19 +1994,22 @@ public partial class SettingsViewModel : ViewModelBase
         var version = ++_outputFolderSaveVersion;
         var movies = MovieOutputFolder;
         var series = SeriesOutputFolder;
+        var fromNamingStyle = _applyingNamingStyle;
         _ = _settingsPersistenceCoordinator.ScheduleAsync(
             SettingsPersistenceScope.OutputFolders,
             InstantApplyDelay,
             () => PersistOutputFoldersAsync(
                 version,
                 movies,
-                series));
+                series,
+                fromNamingStyle));
     }
 
     private async Task PersistOutputFoldersAsync(
         int version,
         string movies,
-        string series)
+        string series,
+        bool fromNamingStyle)
     {
         if (version != Volatile.Read(ref _outputFolderSaveVersion))
             return;
@@ -1964,7 +2042,7 @@ public partial class SettingsViewModel : ViewModelBase
             };
         }
 
-        if (version == Volatile.Read(ref _outputFolderSaveVersion))
+        if (version == Volatile.Read(ref _outputFolderSaveVersion) && !fromNamingStyle)
             SetStatus(UiText.Get("ConfigFoldersSaved"), SettingsStatusSeverity.Success);
     }
 

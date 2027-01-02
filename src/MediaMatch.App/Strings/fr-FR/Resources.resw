@@ -349,7 +349,7 @@
     <value>Source de données actuelle : {0}</value>
   </data>
   <data name="ConfigCustomReady" xml:space="preserve">
-    <value>Le nommage personnalisé est prêt. Modifiez les modèles ci-dessous.</value>
+    <value>Le nommage personnalisé est maintenant actif. Modifiez les modèles ci-dessous.</value>
   </data>
   <data name="ConfigDark" xml:space="preserve">
     <value>Sombre</value>
@@ -559,7 +559,7 @@
     <value>sur place</value>
   </data>
   <data name="ConfigInPlaceApplied" xml:space="preserve">
-    <value>Le nommage simple sur place a été appliqué. Les fichiers restent dans leurs dossiers actuels.</value>
+    <value>Le nommage simple sur place est maintenant actif. Les fichiers restent dans leurs dossiers actuels.</value>
   </data>
   <data name="ConfigIndexAccessFailed" xml:space="preserve">
     <value>Impossible d’accéder à l’index IMDb local. Fermez les autres fenêtres de MediaMatch, vérifiez les droits d’accès et essayez Réparer / Télécharger à nouveau.</value>
@@ -898,7 +898,7 @@
     <value>{0} - Films</value>
   </data>
   <data name="ConfigNamingApplied" xml:space="preserve">
-    <value>Le modèle de nommage {0} a été appliqué. Les modifications valides sont enregistrées automatiquement.</value>
+    <value>Le modèle de nommage {0} est maintenant actif.</value>
   </data>
   <data name="ConfigNestedToken" xml:space="preserve">
     <value>« {0} » sans correspondance à la position {1}. Les jetons de modèle imbriqués ne sont pas pris en charge.</value>
@@ -6570,7 +6570,7 @@ Téléchargement : https://ffmpeg.org/download.html</value>
     <value>Personnalisé</value>
   </data>
   <data name="SettingsPageSettingsCustomNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Utiliser un style de nommage personnalisé</value>
+    <value>Style de nommage personnalisé</value>
   </data>
   <data name="SettingsPageSettingsDestinationPreviewCard.Description" xml:space="preserve">
     <value>Généré à partir d’exemples fictifs.</value>
@@ -6609,13 +6609,13 @@ Téléchargement : https://ffmpeg.org/download.html</value>
     <value>Sur place</value>
   </data>
   <data name="SettingsPageSettingsInPlaceNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Utiliser un nom simple dans le dossier actuel</value>
+    <value>Style de nommage : Sur place</value>
   </data>
   <data name="SettingsPageSettingsJellyfinNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Utiliser le style de nommage Jellyfin</value>
+    <value>Style de nommage Jellyfin</value>
   </data>
   <data name="SettingsPageSettingsKodiNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Utiliser le style de nommage Kodi</value>
+    <value>Style de nommage Kodi</value>
   </data>
   <data name="SettingsPageSettingsMaintenanceGroup.Description" xml:space="preserve">
     <value>Cache et mises à jour de l’application.</value>
@@ -6690,7 +6690,7 @@ Téléchargement : https://ffmpeg.org/download.html</value>
     <value>Paramètres des modèles de renommage</value>
   </data>
   <data name="SettingsPageSettingsPlexNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Utiliser le style de nommage Plex</value>
+    <value>Style de nommage Plex</value>
   </data>
   <data name="SettingsPageSettingsRenamePreview.Title" xml:space="preserve">
     <value>Aperçu de la destination</value>
