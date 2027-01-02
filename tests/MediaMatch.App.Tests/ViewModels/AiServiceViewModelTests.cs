@@ -36,6 +36,29 @@ public sealed class AiServiceViewModelTests
         _service.ClearCommand.CanExecute(null).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(0, false, "", "AI service")]
+    [InlineData(1, true, "Paid", "AI service, Paid")]
+    [InlineData(2, true, "Paid", "AI service, Paid")]
+    [InlineData(3, true, "Free", "AI service, Free")]
+    public void ServiceIndex_Change_ShowsTheCostOfTheChosenService(
+        int service, bool hasCost, string label, string cardName)
+    {
+        _service.Load(_settings.LlmSettings);
+        var changed = new List<string?>();
+        _service.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        _service.ServiceIndex = service;
+
+        _service.HasCost.Should().Be(hasCost);
+        _service.CostLabel.Should().Be(label);
+        _service.CostDetails.Should().Be(hasCost ? _service.Cost!.Details : string.Empty);
+        _service.CardName.Should().Be(cardName);
+        if (service != 0)
+            changed.Should().Contain([nameof(AiServiceViewModel.HasCost), nameof(AiServiceViewModel.CostLabel),
+                nameof(AiServiceViewModel.CostDetails), nameof(AiServiceViewModel.CardName)]);
+    }
+
     [Fact]
     public async Task Save_OpenAi_NeedsAKeyAndStillAsksBeforeSending()
     {
