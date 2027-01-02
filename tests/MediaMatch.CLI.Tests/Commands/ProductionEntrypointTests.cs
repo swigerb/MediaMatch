@@ -1197,6 +1197,52 @@ public sealed class ProductionEntrypointTests
         (await File.ReadAllTextAsync(media)).Should().Be("fixture");
     }
 
+    [Theory]
+    [InlineData("series")]
+    [InlineData("movie")]
+    [Trait("Category", "OfflineCliService")]
+    public async Task Lookup_RejectedTmdbKey_ReturnsConfigurationErrorWithKeyGuidance(string kind)
+    {
+        using var fixture = new CliProcessFixture();
+        var services = await CliComposition.BuildServicesAsync(
+            new CliPaths(fixture.SettingsDirectory, fixture.LogDirectory),
+            workingDirectory: fixture.Root,
+            homeDirectory: fixture.Root);
+        var handler = new Mock<HttpMessageHandler>(MockBehavior.Strict);
+        handler.Protected().Setup<Task<HttpResponseMessage>>(
+                "SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        using var client = new HttpClient(handler.Object, disposeHandler: false);
+        services.AddSingleton<IMediaProviderRegistry>(sp =>
+        {
+            var diagnostics = sp.GetRequiredService<IProviderFailureDiagnostics>();
+            var transport = new MediaMatchHttpClient(client,
+                NullLogger<MediaMatchHttpClient>.Instance, maxRetries: 0,
+                failureDiagnostics: diagnostics, providerName: "tmdb");
+            var cache = sp.GetRequiredService<MetadataCache>();
+            var config = new ApiConfiguration { TmdbApiKey = "synthetic-rejected-key" };
+            var movies = new TmdbMovieProvider(transport, cache, config,
+                NullLogger<TmdbMovieProvider>.Instance, failureDiagnostics: diagnostics);
+            var episodes = new TmdbEpisodeProvider(transport, cache, config,
+                NullLogger<TmdbEpisodeProvider>.Instance, failureDiagnostics: diagnostics);
+            return new MediaProviderRegistry([
+                new LegacyMediaMetadataProviderAdapter("tmdb", "TMDb", movies, episodes, ProviderAuthMode.ApiKey)
+            ]);
+        });
+        await using var servicesScope = services.BuildServiceProvider();
+        var output = new RecordingCommandOutput();
+
+        var exitCode = await CreateCommandLine(servicesScope).InvokeAsync(
+            ["lookup", kind, "Dexter", "--provider", "tmdb", "--format", "json"],
+            output, new CliCommandInteraction(), fixture.Root);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        var result = output.Events.OfType<CommandResultEvent>().Single().Result;
+        const string guidance = "TMDB rejected the configured API key (HTTP 401). Update tmdb_api_key.";
+        result.Message.Should().Be(guidance);
+        result.EffectiveErrors.Should().Equal(guidance, "Provider 'tmdb' is unavailable.");
+    }
+
     [Fact]
     public async Task SubtitleJson_UnconfiguredProductionProvider_ReturnsActionableUsageError()
     {

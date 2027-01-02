@@ -99,7 +99,10 @@ public sealed class OmdbMetadataProvider :
                 ExternalIds: ExternalIds.Create(
                     ExternalIdType.Imdb,
                     match.ImdbId),
-                ProviderId: match.ImdbId))
+                ProviderId: match.ImdbId,
+                YearRange: match.YearRange,
+                MediaType: match.MediaType,
+                PosterUrl: match.PosterUrl))
             .ToList()
             .AsReadOnly();
     }
@@ -134,8 +137,11 @@ public sealed class OmdbMetadataProvider :
             null,
             null,
             [],
+            PosterUrl: series.PosterUrl,
             AliasNames: series.AliasNames ?? [],
-            ExternalIds: series.ExternalIds);
+            ExternalIds: series.ExternalIds,
+            YearRange: series.YearRange,
+            MediaType: series.MediaType);
     }
 
     public bool TryCreateSeriesFromId(

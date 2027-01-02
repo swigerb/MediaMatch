@@ -155,6 +155,10 @@ public sealed partial class HomePage : Page
     /// <summary>Places artwork beside the proposal, or below the checkbox's glyph when the pair is stacked.</summary>
     public static Thickness ArtworkMargin(bool isWide) => new(8, isWide ? 4 : 31, 0, 2);
 
+    /// <summary>Centers artwork on a side-by-side row, and keeps it under the checkbox when the pair is stacked.</summary>
+    public static VerticalAlignment ArtworkVerticalAlignment(bool isWide) =>
+        isWide ? VerticalAlignment.Center : VerticalAlignment.Top;
+
     private const int MaximumCachedArtwork = 200;
     private static readonly Dictionary<string, ImageSource> _artwork = new(StringComparer.Ordinal);
 
@@ -219,6 +223,17 @@ public sealed partial class HomePage : Page
         WelcomeSettingsButton.Visibility = Visibility.Visible;
         NotificationBar.IsOpen = true;
         UpdateActiveToolContext();
+    }
+
+    internal bool SuspendGuidanceForWalkthrough()
+    {
+        if (!_notificationService.HasActiveNotification)
+            NotificationBar.IsOpen = false;
+        if (!_notificationState.SuspendWelcomeForWalkthrough())
+            return false;
+
+        HideWelcomeAction();
+        return true;
     }
 
     private void HideWelcomeAction()
@@ -426,10 +441,11 @@ public sealed partial class HomePage : Page
         };
     }
 
-    private void UpdateRenameNotification()
+    internal void UpdateRenameNotification()
     {
         if (!IsLoaded || !HomeNotificationState.ShouldShowWorkflowGuidance(
-                _activeMode, _notificationState.IsWelcomeActive || _notificationService.HasActiveNotification))
+                _activeMode, _notificationState.IsWelcomeActive || _notificationService.HasActiveNotification,
+                App.MainWindow.IsWalking))
             return;
 
         NotificationBar.Title = ViewModel.WorkflowStepTitle;
@@ -544,6 +560,7 @@ public sealed partial class HomePage : Page
                 clearItem.Resources["MenuFlyoutItemTextTrimming"] =
                     TextTrimming.CharacterEllipsis;
                 AutomationProperties.SetName(clearItem, clearItem.Text);
+                SetMenuItemHint(clearItem, UiText.Get("HomeClearPresetHint"));
                 clearItem.Click += (_, _) => ViewModel.TrySelectPreset(null);
                 PresetsFlyout.Items.Add(clearItem);
             }
@@ -558,8 +575,15 @@ public sealed partial class HomePage : Page
         editItem.Resources["MenuFlyoutItemTextTrimming"] =
             TextTrimming.CharacterEllipsis;
         AutomationProperties.SetName(editItem, editItem.Text);
+        SetMenuItemHint(editItem, UiText.Get("HomeEditPresetsHint"));
         PresetsFlyout.Items.Add(editItem);
         UpdatePresetAvailability();
+    }
+
+    private static void SetMenuItemHint(MenuFlyoutItem item, string hint)
+    {
+        AutomationProperties.SetHelpText(item, hint);
+        ToolTipService.SetToolTip(item, hint);
     }
 
     private void UpdatePresetAvailability()
@@ -622,10 +646,70 @@ public sealed partial class HomePage : Page
         PresetsFlyout.ShowAt(PresetsDropDown);
     }
 
+    private void FileActionDropDown_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        // Alt+Down opens a drop-down, as it does for a ComboBox; the menu then handles arrows, Enter and Esc.
+        if (e.Key != VirtualKey.Down || !MainWindow.IsKeyDown(VirtualKey.Menu) ||
+            FileActionDropDown.Flyout is not { IsOpen: false } flyout)
+            return;
+        flyout.ShowAt(FileActionDropDown);
+        e.Handled = true;
+    }
+
+    // The template draws "..." as a bare glyph at the bar's full height. Give it the same
+    // Fluent button chrome, size and hover, pressed, focus and high-contrast states as Add files.
+    private void FileMatchingCommandBar_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (MoreOptionsButton() is not { } more)
+            return;
+        more.Style = (Style)Resources["CommandBarMoreButtonStyle"];
+        more.MinHeight = 32;
+        more.Padding = new Thickness(8, 0, 8, 0);
+        more.VerticalAlignment = VerticalAlignment.Center;
+        if (more.Content is FontIcon ellipsis)
+        {
+            ellipsis.FontSize = 16;
+            ellipsis.ClearValue(HeightProperty);
+        }
+        var moreOptions = UiText.Get("HomeMoreOptions");
+        ToolTipService.SetToolTip(more, moreOptions);
+        AutomationProperties.SetName(more, moreOptions);
+    }
+
+    // The open states stretch the button to the bar's height; keep its closed size instead.
+    private void FileMatchingCommandBar_Opening(object? sender, object e)
+    {
+        if (MoreOptionsButton() is { ActualHeight: > 0 } more)
+            more.Height = more.ActualHeight;
+    }
+
+    private void FileMatchingCommandBar_Closed(object? sender, object e) =>
+        MoreOptionsButton()?.ClearValue(HeightProperty);
+
+    private Button? MoreOptionsButton() =>
+        FindDescendant<Button>(FileMatchingCommandBar, button => button.Name == "MoreButton");
+
     private void PresetsFlyout_Closed(object? sender, object e)
     {
         if (FocusManager.GetFocusedElement(XamlRoot) is null)
             PresetsDropDown.Focus(FocusState.Programmatic);
+    }
+
+    private async void RemoveCheckedFilesMenuItem_Click(object sender, RoutedEventArgs e) =>
+        await RunBulkRemovalAsync(ViewModel.RemoveCheckedFilesCommand);
+
+    private async void ClearListMenuItem_Click(object sender, RoutedEventArgs e) =>
+        await RunBulkRemovalAsync(ViewModel.ClearFilesCommand);
+
+    // The removed rows or the now-disabled Remove button may have had focus. Keep keyboard
+    // focus on the page: on the list while rows remain, otherwise on Add files.
+    private async Task RunBulkRemovalAsync(IAsyncRelayCommand command)
+    {
+        if (!command.CanExecute(null))
+            return;
+        await command.ExecuteAsync(null);
+        if (FocusManager.GetFocusedElement(XamlRoot) is not Control { IsEnabled: true })
+            (ViewModel.HasFiles ? (Control)PairedReviewList : AddFilesButton).Focus(FocusState.Programmatic);
     }
 
     private void ApplyPresetSelection(
@@ -864,6 +948,9 @@ public sealed partial class HomePage : Page
             {
                 if (args.Key == VirtualKey.Delete)
                 {
+                    // Ctrl+Delete and Ctrl+Shift+Delete are the bulk removal shortcuts.
+                    if (MainWindow.IsKeyDown(VirtualKey.Control))
+                        return;
                     RemovePair(pair.Key);
                     PairedReviewList.Focus(FocusState.Programmatic);
                     args.Handled = true;
@@ -1171,6 +1258,23 @@ public sealed partial class HomePage : Page
                     args.Handled = true;
                 break;
 
+            case VirtualKey.Delete when sender.Modifiers == VirtualKeyModifiers.Control:
+                if (!IsRenameModeActive)
+                    return;
+                args.Handled = true;
+                if (canRunRenameCommand(ViewModel.RemoveCheckedFilesCommand.CanExecute(null)))
+                    await RunBulkRemovalAsync(ViewModel.RemoveCheckedFilesCommand);
+                break;
+
+            case VirtualKey.Delete when
+                sender.Modifiers == (VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift):
+                if (!IsRenameModeActive)
+                    return;
+                args.Handled = true;
+                if (canRunRenameCommand(ViewModel.ClearFilesCommand.CanExecute(null)))
+                    await RunBulkRemovalAsync(ViewModel.ClearFilesCommand);
+                break;
+
             case VirtualKey.Z when sender.Modifiers == VirtualKeyModifiers.Control:
                 if (IsRenameModeActive && ViewModel.UndoLastCommand.CanExecute(null))
                 {
@@ -1460,61 +1564,6 @@ public sealed partial class HomePage : Page
         }
 
         return false;
-    }
-
-    private void PairedReviewRow_PointerEntered(
-        object sender,
-        PointerRoutedEventArgs e) =>
-        SetRemoveButtonOpacity(sender as DependencyObject, 1);
-
-    private void PairedReviewRow_PointerExited(
-        object sender,
-        PointerRoutedEventArgs e)
-    {
-        if (sender is DependencyObject row &&
-            !RowContainsFocus(row))
-        {
-            SetRemoveButtonOpacity(row, 0);
-        }
-    }
-
-    private void PairedReviewRow_GotFocus(object sender, RoutedEventArgs e) =>
-        SetRemoveButtonOpacity(sender as DependencyObject, 1);
-
-    private void PairedReviewRow_LostFocus(object sender, RoutedEventArgs e)
-    {
-        if (sender is DependencyObject row)
-        {
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (!RowContainsFocus(row))
-                    SetRemoveButtonOpacity(row, 0);
-            });
-        }
-    }
-
-    private bool RowContainsFocus(DependencyObject row)
-    {
-        for (var focused = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
-             focused is not null;
-             focused = VisualTreeHelper.GetParent(focused))
-        {
-            if (ReferenceEquals(focused, row))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static void SetRemoveButtonOpacity(DependencyObject? root, double opacity)
-    {
-        if (root is null)
-            return;
-
-        FindDescendant<Button>(
-            root,
-            child => AutomationProperties.GetAutomationId(child) ==
-                "RemovePairedFileButton")?.Opacity = opacity;
     }
 
     private async void MediaInfoInspector_Click(object sender, RoutedEventArgs e)

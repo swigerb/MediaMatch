@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MediaMatch.App.Services;
 using MediaMatch.Core.Configuration;
 
 namespace MediaMatch.App.ViewModels;
@@ -31,6 +32,7 @@ public sealed partial class AiServiceViewModel : ObservableObject
     /// <summary>Gets or sets the chosen service as an index into <see cref="ServiceLabels"/>.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOpenAi), nameof(IsAzure), nameof(IsOllama))]
+    [NotifyPropertyChangedFor(nameof(Cost), nameof(HasCost), nameof(CostLabel), nameof(CostDetails), nameof(CardName))]
     public partial int ServiceIndex { get; set; }
 
     /// <summary>Gets or sets the OpenAI API key.</summary>
@@ -78,6 +80,32 @@ public sealed partial class AiServiceViewModel : ObservableObject
 
     /// <summary>Gets whether the Ollama fields are shown.</summary>
     public bool IsOllama => Service == LlmProviderType.Ollama;
+
+    /// <summary>Gets what the chosen service costs, or null when AI suggestions are off.</summary>
+    public ProviderCost? Cost => Service switch
+    {
+        LlmProviderType.OpenAI => ProviderCosts.OpenAi,
+        LlmProviderType.AzureOpenAI => ProviderCosts.AzureOpenAi,
+        LlmProviderType.Ollama => ProviderCosts.Ollama,
+        _ => null
+    };
+
+    /// <summary>Gets whether the cost badge is shown.</summary>
+    public bool HasCost => Cost is not null;
+
+    /// <summary>Gets the text of the cost badge.</summary>
+    public string CostLabel => Cost?.Label ?? string.Empty;
+
+    /// <summary>Gets the tooltip of the cost badge.</summary>
+    public string CostDetails => Cost?.Details ?? string.Empty;
+
+    /// <summary>Gets the name of the card, with the cost of the chosen service.</summary>
+    public string CardName => Cost is { } cost
+        ? UiText.Format("SettingsProviderCostAccessibleName", Title, cost.Label)
+        : Title;
+
+    /// <summary>Gets the heading of the card.</summary>
+    public string Title { get; } = UiText.Get("SettingsPageAiServiceName");
 
     /// <summary>Gets whether the saved service is on another computer, so that consent matters.</summary>
     public bool SendsFileNames => _saved.GetDestination() is { LeavesComputer: true };

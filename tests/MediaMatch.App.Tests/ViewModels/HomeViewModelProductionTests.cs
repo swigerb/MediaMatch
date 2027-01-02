@@ -49,6 +49,42 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
+    public void RenameActionSelection_NamesTheChoiceOnTheDropDownAndInTheApplyTooltip()
+    {
+        var vm = new HomeViewModel();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+        vm.FileActionButtonText.Should().Be("File action: Move");
+        vm.SelectedRenameActionGlyph.Should().Be("\uE8DE");
+        vm.ApplyButtonToolTip.Should().Be($"Apply will use the file action: Move. {vm.WorkflowGuidance}");
+
+        vm.SelectRenameActionCommand.Execute("Symlink");
+
+        vm.FileActionButtonText.Should().Be("File action: Symlink");
+        vm.SelectedRenameActionGlyph.Should().Be("\uE8A7");
+        vm.SelectedRenameActionAutomationName.Should()
+            .Be("File action: Symlink. Opens a list to choose Move, Copy, Hardlink or Symlink.");
+        vm.SelectedRenameActionDescription.Should().Be(vm.SymlinkActionHint);
+        vm.SelectedRenameActionToolTip.Should().Be(
+            $"File action: Symlink. {vm.SymlinkActionHint} Select to choose Move, Copy, Hardlink or Symlink (Alt+Down).");
+        vm.ApplyButtonToolTip.Should().Be($"Apply will use the file action: Symlink. {vm.WorkflowGuidance}");
+        changed.Should().Contain([
+            nameof(HomeViewModel.FileActionButtonText),
+            nameof(HomeViewModel.SelectedRenameActionAutomationName),
+            nameof(HomeViewModel.SelectedRenameActionToolTip),
+            nameof(HomeViewModel.SelectedRenameActionGlyph),
+            nameof(HomeViewModel.ApplyButtonToolTip)
+        ]);
+
+        vm.MoveActionHint.Should().Contain("undo it from History");
+        vm.CopyActionHint.Should().Contain("Keeps the original").And.Contain("extra disk space");
+        vm.HardlinkActionHint.Should().Contain("no extra disk space").And.Contain("same NTFS drive");
+        vm.SymlinkActionHint.Should().Contain("original must stay")
+            .And.Contain("Developer Mode or administrator rights");
+    }
+
+    [Fact]
     public async Task EpisodeHandoff_PreviewsOnlyCompatibleFilesAndUsesSelectedSeriesIdentity()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_episode_handoff_").FullName;
@@ -2121,7 +2157,8 @@ public sealed class HomeViewModelProductionTests
                 row.NewFileName.StartsWith(
                     "Dune (2021)",
                     StringComparison.Ordinal));
-            vm.MatchedFiles.Should().OnlyContain(row => !row.IsSelected);
+            vm.MatchedFiles.Should().OnlyContain(row => row.IsSelected,
+                "a clean unit fixed by hand is ready to apply");
             preview.As<IMatchSelectionPreviewService>().Verify(
                 service => service.PreviewSelectedAsync(
                     video,
@@ -2133,7 +2170,6 @@ public sealed class HomeViewModelProductionTests
                     It.IsAny<CancellationToken>()),
                 Times.Once);
 
-            vm.MatchedFiles.Single(row => row.FilePath == subtitle).IsSelected = true;
             vm.CanApplyRenames.Should().BeTrue();
             await vm.RenameCommand.ExecuteAsync(null);
 
@@ -2231,6 +2267,153 @@ public sealed class HomeViewModelProductionTests
                 .And.NotContain("adjusted for safe file naming");
             vm.CanApplyRenames.Should().BeFalse();
             (await File.ReadAllTextAsync(source)).Should().Be("unchanged");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MatchCommand_SafeNamingNoteOnly_IsCheckedAndABlockingWarningIsNot()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_note_selection_").FullName;
+        try
+        {
+            // The report's TVmaze case: the trailing dots of "All Good Things..." are removed.
+            const string note =
+                "Episode title was adjusted for safe file naming: 'All Good Things...' became 'All Good Things'";
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var sources = new[]
+                {
+                    "FROM.S01E06.Book.74.2160p.MGMP.WEB-DL.DDP5.1.H.265-XEBEC.mkv",
+                    "FROM.S01E07.All.Good.Things.2160p.MGMP.WEB-DL.DDP5.1.H.265-XEBEC.mkv",
+                    "FROM.S01E08.Broken.Windows.Open.Doors.2160p.MGMP.WEB-DL.DDP5.1.H.265-XEBEC.mkv"
+                }
+                .Select(name => Path.Combine(root, name))
+                .ToArray();
+            foreach (var source in sources)
+                await File.WriteAllTextAsync(source, "unchanged");
+            var plan = CreatePlan(output, RenameAction.Move, sources,
+            [
+                Path.Combine(output, "FROM - S01E06 - Book 74.mkv"),
+                Path.Combine(output, "FROM - S01E07 - All Good Things.mkv"),
+                Path.Combine(output, "FROM - S01E08 - Broken Windows, Open Doors.mkv")
+            ]);
+            plan = plan with
+            {
+                Items =
+                [
+                    plan.Items[0] with { MatchConfidence = 0.95f },
+                    plan.Items[1] with { MatchConfidence = 0.95f, Warnings = [note] },
+                    plan.Items[2] with
+                    {
+                        MatchConfidence = 0.95f,
+                        Warnings = [note, "Episode number could not be confirmed"]
+                    }
+                ]
+            };
+            var (vm, _) = CreateViewModel(output, plan);
+            vm.AddFiles(sources);
+
+            await vm.MatchCommand.ExecuteAsync(null);
+
+            var rows = sources.Select(source => vm.MatchedFiles.Single(row => row.FilePath == source)).ToArray();
+            rows.Should().OnlyContain(row => row.IsReadyPreview);
+            rows[0].IsSelected.Should().BeTrue();
+            rows[1].IsSelected.Should().BeTrue("a safe file naming note never blocks Apply");
+            rows[1].DisplayPreviewNote.Should().Be(note);
+            rows[2].IsSelected.Should().BeFalse("a blocking warning still needs the user's review");
+            vm.ApplyButtonLabel.Should().Be("Apply (2)");
+            vm.FileCountDisplay.Should().Be("3 source files · Ready to Move 2 files · 1 valid unchecked");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MatchByProviderId_SafeNamingNoteOnly_ChecksTheFixedRowAndKeepsAManualUncheck()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_fix_note_").FullName;
+        try
+        {
+            const string note =
+                "Movie title was adjusted for safe file naming: 'Dune/Part One' became 'Dune-Part One'";
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var clean = Path.Combine(root, "Arrival.2016.mkv");
+            var unmatched = Path.Combine(root, "Dune.Part.One.2024.mkv");
+            await File.WriteAllTextAsync(clean, "unchanged");
+            await File.WriteAllTextAsync(unmatched, "unchanged");
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                output,
+                RenameAction.Move,
+                [
+                    new FileOrganizationResult(
+                        clean,
+                        Path.Combine(output, "Arrival (2016).mkv"),
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true,
+                        new MatchIdentity(MediaType.Movie, "Arrival", 2016, null, null, null, "TMDb", "329865", ProviderKey: "tmdb")),
+                    new FileOrganizationResult(
+                        unmatched,
+                        null,
+                        0,
+                        MediaType.Movie,
+                        ["No match found from any provider"],
+                        false,
+                        Candidates: [])
+                ]);
+            var fixedPreview = new FileOrganizationResult(
+                unmatched,
+                Path.Combine(output, "Dune-Part One (2024).mkv"),
+                1,
+                MediaType.Movie,
+                [note],
+                true,
+                new MatchIdentity(MediaType.Movie, "Dune/Part One", 2024, null, null, null, "TMDb", "693134", ProviderKey: "tmdb"));
+            var preview = new Mock<IRenamePreviewService>();
+            preview
+                .Setup(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync((IReadOnlyList<string> paths, string _, string _, RenameAction _, CancellationToken _) =>
+                    plan with { Items = plan.Items.Where(item => paths.Contains(item.OriginalPath)).ToList() });
+            preview.As<IMatchSelectionPreviewService>()
+                .Setup(service => service.PreviewSelectedAsync(
+                    unmatched,
+                    It.IsAny<MatchSelection>(),
+                    It.IsAny<string>(),
+                    output,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(fixedPreview);
+            var pipeline = new MatchingPipeline([], [CreateExactMovieProvider().Object]);
+            var vm = CreateProductionSelectionViewModel(preview.Object, output, pipeline);
+            vm.MatchSelectionSelector = (_, _, _) =>
+                Task.FromResult<MatchSelection?>(new("TMDb", "693134", mediaType: MediaType.Movie));
+            vm.AddFiles([clean, unmatched]);
+            await vm.MatchCommand.ExecuteAsync(null);
+            var cleanRow = vm.MatchedFiles.Single(row => row.FilePath == clean);
+            var fixedRow = vm.MatchedFiles.Single(row => row.FilePath == unmatched);
+            cleanRow.IsSelected.Should().BeTrue();
+            fixedRow.IsSelected.Should().BeFalse();
+            cleanRow.IsSelected = false;
+
+            await vm.MatchByProviderIdCommand.ExecuteAsync(fixedRow);
+
+            fixedRow.IsMatched.Should().BeTrue();
+            fixedRow.DisplayPreviewNote.Should().Be(note);
+            fixedRow.IsSelected.Should().BeTrue("a fixed match with only a safe naming note is ready to apply");
+            cleanRow.IsSelected.Should().BeFalse("a refresh never overrides the user's own uncheck");
+            vm.ApplyButtonLabel.Should().Be("Apply (1)");
+            (await File.ReadAllTextAsync(unmatched)).Should().Be("unchanged");
         }
         finally
         {
@@ -3157,6 +3340,225 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
+    public async Task RemoveCheckedFiles_CheckedRows_RemovesOnlyThoseRowsAndLeavesFilesOnDisk()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_remove_checked_").FullName;
+        try
+        {
+            var vm = CreateHomeViewModel();
+            var prompts = 0;
+            vm.RemoveFromListPrompt = (_, _) =>
+            {
+                prompts++;
+                return Task.FromResult(new HomeViewModel.RemoveFromListAnswer(Remove: false, DontAskAgain: false));
+            };
+            vm.CanRemoveFiles.Should().BeFalse();
+            vm.RemoveCheckedFilesCommand.CanExecute(null).Should().BeFalse();
+
+            var sources = await AddListFilesAsync(vm, root, 4);
+            vm.CanRemoveFiles.Should().BeTrue();
+            vm.CheckedFileCount.Should().Be(4, "added files start checked");
+            vm.RemoveCheckedFilesLabel.Should().Be("Remove checked files (4)");
+            foreach (var row in vm.PairedReviewRows)
+                row.IsIncluded = false;
+            vm.CheckedFileCount.Should().Be(0);
+            vm.RemoveCheckedFilesCommand.CanExecute(null).Should().BeFalse("nothing is checked");
+
+            var changed = new List<string?>();
+            vm.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+            var canExecuteChanged = 0;
+            vm.RemoveCheckedFilesCommand.CanExecuteChanged += (_, _) => canExecuteChanged++;
+            foreach (var index in new[] { 0, 1, 3 })
+                vm.PairedReviewRows[index].IsIncluded = true;
+
+            vm.CheckedFileCount.Should().Be(3);
+            vm.RemoveCheckedFilesLabel.Should().Be("Remove checked files (3)");
+            changed.Should().Contain([nameof(HomeViewModel.CheckedFileCount), nameof(HomeViewModel.RemoveCheckedFilesLabel)]);
+            canExecuteChanged.Should().BePositive();
+            vm.RemoveCheckedFilesCommand.CanExecute(null).Should().BeTrue();
+
+            await vm.RemoveCheckedFilesCommand.ExecuteAsync(null);
+
+            prompts.Should().Be(0, "three files or fewer leave the list without a question");
+            vm.OriginalFiles.Select(file => file.FilePath).Should().Equal(sources[2]);
+            vm.StatusMessage.Should().Be("Removed 3 files from the list. Nothing was deleted from disk.");
+            vm.CheckedFileCount.Should().Be(0);
+            vm.RemoveCheckedFilesCommand.CanExecute(null).Should().BeFalse();
+            vm.FileCountDisplay.Should().Be("1 source file");
+
+            vm.PairedReviewRows.Single().IsIncluded = true;
+            await vm.RemoveCheckedFilesCommand.ExecuteAsync(null);
+
+            vm.StatusMessage.Should().Be("Removed 1 file from the list. Nothing was deleted from disk.");
+            vm.HasFiles.Should().BeFalse();
+            vm.ShowEmptyState.Should().BeTrue();
+            vm.CanRemoveFiles.Should().BeFalse();
+            vm.ClearFilesCommand.CanExecute(null).Should().BeFalse();
+            vm.RemoveCheckedFilesCommand.CanExecute(null).Should().BeFalse();
+            sources.Should().OnlyContain(path => File.Exists(path));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RemoveCheckedFiles_MoreThanThreeUnappliedFiles_AsksAndCanSkipTheQuestionForTheSession()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_remove_confirm_").FullName;
+        try
+        {
+            var vm = CreateHomeViewModel();
+            var prompts = new List<(int Pending, bool ClearList)>();
+            var answers = new Queue<HomeViewModel.RemoveFromListAnswer>(
+            [
+                new(Remove: false, DontAskAgain: true),
+                new(Remove: true, DontAskAgain: true)
+            ]);
+            vm.RemoveFromListPrompt = (pending, clearList) =>
+            {
+                prompts.Add((pending, clearList));
+                return Task.FromResult(answers.Dequeue());
+            };
+            await AddListFilesAsync(vm, root, 5);
+            vm.SelectAllCommand.Execute(null);
+            var status = vm.StatusMessage;
+
+            await vm.RemoveCheckedFilesCommand.ExecuteAsync(null);
+
+            prompts.Should().Equal((5, false));
+            vm.OriginalFiles.Should().HaveCount(5, "declining keeps every row");
+            vm.StatusMessage.Should().Be(status);
+
+            await vm.RemoveCheckedFilesCommand.ExecuteAsync(null);
+
+            prompts.Should().Equal((5, false), (5, false));
+            vm.HasFiles.Should().BeFalse();
+            vm.StatusMessage.Should().Be("Removed 5 files from the list. Nothing was deleted from disk.");
+
+            await AddListFilesAsync(vm, Directory.CreateDirectory(Path.Combine(root, "again")).FullName, 5);
+            await vm.ClearFilesCommand.ExecuteAsync(null);
+
+            prompts.Should().HaveCount(2, "Don't ask again lasts until Media Match closes");
+            vm.HasFiles.Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RemoveCheckedFiles_ListChangesWhileAsking_RemovesOnlyTheConfirmedRowsStillListed()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_remove_changed_").FullName;
+        try
+        {
+            var vm = CreateHomeViewModel();
+            var sources = await AddListFilesAsync(vm, root, 4);
+            var later = Path.Combine(root, "later.mkv");
+            await File.WriteAllTextAsync(later, "later");
+            vm.SelectAllCommand.Execute(null);
+            vm.RemoveFromListPrompt = (_, _) =>
+            {
+                vm.RemoveSelectedCommand.Execute(vm.PairedReviewRows[1].Key);
+                vm.AddFiles([later]);
+                return Task.FromResult(new HomeViewModel.RemoveFromListAnswer(Remove: true, DontAskAgain: false));
+            };
+
+            await vm.RemoveCheckedFilesCommand.ExecuteAsync(null);
+
+            vm.OriginalFiles.Select(file => file.FilePath).Should().Equal(later);
+            vm.StatusMessage.Should().Be("Removed 3 files from the list. Nothing was deleted from disk.");
+            sources.Should().OnlyContain(path => File.Exists(path));
+
+            var emptied = CreateHomeViewModel();
+            await AddListFilesAsync(emptied, Directory.CreateDirectory(Path.Combine(root, "emptied")).FullName, 4);
+            emptied.SelectAllCommand.Execute(null);
+            emptied.RemoveFromListPrompt = (_, _) =>
+            {
+                foreach (var key in emptied.PairedReviewRows.Select(row => row.Key).ToArray())
+                    emptied.RemoveSelectedCommand.Execute(key);
+                return Task.FromResult(new HomeViewModel.RemoveFromListAnswer(Remove: true, DontAskAgain: false));
+            };
+
+            await emptied.RemoveCheckedFilesCommand.ExecuteAsync(null);
+
+            emptied.StatusMessage.Should().Be(
+                "The list changed while you were deciding, so nothing was removed. Check the files and try again.");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ClearFiles_UnappliedWork_AsksFirstThenEmptiesTheListFilterAndNotifications()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_clear_confirm_").FullName;
+        try
+        {
+            var vm = CreateHomeViewModel();
+            var notifications = new NotificationService();
+            vm.SetNotificationService(notifications);
+            var prompts = new List<(int Pending, bool ClearList)>();
+            var remove = false;
+            vm.RemoveFromListPrompt = (pending, clearList) =>
+            {
+                prompts.Add((pending, clearList));
+                return Task.FromResult(new HomeViewModel.RemoveFromListAnswer(remove, DontAskAgain: false));
+            };
+            var sources = await AddListFilesAsync(vm, root, 4);
+
+            await vm.ClearFilesCommand.ExecuteAsync(null);
+
+            prompts.Should().Equal((4, true));
+            vm.OriginalFiles.Should().HaveCount(4, "declining keeps the list");
+
+            remove = true;
+            var clears = notifications.ClearCount;
+            await vm.ClearFilesCommand.ExecuteAsync(null);
+
+            prompts.Should().Equal((4, true), (4, true));
+            vm.HasFiles.Should().BeFalse();
+            vm.ShowEmptyState.Should().BeTrue();
+            vm.IsAllReviewFilter.Should().BeTrue();
+            vm.FileCountDisplay.Should().Be("0 source files");
+            vm.StatusMessage.Should().Be("List cleared. Nothing was deleted from disk. Add files to begin.");
+            notifications.ClearCount.Should().BeGreaterThan(clears);
+            vm.RenameCommand.CanExecute(null).Should().BeFalse();
+            vm.TestPlanCommand.CanExecute(null).Should().BeFalse();
+            sources.Should().OnlyContain(path => File.Exists(path));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static HomeViewModel CreateHomeViewModel()
+    {
+        var undo = new Mock<IUndoService>();
+        undo.Setup(service => service.CanUndoAsync()).ReturnsAsync(false);
+        return new HomeViewModel(null, undo.Object, null, NullLogger<HomeViewModel>.Instance);
+    }
+
+    private static async Task<List<string>> AddListFilesAsync(HomeViewModel vm, string folder, int count)
+    {
+        var sources = new List<string>();
+        for (var index = 1; index <= count; index++)
+        {
+            var path = Path.Combine(folder, $"source-{index}.mkv");
+            await File.WriteAllTextAsync(path, $"payload-{index}");
+            sources.Add(path);
+        }
+        vm.AddFiles(sources);
+        return sources;
+    }
+
+    [Fact]
     public async Task SourceRows_MirrorMatchedNamesStateForScreenReaders()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_source_status_").FullName;
@@ -3456,13 +3858,13 @@ public sealed class HomeViewModelProductionTests
                 status.StartsWith("Waiting for match selection for ", StringComparison.Ordinal));
             row.IsMatched.Should().BeTrue();
             row.ProviderId.Should().Be("2");
-            row.IsSelected.Should().BeFalse();
+            row.IsSelected.Should().BeTrue("the chosen match is clean and ready to apply");
             var pair = vm.PairedReviewRows.Single();
             pair.DisplayDestinationFileName.Should().Be("Dune (2021).mkv");
             pair.PreviewDestination.Should().Be(Path.Combine(output, "Dune (2021).mkv"));
             pair.DestinationSecondaryDisplay.Should().NotContain("possible matches");
             vm.ChooseMatchCommand.CanExecute(row).Should().BeFalse();
-            vm.CanApplyRenames.Should().BeFalse();
+            vm.CanApplyRenames.Should().BeTrue();
             (await File.ReadAllTextAsync(source)).Should().Be("unchanged");
             File.Exists(Path.Combine(output, "Dune (2021).mkv")).Should().BeFalse();
         }

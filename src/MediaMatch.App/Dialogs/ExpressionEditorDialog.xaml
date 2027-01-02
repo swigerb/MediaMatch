@@ -138,7 +138,7 @@
                     <TextBlock
                         Grid.Row="1"
                         FontFamily="Cascadia Code, Consolas, Courier New"
-                        FontSize="14"
+                        FontSize="{ThemeResource BodyTextBlockFontSize}"
                         IsTextSelectionEnabled="True"
                         Text="{x:Bind ViewModel.Preview, Mode=OneWay}"
                         TextWrapping="Wrap"
@@ -193,7 +193,7 @@
                     </Grid.ColumnDefinitions>
                     <FontIcon
                         Grid.Column="0"
-                        FontSize="14"
+                        FontSize="{ThemeResource MediaMatchIconFontSize}"
                         Glyph="{x:Bind ValidationGlyph(ViewModel.IsValid), Mode=OneWay}"
                         Style="{x:Bind ValidationIconStyle(ViewModel.IsValid), Mode=OneWay}" />
                     <TextBlock
@@ -359,7 +359,7 @@
                                         <StackPanel Spacing="2">
                                             <TextBlock
                                                 FontFamily="Cascadia Code, Consolas, Courier New"
-                                                FontSize="12"
+                                                FontSize="{ThemeResource CaptionTextBlockFontSize}"
                                                 Text="{x:Bind Name, Mode=OneTime}"
                                                 TextWrapping="Wrap" />
                                             <TextBlock

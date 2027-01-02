@@ -148,11 +148,13 @@ public static class HomeWorkflowState
     public static bool CanMatch(int fileCount, bool isProcessing) =>
         fileCount > 0 && !isProcessing;
 
+    // A safe naming adjustment is an informational note that never blocks Apply,
+    // so only a blocking warning keeps a clean match from being checked.
     public static bool IsSafeForInitialSelection(FileOrganizationResult result) =>
         result.Success &&
         result.Identity is not null &&
         result.MatchConfidence >= SafeInitialSelectionConfidence &&
-        (result.Warnings is not { Count: > 0 });
+        SafeNamingAdjustment.FirstBlockingWarning(result.Warnings) is null;
 
     public static string FormatMatchAllGuidance(
         int fileCount,
@@ -855,6 +857,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         OnPropertyChanged(nameof(ReadyReviewFilterLabel));
         OnPropertyChanged(nameof(NeedsReviewFilterLabel));
         OnPropertyChanged(nameof(ShowEmptyReviewFilter));
+        OnPropertyChanged(nameof(CheckedFileCount));
+        OnPropertyChanged(nameof(RemoveCheckedFilesLabel));
+        OnPropertyChanged(nameof(CanRemoveCheckedFiles));
     }
 
     public PairedReviewLayout ReviewLayout { get; } = new();
@@ -881,6 +886,13 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// native dialog when this hook is not supplied.
     /// </summary>
     internal Func<string, LlmDestination, Task<SuggestionConsent>>? SuggestionConsentPrompt { get; set; }
+
+    /// <summary>
+    /// Asks before more than a few files that are not applied yet leave the list. It receives that
+    /// count and whether the whole list is cleared. Production uses the native dialog when this hook
+    /// is not supplied.
+    /// </summary>
+    internal Func<int, bool, Task<RemoveFromListAnswer>>? RemoveFromListPrompt { get; set; }
 
     /// <summary>Optional review hook for testing same-series batch propagation.</summary>
     public Func<
@@ -936,6 +948,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         OnPropertyChanged(nameof(WorkflowStepTitle));
         OnPropertyChanged(nameof(CompactWorkflowTitle));
         OnPropertyChanged(nameof(WorkflowGuidance));
+        OnPropertyChanged(nameof(ApplyButtonToolTip));
     }
 
     /// <summary>Gets or sets a value indicating whether the folder scan is in progress.</summary>
@@ -1224,6 +1237,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     public string AniListDatasourceText => PresetEditorViewModel.DatasourceText(AniListDatasource);
     public string JikanDatasourceText => PresetEditorViewModel.DatasourceText(JikanDatasource);
 
+    /// <summary>Gets the tooltip and help text shared by every datasource menu item.</summary>
+    public string DatasourceChoiceHint => UiText.Get("HomeDatasourceChoiceHint");
+
     /// <summary>Provider IDs exposed by the registry-backed Home datasource model.</summary>
     public IReadOnlyList<string> DatasourceProviderIds => _datasourceCatalog.CanonicalIds;
     public IReadOnlyList<MediaMatch.Application.Metadata.MediaProviderCatalogEntry>
@@ -1291,7 +1307,28 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     /// <summary>Gets the screen-reader label for the selected file action.</summary>
     public string SelectedRenameActionAutomationName =>
-        UiText.Format("HomeFileActionName", SelectedRenameActionLabel, SelectedRenameActionDescription);
+        UiText.Format("HomeFileActionName", SelectedRenameActionLabel);
+
+    /// <summary>Gets the visible file-action drop-down text, which always names the current choice.</summary>
+    public string FileActionButtonText => UiText.Format("HomeFileActionButton", SelectedRenameActionLabel);
+
+    /// <summary>Gets the file-action drop-down tooltip: the current choice, what it does and how to change it.</summary>
+    public string SelectedRenameActionToolTip =>
+        UiText.Format("HomeFileActionToolTip", SelectedRenameActionLabel, SelectedRenameActionDescription);
+
+    /// <summary>Gets the Segoe Fluent glyph that pictures the selected file action.</summary>
+    public string SelectedRenameActionGlyph => GetSelectedRenameAction() switch
+    {
+        RenameAction.Copy => "\uE8C8",
+        RenameAction.Hardlink => "\uE71B",
+        RenameAction.Symlink => "\uE8A7",
+        _ => "\uE8DE"
+    };
+
+    public string MoveActionHint => UiText.Get("HomeMoveHint");
+    public string CopyActionHint => UiText.Get("HomeCopyHint");
+    public string HardlinkActionHint => UiText.Get("HomeHardlinkHint");
+    public string SymlinkActionHint => UiText.Get("HomeSymlinkHint");
 
     /// <summary>Gets capability and preservation guidance for the selected file action.</summary>
     public string SelectedRenameActionDescription => GetSelectedRenameAction() switch
@@ -1320,6 +1357,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     /// <summary>Gets the Apply action label, including the exact reviewed selection count.</summary>
     public string ApplyButtonLabel => UiText.Format("HomeApplyButton", SelectedReviewedFileCount);
+
+    /// <summary>Gets the Apply tooltip, which names the file action Apply will use and the next step.</summary>
+    public string ApplyButtonToolTip =>
+        UiText.Format("HomeApplyButtonToolTip", SelectedRenameActionLabel, WorkflowGuidance);
 
     /// <summary>Gets whether the selected action is available in this preview release.</summary>
     public bool IsSelectedRenameActionAvailable =>
@@ -1532,6 +1573,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             }
             OnPropertyChanged(nameof(FileCount));
             OnPropertyChanged(nameof(HasFiles));
+            OnPropertyChanged(nameof(CanRemoveFiles));
             ClearFilesCommand.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(HasNoFiles));
             OnPropertyChanged(nameof(ShowEmptyState));
@@ -1730,6 +1772,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         OnPropertyChanged(nameof(SelectedRenameActionLabel));
         OnPropertyChanged(nameof(SelectedRenameActionDescription));
         OnPropertyChanged(nameof(SelectedRenameActionAutomationName));
+        OnPropertyChanged(nameof(FileActionButtonText));
+        OnPropertyChanged(nameof(SelectedRenameActionToolTip));
+        OnPropertyChanged(nameof(SelectedRenameActionGlyph));
         OnPropertyChanged(nameof(IsSelectedRenameActionAvailable));
         OnPropertyChanged(nameof(IsSelectedRenameActionUnavailable));
         OnPropertyChanged(nameof(IsMoveRenameAction));
@@ -1850,11 +1895,92 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private bool CanClearFiles => CanEditInput && HasFiles;
 
-    /// <summary>Removes every row from the list without touching the files on disk.</summary>
+    // Ask before more than this many files that are not applied yet leave the list.
+    private const int RemoveFromListConfirmationThreshold = 3;
+    private bool _skipRemoveFromListConfirmation;
+
+    // While a match still publishes rows, removing rows throws its results away, so a row counts
+    // by its source check, not by the match check that stays off until the match finishes.
+    private bool IsMatchPublishingRows => _operation is { Kind: Work.Preview or Work.Episodes };
+
+    private bool IsCheckedFileRow(PairedReviewItemViewModel pair) =>
+        !pair.IsEpisodeWithoutFile &&
+        (IsMatchPublishingRows && pair.Source is { } source ? source.IsSelected : pair.IsIncluded);
+
+    /// <summary>Gets how many checked rows Remove checked files takes off the list.</summary>
+    public int CheckedFileCount => PairedReviewRows.Count(IsCheckedFileRow);
+
+    /// <summary>Gets the Remove checked files menu text, which includes the checked row count.</summary>
+    public string RemoveCheckedFilesLabel => UiText.Format("HomeRemoveCheckedFiles", CheckedFileCount);
+
+    /// <summary>Gets whether files can leave the list, which enables the Remove drop-down.</summary>
+    public bool CanRemoveFiles => CanClearFiles;
+
+    /// <summary>Gets whether Remove checked files can run now.</summary>
+    public bool CanRemoveCheckedFiles => CanEditInput && CheckedFileCount > 0;
+
+    /// <summary>Removes the checked rows from the list without touching the files on disk.</summary>
+    [RelayCommand(CanExecute = nameof(CanRemoveCheckedFiles))]
+    private async Task RemoveCheckedFilesAsync()
+    {
+        if (!CanReplaceInput) return;
+        var rows = PairedReviewRows.Where(IsCheckedFileRow).Select(pair => (pair.Source, pair.Review)).ToArray();
+        if (rows.Length == 0 ||
+            !await ConfirmRemoveFromListAsync(rows.Count(row => row.Review?.IsCompleted != true), clearList: false))
+            return;
+        // The dialog does not pause background work, so a match can publish or finish rows meanwhile
+        // and change which check a row shows. Remove the confirmed rows that are still listed.
+        var sources = rows.Select(row => row.Source).OfType<FileItemViewModel>()
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+        var reviews = rows.Where(row => row.Source is null).Select(row => row.Review).OfType<FileItemViewModel>()
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+        var confirmed = PairedReviewRows
+            .Where(pair => pair.Source is { } source
+                ? sources.Contains(source)
+                : pair.Review is { } review && reviews.Contains(review))
+            .Select(pair => (pair.Source, pair.Review))
+            .ToArray();
+        if (!CanReplaceInput || confirmed.Length == 0)
+        {
+            StatusMessage = UiText.Get("HomeRemoveFromListChanged");
+            return;
+        }
+
+        using var transition = new Transition(this);
+        RevokePreview();
+        InvalidateApprovedPlan(preserveCompletedApplication: HasCompletedBatch);
+        foreach (var (source, review) in confirmed)
+        {
+            if (source is not null)
+                OriginalFiles.Remove(source);
+            if (review is not null)
+                MatchedFiles.Remove(review);
+        }
+        if (!HasFiles)
+            _discardPendingRows = true;
+        if (HasCompletedBatch)
+        {
+            _completedItemCount = MatchedFiles.Count(file => file.IsCompleted);
+            if (_completedItemCount == 0)
+                ResetCompletedBatch();
+        }
+        StatusMessage = confirmed.Length == 1
+            ? UiText.Get("HomeRemovedFromListOne")
+            : UiText.Format("HomeRemovedFromList", confirmed.Length);
+    }
+
+    /// <summary>
+    /// Starts over: removes every row, its match and preview, the filter and notifications,
+    /// without touching the files on disk. Running preview work is cancelled and its rows ignored.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(CanClearFiles))]
-    private void ClearFiles()
+    private async Task ClearFilesAsync()
     {
         if (!CanReplaceInput || !HasFiles) return;
+        var pending = PairedReviewRows.Count(pair => !pair.IsEpisodeWithoutFile && pair.Review?.IsCompleted != true);
+        if (!await ConfirmRemoveFromListAsync(pending, clearList: true) || !CanReplaceInput || !HasFiles)
+            return;
+
         using var transition = new Transition(this);
         RevokePreview();
         InvalidateApprovedPlan(preserveCompletedApplication: HasCompletedBatch);
@@ -1863,7 +1989,18 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _discardPendingRows = true;
         if (HasCompletedBatch)
             ResetCompletedBatch();
-        UpdateStatusMessage();
+        _notificationService?.Clear();
+        StatusMessage = UiText.Get("HomeListCleared");
+    }
+
+    private async Task<bool> ConfirmRemoveFromListAsync(int pending, bool clearList)
+    {
+        if (pending <= RemoveFromListConfirmationThreshold || _skipRemoveFromListConfirmation)
+            return true;
+        var answer = await (RemoveFromListPrompt ?? AskToRemoveFromListAsync)(pending, clearList);
+        if (answer.Remove && answer.DontAskAgain)
+            _skipRemoveFromListConfirmation = true;
+        return answer.Remove;
     }
 
 #if !MEDIAMATH_TESTS
@@ -2769,6 +2906,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             _review = review with { Plan = validated.Plan };
             RefreshPreviewRows(validated.Plan, resetPaths);
             if (!operation.IsCurrent) return;
+            SelectCleanResetUnits(validated.Plan, resetPaths, keepUnchecked: null);
             StatusMessage = replacement switch
             {
                 { Success: true, Identity: not null } =>
@@ -3471,10 +3609,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             }
 
             var validated = ValidatePlanSafety(updatedPlan);
+            var keepUnchecked = ReadyUncheckedPaths(allResetPaths.Where(path => !resetPaths.Contains(path)));
             // A match chosen by hand is no longer one of the episodes sent from the Episodes panel.
             _review = review with { Plan = validated.Plan, Configuration = configuration, Alignment = null };
             RefreshPreviewRows(validated.Plan, allResetPaths);
             if (!operation.IsCurrent) return;
+            // An AI suggestion is only a proposal; the user still checks what is renamed.
+            if (!suggest)
+                SelectCleanResetUnits(validated.Plan, allResetPaths, keepUnchecked);
             StatusMessage =
                 propagatedPreviews.Count > 0
                     ? UiText.Format("HomeSeriesChoiceApplied", propagatedPreviews.Count + 1)
@@ -5248,6 +5390,47 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         return safePaths;
     }
 
+    // Rows that were ready but left unchecked; a refresh of their unit must not check them again.
+    private HashSet<string> ReadyUncheckedPaths(IEnumerable<string> paths)
+    {
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var candidates = paths.ToHashSet(comparer);
+        return MatchedFiles
+            .Where(row => candidates.Contains(row.FilePath) && row.IsReadyPreview && !row.IsSelected)
+            .Select(row => row.FilePath)
+            .ToHashSet(comparer);
+    }
+
+    /// <summary>
+    /// Checks the units that a Fix match or rematch just replaced when they are as clean as a
+    /// preselected Match result, so the user does not have to find and check them again.
+    /// A unit with a path in <paramref name="keepUnchecked"/> keeps the user's own choice.
+    /// </summary>
+    private void SelectCleanResetUnits(
+        FileOrganizationPlan plan,
+        IReadOnlySet<string> resetPaths,
+        IReadOnlySet<string>? keepUnchecked)
+    {
+        var safe = GetSafeInitialSelectionPaths(plan);
+        var rows = MatchedFiles
+            .Where(row => resetPaths.Contains(row.FilePath) && row.IsReadyPreview)
+            .ToList();
+        var blockedUnits = rows
+            .Where(row => !safe.Contains(row.FilePath) || keepUnchecked?.Contains(row.FilePath) == true)
+            .Select(ReviewUnitKey)
+            .ToHashSet(StringComparer.Ordinal);
+        var selected = rows.Where(row => !blockedUnits.Contains(ReviewUnitKey(row))).ToArray();
+        if (selected.Length == 0)
+            return;
+        SetReviewSelection(selected, selected: true);
+        NotifyReviewSelectionChanged();
+    }
+
+    private static string ReviewUnitKey(FileItemViewModel row) =>
+        row.UnitId == Guid.Empty ? row.FilePath : row.UnitId.ToString("D");
+
     [RelayCommand(CanExecute = nameof(CanEditInput))]
     private void ClearMatches()
     {
@@ -5543,6 +5726,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     /// <summary>The answer to whether a file name may be sent to an AI service.</summary>
     internal readonly record struct SuggestionConsent(bool Send, bool Remember);
+
+    /// <summary>The answer to whether files may leave the list, and whether to stop asking this session.</summary>
+    internal readonly record struct RemoveFromListAnswer(bool Remove, bool DontAskAgain);
 
     private sealed record PreviewConfiguration(
         IReadOnlyDictionary<string, string> Patterns, RenameDestinations Destinations,
@@ -5957,6 +6143,38 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         var isAllowed = await GetDialogService().ShowAsync(dialog) == ContentDialogResult.Primary;
         return new SuggestionConsent(isAllowed, isAllowed && remember.IsChecked == true);
     }
+
+    private async Task<RemoveFromListAnswer> AskToRemoveFromListAsync(int pending, bool clearList)
+    {
+        var dontAsk = new CheckBox
+        {
+            Content = new TextBlock
+            {
+                Text = UiText.Get("HomeRemoveFromListDontAsk"),
+                TextWrapping = TextWrapping.Wrap
+            }
+        };
+        AutomationProperties.SetName(dontAsk, UiText.Get("HomeRemoveFromListDontAsk"));
+        AutomationProperties.SetAutomationId(dontAsk, "RemoveFromListDontAskAgain");
+        var content = new StackPanel { Spacing = 12 };
+        content.Children.Add(new TextBlock
+        {
+            Text = UiText.Format("HomeRemoveFromListPrompt", pending),
+            TextWrapping = TextWrapping.Wrap
+        });
+        content.Children.Add(dontAsk);
+        var dialog = new ContentDialog
+        {
+            Title = UiText.Get(clearList ? "HomeClearListTitle" : "HomeRemoveCheckedTitle"),
+            Content = new ScrollViewer { Content = content },
+            PrimaryButtonText = UiText.Get(clearList ? "HomeClearListConfirm" : "HomeRemoveCheckedConfirm"),
+            CloseButtonText = UiText.Get("HomeCancel"),
+            DefaultButton = ContentDialogButton.Close
+        };
+        AutomationProperties.SetAutomationId(dialog, "RemoveFromListDialog");
+        var remove = await GetDialogService().ShowAsync(dialog) == ContentDialogResult.Primary;
+        return new RemoveFromListAnswer(remove, remove && dontAsk.IsChecked == true);
+    }
 #endif
 
     /// <summary>
@@ -6030,6 +6248,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private static Task<SuggestionConsent> AskToSendFileNameAsync(string fileName, LlmDestination destination) =>
         Task.FromResult(default(SuggestionConsent));
+
+    // Tests without a prompt hook act as a person who confirms.
+    private static Task<RemoveFromListAnswer> AskToRemoveFromListAsync(int pending, bool clearList) =>
+        Task.FromResult(new RemoveFromListAnswer(Remove: true, DontAskAgain: false));
 #endif
 
     // ── Preset support ──────────────────────────────────────────────
@@ -6084,7 +6306,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     {
         NotifyReviewStateChanged();
         OnPropertyChanged(nameof(CanEditInput));
+        OnPropertyChanged(nameof(CanRemoveFiles));
+        OnPropertyChanged(nameof(CanRemoveCheckedFiles));
         RemoveSelectedCommand.NotifyCanExecuteChanged();
+        RemoveCheckedFilesCommand.NotifyCanExecuteChanged();
         ClearFilesCommand.NotifyCanExecuteChanged();
         RefreshCommand.NotifyCanExecuteChanged();
         ClearMatchesCommand.NotifyCanExecuteChanged();
@@ -6103,6 +6328,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         OnPropertyChanged(nameof(WorkflowStepTitle));
         OnPropertyChanged(nameof(CompactWorkflowTitle));
         OnPropertyChanged(nameof(WorkflowGuidance));
+        OnPropertyChanged(nameof(ApplyButtonToolTip));
         OnPropertyChanged(nameof(WorkflowSeverity));
     }
 
@@ -6124,6 +6350,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         OnPropertyChanged(nameof(PrimaryAction));
         OnPropertyChanged(nameof(ApplyButtonLabel));
         SelectAllReviewedCommand.NotifyCanExecuteChanged();
+        RemoveCheckedFilesCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanApplyRenames));
         OnPropertyChanged(nameof(CanMatchFiles));
         NotifyWorkflowGuidanceChanged();

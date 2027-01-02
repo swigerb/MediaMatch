@@ -22,6 +22,25 @@ public sealed class HomeNotificationStateTests
     }
 
     [Fact]
+    public void Welcome_TemporaryTourNavigation_RestoresOnlyAnActiveWelcome()
+    {
+        var state = new HomeNotificationState();
+        state.SuspendWelcomeForWalkthrough().Should().BeFalse("resetting the tour isn't a new install");
+        state.TryBeginWelcome(isFirstRun: true, "rename", loadedFileCount: 0).Should().BeTrue();
+
+        var restore = state.SuspendWelcomeForWalkthrough();
+        state.IsWelcomeActive.Should().BeFalse();
+        HomeNotificationState.ShouldShowWorkflowGuidance("rename", isNotificationOpen: false, isWalking: true)
+            .Should().BeFalse("the tour already has a step counter");
+        state.ScopeToMode("episodes");
+        state.ScopeToMode("subtitles");
+
+        state.TryBeginWelcome(restore, "rename", loadedFileCount: 0).Should().BeTrue();
+        state.BeginWelcomeDismissal().Should().NotBeNull();
+        state.SuspendWelcomeForWalkthrough().Should().BeFalse("a dismissed welcome must not return");
+    }
+
+    [Fact]
     public void Welcome_WorkflowStart_ConsumesWelcomeAndRestoresGuidance()
     {
         var state = new HomeNotificationState();

@@ -26,6 +26,7 @@ public partial class EpisodesPanelViewModel
     /// <summary>Gets whether the result of a missing-episode check is shown.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowEmptyState))]
+    [NotifyPropertyChangedFor(nameof(ShowEpisodeActions))]
     [NotifyPropertyChangedFor(nameof(ShellHasLoadedItems))]
     [NotifyPropertyChangedFor(nameof(EpisodeSelectionSummary))]
     [NotifyCanExecuteChangedFor(nameof(CopyEpisodeListCommand))]

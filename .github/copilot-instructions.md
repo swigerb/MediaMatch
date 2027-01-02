@@ -96,6 +96,10 @@ swigerb is the only credited contributor. In every commit, pull request, comment
 - Do not add "Generated with" lines or links to AI sessions.
 - Leave existing history as it is. Never rewrite `main` or release tags to remove older credits.
 
+### Releases
+
+Cut every release with the checklist in `docs/releasing.md`: prepare it on `dev`, ship `dev` to `main` with a merge commit, then run the release workflows from `main`.
+
 ### Error Handling
 
 Provider and pipeline code catches exceptions, logs warnings, and continues with fallbacks rather than failing fast. This is intentional — a single provider failure should not block the entire matching pipeline.

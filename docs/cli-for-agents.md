@@ -188,7 +188,7 @@ timing should fit. Searching uses none of the daily downloads.
 Preview is offline and checks the request, not availability. After confirmation,
 the CLI searches again, requires one matching ID and language, and saves to the
 existing folder without overwriting. Each download uses one of the OpenSubtitles
-daily downloads (100 without an account login). The result's `remainingDownloads`
+daily downloads (5 without an account login). The result's `remainingDownloads`
 shows how many are left, or is `null` if the provider didn't say. At the limit,
 the command fails with exit code 1 and a daily-limit error.
 

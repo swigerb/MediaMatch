@@ -60,18 +60,22 @@ public partial class App : Microsoft.UI.Xaml.Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
+        var startupSettings = _serviceProvider.GetRequiredService<SettingsStartupState>();
+        // Set the type scale before any screen exists so everything is created at the saved size.
+        TypeRampResources.Apply(startupSettings.LoadFailed ? FontScale.Medium : startupSettings.Settings.FontScale);
+
         Log.Information("Startup phase {StartupPhase}", "Main window");
         MainWindow = new MainWindow();
         MainWindow.AppWindow.Closing += OnMainWindowClosing;
         MainWindow.Closed += OnMainWindowClosed;
         MainWindow.Activate();
-        if (IsStartedByWindows())
+        var backgroundStart = IsStartedByWindows();
+        if (backgroundStart)
             MainWindow.Minimize();
         _themeSettings = ThemeSettings.CreateForWindowId(MainWindow.AppWindow.Id);
         _themeSettings.Changed += OnThemeSettingsChanged;
 
         string initialPage;
-        var startupSettings = _serviceProvider.GetRequiredService<SettingsStartupState>();
         if (startupSettings.LoadFailed)
         {
             Log.Warning(
@@ -85,12 +89,22 @@ public partial class App : Microsoft.UI.Xaml.Application
             ApplySavedAppearance(startupSettings.Settings);
 
             var settingsRepo = _serviceProvider.GetRequiredService<ISettingsRepository>();
+            var settingsExist = settingsRepo.SettingsFileExists();
             if (startupSettings.CredentialRecoveryOccurred)
             {
                 MainWindow.NavigateToSettings();
                 initialPage = "Settings credential recovery";
             }
-            else if (!settingsRepo.SettingsFileExists())
+            else if (!backgroundStart && !IsOpenedByNotification() &&
+                Environment.GetCommandLineArgs() is not [_, "--explorer", ..] &&
+                WalkthroughStartup.ShouldStart(settingsExist, startupSettings.Settings.HasSeenWalkthrough,
+                    Environment.GetEnvironmentVariable, AppContext.TryGetSwitch("MediaMatch.UxCapture", out var capture) && capture))
+            {
+                MainWindow.NavigateToHome(firstRun: !settingsExist);
+                MainWindow.OfferWalkthroughAfterSplash();
+                initialPage = "Rename walkthrough";
+            }
+            else if (!settingsExist)
             {
                 MainWindow.NavigateToHome(firstRun: true);
                 initialPage = "First-run Rename";
@@ -180,6 +194,8 @@ public partial class App : Microsoft.UI.Xaml.Application
             callback => MainWindow.DispatcherQueue.TryEnqueue(() => callback()),
             () =>
             {
+                // High contrast changed; a cached page misses it until it is shown again.
+                ThemeRefresh.Invalidate();
                 if (MainWindow.Content is FrameworkElement rootElement)
                     SettingsViewModel.UpdateTitleBarColors(rootElement.ActualTheme);
             });
@@ -260,11 +276,8 @@ public partial class App : Microsoft.UI.Xaml.Application
     }
 #endif
 
-    private static void ApplySavedAppearance(AppSettings settings)
-    {
+    private static void ApplySavedAppearance(AppSettings settings) =>
         SettingsViewModel.ApplyTheme(settings.ThemeMode);
-        SettingsViewModel.ApplyFontScale(settings.FontScale);
-    }
 
     private static IServiceProvider ConfigureServices()
     {
@@ -321,6 +334,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddDesktopWorkflows();
         services.AddSingleton<IFolderPickerService, FolderPickerService>();
         services.AddTransient<AboutViewModel>();
+        services.AddTransient<HelpViewModel>();
 
 #if !MEDIAMATCH_STORE
         services.AddSingleton<ThumbnailService>();

@@ -27,6 +27,14 @@ internal sealed class HomeNotificationState
         return true;
     }
 
+    // Tour navigation is temporary. Do not consume the welcome as a user navigation would.
+    public bool SuspendWelcomeForWalkthrough()
+    {
+        var wasActive = IsWelcomeActive;
+        IsWelcomeActive = false;
+        return wasActive;
+    }
+
     public bool ScopeToMode(string mode)
     {
         if (string.Equals(mode, "rename", StringComparison.Ordinal))
@@ -95,9 +103,9 @@ internal sealed class HomeNotificationState
         return new HomeWelcomePersistenceResult(null, false);
     }
 
-    public static bool ShouldShowWorkflowGuidance(string mode, bool isNotificationOpen) =>
+    public static bool ShouldShowWorkflowGuidance(string mode, bool isNotificationOpen, bool isWalking = false) =>
         string.Equals(mode, "rename", StringComparison.Ordinal) &&
-        !isNotificationOpen;
+        !isNotificationOpen && !isWalking;
 
     private bool _welcomeConsumed;
     private long _dismissalSequence;

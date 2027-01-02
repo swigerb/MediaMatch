@@ -349,7 +349,7 @@
     <value>現在のデータソース: {0}</value>
   </data>
   <data name="ConfigCustomReady" xml:space="preserve">
-    <value>カスタム命名規則の準備ができました。以下のパターンを編集してください。</value>
+    <value>カスタム命名規則が有効になりました。以下のパターンを編集してください。</value>
   </data>
   <data name="ConfigDark" xml:space="preserve">
     <value>ダーク</value>
@@ -559,7 +559,7 @@
     <value>同じ場所</value>
   </data>
   <data name="ConfigInPlaceApplied" xml:space="preserve">
-    <value>同じ場所でのシンプルな命名規則を適用しました。ファイルは現在のフォルダーに残ります。</value>
+    <value>同じ場所でのシンプルな命名規則が有効になりました。ファイルは現在のフォルダーに残ります。</value>
   </data>
   <data name="ConfigIndexAccessFailed" xml:space="preserve">
     <value>ローカル IMDb インデックスにアクセスできませんでした。ほかの MediaMatch ウィンドウを閉じ、アクセス権を確認してから [修復 / 再ダウンロード] をお試しください。</value>
@@ -898,7 +898,7 @@
     <value>{0} - 映画</value>
   </data>
   <data name="ConfigNamingApplied" xml:space="preserve">
-    <value>{0} の命名規則を適用しました。有効な変更は自動的に保存されます。</value>
+    <value>{0} の命名規則が有効になりました。</value>
   </data>
   <data name="ConfigNestedToken" xml:space="preserve">
     <value>位置 {1} の「{0}」に対応する記号がありません。テンプレート トークンの入れ子はサポートされていません。</value>
@@ -1482,6 +1482,129 @@
   <data name="ConsoleUsage" xml:space="preserve">
     <value>使用方法のエラー (終了コード 2)</value>
   </data>
+  <data name="EpisodeAscending" xml:space="preserve">
+    <value>昇順で並べ替え済み</value>
+  </data>
+  <data name="EpisodeClearFilters.Content" xml:space="preserve">
+    <value>フィルターをクリア</value>
+  </data>
+  <data name="EpisodeClearFilters.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>エピソードのフィルターをクリア</value>
+  </data>
+  <data name="EpisodeClearSeason" xml:space="preserve">
+    <value>表示中のエピソードの選択を解除: {0}</value>
+  </data>
+  <data name="EpisodeClearVisible" xml:space="preserve">
+    <value>表示中のエピソードをすべて選択解除</value>
+  </data>
+  <data name="EpisodeColumnCode" xml:space="preserve">
+    <value>コード</value>
+  </data>
+  <data name="EpisodeColumnDate" xml:space="preserve">
+    <value>放送日</value>
+  </data>
+  <data name="EpisodeColumnEnd" xml:space="preserve">
+    <value>範囲の最終話</value>
+  </data>
+  <data name="EpisodeColumnNumber" xml:space="preserve">
+    <value>話数</value>
+  </data>
+  <data name="EpisodeColumnOverview" xml:space="preserve">
+    <value>あらすじ</value>
+  </data>
+  <data name="EpisodeColumnProvider" xml:space="preserve">
+    <value>エピソード ID</value>
+  </data>
+  <data name="EpisodeColumnRating" xml:space="preserve">
+    <value>評価</value>
+  </data>
+  <data name="EpisodeColumnRuntime" xml:space="preserve">
+    <value>再生時間</value>
+  </data>
+  <data name="EpisodeColumnSeason" xml:space="preserve">
+    <value>シーズン</value>
+  </data>
+  <data name="EpisodeColumnSeries" xml:space="preserve">
+    <value>シリーズ</value>
+  </data>
+  <data name="EpisodeColumnSeriesId" xml:space="preserve">
+    <value>シリーズ ID</value>
+  </data>
+  <data name="EpisodeColumnSpecial" xml:space="preserve">
+    <value>特別編番号</value>
+  </data>
+  <data name="EpisodeColumnTitle" xml:space="preserve">
+    <value>タイトル</value>
+  </data>
+  <data name="EpisodeColumnsLoadFailed" xml:space="preserve">
+    <value>保存したエピソードの列設定を読み込めませんでした。</value>
+  </data>
+  <data name="EpisodeColumnsMenu.Content" xml:space="preserve">
+    <value>列</value>
+  </data>
+  <data name="EpisodeColumnsMenu.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>エピソードの列を選択</value>
+  </data>
+  <data name="EpisodeColumnsSaveFailed" xml:space="preserve">
+    <value>エピソードの列設定を保存できませんでした。変更はこのセッションにのみ適用されます。</value>
+  </data>
+  <data name="EpisodeDateFilter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>放送日で絞り込む</value>
+  </data>
+  <data name="EpisodeDescending" xml:space="preserve">
+    <value>降順で並べ替え済み</value>
+  </data>
+  <data name="EpisodeFromDate.Header" xml:space="preserve">
+    <value>放送日（開始）</value>
+  </data>
+  <data name="EpisodeFromDate.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>放送日（開始）</value>
+  </data>
+  <data name="EpisodeGridFilter.PlaceholderText" xml:space="preserve">
+    <value>すべての項目でエピソードを絞り込む</value>
+  </data>
+  <data name="EpisodeGridFilter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>すべての項目でエピソードを絞り込む</value>
+  </data>
+  <data name="EpisodeMatches" xml:space="preserve">
+    <value>{1} 件中 {0} 件を表示</value>
+  </data>
+  <data name="EpisodeMinutes" xml:space="preserve">
+    <value>{0} 分</value>
+  </data>
+  <data name="EpisodeProviderLabel" xml:space="preserve">
+    <value>プロバイダー ID: {0}</value>
+  </data>
+  <data name="EpisodeRatingLabel" xml:space="preserve">
+    <value>評価: {0}</value>
+  </data>
+  <data name="EpisodeSeasonCount" xml:space="preserve">
+    <value>シーズン数: {0}</value>
+  </data>
+  <data name="EpisodeSelectAllVisible" xml:space="preserve">
+    <value>表示中のエピソードをすべて選択</value>
+  </data>
+  <data name="EpisodeSelectSeason" xml:space="preserve">
+    <value>表示中のエピソードを選択: {0}</value>
+  </data>
+  <data name="EpisodeSelectionMenu.Content" xml:space="preserve">
+    <value>選択</value>
+  </data>
+  <data name="EpisodeSelectionMenu.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>表示中のエピソードを選択</value>
+  </data>
+  <data name="EpisodeSelectionMenu.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>すべて、またはシーズン単位で選択します。表示中のエピソードだけが対象です。</value>
+  </data>
+  <data name="EpisodeToDate.Header" xml:space="preserve">
+    <value>放送日（終了）</value>
+  </data>
+  <data name="EpisodeToDate.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>放送日（終了）</value>
+  </data>
+  <data name="EpisodeVoteCount" xml:space="preserve">
+    <value>投票数: {0:N0}</value>
+  </data>
   <data name="EpisodeResultsScrollViewer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>エピソードの検索結果</value>
   </data>
@@ -1495,7 +1618,7 @@
     <value>データ ソース</value>
   </data>
   <data name="EpisodesPanelEpisodeGroupsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>シーズンごとのエピソード</value>
+    <value>エピソード</value>
   </data>
   <data name="EpisodesPanelEpisodeLanguageSelector.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>言語</value>
@@ -1809,6 +1932,141 @@
   <data name="FilterPanelUseRenameFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>「名前の変更」のファイルを使用</value>
   </data>
+  <data name="HelpPageHeading.Text" xml:space="preserve">
+    <value>ヘルプ</value>
+  </data>
+  <data name="HelpPageStart.Content" xml:space="preserve">
+    <value>操作ガイドを開始</value>
+  </data>
+  <data name="HelpPageStart.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>操作ガイドを開始</value>
+  </data>
+  <data name="HelpPageStart.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ファイルを変更せずに使い方を確認します</value>
+  </data>
+  <data name="HelpPageSearch.Header" xml:space="preserve">
+    <value>ヘルプを検索</value>
+  </data>
+  <data name="HelpPageSearch.PlaceholderText" xml:space="preserve">
+    <value>トピックやコマンドを入力</value>
+  </data>
+  <data name="HelpPageSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ヘルプを検索</value>
+  </data>
+  <data name="HelpPageSearch.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>見出しと本文を検索します</value>
+  </data>
+  <data name="HelpPageEmpty.Text" xml:space="preserve">
+    <value>該当するトピックがありません。別の語句を試すか、検索欄を空にしてください。</value>
+  </data>
+  <data name="HelpBack" xml:space="preserve">
+    <value>戻る</value>
+  </data>
+  <data name="HelpNext" xml:space="preserve">
+    <value>次へ</value>
+  </data>
+  <data name="HelpFinish" xml:space="preserve">
+    <value>完了</value>
+  </data>
+  <data name="HelpSkip" xml:space="preserve">
+    <value>スキップして今後表示しない</value>
+  </data>
+  <data name="HelpSkipHint" xml:space="preserve">
+    <value>Esc キーで終了します。ヘルプからいつでも再開できます。</value>
+  </data>
+  <data name="HelpStep" xml:space="preserve">
+    <value>ステップ {0}/{1}</value>
+  </data>
+  <data name="HelpAddTitle" xml:space="preserve">
+    <value>名前の変更：ファイルを追加</value>
+  </data>
+  <data name="HelpAddBody" xml:space="preserve">
+    <value>Media Match へようこそ。「ファイルを追加」か「フォルダーを追加」を選ぶか、「名前の変更」にファイルをドロップします。「一覧をクリア」でディスク上のファイルを削除せずにやり直せます。</value>
+  </data>
+  <data name="HelpMatchTitle" xml:space="preserve">
+    <value>情報源を選んで照合</value>
+  </data>
+  <data name="HelpMatchBody" xml:space="preserve">
+    <value>「照合」の横の矢印から、エピソード用の TVmaze などの情報源を選ぶか、自動選択にします。「照合」でファイルを変更する前に名前を確認できます。</value>
+  </data>
+  <data name="HelpReviewTitle" xml:space="preserve">
+    <value>行を確認して照合結果を修正</value>
+  </data>
+  <data name="HelpReviewBody" xml:space="preserve">
+    <value>元のファイルと照合後の名前を比較します。行の「照合を修正」でタイトルやエピソードを訂正し、適用する行だけにチェックを入れます。行を削除してもファイルは残ります。</value>
+  </data>
+  <data name="HelpPresetsTitle" xml:space="preserve">
+    <value>プリセットの再利用</value>
+  </data>
+  <data name="HelpPresetsBody" xml:space="preserve">
+    <value>「名前の変更」のコマンド バーで「プリセット」を開きます（Ctrl+P）。保存した設定を選ぶか編集し、適用前に情報源、命名パターン、保存先を確認します。</value>
+  </data>
+  <data name="HelpPatternsTitle" xml:space="preserve">
+    <value>命名スタイルとパターン</value>
+  </data>
+  <data name="HelpPatternsBody" xml:space="preserve">
+    <value>設定で命名スタイルを選ぶか、シリーズ、映画、アニメのパターンを編集します。エディターで式のプレビューを確認し、目的のパターンに保存してから再度照合します。</value>
+  </data>
+  <data name="HelpActionTitle" xml:space="preserve">
+    <value>ファイル操作を選択</value>
+  </data>
+  <data name="HelpActionBody" xml:space="preserve">
+    <value>「名前の変更」でファイル操作のドロップダウンを開きます。「移動」は場所を変え、「コピー」は別のファイルを作成します。ハードリンクは同じボリューム上でデータを共有し、シンボリックリンクは元のパスを参照します。元のパスは変更しないでください。</value>
+  </data>
+  <data name="HelpTestTitle" xml:space="preserve">
+    <value>ファイルを変更せずにプランをテスト</value>
+  </data>
+  <data name="HelpTestBody" xml:space="preserve">
+    <value>「プランをテスト」で確認済みの保存先に競合がないか調べます。警告を解消してから続けてください。ウィンドウが狭くてコマンドが見えない場合は「…」を開きます。</value>
+  </data>
+  <data name="HelpApplyTitle" xml:space="preserve">
+    <value>チェックした変更を適用</value>
+  </data>
+  <data name="HelpApplyBody" xml:space="preserve">
+    <value>「適用」の件数とチェックしたファイルの保存先を確認します。変更してよいときだけ「適用」を選びます。完了したバッチは Ctrl+Z で元に戻せます。</value>
+  </data>
+  <data name="HelpHistoryTitle" xml:space="preserve">
+    <value>履歴と元に戻す操作</value>
+  </data>
+  <data name="HelpHistoryBody" xml:space="preserve">
+    <value>「履歴」でセッションを選択します。「セッションを元に戻す」でバッチ全体を、またはチェックしたファイルだけを元に戻せます。履歴の消去では記録だけが削除され、変更は取り消されません。</value>
+  </data>
+  <data name="HelpEpisodesTitle" xml:space="preserve">
+    <value>エピソードの検索と並べ替え</value>
+  </data>
+  <data name="HelpEpisodesBody" xml:space="preserve">
+    <value>「エピソード」でシリーズを検索して結果を選びます。見出しを選んで並べ替え、フィルター欄で絞り込み、「列」で項目を表示または非表示にします。選択したエピソードを「名前の変更」に送り、ファイルの組み合わせを確認します。</value>
+  </data>
+  <data name="HelpSubtitlesTitle" xml:space="preserve">
+    <value>字幕の検索と保存</value>
+  </data>
+  <data name="HelpSubtitlesBody" xml:space="preserve">
+    <value>「字幕」でタイトルを入力するか読み込み済みのファイルを使い、言語を選んで「検索」を押します。「キャンセル」で検索を停止できます。必要な結果にチェックを入れ、保存先を指定します。OpenSubtitles には API キーが必要です。</value>
+  </data>
+  <data name="HelpToolsTitle" xml:space="preserve">
+    <value>ツール：チェックサム、フィルター、一覧</value>
+  </data>
+  <data name="HelpToolsBody" xml:space="preserve">
+    <value>「チェックサム」で計算やマニフェストの検証ができます。「フィルター」は種類別にファイルをまとめ、名前から推定した情報を表示します。「一覧」はパターン、開始値、増分、終了値から連番を作ります。</value>
+  </data>
+  <data name="HelpSettingsTitle" xml:space="preserve">
+    <value>設定：外観と保存先</value>
+  </data>
+  <data name="HelpSettingsBody" xml:space="preserve">
+    <value>設定（Ctrl+,）でテーマとフォント サイズ、出力フォルダー、関連ファイルの扱いを変更できます。適用前に「名前の変更」で保存先を確認します。</value>
+  </data>
+  <data name="HelpProvidersTitle" xml:space="preserve">
+    <value>設定：プロバイダーと API キー</value>
+  </data>
+  <data name="HelpProvidersBody" xml:space="preserve">
+    <value>「設定」&gt;「プロバイダー」のバッジはすべて「無料」です。TMDB と TVDB のキーは無料で取得できますが、TheTVDB のオプションの PIN には有料のサブスクリプションが必要です。「AI による提案」で「有料」と表示されるのは OpenAI と Azure OpenAI だけです。TVmaze はキー不要です。必要な API キーは「設定」で入力してテストします。このガイドはヘルプから再度開始できます。</value>
+  </data>
+  <data name="HelpShortcutsTitle" xml:space="preserve">
+    <value>キーボード ショートカットとビルド情報</value>
+  </data>
+  <data name="HelpShortcutsBody" xml:space="preserve">
+    <value>F1 でショートカットを表示します。Ctrl+Shift+C でコマンド コンソールを開閉します。フッターのバージョンを選ぶと「バージョン情報」が開き、不具合報告用にバージョンと環境をコピーできます。</value>
+  </data>
   <data name="HistoryPageClearHistoryButton.Label" xml:space="preserve">
     <value>履歴を消去</value>
   </data>
@@ -1938,6 +2196,9 @@
   <data name="HomeApplyButton" xml:space="preserve">
     <value>適用 ({0})</value>
   </data>
+  <data name="HomeApplyButtonToolTip" xml:space="preserve">
+    <value>適用ではファイル操作「{0}」を使用します。{1}</value>
+  </data>
   <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
     <value>ファイルは移動されましたが、一部の空の元フォルダーを削除できませんでした: {0}</value>
   </data>
@@ -1959,6 +2220,9 @@
   <data name="HomeLibraryRefreshStarted" xml:space="preserve">
     <value>ライブラリの更新を開始しました: {0}。</value>
   </data>
+  <data name="HomeListCleared" xml:space="preserve">
+    <value>一覧をクリアしました。ディスクからは何も削除されていません。ファイルを追加して開始してください。</value>
+  </data>
   <data name="HomePageMoveEpisodeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>この側を別の行にドラッグするか、Alt+↑ または Alt+↓ を押します</value>
   </data>
@@ -1968,14 +2232,26 @@
   <data name="HomePageMoveEpisodeDownItem.Text" xml:space="preserve">
     <value>エピソードを下に移動</value>
   </data>
+  <data name="HomePageMoveEpisodeDownItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>このエピソードを 1 行下のファイルと組み合わせる</value>
+  </data>
   <data name="HomePageMoveEpisodeDownItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>エピソードを下に移動</value>
+  </data>
+  <data name="HomePageMoveEpisodeDownItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>このエピソードを 1 行下のファイルと組み合わせる</value>
   </data>
   <data name="HomePageMoveEpisodeUpItem.Text" xml:space="preserve">
     <value>エピソードを上に移動</value>
   </data>
+  <data name="HomePageMoveEpisodeUpItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>このエピソードを 1 行上のファイルと組み合わせる</value>
+  </data>
   <data name="HomePageMoveEpisodeUpItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>エピソードを上に移動</value>
+  </data>
+  <data name="HomePageMoveEpisodeUpItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>このエピソードを 1 行上のファイルと組み合わせる</value>
   </data>
   <data name="HomePageMoveSourceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>この側を別の行にドラッグするか、Alt+↑ または Alt+↓ を押します</value>
@@ -1986,14 +2262,26 @@
   <data name="HomePageMoveSourceDownItem.Text" xml:space="preserve">
     <value>ファイルを下に移動</value>
   </data>
+  <data name="HomePageMoveSourceDownItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>このファイルを 1 行下のエピソードと組み合わせる</value>
+  </data>
   <data name="HomePageMoveSourceDownItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ファイルを下に移動</value>
+  </data>
+  <data name="HomePageMoveSourceDownItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>このファイルを 1 行下のエピソードと組み合わせる</value>
   </data>
   <data name="HomePageMoveSourceUpItem.Text" xml:space="preserve">
     <value>ファイルを上に移動</value>
   </data>
+  <data name="HomePageMoveSourceUpItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>このファイルを 1 行上のエピソードと組み合わせる</value>
+  </data>
   <data name="HomePageMoveSourceUpItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ファイルを上に移動</value>
+  </data>
+  <data name="HomePageMoveSourceUpItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>このファイルを 1 行上のエピソードと組み合わせる</value>
   </data>
   <data name="HomePageResolveConflictButton.Content" xml:space="preserve">
     <value>解決</value>
@@ -2160,8 +2448,17 @@
   <data name="HomeChooseMatchHint" xml:space="preserve">
     <value>マークされた各行で「照合結果を選択」を使うと、新しい名前をプレビューできます。</value>
   </data>
+  <data name="HomeClearListConfirm" xml:space="preserve">
+    <value>一覧をクリア</value>
+  </data>
+  <data name="HomeClearListTitle" xml:space="preserve">
+    <value>一覧をクリアして最初からやり直しますか？</value>
+  </data>
   <data name="HomeClearPreset" xml:space="preserve">
     <value>プリセットの選択を解除</value>
+  </data>
+  <data name="HomeClearPresetHint" xml:space="preserve">
+    <value>このプリセットの使用をやめます。データソースとオプションは既定値に戻ります。</value>
   </data>
   <data name="HomeClipboardComingSoon" xml:space="preserve">
     <value>クリップボードからの貼り付けは近日中に対応予定です。</value>
@@ -2200,7 +2497,7 @@
     <value>コピー</value>
   </data>
   <data name="HomeCopyHint" xml:space="preserve">
-    <value>独立したコピーを作成し、元のファイルを保持します。</value>
+    <value>元のファイルを残し、新しい名前で完全なコピーを作成します。その分のディスク容量を使用します。履歴から元に戻すとコピーが削除されます。</value>
   </data>
   <data name="HomeCurrentFolder" xml:space="preserve">
     <value>現在のフォルダー</value>
@@ -2210,6 +2507,9 @@
   </data>
   <data name="HomeDatasourceChanged" xml:space="preserve">
     <value>データソースが変更されました。「照合」を選択して新しいプレビューを作成してください。</value>
+  </data>
+  <data name="HomeDatasourceChoiceHint" xml:space="preserve">
+    <value>照合にこのデータソースを使用します。まだ設定されていない場合は、設定が開きます。</value>
   </data>
   <data name="HomeDatasourceGone" xml:space="preserve">
     <value>データソース「{0}」は利用できなくなりました。代わりに「自動」が選択されました。</value>
@@ -2274,6 +2574,9 @@
   <data name="HomeEditPresets" xml:space="preserve">
     <value>プリセットを編集…</value>
   </data>
+  <data name="HomeEditPresetsHint" xml:space="preserve">
+    <value>保存したプリセットを追加、変更、削除</value>
+  </data>
   <data name="HomeEmptyFilename" xml:space="preserve">
     <value>パターンから生成された保存先のファイル名が空です。</value>
   </data>
@@ -2323,7 +2626,13 @@
     <value>失敗した行 {0} 件</value>
   </data>
   <data name="HomeFileActionName" xml:space="preserve">
-    <value>ファイル操作: {0}。{1}</value>
+    <value>ファイル操作: {0}。移動、コピー、ハードリンク、シンボリックリンクから選ぶ一覧を開きます。</value>
+  </data>
+  <data name="HomeFileActionButton" xml:space="preserve">
+    <value>ファイル操作: {0}</value>
+  </data>
+  <data name="HomeFileActionToolTip" xml:space="preserve">
+    <value>ファイル操作: {0}。{1} 選択すると、移動、コピー、ハードリンク、シンボリックリンクから選べます (Alt+↓)。</value>
   </data>
   <data name="HomeFileGone" xml:space="preserve">
     <value>{0} は指定された場所にありません。</value>
@@ -2353,7 +2662,7 @@
     <value>ハードリンク</value>
   </data>
   <data name="HomeHardlinkHint" xml:space="preserve">
-    <value>同じボリューム内にのみハードリンクを作成し、元のファイルを保持します。非対応のボリュームでは操作を中止します。</value>
+    <value>同じファイル データに 2 つ目の名前を追加します。追加のディスク容量は使わず、一方への変更はもう一方にも反映されます。両方の名前が同じ NTFS ドライブ上にある必要があります。履歴から元に戻すと新しい名前が削除されます。</value>
   </data>
   <data name="HomeIdPreviewFailed" xml:space="preserve">
     <value>プロバイダー ID によるプレビューに失敗しました: {0}</value>
@@ -2404,7 +2713,10 @@
     <value>移動</value>
   </data>
   <data name="HomeMoveHint" xml:space="preserve">
-    <value>確認済みの各ファイルを保存先に移動します。操作は元に戻せます。</value>
+    <value>各ファイルを新しい名前とフォルダーに移動します。履歴から元に戻せます。</value>
+  </data>
+  <data name="HomeMoreOptions" xml:space="preserve">
+    <value>その他のオプション</value>
   </data>
   <data name="HomeMovedDown" xml:space="preserve">
     <value>{0} を下に移動しました。</value>
@@ -2505,65 +2817,125 @@
   <data name="HomePageAddFolderButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>フォルダー内の対応ファイルをすべて追加</value>
   </data>
+  <data name="HomePageApplyBatchConflictPolicyMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>選んだオプションをプレビュー内のすべての競合に適用</value>
+  </data>
+  <data name="HomePageApplyBatchConflictPolicyMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>選んだオプションをプレビュー内のすべての競合に適用</value>
+  </data>
   <data name="HomePageAutoMatchOnDatasourceSwitchMenuItem.Text" xml:space="preserve">
     <value>ソース切り替え時に自動照合</value>
+  </data>
+  <data name="HomePageAutoMatchOnDatasourceSwitchMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>オンにすると、別のデータソースを選んだときにすぐ再照合します</value>
   </data>
   <data name="HomePageAutoMatchOnDatasourceSwitchMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>データ ソースを変更したら自動的に照合</value>
   </data>
+  <data name="HomePageAutoMatchOnDatasourceSwitchMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>オンにすると、別のデータソースを選んだときにすぐ再照合します</value>
+  </data>
   <data name="HomePageAutoMatchOnDropMenuItem.Text" xml:space="preserve">
     <value>ドロップ時に自動照合</value>
   </data>
+  <data name="HomePageAutoMatchOnDropMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>オンにすると、ここにファイルをドロップしたときにすぐ照合が始まります</value>
+  </data>
   <data name="HomePageAutoMatchOnDropMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ファイルがドロップされたら自動的に照合</value>
+  </data>
+  <data name="HomePageAutoMatchOnDropMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>オンにすると、ここにファイルをドロップしたときにすぐ照合が始まります</value>
   </data>
   <data name="HomePageAutoNumberConflictMenuItem.Text" xml:space="preserve">
     <value>自動採番</value>
   </data>
   <data name="HomePageAutoNumberConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>この競合グループに自動採番</value>
+    <value>このファイルに次に空いている番号付きの名前を付ける</value>
   </data>
   <data name="HomePageAutoNumberConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>自動採番</value>
   </data>
+  <data name="HomePageAutoNumberConflictMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>このファイルに次に空いている番号付きの名前を付ける</value>
+  </data>
   <data name="HomePageBatchConflictAskMenuItem.Text" xml:space="preserve">
     <value>確認する</value>
+  </data>
+  <data name="HomePageBatchConflictAskMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>各競合をその行で個別に決める</value>
   </data>
   <data name="HomePageBatchConflictAskMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>確認する: 競合を個別に解決</value>
   </data>
+  <data name="HomePageBatchConflictAskMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>各競合をその行で個別に決める</value>
+  </data>
   <data name="HomePageBatchConflictAutoNumberMenuItem.Text" xml:space="preserve">
     <value>自動採番</value>
+  </data>
+  <data name="HomePageBatchConflictAutoNumberMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>競合する各ファイルに、次に空いている番号付きの名前を付ける</value>
   </data>
   <data name="HomePageBatchConflictAutoNumberMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>自動採番: 空いている番号のパスを選択</value>
   </data>
+  <data name="HomePageBatchConflictAutoNumberMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>競合する各ファイルに、次に空いている番号付きの名前を付ける</value>
+  </data>
+  <data name="HomePageBatchConflictPolicySelector.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>ディスク上に既に存在する新しい名前すべての扱い方を選択</value>
+  </data>
+  <data name="HomePageBatchConflictPolicySelector.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ディスク上に既に存在する新しい名前すべての扱い方を選択</value>
+  </data>
   <data name="HomePageBatchConflictReplaceMenuItem.Text" xml:space="preserve">
     <value>置換</value>
+  </data>
+  <data name="HomePageBatchConflictReplaceMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>確認後、ディスク上の既存のファイルを置き換える</value>
   </data>
   <data name="HomePageBatchConflictReplaceMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>置換: 選択したすべての競合の置換内容を確認</value>
   </data>
+  <data name="HomePageBatchConflictReplaceMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>確認後、ディスク上の既存のファイルを置き換える</value>
+  </data>
   <data name="HomePageBatchConflictSkipMenuItem.Text" xml:space="preserve">
     <value>スキップ</value>
+  </data>
+  <data name="HomePageBatchConflictSkipMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>新しい名前が既に存在するファイルをすべて除外</value>
   </data>
   <data name="HomePageBatchConflictSkipMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>スキップ: 選択した保存先の競合をすべてスキップ</value>
   </data>
+  <data name="HomePageBatchConflictSkipMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>新しい名前が既に存在するファイルをすべて除外</value>
+  </data>
   <data name="HomePageCancelBatchButton.Content" xml:space="preserve">
     <value>キャンセル</value>
   </data>
+  <data name="HomePageCancelBatchButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>実行中の照合またはファイル操作を停止</value>
+  </data>
   <data name="HomePageCancelBatchButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>現在のファイル操作をキャンセル</value>
+  </data>
+  <data name="HomePageCancelBatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>実行中の照合またはファイル操作を停止</value>
   </data>
   <data name="HomePageChooseConflictFolderMenuItem.Text" xml:space="preserve">
     <value>フォルダーを選択</value>
   </data>
   <data name="HomePageChooseConflictFolderMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>この保存先のフォルダーを選択</value>
+    <value>このファイルの別の保存先フォルダーを選択</value>
   </data>
   <data name="HomePageChooseConflictFolderMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>フォルダーを選択</value>
+  </data>
+  <data name="HomePageChooseConflictFolderMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>このファイルの別の保存先フォルダーを選択</value>
   </data>
   <data name="HomePageChooseMatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>候補を選択</value>
@@ -2643,32 +3015,74 @@
   <data name="HomePageClearCompletedButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>完了した行だけをクリアし、保留中のプレビューは残します</value>
   </data>
+  <data name="HomePageClearListMenuItem.Text" xml:space="preserve">
+    <value>一覧をクリア</value>
+  </data>
+  <data name="HomePageClearListMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>すべてのファイル、一致結果、プレビューを一覧から削除して、最初からやり直せるようにします。ディスクからは何も削除されません。</value>
+  </data>
+  <data name="HomePageClearListMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>一覧をクリア</value>
+  </data>
+  <data name="HomePageClearListMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>すべてのファイル、一致結果、プレビューを一覧から削除して、最初からやり直せるようにします。ディスクからは何も削除されません。</value>
+  </data>
   <data name="HomePageClearMatchesButton.Label" xml:space="preserve">
     <value>プレビューをクリア</value>
+  </data>
+  <data name="HomePageClearMatchesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>照合結果と新しい名前を削除し、ファイルはリストに残す</value>
   </data>
   <data name="HomePageClearMatchesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>照合プレビューをクリア</value>
   </data>
+  <data name="HomePageClearMatchesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>照合結果と新しい名前を削除し、ファイルはリストに残す</value>
+  </data>
   <data name="HomePageDatasourceAnimeCategoryItem.Text" xml:space="preserve">
     <value>アニメ</value>
+  </data>
+  <data name="HomePageDatasourceAnimeCategoryItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>アニメ用のデータソースを選択</value>
   </data>
   <data name="HomePageDatasourceAnimeCategoryItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>アニメ</value>
   </data>
+  <data name="HomePageDatasourceAnimeCategoryItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>アニメ用のデータソースを選択</value>
+  </data>
+  <data name="HomePageDatasourceAutoMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>各ファイルの種類を Media Match が検出し、データソースを選択</value>
+  </data>
   <data name="HomePageDatasourceAutoMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>データ ソースを自動選択</value>
+  </data>
+  <data name="HomePageDatasourceAutoMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>各ファイルの種類を Media Match が検出し、データソースを選択</value>
   </data>
   <data name="HomePageDatasourceMoviesCategoryItem.Text" xml:space="preserve">
     <value>映画</value>
   </data>
+  <data name="HomePageDatasourceMoviesCategoryItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>映画用のデータソースを選択</value>
+  </data>
   <data name="HomePageDatasourceMoviesCategoryItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>映画</value>
+  </data>
+  <data name="HomePageDatasourceMoviesCategoryItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>映画用のデータソースを選択</value>
   </data>
   <data name="HomePageDatasourceTvEpisodesCategoryItem.Text" xml:space="preserve">
     <value>テレビ番組のエピソード</value>
   </data>
+  <data name="HomePageDatasourceTvEpisodesCategoryItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>テレビ シリーズのエピソード用のデータソースを選択</value>
+  </data>
   <data name="HomePageDatasourceTvEpisodesCategoryItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>テレビ番組のエピソード</value>
+  </data>
+  <data name="HomePageDatasourceTvEpisodesCategoryItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>テレビ シリーズのエピソード用のデータソースを選択</value>
   </data>
   <data name="HomePageEditConflictFileNameButton.Content" xml:space="preserve">
     <value>ファイル名を編集</value>
@@ -2691,8 +3105,14 @@
   <data name="HomePageEditFormatButton.Label" xml:space="preserve">
     <value>式のテスト</value>
   </data>
+  <data name="HomePageEditFormatButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>名前の形式を編集してテストし、今後の照合用に保存</value>
+  </data>
   <data name="HomePageEditFormatButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>式のテストを開く</value>
+  </data>
+  <data name="HomePageEditFormatButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>名前の形式を編集してテストし、今後の照合用に保存</value>
   </data>
   <data name="HomePageEditMatchRowMenuItem.Text" xml:space="preserve">
     <value>照合結果を編集…</value>
@@ -2715,20 +3135,35 @@
   <data name="HomePageEmptyStateAddFilesButton.Content" xml:space="preserve">
     <value>ファイルを追加</value>
   </data>
+  <data name="HomePageEmptyStateAddFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>個別のメディア ファイルを追加</value>
+  </data>
   <data name="HomePageEmptyStateAddFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ファイルを追加</value>
+  </data>
+  <data name="HomePageEmptyStateAddFilesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>個別のメディア ファイルを追加</value>
   </data>
   <data name="HomePageEmptyStateAddFolderButton.Content" xml:space="preserve">
     <value>フォルダーを追加</value>
   </data>
+  <data name="HomePageEmptyStateAddFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>フォルダー内の対応ファイルをすべて追加</value>
+  </data>
   <data name="HomePageEmptyStateAddFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>フォルダーを追加</value>
+  </data>
+  <data name="HomePageEmptyStateAddFolderButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>フォルダー内の対応ファイルをすべて追加</value>
   </data>
   <data name="HomePageEmptyStateArea.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>元のファイルが読み込まれていません</value>
   </data>
   <data name="HomePageFileMatchingCommandBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ファイル照合コマンド</value>
+  </data>
+  <data name="HomePageFixMatchText.Text" xml:space="preserve">
+    <value>照合を修正…</value>
   </data>
   <data name="HomePageInspectRenameFileMediaInfo.Text" xml:space="preserve">
     <value>MediaInfo で調べる</value>
@@ -2748,8 +3183,14 @@
   <data name="HomePageMediaInfoInspectorButton.Label" xml:space="preserve">
     <value>MediaInfo インスペクター</value>
   </data>
+  <data name="HomePageMediaInfoInspectorButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>ファイルの映像や音声のストリームなど、技術的な詳細を表示</value>
+  </data>
   <data name="HomePageMediaInfoInspectorButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>MediaInfo インスペクターを開く</value>
+  </data>
+  <data name="HomePageMediaInfoInspectorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ファイルの映像や音声のストリームなど、技術的な詳細を表示</value>
   </data>
   <data name="HomePageMoveReviewRowDownMenuItem.Text" xml:space="preserve">
     <value>下へ移動</value>
@@ -2772,11 +3213,23 @@
   <data name="HomePageOpenCompletedFolderButton.Content" xml:space="preserve">
     <value>フォルダーを開く</value>
   </data>
+  <data name="HomePageOpenCompletedFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>処理済みのファイルがあるフォルダーをエクスプローラーで表示</value>
+  </data>
   <data name="HomePageOpenCompletedFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>完了した処理の出力フォルダーを開く</value>
   </data>
+  <data name="HomePageOpenCompletedFolderButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>処理済みのファイルがあるフォルダーをエクスプローラーで表示</value>
+  </data>
   <data name="HomePagePageFileMatching.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ファイルの照合</value>
+  </data>
+  <data name="HomePagePairedInclusionCheckBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>照合と適用でこのファイルを対象にする</value>
+  </data>
+  <data name="HomePagePairedInclusionCheckBox.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>照合と適用でこのファイルを対象にする</value>
   </data>
   <data name="HomePagePairedReviewBorder.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>元のファイルと照合結果の比較。ここにファイルやフォルダーをドロップするか、「ファイルを追加」を使います。</value>
@@ -2799,17 +3252,14 @@
   <data name="HomePageRefreshFilesButton.Label" xml:space="preserve">
     <value>更新</value>
   </data>
+  <data name="HomePageRefreshFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>追加したフォルダーからリストを再読み込みして、新しいファイルや削除されたファイルを反映します。照合結果はクリアされます。</value>
+  </data>
   <data name="HomePageRefreshFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>元のファイルを更新</value>
   </data>
-  <data name="HomePageClearSourceFilesButton.Label" xml:space="preserve">
-    <value>一覧をクリア</value>
-  </data>
-  <data name="HomePageClearSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>ファイル自体は変更されません。</value>
-  </data>
-  <data name="HomePageClearSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>すべてのファイルを一覧から削除</value>
+  <data name="HomePageRefreshFilesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>追加したフォルダーからリストを再読み込みして、新しいファイルや削除されたファイルを反映します。照合結果はクリアされます。</value>
   </data>
   <data name="HomePageRematchReviewRowMenuItem.Text" xml:space="preserve">
     <value>行を再照合</value>
@@ -2820,8 +3270,23 @@
   <data name="HomePageRematchReviewRowMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>自動照合でこの行の候補を作り直す</value>
   </data>
-  <data name="HomePageRemovePairButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+  <data name="HomePageRemoveCheckedFilesMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>チェックした行を一覧から削除します。ディスクからは何も削除されません。</value>
+  </data>
+  <data name="HomePageRemoveCheckedFilesMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>チェックした行を一覧から削除します。ディスクからは何も削除されません。</value>
+  </data>
+  <data name="HomePageRemoveFilesDropDown.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>チェックしたファイルを削除するか、一覧全体をクリアして最初からやり直すための一覧を開きます。ディスクからは何も削除されません。</value>
+  </data>
+  <data name="HomePageRemoveFilesDropDown.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>ファイルを一覧から削除</value>
+  </data>
+  <data name="HomePageRemoveFilesDropDown.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ファイルを一覧から削除します。ディスクからは何も削除されません。</value>
+  </data>
+  <data name="HomePageRemovePairButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>このファイルを一覧から削除します。ディスク上のファイルは削除されません。</value>
   </data>
   <data name="HomePageRemovePairedFileMenuItem.Text" xml:space="preserve">
     <value>一覧から削除</value>
@@ -2857,10 +3322,13 @@
     <value>置換</value>
   </data>
   <data name="HomePageReplaceConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>確認後にチェック済みの既存ファイルを置換</value>
+    <value>確認後、ディスク上の既存のファイルを置き換える</value>
   </data>
   <data name="HomePageReplaceConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>置換</value>
+  </data>
+  <data name="HomePageReplaceConflictMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>確認後、ディスク上の既存のファイルを置き換える</value>
   </data>
   <data name="HomePageRevealReviewRowMenuItem.Text" xml:space="preserve">
     <value>エクスプローラーで表示</value>
@@ -2884,10 +3352,13 @@
     <value>すべて選択</value>
   </data>
   <data name="HomePageSelectAllIncludedFilesCheckBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>現在の手順で使用する行だけにチェックを入れてください。</value>
+    <value>すべての行のチェックを入れるか外します。現在の手順では、チェックを入れた行だけを使用します。</value>
   </data>
   <data name="HomePageSelectAllIncludedFilesCheckBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>対象ファイルをすべて選択</value>
+  </data>
+  <data name="HomePageSelectAllIncludedFilesCheckBox.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>すべての行のチェックを入れるか外します。現在の手順では、チェックを入れた行だけを使用します。</value>
   </data>
   <data name="HomePageReviewFiltersScrollViewer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>確認する行のフィルター</value>
@@ -2922,23 +3393,32 @@
   <data name="HomePageSortMatchedFilesButton.Label" xml:space="preserve">
     <value>プレビューを並べ替える</value>
   </data>
+  <data name="HomePageSortMatchedFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>新しい名前の A から Z の順にリストを並べ替え</value>
+  </data>
   <data name="HomePageSortMatchedFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>照合プレビューを並べ替える</value>
+  </data>
+  <data name="HomePageSortMatchedFilesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>新しい名前の A から Z の順にリストを並べ替え</value>
   </data>
   <data name="HomePageSortSourceFilesButton.Label" xml:space="preserve">
     <value>元のファイルを並べ替える</value>
   </data>
+  <data name="HomePageSortSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>元のファイル名の A から Z の順にリストを並べ替え</value>
+  </data>
   <data name="HomePageSortSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>元のファイルを並べ替える</value>
   </data>
-  <data name="HomePageTestPlanButton.Label" xml:space="preserve">
-    <value>プランをテスト</value>
+  <data name="HomePageSortSourceFilesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>元のファイル名の A から Z の順にリストを並べ替え</value>
   </data>
   <data name="HomePageTestPlanButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>ファイルを変更せずに確認済みプランをテスト</value>
+    <value>プランをテスト: ファイルを変更せずに、適用で何が行われるかを確認します</value>
   </data>
   <data name="HomePageTestPlanButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>ファイルを変更せずに確認済みプランをテスト (Ctrl+Shift+T)</value>
+    <value>プランをテスト: ファイルを変更せずに、適用で何が行われるかを確認します (Ctrl+Shift+T)</value>
   </data>
   <data name="HomePageTextBlockAddFiles.Text" xml:space="preserve">
     <value>ファイルを追加</value>
@@ -2961,14 +3441,26 @@
   <data name="HomePageTextBlockMatchedNames.Text" xml:space="preserve">
     <value>照合後の名前</value>
   </data>
+  <data name="HomePageTextBlockRemoveFiles.Text" xml:space="preserve">
+    <value>一覧から削除</value>
+  </data>
   <data name="HomePageTextBlockScanning.Text" xml:space="preserve">
     <value>スキャン中…</value>
+  </data>
+  <data name="HomePageTextBlockTestPlan.Text" xml:space="preserve">
+    <value>プランをテスト</value>
   </data>
   <data name="HomePageWelcomeSettingsButton.Content" xml:space="preserve">
     <value>設定を開く</value>
   </data>
+  <data name="HomePageWelcomeSettingsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>設定で任意のプロバイダー キーを追加して、より多くのデータソースを使用</value>
+  </data>
   <data name="HomePageWelcomeSettingsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>任意のプロバイダー キーを設定するために設定を開く</value>
+  </data>
+  <data name="HomePageWelcomeSettingsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>設定で任意のプロバイダー キーを追加して、より多くのデータソースを使用</value>
   </data>
   <data name="HomePanelChecksums" xml:space="preserve">
     <value>チェックサム</value>
@@ -3077,6 +3569,30 @@
   </data>
   <data name="HomeRematching" xml:space="preserve">
     <value>{0} を再照合中...</value>
+  </data>
+  <data name="HomeRemoveCheckedConfirm" xml:space="preserve">
+    <value>一覧から削除</value>
+  </data>
+  <data name="HomeRemoveCheckedFiles" xml:space="preserve">
+    <value>チェックしたファイルを一覧から削除 ({0})</value>
+  </data>
+  <data name="HomeRemoveCheckedTitle" xml:space="preserve">
+    <value>チェックしたファイルを一覧から削除しますか？</value>
+  </data>
+  <data name="HomeRemoveFromListChanged" xml:space="preserve">
+    <value>確認中に一覧が変更されたため、何も削除されませんでした。ファイルを確認してからやり直してください。</value>
+  </data>
+  <data name="HomeRemoveFromListDontAsk" xml:space="preserve">
+    <value>Media Match を閉じるまで確認しない</value>
+  </data>
+  <data name="HomeRemoveFromListPrompt" xml:space="preserve">
+    <value>まだ適用していない {0} 件のファイルが、一致結果とともに一覧から削除されます。ディスクからは何も削除されず、いつでもファイルを追加し直せます。</value>
+  </data>
+  <data name="HomeRemovedFromList" xml:space="preserve">
+    <value>{0} 件のファイルを一覧から削除しました。ディスクからは何も削除されていません。</value>
+  </data>
+  <data name="HomeRemovedFromListOne" xml:space="preserve">
+    <value>1 件のファイルを一覧から削除しました。ディスクからは何も削除されていません。</value>
   </data>
   <data name="HomeRenameBusy" xml:space="preserve">
     <value>「名前の変更」で処理中です。完了してからもう一度お試しください。</value>
@@ -3244,7 +3760,7 @@
     <value>シンボリックリンク</value>
   </data>
   <data name="HomeSymlinkHint" xml:space="preserve">
-    <value>明示的なシンボリックリンクを作成し、元のファイルを保持します。非対応の環境では操作を中止します。</value>
+    <value>新しい名前に、元のファイルを指すショートカットを作成します。そのため、元のファイルは今の場所に置いたままにする必要があります。Windows で開発者モードまたは管理者権限が必要になる場合があります。履歴から元に戻すとショートカットが削除されます。</value>
   </data>
   <data name="HomeTest" xml:space="preserve">
     <value>テスト</value>
@@ -3363,11 +3879,20 @@
   <data name="KeyboardShortcutsDialogTextBlockApplyTheReviewedPlan.Text" xml:space="preserve">
     <value>確認したプランを適用</value>
   </data>
+  <data name="KeyboardShortcutsDialogTextBlockClearTheList.Text" xml:space="preserve">
+    <value>一覧をクリアして最初からやり直す</value>
+  </data>
   <data name="KeyboardShortcutsDialogTextBlockCtrl1Through6.Text" xml:space="preserve">
     <value>Ctrl + 1 から 6</value>
   </data>
+  <data name="KeyboardShortcutsDialogTextBlockCtrlDelete.Text" xml:space="preserve">
+    <value>Ctrl + 削除</value>
+  </data>
   <data name="KeyboardShortcutsDialogTextBlockCtrlShift1Through9.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ctrl + Shift + 1 から 9</value>
+  </data>
+  <data name="KeyboardShortcutsDialogTextBlockCtrlShiftDelete.Text" xml:space="preserve">
+    <value>Ctrl + Shift + 削除</value>
   </data>
   <data name="KeyboardShortcutsDialogTextBlockDelete.Text" xml:space="preserve">
     <value>削除</value>
@@ -3398,6 +3923,9 @@
   </data>
   <data name="KeyboardShortcutsDialogTextBlockRefreshTheFileList.Text" xml:space="preserve">
     <value>ファイル一覧を更新</value>
+  </data>
+  <data name="KeyboardShortcutsDialogTextBlockRemoveCheckedFiles.Text" xml:space="preserve">
+    <value>チェックしたファイルを一覧から削除</value>
   </data>
   <data name="KeyboardShortcutsDialogTextBlockRemoveFocusedFile.Text" xml:space="preserve">
     <value>フォーカスのあるファイルを一覧から削除</value>
@@ -3714,6 +4242,15 @@
   <data name="LogWarning" xml:space="preserve">
     <value>警告</value>
   </data>
+  <data name="MainWindowHelpNavigationItem.Content" xml:space="preserve">
+    <value>ヘルプ</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>ヘルプ</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>ヘルプの検索または操作ガイドの開始</value>
+  </data>
   <data name="MainWindowAboutNavigationItem.Content" xml:space="preserve">
     <value>バージョン情報</value>
   </data>
@@ -3935,6 +4472,48 @@
   </data>
   <data name="MediaInfoInspectorDialogTextBlockNoMediaFileSelected.Text" xml:space="preserve">
     <value>メディア ファイルが選択されていません</value>
+  </data>
+  <data name="MediaPreviewAired" xml:space="preserve">
+    <value>放送日</value>
+  </data>
+  <data name="MediaPreviewAutomationName" xml:space="preserve">
+    <value>一致の詳細: {0}</value>
+  </data>
+  <data name="MediaPreviewConfidence" xml:space="preserve">
+    <value>一致の信頼度</value>
+  </data>
+  <data name="MediaPreviewDetailLabel" xml:space="preserve">
+    <value>{0}:</value>
+  </data>
+  <data name="MediaPreviewGenres" xml:space="preserve">
+    <value>ジャンル</value>
+  </data>
+  <data name="MediaPreviewHelpText" xml:space="preserve">
+    <value>ポスターをポイントするか、Tab キーで移動するか、タップすると、大きなポスターと一致の詳細が表示されます。Esc キーで閉じます。</value>
+  </data>
+  <data name="MediaPreviewNetwork" xml:space="preserve">
+    <value>放送局</value>
+  </data>
+  <data name="MediaPreviewNoPoster" xml:space="preserve">
+    <value>ポスターはありません</value>
+  </data>
+  <data name="MediaPreviewRating" xml:space="preserve">
+    <value>評価</value>
+  </data>
+  <data name="MediaPreviewRatingValue" xml:space="preserve">
+    <value>{0}/10</value>
+  </data>
+  <data name="MediaPreviewReleased" xml:space="preserve">
+    <value>公開日</value>
+  </data>
+  <data name="MediaPreviewSource" xml:space="preserve">
+    <value>ソース</value>
+  </data>
+  <data name="MediaPreviewStatus" xml:space="preserve">
+    <value>ステータス</value>
+  </data>
+  <data name="MediaPreviewStudio" xml:space="preserve">
+    <value>スタジオ</value>
   </data>
   <data name="MediaServerConnected" xml:space="preserve">
     <value>接続済み</value>
@@ -4664,11 +5243,17 @@
   <data name="PanelSearchSubtitles" xml:space="preserve">
     <value>まず字幕を検索してください。</value>
   </data>
+  <data name="PanelSearchCancelHint" xml:space="preserve">
+    <value>検索を停止するには［キャンセル］を選択するか、Esc キーを押してください。</value>
+  </data>
+  <data name="PanelSearchCancelled" xml:space="preserve">
+    <value>検索をキャンセルしました。{0} 件の結果を残しています。</value>
+  </data>
   <data name="PanelSearching" xml:space="preserve">
     <value>「{0}」を検索中…</value>
   </data>
-  <data name="PanelSearchingLoadedFiles" xml:space="preserve">
-    <value>読み込んだ {0} 個のファイルを検索中…</value>
+  <data name="PanelSearchingFileProgress" xml:space="preserve">
+    <value>{1} 個中 {0} 個目のファイルを検索中…</value>
   </data>
   <data name="PanelSeason" xml:space="preserve">
     <value>シーズン {0}</value>
@@ -5037,7 +5622,7 @@
     <value>設定済みのデータ ソースを選択し、正確なタイトル ID を入力してください。</value>
   </data>
   <data name="ReviewChooseIdForUnit" xml:space="preserve">
-    <value>この確認済みグループに対し、設定済みのプロバイダーの正確な ID を選択してください</value>
+    <value>TVmaze や TMDb の番号など、設定済みのプロバイダーの正確な ID を入力して、この照合を修正します。</value>
   </data>
   <data name="ReviewChooseMatch" xml:space="preserve">
     <value>{0} の照合候補を選択</value>
@@ -5223,7 +5808,7 @@
     <value>プロバイダー ID で照合</value>
   </data>
   <data name="ReviewMatchFileById" xml:space="preserve">
-    <value>{0} をプロバイダー ID で照合</value>
+    <value>{0} の照合を修正</value>
   </data>
   <data name="ReviewMatchToPropose" xml:space="preserve">
     <value>「照合」を選択して候補を作成</value>
@@ -5543,6 +6128,30 @@
   <data name="ReviewRevertedOne" xml:space="preserve">
     <value>{0} 個のファイルを元に戻しました</value>
   </data>
+  <data name="ReviewSafeNameChanged" xml:space="preserve">
+    <value>有効なファイル名にするため、{0}を変更しました。</value>
+  </data>
+  <data name="ReviewSafeNameInfo" xml:space="preserve">
+    <value>これはお知らせです。ファイルの名前は変更できます。</value>
+  </data>
+  <data name="ReviewSafeNameNew" xml:space="preserve">
+    <value>変更後: {0}</value>
+  </data>
+  <data name="ReviewSafeNameOriginal" xml:space="preserve">
+    <value>変更前: {0}</value>
+  </data>
+  <data name="ReviewSafeNameReasonCharacters" xml:space="preserve">
+    <value>Windows のファイル名には \ / : * ? " &lt; &gt; | や制御文字を使用できません。</value>
+  </data>
+  <data name="ReviewSafeNameReasonEnd" xml:space="preserve">
+    <value>Windows のファイル名の末尾にピリオドや空白は使用できません。</value>
+  </data>
+  <data name="ReviewSafeNameReasonReserved" xml:space="preserve">
+    <value>この名前は CON や NUL などのデバイス用に Windows で予約されています。</value>
+  </data>
+  <data name="ReviewSafeNameWhy" xml:space="preserve">
+    <value>理由: {0}</value>
+  </data>
   <data name="ReviewSearchDatasource" xml:space="preserve">
     <value>データ ソースを検索</value>
   </data>
@@ -5741,8 +6350,17 @@
   <data name="SettingsPageAiGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>AI による提案の設定</value>
   </data>
-  <data name="SettingsPageAiServiceCard.Header" xml:space="preserve">
+  <data name="SettingsPageAiServiceName" xml:space="preserve">
     <value>AI サービス</value>
+  </data>
+  <data name="SettingsPageAiOpenAiCost" xml:space="preserve">
+    <value>OpenAI はリクエストごとにアカウントに課金します。</value>
+  </data>
+  <data name="SettingsPageAiAzureOpenAiCost" xml:space="preserve">
+    <value>Azure はリクエストごとにサブスクリプションに課金します。</value>
+  </data>
+  <data name="SettingsPageAiOllamaCost" xml:space="preserve">
+    <value>コンピューターまたは選んだサーバーで動作する、無料のオープンソース ソフトウェアです。</value>
   </data>
   <data name="SettingsPageAiServiceDescription.Text" xml:space="preserve">
     <value>使用されるのはファイル名だけで、照合候補の提案を選択したときに限られます。OpenAI と Azure OpenAI は自分のアカウントを使用し、料金が発生する場合があります。Ollama は無料で、このコンピューターで実行できます。</value>
@@ -6086,11 +6704,14 @@
   <data name="SettingsPageMusicClearFpcalc.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>fpcalc を自動検出</value>
   </data>
-  <data name="SettingsPageMusicKeyCard.Header" xml:space="preserve">
+  <data name="SettingsPageMusicKeyName" xml:space="preserve">
     <value>AcoustID キー</value>
   </data>
   <data name="SettingsPageMusicKeyCard.Description" xml:space="preserve">
     <value>acoustid.org で取得する自分専用の無料キーです。Media Match が送信するのは曲の音声フィンガープリントと長さだけで、曲自体は送信しません。</value>
+  </data>
+  <data name="SettingsPageMusicKeyCost" xml:space="preserve">
+    <value>非商用なら AcoustID アカウントで無料で利用できます。商用利用には有料プランが必要です。</value>
   </data>
   <data name="SettingsPageMusicKey.PlaceholderText" xml:space="preserve">
     <value>AcoustID キーを入力</value>
@@ -6338,8 +6959,11 @@
   <data name="SettingsPageSettingsCardLocalOfflineIndex.Description" xml:space="preserve">
     <value>キーなしで映画やシリーズをオフライン照合できます。</value>
   </data>
-  <data name="SettingsPageSettingsCardLocalOfflineIndex.Header" xml:space="preserve">
+  <data name="SettingsPageSettingsLocalOfflineIndexName" xml:space="preserve">
     <value>ローカル オフライン インデックス</value>
+  </data>
+  <data name="SettingsPageSettingsLocalOfflineIndexCost" xml:space="preserve">
+    <value>個人的かつ非商用の利用なら、アカウントなしで無料です。IMDb Non-Commercial Datasets を使用します。</value>
   </data>
   <data name="SettingsPageSettingsCardMetadataCache.Description" xml:space="preserve">
     <value>キャッシュに保存したメタデータの応答を削除します。</value>
@@ -6432,7 +7056,7 @@
     <value>カスタム</value>
   </data>
   <data name="SettingsPageSettingsCustomNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>カスタムの命名スタイルを使用</value>
+    <value>カスタムの命名スタイル</value>
   </data>
   <data name="SettingsPageSettingsDestinationPreviewCard.Description" xml:space="preserve">
     <value>サンプル データから生成します。</value>
@@ -6471,13 +7095,13 @@
     <value>元の場所で変更</value>
   </data>
   <data name="SettingsPageSettingsInPlaceNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>元の場所で単純な命名スタイルを使用</value>
+    <value>命名スタイル: 元の場所で変更</value>
   </data>
   <data name="SettingsPageSettingsJellyfinNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Jellyfin の命名スタイルを使用</value>
+    <value>Jellyfin の命名スタイル</value>
   </data>
   <data name="SettingsPageSettingsKodiNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Kodi の命名スタイルを使用</value>
+    <value>Kodi の命名スタイル</value>
   </data>
   <data name="SettingsPageSettingsMaintenanceGroup.Description" xml:space="preserve">
     <value>キャッシュとアプリの更新。</value>
@@ -6515,6 +7139,9 @@
   <data name="SettingsPageSettingsOmdbProviderDescription.Text" xml:space="preserve">
     <value>映画やエピソードの追加メタデータ。</value>
   </data>
+  <data name="SettingsPageSettingsOmdbProviderCost" xml:space="preserve">
+    <value>メールで無料キーを取得でき、1 日 1,000 リクエストまで利用できます。Patreon の支援者は上限が増えます。</value>
+  </data>
   <data name="SettingsPageSettingsOpenSubtitlesKeyLink.Content" xml:space="preserve">
     <value>キーを取得 ↗</value>
   </data>
@@ -6523,6 +7150,9 @@
   </data>
   <data name="SettingsPageSettingsOpenSubtitlesProviderDescription.Text" xml:space="preserve">
     <value>字幕の検索とダウンロード。</value>
+  </data>
+  <data name="SettingsPageSettingsOpenSubtitlesProviderCost" xml:space="preserve">
+    <value>OpenSubtitles アカウントで無料キーを取得でき、1 日 5 件までダウンロードできます。</value>
   </data>
   <data name="SettingsPageSettingsOutputFoldersGroup.Description" xml:space="preserve">
     <value>元の場所に残すか、保存先別に整理します。変更はすぐに保存されます。</value>
@@ -6546,7 +7176,7 @@
     <value>名前変更パターンの設定</value>
   </data>
   <data name="SettingsPageSettingsPlexNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Plex の命名スタイルを使用</value>
+    <value>Plex の命名スタイル</value>
   </data>
   <data name="SettingsPageSettingsRenamePreview.Title" xml:space="preserve">
     <value>保存先のプレビュー</value>
@@ -6629,6 +7259,18 @@
   <data name="SettingsPageSettingsTmdbProviderDescription.Text" xml:space="preserve">
     <value>映画やテレビ番組の詳細なメタデータ。</value>
   </data>
+  <data name="SettingsPageSettingsTmdbProviderCost" xml:space="preserve">
+    <value>非商用なら TMDB アカウントで無料で利用できます。商用利用には有料ライセンスが必要です。</value>
+  </data>
+  <data name="SettingsProviderCostFree" xml:space="preserve">
+    <value>無料</value>
+  </data>
+  <data name="SettingsProviderCostPaid" xml:space="preserve">
+    <value>有料</value>
+  </data>
+  <data name="SettingsProviderCostAccessibleName" xml:space="preserve">
+    <value>{0}、{1}</value>
+  </data>
   <data name="SettingsPageSettingsTvdbKeyLink.Content" xml:space="preserve">
     <value>キーを取得 ↗</value>
   </data>
@@ -6646,6 +7288,9 @@
   </data>
   <data name="SettingsPageSettingsTvdbProviderDescription.Text" xml:space="preserve">
     <value>TheTVDB v4 のプロジェクト キー。加入者 PIN は任意です。</value>
+  </data>
+  <data name="SettingsPageSettingsTvdbProviderCost" xml:space="preserve">
+    <value>年間売上 50,000 ドル未満のプロジェクトは TheTVDB アカウントで無料キーを取得できます。任意の PIN には有料サブスクリプションが必要です。</value>
   </data>
   <data name="SettingsPageSettingsUpdateAvailable.Title" xml:space="preserve">
     <value>更新があります</value>
@@ -6770,6 +7415,21 @@
   <data name="SfvPanelTextBlockToVerifyChecksums.Text" xml:space="preserve">
     <value>チェックサムを検証します。</value>
   </data>
+  <data name="ShellDirectBuild" xml:space="preserve">
+    <value>直接ビルド</value>
+  </data>
+  <data name="ShellProductVersion" xml:space="preserve">
+    <value>Media Match {0} · {1}</value>
+  </data>
+  <data name="ShellStoreBuild" xml:space="preserve">
+    <value>Microsoft Store</value>
+  </data>
+  <data name="ShellVelopackBuild" xml:space="preserve">
+    <value>GitHub (Velopack)</value>
+  </data>
+  <data name="ShellVersionAbout" xml:space="preserve">
+    <value>{0} — バージョン情報を開く</value>
+  </data>
   <data name="ShellMetrics" xml:space="preserve">
     <value>アプリの状態に関する統計</value>
   </data>
@@ -6797,8 +7457,17 @@
   <data name="SubtitlePanelDownloadSelectedSubtitlesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>保存先フォルダーと字幕を 1 件以上選択してください。</value>
   </data>
+  <data name="SubtitlePanelEmptyResultsText.Text" xml:space="preserve">
+    <value>見つかった字幕はここに表示されます。タイトルで検索するか、［名前の変更］で読み込んだファイルを使うか、このページに動画をドロップしてください。</value>
+  </data>
   <data name="SubtitlePanelFindSubtitlesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>字幕を検索</value>
+  </data>
+  <data name="SubtitlePanelCancelSearchButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>検索をキャンセル</value>
+  </data>
+  <data name="SubtitlePanelCancelSearchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>検索を停止し、これまでに見つかった結果を残します (Esc)</value>
   </data>
   <data name="SubtitlePanelFixSubtitleApiKeyButton.Content" xml:space="preserve">
     <value>API キーの設定を開く</value>
@@ -6859,6 +7528,9 @@
   </data>
   <data name="SubtitlePanelTextBlockExactMatch.Text" xml:space="preserve">
     <value>この動画ファイルと完全に一致</value>
+  </data>
+  <data name="SubtitlePanelTextBlockCancelSearch.Text" xml:space="preserve">
+    <value>キャンセル</value>
   </data>
   <data name="SubtitlePanelTextBlockFind.Text" xml:space="preserve">
     <value>検索</value>

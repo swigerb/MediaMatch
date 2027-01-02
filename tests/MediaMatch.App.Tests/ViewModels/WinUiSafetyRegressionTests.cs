@@ -30,15 +30,18 @@ public sealed class WinUiSafetyRegressionTests
         rows[0].Attribute("Height").Should().NotBeNull();
         var shellRows = navigation.Parent.Parent!
             .Element(document.Root.Name.Namespace + "Grid.RowDefinitions")!.Elements().ToArray();
-        var fixedHeight = (int)shellRows[0].Attribute("Height")! + (int)shellRows[2].Attribute("Height")!;
+        shellRows[2].Attribute("Height")!.Value.Should().Be("Auto");
+        var minimumChrome = (int)shellRows[0].Attribute("Height")! + (int)shellRows[2].Attribute("MinHeight")!;
         var pageMinimum = (int)rows[0].Attribute("MinHeight")!;
         pageMinimum.Should().BeGreaterThanOrEqualTo(300);
         rows[1].Attribute("Height")!.Value.Should().Be("Auto");
         var splitterHeight = (int)document.Descendants()
             .Single(element => element.Name.LocalName == "GridSplitter").Attribute("Height")!;
         const int consoleMinimum = 220;
-        (fixedHeight + pageMinimum + splitterHeight + consoleMinimum).Should()
+        (minimumChrome + pageMinimum + splitterHeight + consoleMinimum).Should()
             .BeLessThanOrEqualTo(640 - 10, "the minimum window must also fit the non-client frame");
+        Read("src/MediaMatch.App/MainWindow.xaml.cs").Should().Contain("FooterRow.ActualHeight",
+            "the console must reserve the wrapped footer's measured height");
         rows[2].Attribute("Height")!.Value.Should().Be("0");
 
         var logButton = document.Descendants()
@@ -82,10 +85,34 @@ public sealed class WinUiSafetyRegressionTests
         document.Descendants().Should().NotContain(element =>
             element.Name.LocalName == "SelectorBar" ||
             element.Name.LocalName == "SelectorBarItem");
-        minimum.Descendants().Should().Contain(element =>
-            element.Name.LocalName == "Setter" &&
-            (string?)element.Attribute("Target") == "PresetsPanel.HorizontalAlignment" &&
-            (string?)element.Attribute("Value") == "Left");
+
+        // Presets shares the command bar's row, right of the bar; only the narrowest layout moves it below.
+        XElement Named(string name) => document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == name);
+        var presets = Named("PresetsPanel");
+        presets.Parent.Should().BeSameAs(Named("RenameCommandRow"));
+        Named("FileMatchingCommandBar").Parent.Should().BeSameAs(presets.Parent);
+        ((string?)presets.Attribute("Grid.Column")).Should().Be("1");
+        ((string?)presets.Attribute("Grid.Row")).Should().BeNull();
+        ((string?)Named("RenameCommandRow").Attribute("Grid.Row")).Should().Be("2");
+        Dictionary<string, string?> PresetsSetters(string state) => Named(state).Descendants()
+            .Where(element => element.Name.LocalName == "Setter" &&
+                ((string?)element.Attribute("Target"))!.StartsWith("PresetsPanel.", StringComparison.Ordinal))
+            .ToDictionary(element => (string)element.Attribute("Target")!, element => (string?)element.Attribute("Value"));
+        PresetsSetters("NarrowPageLayout").Should().Equal(new Dictionary<string, string?>
+        {
+            ["PresetsPanel.(Grid.Row)"] = "1",
+            ["PresetsPanel.(Grid.Column)"] = "0",
+            ["PresetsPanel.HorizontalAlignment"] = "Left"
+        });
+        PresetsSetters("MinimumPageLayout").Should().BeEmpty();
+        PresetsSetters("ShortPageHeight").Should().Equal(new Dictionary<string, string?>
+        {
+            ["PresetsPanel.Margin"] = "0,4,0,0"
+        });
+        Named("HomeContentGrid").Elements().Should().NotContain(element =>
+            (string?)element.Attribute("Grid.Row") == "1",
+            "the dedicated Presets row is gone");
     }
 
     [Fact]
@@ -115,9 +142,31 @@ public sealed class WinUiSafetyRegressionTests
         ((int?)inclusion.Attribute("MinWidth")).Should().Be(32);
         ((int?)inclusion.Attribute("MinHeight")).Should().Be(32);
         ((int?)inclusion.Attribute("Grid.RowSpan")).Should().Be(2);
-        proposal.Descendants().Where(element => element.Name.LocalName == "Button")
-            .Select(element => ((int?)element.Attribute("Width"), (int?)element.Attribute("Height")))
-            .Should().HaveCount(5).And.OnlyContain(size => size.Item1 == 32 && size.Item2 == 32);
+        var buttons = proposal.Descendants().Where(element => element.Name.LocalName == "Button").ToArray();
+        buttons.Should().HaveCount(5).And.OnlyContain(button =>
+            (int?)button.Attribute("Height") == 32 &&
+            ((int?)button.Attribute("Width") ?? (int?)button.Attribute("MinWidth")) == 32);
+        var fixMatch = buttons.Single(button =>
+            (string?)button.Attribute("AutomationProperties.AutomationId") == "MatchByProviderIdButton");
+        fixMatch.Attribute("Width").Should().BeNull("the Fix match label must never be clipped");
+        fixMatch.Descendants().Should().Contain(element =>
+            (string?)element.Attribute(x + "Uid") == "HomePageFixMatchText" &&
+            (string?)element.Attribute("Text") == "Fix match…");
+        // The status and every button are centered on the whole card, not on its first two lines.
+        var centered = buttons.Where(button => button.Parent == proposal)
+            .Append(Named("ReviewStatusBadge"))
+            .Append(fixMatch.Ancestors().First(element => element.Parent == proposal))
+            .ToArray();
+        centered.Should().HaveCount(4).And.OnlyContain(element =>
+            (int?)element.Attribute("Grid.RowSpan") == 5 &&
+            (string?)element.Attribute("VerticalAlignment") == "Center");
+        new[] { source, proposal }.Should().OnlyContain(card =>
+            (string?)card.Attribute("VerticalAlignment") == "Center");
+        ((string?)inclusion.Attribute("VerticalAlignment")).Should().Be("Center");
+        ((string?)Named("RemovePairButton").Attribute("Opacity")).Should().BeNull(
+            "the remove button is always visible, not only on hover or focus");
+        row.Attributes().Select(attribute => attribute.Name.LocalName)
+            .Should().NotContain(["PointerEntered", "PointerExited", "GotFocus", "LostFocus"]);
 
         // MinHeight alone missed the measured 88 px pitch: both cards added vertical padding.
         const double sourceContent = 20 + 16; // Body + caption, taller than one 32 DIP input.
@@ -126,7 +175,10 @@ public sealed class WinUiSafetyRegressionTests
         ((int?)artwork.Attribute("Width"), (int?)artwork.Attribute("Height")).Should().Be((32, 46));
         ((string?)artwork.Attribute("Margin")).Should().Be(
             "{x:Bind local:HomePage.ArtworkMargin(ReviewLayout.IsWide), Mode=OneWay}");
-        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should().Contain("new(8, isWide ? 4 : 31, 0, 2);");
+        ((string?)artwork.Attribute("VerticalAlignment")).Should().Be(
+            "{x:Bind local:HomePage.ArtworkVerticalAlignment(ReviewLayout.IsWide), Mode=OneWay}");
+        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should().Contain("new(8, isWide ? 4 : 31, 0, 2);")
+            .And.Contain("isWide ? VerticalAlignment.Center : VerticalAlignment.Top;");
         var chrome = Vertical(row, "Margin") + Vertical(row, "BorderThickness");
         var sourceHeight = sourceContent + Vertical(source, "Padding");
         var proposalHeight = proposalContent + Vertical(proposal, "Padding");
@@ -459,7 +511,7 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("AutomationProperties.AutomationId=\"EpisodeLanguageSelector\"")
             .And.Contain("AutomationProperties.AutomationId=\"CopyEpisodeListButton\"")
             .And.Contain("AutomationProperties.AutomationId=\"SendEpisodesToRenameButton\"")
-            .And.Contain("AutomationProperties.AutomationId=\"{Binding AutomationId}\"");
+            .And.Contain("AutomationProperties.AutomationId=\"{x:Bind AutomationId, Mode=OneTime}\"");
         var itemsSource = document.Descendants()
             .Single(element =>
                 (string?)element.Attribute("AutomationProperties.AutomationId") ==
@@ -467,6 +519,34 @@ public sealed class WinUiSafetyRegressionTests
             .Attribute("ItemsSource");
         itemsSource.Should().NotBeNull();
         itemsSource!.Value.Should().Be("{x:Bind ViewModel.DatasourceOptions, Mode=OneWay}");
+    }
+
+    [Fact]
+    public void EpisodesPanel_RecycledTemplates_UseTypedItemsForActionsAndAccessibility()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml"));
+        var templates = document.Descendants()
+            .Where(element => element.Name.LocalName == "ItemsRepeater.ItemTemplate").ToArray();
+        templates.Should().HaveCount(2);
+        templates.Descendants().Attributes().Should().NotContain(attribute =>
+            attribute.Value.StartsWith("{Binding", StringComparison.Ordinal),
+            "compiled repeater templates cannot rely on an inherited item DataContext");
+
+        var candidate = templates.Descendants().Single(element =>
+            (string?)element.Attribute("Click") == "LoadEpisodes_Click");
+        ((string?)candidate.Attribute("Tag")).Should().Be("{x:Bind}");
+        ((string?)candidate.Attribute("AutomationProperties.Name")).Should().Be("{x:Bind AutomationName, Mode=OneTime}");
+        ((string?)candidate.Attribute("AutomationProperties.AutomationId")).Should().Be("{x:Bind AutomationId, Mode=OneTime}");
+        var selection = templates.Descendants().Single(element => element.Name.LocalName == "CheckBox");
+        ((string?)selection.Attribute("IsChecked")).Should().Be("{x:Bind IsSelected, Mode=TwoWay}");
+        ((string?)selection.Attribute("AutomationProperties.Name")).Should().Be("{x:Bind SelectionAutomationName, Mode=OneTime}");
+        var header = document.Descendants().Single(element => (string?)element.Attribute("Click") == "SortEpisodes_Click");
+        ((string?)header.Attribute("Tag")).Should().Be("{x:Bind}");
+
+        var handlers = Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml.cs");
+        handlers.Should().NotContain("DataContext")
+            .And.Contain("Tag as SeriesCandidate")
+            .And.Contain("Tag: EpisodeColumn");
     }
 
     [Fact]
@@ -560,7 +640,7 @@ public sealed class WinUiSafetyRegressionTests
         episodes.Descendants().Where(element => element.Name.LocalName == "CheckBox")
             .Should().Contain(element =>
                 (string?)element.Attribute("IsChecked") ==
-                "{Binding IsSelected, Mode=TwoWay}");
+                "{x:Bind IsSelected, Mode=TwoWay}");
         episodes.Descendants().Where(element => element.Name.LocalName == "Image")
             .Should().HaveCountGreaterThanOrEqualTo(2);
         episodes.Descendants().Where(element => element.Name.LocalName == "Image")
@@ -651,9 +731,9 @@ public sealed class WinUiSafetyRegressionTests
                 (string?)element.Attribute("Tag"),
                 (string?)element.Attribute("AutomationProperties.HelpText")))
             .Should().Equal(
-                ("ChooseConflictFolderButton", "Choose folder", "ChooseDestinationFolder_Click", "{x:Bind Key, Mode=OneWay}", "Choose folder for this destination"),
-                ("AutoNumberConflictButton", "Auto-number", "AutoNumberReviewedUnit_Click", "{x:Bind Key, Mode=OneWay}", "Auto-number this conflicted unit"),
-                ("ReplaceConflictButton", "Replace", "ReplaceReviewedUnit_Click", "{x:Bind Key, Mode=OneWay}", "Replace reviewed existing file after confirmation"));
+                ("ChooseConflictFolderButton", "Choose folder", "ChooseDestinationFolder_Click", "{x:Bind Key, Mode=OneWay}", "Pick a different destination folder for this file"),
+                ("AutoNumberConflictButton", "Auto-number", "AutoNumberReviewedUnit_Click", "{x:Bind Key, Mode=OneWay}", "Give this file the next free numbered name"),
+                ("ReplaceConflictButton", "Replace", "ReplaceReviewedUnit_Click", "{x:Bind Key, Mode=OneWay}", "Replace the existing file on disk, after you confirm"));
         ((string?)conflictButtons[2].Attribute("AutomationProperties.HelpText")).Should().Be(
             "{x:Bind PreviewWarning, Mode=OneWay}", "the compact reason's full path must stay reachable by keyboard");
         conflictButtons.Should().OnlyContain(element =>
@@ -862,6 +942,14 @@ public sealed class WinUiSafetyRegressionTests
             .Be("{x:Bind ViewModel.TestPlanCommand}");
         ((string?)testPlan.Attribute("AutomationProperties.AcceleratorKey")).Should()
             .Be("Control+Shift+T");
+        testPlan.Name.LocalName.Should().Be("Button", "Test Plan needs the same button chrome as Add files");
+        testPlan.Parent!.Name.LocalName.Should().Be("AppBarElementContainer");
+        ((string?)testPlan.Attribute("AutomationProperties.Name")).Should()
+            .Be("Test plan: check what Apply would do without changing any files");
+        ((string?)testPlan.Attribute("ToolTipService.ToolTip")).Should()
+            .Be("Test plan: check what Apply would do without changing any files (Ctrl+Shift+T)");
+        testPlan.Descendants().Select(element => element.Name.LocalName).Should()
+            .Contain(["FontIcon", "TextBlock"]);
         var accelerator = XDocument.Parse(xaml).Root!
             .Elements()
             .Single(element => element.Name.LocalName == "Page.KeyboardAccelerators")
@@ -883,6 +971,163 @@ public sealed class WinUiSafetyRegressionTests
             "src/MediaMatch.App/Dialogs/KeyboardShortcutsDialog.xaml");
         shortcuts.Should().Contain("Ctrl + Shift + T")
             .And.Contain("Test / dry run the reviewed plan");
+    }
+
+    [Fact]
+    public void HomePage_FileActionReadsAsLabelledDropDownWithHelpOnEveryChoice()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var selector = document.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "RenameActionSelector");
+
+        selector.Name.LocalName.Should().Be("DropDownButton", "a drop-down shows a chevron and button chrome");
+        selector.Parent!.Name.LocalName.Should().Be("AppBarElementContainer");
+        ((string?)selector.Attribute("AutomationProperties.Name")).Should()
+            .Be("{x:Bind ViewModel.SelectedRenameActionAutomationName, Mode=OneWay}");
+        ((string?)selector.Attribute("ToolTipService.ToolTip")).Should()
+            .Be("{x:Bind ViewModel.SelectedRenameActionToolTip, Mode=OneWay}");
+        ((string?)selector.Attribute("PreviewKeyDown")).Should().Be("FileActionDropDown_PreviewKeyDown");
+        selector.Descendants().Should().Contain(element =>
+            element.Name.LocalName == "TextBlock" &&
+            (string?)element.Attribute("Text") == "{x:Bind ViewModel.FileActionButtonText, Mode=OneWay}");
+
+        var choices = selector.Descendants()
+            .Where(element => element.Name.LocalName == "RadioMenuFlyoutItem")
+            .ToList();
+        choices.Select(choice => (string?)choice.Attribute("CommandParameter")).Should()
+            .Equal("Move", "Copy", "Hardlink", "Symlink");
+        foreach (var choice in choices)
+        {
+            var hint = $"{{x:Bind ViewModel.{choice.Attribute("CommandParameter")!.Value}ActionHint, Mode=OneTime}}";
+            ((string?)choice.Attribute("ToolTipService.ToolTip")).Should().Be(hint);
+            ((string?)choice.Attribute("AutomationProperties.HelpText")).Should().Be(hint);
+        }
+
+        var apply = document.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "RenameApplyButton");
+        ((string?)apply.Attribute("ToolTipService.ToolTip")).Should()
+            .Be("{x:Bind ViewModel.ApplyButtonToolTip, Mode=OneWay}");
+
+        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should()
+            .Contain("e.Key != VirtualKey.Down || !MainWindow.IsKeyDown(VirtualKey.Menu)")
+            .And.Contain("flyout.ShowAt(FileActionDropDown);");
+    }
+
+    [Fact]
+    public void HomePage_RemoveDropDownOffersRemoveCheckedAndClearListWithShortcuts()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var document = XDocument.Parse(xaml);
+        var remove = document.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "RemoveFilesButton");
+
+        remove.Name.LocalName.Should().Be("DropDownButton");
+        remove.Parent!.Name.LocalName.Should().Be("AppBarElementContainer");
+        ((string?)remove.Attribute("IsEnabled")).Should().Be("{x:Bind ViewModel.CanRemoveFiles, Mode=OneWay}");
+        ((string?)remove.Attribute("AutomationProperties.Name")).Should().Be("Remove files from the list");
+        ((string?)remove.Attribute("ToolTipService.ToolTip")).Should().Contain("Nothing is deleted from disk");
+        remove.Descendants().Select(element => element.Name.LocalName).Should().Contain(["FontIcon", "TextBlock"]);
+
+        var items = remove.Descendants().Where(element => element.Name.LocalName == "MenuFlyoutItem").ToList();
+        items.Select(item => (string?)item.Attribute("AutomationProperties.AutomationId")).Should()
+            .Equal("RemoveCheckedFilesMenuItem", "ClearListMenuItem");
+        ((string?)items[0].Attribute("Text")).Should().Be("{x:Bind ViewModel.RemoveCheckedFilesLabel, Mode=OneWay}");
+        ((string?)items[0].Attribute("IsEnabled")).Should().Be("{x:Bind ViewModel.CanRemoveCheckedFiles, Mode=OneWay}");
+        ((string?)items[1].Attribute("AutomationProperties.Name")).Should().Be("Clear list");
+        ((string?)items[1].Attribute("IsEnabled")).Should().Be("{x:Bind ViewModel.CanRemoveFiles, Mode=OneWay}");
+        items.Select(item => (
+                (string?)item.Attribute("KeyboardAcceleratorTextOverride"),
+                (string?)item.Attribute("AutomationProperties.AcceleratorKey")))
+            .Should().Equal(("Ctrl+Delete", "Control+Delete"), ("Ctrl+Shift+Delete", "Control+Shift+Delete"));
+        items.Should().OnlyContain(item =>
+            ((string?)item.Attribute("ToolTipService.ToolTip"))!.Contains("Nothing is deleted from disk") &&
+            (string?)item.Attribute("AutomationProperties.HelpText") == (string?)item.Attribute("ToolTipService.ToolTip"));
+        xaml.Should().NotContain("ClearSourceFilesButton", "Clear list lives in the Remove drop-down, not the overflow");
+
+        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should()
+            .Contain("sender.Modifiers == (VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift):")
+            .And.Contain("case VirtualKey.Delete when sender.Modifiers == VirtualKeyModifiers.Control:")
+            .And.Contain("RunBulkRemovalAsync(ViewModel.RemoveCheckedFilesCommand)")
+            .And.Contain("RunBulkRemovalAsync(ViewModel.ClearFilesCommand)")
+            .And.Match("*if (args.Key == VirtualKey.Delete)*if (MainWindow.IsKeyDown(VirtualKey.Control))*return;*RemovePair(pair.Key);*",
+                "Ctrl+Delete on a focused row must not fall back to removing only that row");
+        Read("src/MediaMatch.App/Dialogs/KeyboardShortcutsDialog.xaml").Should()
+            .Contain("Text=\"Ctrl + Delete\"")
+            .And.Contain("Remove the checked files from the list")
+            .And.Contain("Text=\"Ctrl + Shift + Delete\"")
+            .And.Contain("Clear the list and start over");
+    }
+
+    [Fact]
+    public void HomePage_EveryActionableControl_HasATooltipThatAddsToItsLabel()
+    {
+        string[] actionable =
+        [
+            "Button", "AppBarButton", "AppBarToggleButton", "DropDownButton", "SplitButton",
+            "ToggleSplitButton", "ToggleButton", "CheckBox", "RadioButton", "HyperlinkButton",
+            "MenuFlyoutItem", "RadioMenuFlyoutItem", "ToggleMenuFlyoutItem", "MenuFlyoutSubItem",
+            "ComboBox", "ToggleSwitch",
+        ];
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var controls = document.Descendants()
+            .Where(element => actionable.Contains(element.Name.LocalName))
+            .ToList();
+
+        controls.Should().HaveCountGreaterThan(60);
+        static string? Attr(XElement element, string name) => (string?)element.Attribute(name);
+        static string Id(XElement element) =>
+            Attr(element, "AutomationProperties.AutomationId") ?? Attr(element, "Label") ?? element.Name.LocalName;
+        controls.Where(control => string.IsNullOrWhiteSpace(Attr(control, "ToolTipService.ToolTip")))
+            .Select(Id).Should().BeEmpty("every actionable control on the Rename screen needs a tooltip (#365)");
+        controls.Where(control => string.IsNullOrWhiteSpace(Attr(control, "AutomationProperties.Name")))
+            .Select(Id).Should().BeEmpty("every actionable control needs an accessible name");
+        controls.Where(control => new[] { "Content", "Text", "Label" }
+                .Select(name => Attr(control, name))
+                .Any(label => label is not null && !label.StartsWith('{') &&
+                    string.Equals(label, Attr(control, "ToolTipService.ToolTip"), StringComparison.OrdinalIgnoreCase)))
+            .Select(Id).Should().BeEmpty("a tooltip must say more than the visible label");
+
+        var datasourceItems = controls.Where(control =>
+            ((string?)control.Attribute("CommandParameter")) is { } value && value != "auto" &&
+            (string?)control.Attribute("Command") == "{x:Bind ViewModel.MatchWithDatasourceCommand}").ToList();
+        datasourceItems.Should().HaveCount(10).And.OnlyContain(item =>
+            (string?)item.Attribute("ToolTipService.ToolTip") == "{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}" &&
+            (string?)item.Attribute("AutomationProperties.HelpText") == "{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}");
+        UiText.Get("HomeDatasourceChoiceHint").Should().Contain("isn't set up yet, Settings opens")
+            .And.NotContain("key", "Settings also opens for a local index that was never downloaded");
+
+        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should()
+            .Contain("SetMenuItemHint(clearItem, UiText.Get(\"HomeClearPresetHint\"));")
+            .And.Contain("SetMenuItemHint(editItem, UiText.Get(\"HomeEditPresetsHint\"));")
+            .And.Match("*private static void SetMenuItemHint(MenuFlyoutItem item, string hint)*" +
+                "AutomationProperties.SetHelpText(item, hint);*ToolTipService.SetToolTip(item, hint);*");
+        UiText.Get("HomeClearPresetHint").Should().NotBe(UiText.Get("HomeClearPreset")).And.Contain("defaults");
+        UiText.Get("HomeEditPresetsHint").Should().NotBe(UiText.Get("HomeEditPresets"));
+    }
+
+    [Fact]
+    public void HomePage_MoreOptionsButtonGetsFluentButtonChromeAndName()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var document = XDocument.Parse(xaml);
+        var x = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var style = document.Descendants().Single(element =>
+            (string?)element.Attribute(x + "Key") == "CommandBarMoreButtonStyle");
+        ((string?)style.Attribute("BasedOn")).Should().Be("{StaticResource DefaultButtonStyle}");
+        var commandBar = document.Descendants().Single(element =>
+            (string?)element.Attribute(x + "Name") == "FileMatchingCommandBar");
+        ((string?)commandBar.Attribute("Loaded")).Should().Be("FileMatchingCommandBar_Loaded");
+        ((string?)commandBar.Attribute("Opening")).Should().Be("FileMatchingCommandBar_Opening");
+        ((string?)commandBar.Attribute("Closed")).Should().Be("FileMatchingCommandBar_Closed");
+
+        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should()
+            .Contain("button.Name == \"MoreButton\"")
+            .And.Contain("more.Style = (Style)Resources[\"CommandBarMoreButtonStyle\"];")
+            .And.Contain("more.VerticalAlignment = VerticalAlignment.Center;")
+            .And.Contain("ToolTipService.SetToolTip(more, moreOptions);")
+            .And.Contain("AutomationProperties.SetName(more, moreOptions);")
+            .And.Contain("more.Height = more.ActualHeight;");
+        UiText.Get("HomeMoreOptions").Should().Be("More options");
     }
 
     [Fact]
@@ -957,7 +1202,7 @@ public sealed class WinUiSafetyRegressionTests
             .Element(footer.GetDefaultNamespace() + "Grid.RowDefinitions")!
             .Elements()
             .ElementAt(2)
-            .Attribute("Height")!
+            .Attribute("MinHeight")!
             .Value.Should().Be("40");
 
         var mainCode = Read("src/MediaMatch.App/MainWindow.xaml.cs");
@@ -1411,9 +1656,11 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("AutomationProperties.AutomationId=\"HistoryEntryRevertCheckBox\"");
 
         subtitles.Should().Contain("Command=\"{x:Bind ViewModel.FindCommand}\"")
+            .And.Contain("Command=\"{x:Bind ViewModel.CancelSearchCommand}\"")
             .And.Contain("Command=\"{x:Bind ViewModel.ChooseDestinationCommand}\"")
             .And.Contain("Command=\"{x:Bind ViewModel.DownloadSelectedCommand}\"");
         subtitles.Should().Contain("AutomationProperties.AutomationId=\"FindSubtitlesButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"CancelSubtitleSearchButton\"")
             .And.Contain("AutomationProperties.AutomationId=\"ChooseSubtitleFolderButton\"")
             .And.Contain("AutomationProperties.AutomationId=\"DownloadSelectedSubtitlesButton\"");
 
@@ -1528,7 +1775,8 @@ public sealed class WinUiSafetyRegressionTests
         ((int?)searchSpan.Attribute("Value")).Should().Be(toolbarColumnCount,
             "the narrow search row should span the entire toolbar");
         subtitle.Should().Contain("Target=\"LanguageSelector.(Grid.Row)\" Value=\"1\"");
-        subtitle.Should().Contain("Target=\"FindSubtitlesButton.(Grid.Row)\" Value=\"1\"");
+        subtitle.Should().Contain("Target=\"FindActions.(Grid.Row)\" Value=\"1\"",
+            "Find and its Cancel button move to the second row together");
         subtitle.Should().NotContain("<StackPanel Grid.Row=\"0\" Orientation=\"Horizontal\"");
         var destination = subtitleDocument.Descendants(presentationNamespace + "TextBox")
             .Single(element => (string?)element.Attribute("AutomationProperties.AutomationId") == "SubtitleDestinationPath");
@@ -1674,6 +1922,88 @@ public sealed class WinUiSafetyRegressionTests
         Read("src/MediaMatch.App/Controls/LocalImdbIndexControl.xaml.cs")
             .Should().Contain("DefaultButton = ContentDialogButton.Primary")
             .And.NotContain("ex.Message");
+    }
+
+    [Theory]
+    [InlineData("SettingsMovieRenamePattern", "MovieRenamePattern")]
+    [InlineData("SettingsSeriesRenamePattern", "SeriesRenamePattern")]
+    [InlineData("SettingsAnimeRenamePattern", "AnimeRenamePattern")]
+    public void SettingsPage_PatternBox_SharesTheFixedPatternColumnAndShowsTheWholePattern(
+        string automationId,
+        string property)
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/SettingsPage.xaml"));
+        XNamespace controls = "using:MediaMatch.App.Controls";
+        var box = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") == automationId);
+
+        box.Ancestors(controls + "FixedColumnPanel").Should().ContainSingle(
+                "a self-sizing row makes a short pattern's box narrower than the others")
+            .Which.Attribute("Style")!.Value.Should().Be("{StaticResource PatternColumnStyle}");
+        ((string?)box.Attribute("ToolTipService.ToolTip")).Should().Be(
+            $"{{x:Bind vm:SettingsViewModel.PatternToolTip(ViewModel.{property}), Mode=OneWay}}");
+    }
+
+    [Fact]
+    public void SettingsPage_FixedColumnGroups_WrapTheirCardsBeforeTheColumnOverflows()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/SettingsPage.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XNamespace controls = "using:MediaMatch.App.Controls";
+        var threshold = double.Parse(
+            document.Descendants(x + "Double")
+                .Single(element => (string?)element.Attribute(x + "Key") == "WideContentCardWrapThreshold").Value,
+            CultureInfo.InvariantCulture);
+        var columns = document.Descendants(controls + "FixedColumnPanel").ToList();
+
+        columns.Should().NotBeEmpty();
+        foreach (var column in columns)
+        {
+            var styleKey = ((string)column.Attribute("Style")!)
+                .Replace("{StaticResource ", string.Empty, StringComparison.Ordinal).TrimEnd('}');
+            var width = double.Parse(
+                (string)document.Descendants()
+                    .Single(element => element.Name.LocalName == "Style" && (string?)element.Attribute(x + "Key") == styleKey)
+                    .Elements().Single(setter => (string?)setter.Attribute("Property") == "ColumnWidth")
+                    .Attribute("Value")!,
+                CultureInfo.InvariantCulture);
+            var alias = NearestWrapThreshold(column);
+
+            alias.Should().NotBeNull($"the {styleKey} column needs a wrap threshold that fits it");
+            alias!.Name.LocalName.Should().Be("StaticResource");
+            ((string?)alias.Attribute("ResourceKey")).Should().Be(
+                "WideContentCardWrapThreshold",
+                $"the card around the {styleKey} column must wrap before the column overflows");
+            // Expander items pad 58 on the left and 44 on the right, the header keeps a 24 margin and needs about 150 to stay readable.
+            threshold.Should().BeGreaterThanOrEqualTo(
+                width + 58 + 44 + 24 + 150,
+                $"a card narrower than the {styleKey} column and its header must wrap instead of clipping the column");
+        }
+
+        // Resource lookup walks up from the card, so the nearest dictionary that defines the threshold wins, and one that
+        // merges the toolkit's SettingsControls dictionary brings back its default 476 unless it overrides it.
+        static XElement? NearestWrapThreshold(XElement element)
+        {
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            foreach (var ancestor in element.Ancestors())
+            {
+                var resources = ancestor.Elements()
+                    .SingleOrDefault(child => child.Name.LocalName.EndsWith(".Resources", StringComparison.Ordinal));
+                if (resources is null)
+                    continue;
+
+                var own = resources.Descendants()
+                    .FirstOrDefault(child => (string?)child.Attribute(x + "Key") == "SettingsCardWrapThreshold");
+                if (own is not null)
+                    return own;
+                if (resources.Descendants().Any(child =>
+                        ((string?)child.Attribute("Source"))?.Contains("CommunityToolkit.WinUI.Controls.SettingsControls", StringComparison.Ordinal) == true))
+                    return null;
+            }
+
+            return null;
+        }
     }
 
     [Theory]
@@ -1946,6 +2276,10 @@ public sealed class WinUiSafetyRegressionTests
             grid.Descendants(presentationNamespace + "AdaptiveTrigger").Should().BeEmpty();
             grid.Element(presentationNamespace + "Grid.ColumnDefinitions")!.Elements()
                 .Select(column => (string?)column.Attribute("Width")).Should().Equal("*", "*");
+            grid.Element(presentationNamespace + "Grid.ColumnDefinitions")!.Elements()
+                .Select(column => (string?)column.Attribute("MaxWidth")).Should().Equal(
+                    ["{StaticResource PairedSourceColumnMaxWidth}", null],
+                    "the matched name stays next to its source on a wide window, and the headings stay over their columns");
             grid.Element(presentationNamespace + "Grid.RowDefinitions")!.Elements().Take(2)
                 .Select(row => (string?)row.Attribute("Height")).Should().Equal("Auto", "Auto");
             var source = Named(sourceName);
@@ -2334,7 +2668,7 @@ public sealed class WinUiSafetyRegressionTests
                 element.Ancestors().Any(ancestor => ancestor.Name.LocalName == "Page.KeyboardAccelerators"))
             .ToList();
 
-        accelerators.Should().HaveCount(8);
+        accelerators.Should().HaveCount(10);
         accelerators.Should().OnlyContain(element =>
             (string?)element.Attribute("Invoked") == "PageKeyboardAccelerator_Invoked");
         accelerators.Select(element =>
@@ -2343,6 +2677,8 @@ public sealed class WinUiSafetyRegressionTests
             [
                 ("Control", "A"),
                 (null, "Delete"),
+                ("Control", "Delete"),
+                ("Control,Shift", "Delete"),
                 ("Control", "Z"),
                 (null, "F5"),
                 ("Control", "O"),
@@ -2678,7 +3014,7 @@ public sealed class WinUiSafetyRegressionTests
         var buttons = panel.Descendants().Where(element =>
             element.Name.LocalName == "Button" &&
             (string?)element.Attribute("AutomationProperties.AutomationId") is
-                "FindEpisodesButton" or "{Binding AutomationId}").ToArray();
+                "FindEpisodesButton" or "{x:Bind AutomationId, Mode=OneTime}").ToArray();
         buttons.Should().HaveCount(2).And.OnlyContain(button =>
             (string?)button.Attribute("Click") == "LoadEpisodes_Click" && button.Attribute("Command") == null,
             "both paths must await a single command before handing off keyboard focus");
@@ -3008,6 +3344,13 @@ public sealed class WinUiSafetyRegressionTests
             (string?)element.Attribute(xamlNamespace + "Name") == "PreviewNotePanel");
         ((string?)notePanel.Attribute("Visibility")).Should().Be(
             "{x:Bind HasPreviewNote, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+        // Hover and keyboard focus both show the original value, the new value and the reason.
+        ((string?)notePanel.Attribute("IsTabStop")).Should().Be("True");
+        ((string?)notePanel.Attribute("UseSystemFocusVisuals")).Should().Be("True");
+        ((string?)notePanel.Attribute("Background")).Should().Be("Transparent", "the whole note must be a hover target");
+        ((string?)notePanel.Attribute("ToolTipService.ToolTip")).Should().Be("{x:Bind PreviewNoteDetails, Mode=OneWay}");
+        ((string?)notePanel.Attribute("AutomationProperties.Name")).Should().Be("{x:Bind PreviewNote, Mode=OneWay}");
+        ((string?)notePanel.Attribute("AutomationProperties.HelpText")).Should().Be("{x:Bind PreviewNoteDetails, Mode=OneWay}");
         var noteIcon = notePanel.Elements().Single(element => element.Name.LocalName == "FontIcon");
         ((string?)noteIcon.Attribute("Glyph")).Should().Be("\uE946", "an Info glyph marks the note without relying on color");
         ((string?)noteIcon.Attribute("Foreground")).Should().Be("{ThemeResource TextFillColorSecondaryBrush}");
@@ -3026,6 +3369,8 @@ public sealed class WinUiSafetyRegressionTests
         badge.Attribute("Visibility").Should().BeNull("every state needs text and an icon, not only a color");
         ((string?)badge.Attribute("Tag")).Should().Be("{x:Bind ReviewStateGlyph, Mode=OneWay}");
         badge.Elements().Single().Attribute("Text")!.Value.Should().Be("{x:Bind ReviewStatusLabel, Mode=OneWay}");
+        ((string?)badge.Elements().Single().Attribute("Style")).Should().Be(
+            "{StaticResource BodyTextBlockStyle}", "the status is one text size step above a caption");
         var rail = row.Elements().Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "PairedReviewRail");
         new[] { badge, rail }.Should().OnlyContain(element =>
             (string?)element.Attribute("Tone") == "{x:Bind ReviewTone, Mode=OneWay}");
@@ -4095,6 +4440,10 @@ public sealed class WinUiSafetyRegressionTests
 
         app.Should().Contain("MainWindow.NavigateToHome(firstRun: true);")
             .And.NotContain("NavigateToSettings(firstRun:");
+        var walkthroughRoute = app[app.IndexOf("WalkthroughStartup.ShouldStart(", StringComparison.Ordinal)..
+            app.IndexOf("MainWindow.OfferWalkthroughAfterSplash();", StringComparison.Ordinal)];
+        walkthroughRoute.Should().Contain("MainWindow.NavigateToHome(firstRun: !settingsExist);",
+            "the welcome must be available on a fresh install even if the tour cannot start");
         homeCode.Should().Contain("SetAutomationId(NotificationBar, \"HomeNotificationBar\")");
         homeXaml.Should().Contain("AutomationProperties.AutomationId=\"WorkflowGuidanceBar\"")
             .And.Contain("CloseButtonClick=\"NotificationBar_CloseButtonClick\"")
@@ -4190,7 +4539,7 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void ShellStatus_HasOneOwnerAndNoPermanentVersion()
+    public void ShellStatus_HasOneOwnerAndSelectableVersionLinkOutsideThePageFrame()
     {
         var shell = Read("src/MediaMatch.App/MainWindow.xaml");
         var home = Read("src/MediaMatch.App/Pages/HomePage.xaml");
@@ -4199,8 +4548,18 @@ public sealed class WinUiSafetyRegressionTests
             .Should().ContainSingle();
         home.Should().NotContain("HomeStatusBar")
             .And.NotContain("StatusMessageText");
-        shell.Should().NotContain("x:Name=\"VersionText\"")
-            .And.NotContain("MaxWidth=\"280\"")
+        var footer = XDocument.Parse(shell).Descendants()
+            .Single(element => (string?)element.Attribute("AutomationProperties.AutomationId") == "HomeStatusBar");
+        var version = footer.Elements().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "FooterVersion");
+        version.Attribute("IsTextSelectionEnabled")!.Value.Should().Be("True");
+        version.Attribute("HorizontalAlignment")!.Value.Should().Be("Center");
+        version.Attribute("ToolTipService.ToolTip")!.Value.Should().Be("{x:Bind VersionDetails, Mode=OneTime}");
+        version.Descendants().Single(element => element.Name.LocalName == "Hyperlink")
+            .Attribute("Click")!.Value.Should().Be("FooterVersion_Click");
+        footer.Elements().Where(element => element.Name.LocalName == "TextBlock")
+            .Should().OnlyContain(element => (string?)element.Attribute("TextWrapping") == "Wrap");
+        shell.Should().NotContain("MaxWidth=\"280\"")
             .And.Contain("ToolTipService.ToolTip=\"Logs &amp; Diagnostics\"")
             .And.Contain("ToolTipService.Placement=\"Left\"")
             .And.Contain("Glyph=\"&#xE9D9;\"");
@@ -4315,7 +4674,7 @@ public sealed class WinUiSafetyRegressionTests
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
 
-        liveRegions.Should().HaveCount(36);
+        liveRegions.Should().HaveCount(38);
         liveRegions.Select(region =>
                 (string?)region.Attribute(xamlNamespace + "Name"))
             .Should().OnlyContain(name => name != null,
@@ -4533,7 +4892,7 @@ public sealed class WinUiSafetyRegressionTests
         var files = SourceXamlFiles(sourceDirectory).ToList();
         var expectedHeadCounts = new Dictionary<string, (int Xaml, int Items)>
         {
-            ["MediaMatch.App"] = (22, 10),
+            ["MediaMatch.App"] = (25, 13),
             ["MediaMatch.App.Linux"] = (19, 5),
             ["MediaMatch.App.macOS"] = (19, 5),
             ["MediaMatch.App.Web"] = (18, 5)

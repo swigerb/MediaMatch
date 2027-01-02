@@ -245,6 +245,37 @@ public sealed class SettingsViewModelTests
         reloaded.SelectedThemeIndex.Should().Be((int)ThemeMode.Dark);
     }
 
+    [Theory]
+    [InlineData(ThemeMode.Light, FontScale.Large)]
+    [InlineData(ThemeMode.Dark, FontScale.ExtraLarge)]
+    [InlineData(ThemeMode.Light, FontScale.Small)]
+    public async Task SelectedFontScaleIndex_ExplicitTheme_PersistsFontScaleAndKeepsTheme(
+        ThemeMode theme, FontScale fontScale)
+    {
+        // Changing the Font size under an explicit Light or Dark theme once left the window with
+        // the Windows theme's colors; the size change must never touch the theme setting.
+        var settings = new AppSettings { ThemeMode = theme, FontScale = FontScale.Medium };
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>(
+                (update, _) => update(settings))
+            .Returns(Task.CompletedTask);
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.SelectedFontScaleIndex = (int)fontScale;
+        await viewModel.WaitForPendingSettingsSavesAsync();
+
+        settings.FontScale.Should().Be(fontScale);
+        settings.ThemeMode.Should().Be(theme);
+        viewModel.SelectedThemeIndex.Should().Be((int)theme);
+        viewModel.FontPreviewSize.Should().Be(TypeRamp.BaseSize(fontScale));
+    }
+
     [Fact]
     public async Task SelectedThemeIndex_PersistenceFails_ReportsError()
     {
@@ -1300,6 +1331,141 @@ public sealed class SettingsViewModelTests
         settings.OutputFolders.SeriesRoot.Should().BeEmpty();
         settings.Presets.Should().BeEmpty(
             "starter preset seeding belongs to issue 220");
+        viewModel.IsInPlaceNamingStyle.Should().BeTrue();
+        settings.RenamePatterns.NamingStyle.Should().Be(NamingStyles.SimpleInPlace);
+        viewModel.NamingStyleMessage.Should().Be(
+            "Simple In-Place naming is now active. Files stay in their current folders.");
+        viewModel.StatusMessage.Should().BeEmpty(
+            "the confirmation belongs beside the naming styles, not in the page banner");
+    }
+
+    [Theory]
+    [InlineData("Jellyfin", false, NamingStyles.Jellyfin)]
+    [InlineData("Kodi", false, NamingStyles.Kodi)]
+    [InlineData("", false, NamingStyles.Plex)]
+    [InlineData("Plex", true, NamingStyles.SimpleInPlace)]
+    [InlineData("Custom", false, NamingStyles.Custom)]
+    public async Task LoadSettings_SavedPatternsAndStyle_SelectsMatchingNamingStyle(
+        string savedStyle,
+        bool inPlacePatterns,
+        string expected)
+    {
+        var settings = new AppSettings();
+        settings.RenamePatterns.NamingStyle = savedStyle;
+        if (inPlacePatterns)
+        {
+            settings.RenamePatterns.MoviePattern = NamingStyles.InPlaceMoviePattern;
+            settings.RenamePatterns.SeriesPattern = NamingStyles.InPlaceSeriesPattern;
+            settings.RenamePatterns.AnimePattern = NamingStyles.InPlaceAnimePattern;
+        }
+        var viewModel = new SettingsViewModel(CreatePersistingRepository(settings).Object);
+
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.ActiveNamingStyle.Should().Be(expected);
+        new[]
+        {
+            viewModel.IsPlexNamingStyle,
+            viewModel.IsJellyfinNamingStyle,
+            viewModel.IsKodiNamingStyle,
+            viewModel.IsInPlaceNamingStyle,
+            viewModel.IsCustomNamingStyle
+        }.Should().ContainSingle(isActive => isActive);
+    }
+
+    [Fact]
+    public async Task ApplyNamingStyle_LibraryStyle_SelectsSavesAndConfirmsInline()
+    {
+        var settings = new AppSettings();
+        var viewModel = new SettingsViewModel(CreatePersistingRepository(settings).Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+        viewModel.IsPlexNamingStyle.Should().BeTrue();
+
+        viewModel.ApplyNamingStyleCommand.Execute("Jellyfin");
+        await viewModel.WaitForPendingSettingsSavesAsync();
+
+        viewModel.IsJellyfinNamingStyle.Should().BeTrue();
+        viewModel.IsPlexNamingStyle.Should().BeFalse();
+        viewModel.IsNamingStyleMessageOpen.Should().BeTrue();
+        viewModel.NamingStyleMessage.Should().Be("Jellyfin naming is now active.");
+        viewModel.StatusMessage.Should().BeEmpty();
+        settings.RenamePatterns.NamingStyle.Should().Be(NamingStyles.Jellyfin,
+            "Plex, Jellyfin and Kodi share patterns, so only the saved name keeps the choice");
+
+        var reopened = new SettingsViewModel(CreatePersistingRepository(settings).Object);
+        await reopened.LoadSettingsCommand.ExecuteAsync(null);
+        reopened.IsJellyfinNamingStyle.Should().BeTrue();
+        reopened.IsNamingStyleMessageOpen.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task PatternEdit_AfterChoosingStyle_SelectsCustomAndClosesConfirmation()
+    {
+        var settings = new AppSettings();
+        var viewModel = new SettingsViewModel(CreatePersistingRepository(settings).Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+        viewModel.ApplyNamingStyleCommand.Execute("Kodi");
+        await viewModel.WaitForPendingSettingsSavesAsync();
+
+        viewModel.MovieRenamePattern = "{n}{extension}";
+        await viewModel.WaitForPendingSettingsSavesAsync();
+
+        viewModel.IsCustomNamingStyle.Should().BeTrue();
+        viewModel.IsKodiNamingStyle.Should().BeFalse();
+        viewModel.IsNamingStyleMessageOpen.Should().BeFalse();
+        settings.RenamePatterns.NamingStyle.Should().Be(NamingStyles.Custom);
+        viewModel.StatusMessage.Should().Be("Patterns saved.");
+
+        viewModel.ApplyNamingStyleCommand.Execute("Plex");
+        await viewModel.WaitForPendingSettingsSavesAsync();
+
+        viewModel.IsPlexNamingStyle.Should().BeTrue();
+        viewModel.MovieRenamePattern.Should().Be(RenameSettings.DefaultMoviePattern);
+        settings.RenamePatterns.NamingStyle.Should().Be(NamingStyles.Plex);
+        viewModel.StatusMessage.Should().BeEmpty(
+            "the inline confirmation replaces the earlier page banner");
+    }
+
+    [Fact]
+    public async Task ApplyNamingStyle_Custom_KeepsPatternsAndSelectsCustom()
+    {
+        var settings = new AppSettings();
+        var viewModel = new SettingsViewModel(CreatePersistingRepository(settings).Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.ApplyNamingStyleCommand.Execute("Custom");
+        await viewModel.WaitForPendingSettingsSavesAsync();
+
+        viewModel.IsCustomNamingStyle.Should().BeTrue();
+        viewModel.MovieRenamePattern.Should().Be(RenameSettings.DefaultMoviePattern);
+        viewModel.NamingStyleMessage.Should().Be(
+            "Custom naming is now active. Edit the patterns below.");
+        settings.RenamePatterns.NamingStyle.Should().Be(NamingStyles.Custom);
+    }
+
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("   ", null)]
+    [InlineData(null, null)]
+    [InlineData("{n}/Season {s00}/{n} - {s00e00} - {t} [{vf}] {group}{extension}",
+        "{n}/Season {s00}/{n} - {s00e00} - {t} [{vf}] {group}{extension}")]
+    public void PatternToolTip_Pattern_ShowsTheWholePatternOrNothingWhenEmpty(
+        string? pattern,
+        string? expected) =>
+        SettingsViewModel.PatternToolTip(pattern).Should().Be(expected);
+
+    private static Mock<ISettingsRepository> CreatePersistingRepository(AppSettings settings)
+    {
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>(
+                (update, _) => update(settings))
+            .Returns(Task.CompletedTask);
+        return repository;
     }
 
     [Theory]

@@ -292,7 +292,7 @@
             <FontIcon
                 HorizontalAlignment="Center"
                 Glyph="&#xE8B7;"
-                FontSize="32"
+                FontSize="{ThemeResource MediaMatchPlaceholderIconFontSize}"
                 Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
             <TextBlock
                 x:Uid="MediaInfoInspectorDialogTextBlockNoMediaFileSelected"

@@ -40,7 +40,7 @@ jobs:
         with:
           dotnet-version: '11.0.101'
 
-      # Each run uses one of the 100 daily OpenSubtitles downloads; key checks use none.
+      # Each run uses one of the 5 daily OpenSubtitles downloads; key checks use none.
       - name: Run credentialed live tests
         shell: pwsh
         env:

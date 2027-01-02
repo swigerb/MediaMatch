@@ -79,7 +79,10 @@ public sealed class TmdbEpisodeProviderTests
     [Fact]
     public async Task SearchAsync_ValidQuery_ReturnsResults()
     {
-        const string json = """{"results":[{"id":1396,"name":"Breaking Bad","original_name":"Breaking Bad"}]}""";
+        const string json = """
+            {"results":[{"id":1396,"name":"Breaking Bad","original_name":"Breaking Bad",
+             "first_air_date":"2008-01-20","poster_path":"/bb.jpg"}]}
+            """;
         var provider = CreateProvider(CreateMockHandler(HttpStatusCode.OK, json));
 
         var results = await provider.SearchAsync("Breaking Bad");
@@ -87,6 +90,8 @@ public sealed class TmdbEpisodeProviderTests
         results.Should().ContainSingle();
         results[0].Name.Should().Be("Breaking Bad");
         results[0].Id.Should().Be(1396);
+        results[0].YearRange.Should().Be("2008");
+        results[0].PosterUrl.Should().EndWith("/bb.jpg");
     }
 
     [Fact]
@@ -113,7 +118,11 @@ public sealed class TmdbEpisodeProviderTests
             }
             """;
         const string seasonJson = """
-            {"episodes":[{"episode_number":1,"name":"Pilot","air_date":"2008-01-20"},{"episode_number":2,"name":"Cat's in the Bag...","air_date":"2008-01-27"}]}
+            {"episodes":[
+                {"id":62085,"episode_number":1,"name":"Pilot","air_date":"2008-01-20",
+                 "runtime":58,"vote_average":8.2,"overview":"Walt makes a plan."},
+                {"episode_number":2,"name":"Cat's in the Bag...","air_date":"2008-01-27"}
+            ]}
             """;
 
         var handler = CreateUrlRoutingHandler(new Dictionary<string, string>
@@ -131,6 +140,10 @@ public sealed class TmdbEpisodeProviderTests
         episodes[0].Season.Should().Be(1);
         episodes[0].EpisodeNumber.Should().Be(1);
         episodes[0].Title.Should().Be("Pilot");
+        episodes[0].ProviderId.Should().Be("62085");
+        episodes[0].Runtime.Should().Be(58);
+        episodes[0].Rating.Should().Be(8.2);
+        episodes[0].Overview.Should().Be("Walt makes a plan.");
         episodes[1].Title.Should().Be("Cat's in the Bag...");
     }
 
@@ -209,6 +222,7 @@ public sealed class TmdbEpisodeProviderTests
             {
                 "id":1396,"name":"Breaking Bad","overview":"A chemistry teacher...",
                 "status":"Ended","poster_path":"/bb.jpg","vote_average":8.9,
+                "number_of_seasons":5,"last_air_date":"2013-09-29","type":"Scripted","vote_count":321,
                 "first_air_date":"2008-01-20","original_language":"en",
                 "episode_run_time":[47],"origin_country":["US"],
                 "genres":[{"name":"Drama"}],"networks":[{"name":"AMC"}],
@@ -226,6 +240,10 @@ public sealed class TmdbEpisodeProviderTests
         info.Network.Should().Be("AMC");
         info.Status.Should().Be("Ended");
         info.Rating.Should().Be(8.9);
+        info.YearRange.Should().Be("2008\u20132013");
+        info.Votes.Should().Be(321);
+        info.SeasonCount.Should().Be(5);
+        info.MediaType.Should().Be("Scripted");
         info.Runtime.Should().Be(47);
         info.Genres.Should().ContainSingle().Which.Should().Be("Drama");
         info.PosterUrl.Should().Contain("/bb.jpg");

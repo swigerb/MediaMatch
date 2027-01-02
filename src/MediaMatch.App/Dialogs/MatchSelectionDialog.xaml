@@ -136,7 +136,7 @@
                                 <FontIcon
                                     HorizontalAlignment="Center"
                                     VerticalAlignment="Center"
-                                    FontSize="24"
+                                    FontSize="{ThemeResource MediaMatchIconExtraLargeFontSize}"
                                     Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                     Glyph="&#xE8B9;"
                                     Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibilityInverse(HasArtwork), Mode=OneWay}" />

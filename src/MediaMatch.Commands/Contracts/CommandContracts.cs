@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using MediaMatch.Core.Providers;
 
 namespace MediaMatch.Commands;
 
@@ -188,6 +189,23 @@ public sealed record CommandExecutionResult(
         new(JsonSerializerDefaults.Web);
 
     public IReadOnlyList<string> EffectiveErrors => Errors ?? [];
+
+    public CommandExecutionResult WithProviderFailures(IReadOnlyList<ProviderFailure> failures)
+    {
+        if (failures.Count == 0)
+            return this;
+
+        var providerErrors = failures.Select(failure => failure.Message).ToArray();
+        return this with
+        {
+            Status = "error",
+            ExitCode = failures.Any(failure => failure.IsConfigurationOrAvailabilityFailure)
+                ? MediaMatchExitCodes.UsageOrConfiguration
+                : MediaMatchExitCodes.OperationalFailure,
+            Errors = EffectiveErrors.Concat(providerErrors).Distinct(StringComparer.Ordinal).ToArray(),
+            Message = providerErrors[0]
+        };
+    }
 
     public static CommandExecutionResult Success(
         string command,

@@ -271,10 +271,10 @@ internal sealed partial class CliE2EHost
         using var memory = new MemoryCache(new MemoryCacheOptions());
         var cache = new MetadataCache(memory, store: store);
         await cache.GetOrCreateAsync(
-            new MetadataCacheKey("tvmaze", "series-search", "Offline Show", "none", "1"),
+            new MetadataCacheKey("tvmaze", "series-search", "Offline Show", "none", "2"),
             _ => Task.FromResult<IReadOnlyList<SearchResult>>([new("Offline Show", 169)]));
         await cache.GetOrCreateAsync(
-            new MetadataCacheKey("tvmaze", "episodes", "169", "none", "1"),
+            new MetadataCacheKey("tvmaze", "episodes", "169", "none", "2"),
             _ => Task.FromResult<IReadOnlyList<Episode>>(
                 [new("Offline Show", 1, 1, "First"), new("Offline Show", 2, 1, "Return", AirDate: new SimpleDate(2020, 1, 1))]));
     }

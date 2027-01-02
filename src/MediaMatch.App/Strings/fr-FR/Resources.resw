@@ -349,7 +349,7 @@
     <value>Source de données actuelle : {0}</value>
   </data>
   <data name="ConfigCustomReady" xml:space="preserve">
-    <value>Le nommage personnalisé est prêt. Modifiez les modèles ci-dessous.</value>
+    <value>Le nommage personnalisé est maintenant actif. Modifiez les modèles ci-dessous.</value>
   </data>
   <data name="ConfigDark" xml:space="preserve">
     <value>Sombre</value>
@@ -559,7 +559,7 @@
     <value>sur place</value>
   </data>
   <data name="ConfigInPlaceApplied" xml:space="preserve">
-    <value>Le nommage simple sur place a été appliqué. Les fichiers restent dans leurs dossiers actuels.</value>
+    <value>Le nommage simple sur place est maintenant actif. Les fichiers restent dans leurs dossiers actuels.</value>
   </data>
   <data name="ConfigIndexAccessFailed" xml:space="preserve">
     <value>Impossible d’accéder à l’index IMDb local. Fermez les autres fenêtres de MediaMatch, vérifiez les droits d’accès et essayez Réparer / Télécharger à nouveau.</value>
@@ -898,7 +898,7 @@
     <value>{0} - Films</value>
   </data>
   <data name="ConfigNamingApplied" xml:space="preserve">
-    <value>Le modèle de nommage {0} a été appliqué. Les modifications valides sont enregistrées automatiquement.</value>
+    <value>Le modèle de nommage {0} est maintenant actif.</value>
   </data>
   <data name="ConfigNestedToken" xml:space="preserve">
     <value>« {0} » sans correspondance à la position {1}. Les jetons de modèle imbriqués ne sont pas pris en charge.</value>
@@ -1482,6 +1482,129 @@
   <data name="ConsoleUsage" xml:space="preserve">
     <value>Erreur d’utilisation (code 2)</value>
   </data>
+  <data name="EpisodeAscending" xml:space="preserve">
+    <value>Tri croissant</value>
+  </data>
+  <data name="EpisodeClearFilters.Content" xml:space="preserve">
+    <value>Effacer les filtres</value>
+  </data>
+  <data name="EpisodeClearFilters.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Effacer les filtres des épisodes</value>
+  </data>
+  <data name="EpisodeClearSeason" xml:space="preserve">
+    <value>Désélectionner les épisodes visibles : {0}</value>
+  </data>
+  <data name="EpisodeClearVisible" xml:space="preserve">
+    <value>Désélectionner tous les épisodes visibles</value>
+  </data>
+  <data name="EpisodeColumnCode" xml:space="preserve">
+    <value>Code</value>
+  </data>
+  <data name="EpisodeColumnDate" xml:space="preserve">
+    <value>Diffusion</value>
+  </data>
+  <data name="EpisodeColumnEnd" xml:space="preserve">
+    <value>Dernier épisode de la plage</value>
+  </data>
+  <data name="EpisodeColumnNumber" xml:space="preserve">
+    <value>Épisode</value>
+  </data>
+  <data name="EpisodeColumnOverview" xml:space="preserve">
+    <value>Résumé</value>
+  </data>
+  <data name="EpisodeColumnProvider" xml:space="preserve">
+    <value>ID de l’épisode</value>
+  </data>
+  <data name="EpisodeColumnRating" xml:space="preserve">
+    <value>Note</value>
+  </data>
+  <data name="EpisodeColumnRuntime" xml:space="preserve">
+    <value>Durée</value>
+  </data>
+  <data name="EpisodeColumnSeason" xml:space="preserve">
+    <value>Saison</value>
+  </data>
+  <data name="EpisodeColumnSeries" xml:space="preserve">
+    <value>Série</value>
+  </data>
+  <data name="EpisodeColumnSeriesId" xml:space="preserve">
+    <value>ID de la série</value>
+  </data>
+  <data name="EpisodeColumnSpecial" xml:space="preserve">
+    <value>Numéro du hors-série</value>
+  </data>
+  <data name="EpisodeColumnTitle" xml:space="preserve">
+    <value>Titre</value>
+  </data>
+  <data name="EpisodeColumnsLoadFailed" xml:space="preserve">
+    <value>Impossible de charger les colonnes d’épisodes enregistrées.</value>
+  </data>
+  <data name="EpisodeColumnsMenu.Content" xml:space="preserve">
+    <value>Colonnes</value>
+  </data>
+  <data name="EpisodeColumnsMenu.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Choisir les colonnes des épisodes</value>
+  </data>
+  <data name="EpisodeColumnsSaveFailed" xml:space="preserve">
+    <value>Impossible d’enregistrer les colonnes des épisodes. Les modifications ne s’appliquent qu’à cette session.</value>
+  </data>
+  <data name="EpisodeDateFilter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Filtrer par date de diffusion</value>
+  </data>
+  <data name="EpisodeDescending" xml:space="preserve">
+    <value>Tri décroissant</value>
+  </data>
+  <data name="EpisodeFromDate.Header" xml:space="preserve">
+    <value>Diffusion à partir du</value>
+  </data>
+  <data name="EpisodeFromDate.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Diffusion à partir du</value>
+  </data>
+  <data name="EpisodeGridFilter.PlaceholderText" xml:space="preserve">
+    <value>Filtrer les épisodes sur tous les champs</value>
+  </data>
+  <data name="EpisodeGridFilter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Filtrer les épisodes sur tous les champs</value>
+  </data>
+  <data name="EpisodeMatches" xml:space="preserve">
+    <value>{0} sur {1} affichés</value>
+  </data>
+  <data name="EpisodeMinutes" xml:space="preserve">
+    <value>{0} min</value>
+  </data>
+  <data name="EpisodeProviderLabel" xml:space="preserve">
+    <value>ID fournisseur : {0}</value>
+  </data>
+  <data name="EpisodeRatingLabel" xml:space="preserve">
+    <value>Note : {0}</value>
+  </data>
+  <data name="EpisodeSeasonCount" xml:space="preserve">
+    <value>Saisons : {0}</value>
+  </data>
+  <data name="EpisodeSelectAllVisible" xml:space="preserve">
+    <value>Sélectionner tous les épisodes visibles</value>
+  </data>
+  <data name="EpisodeSelectSeason" xml:space="preserve">
+    <value>Sélectionner les épisodes visibles : {0}</value>
+  </data>
+  <data name="EpisodeSelectionMenu.Content" xml:space="preserve">
+    <value>Sélection</value>
+  </data>
+  <data name="EpisodeSelectionMenu.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sélectionner les épisodes visibles</value>
+  </data>
+  <data name="EpisodeSelectionMenu.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Sélectionnez tout ou une saison. Seuls les épisodes visibles sont concernés.</value>
+  </data>
+  <data name="EpisodeToDate.Header" xml:space="preserve">
+    <value>Diffusion jusqu’au</value>
+  </data>
+  <data name="EpisodeToDate.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Diffusion jusqu’au</value>
+  </data>
+  <data name="EpisodeVoteCount" xml:space="preserve">
+    <value>Votes : {0:N0}</value>
+  </data>
   <data name="EpisodeResultsScrollViewer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Résultats des épisodes</value>
   </data>
@@ -1495,7 +1618,7 @@
     <value>Source de données</value>
   </data>
   <data name="EpisodesPanelEpisodeGroupsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Épisodes regroupés par saison</value>
+    <value>Épisodes</value>
   </data>
   <data name="EpisodesPanelEpisodeLanguageSelector.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Langue</value>
@@ -1809,6 +1932,141 @@
   <data name="FilterPanelUseRenameFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Utiliser les fichiers chargés dans Renommer</value>
   </data>
+  <data name="HelpPageHeading.Text" xml:space="preserve">
+    <value>Aide</value>
+  </data>
+  <data name="HelpPageStart.Content" xml:space="preserve">
+    <value>Lancer la visite guidée</value>
+  </data>
+  <data name="HelpPageStart.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Lancer la visite guidée</value>
+  </data>
+  <data name="HelpPageStart.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Découvrir l’application sans modifier vos fichiers</value>
+  </data>
+  <data name="HelpPageSearch.Header" xml:space="preserve">
+    <value>Rechercher dans l’aide</value>
+  </data>
+  <data name="HelpPageSearch.PlaceholderText" xml:space="preserve">
+    <value>Saisissez un sujet ou une commande</value>
+  </data>
+  <data name="HelpPageSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Rechercher dans l’aide</value>
+  </data>
+  <data name="HelpPageSearch.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Rechercher dans les titres et le texte des articles</value>
+  </data>
+  <data name="HelpPageEmpty.Text" xml:space="preserve">
+    <value>Aucun sujet trouvé. Essayez un autre mot ou effacez la recherche.</value>
+  </data>
+  <data name="HelpBack" xml:space="preserve">
+    <value>Retour</value>
+  </data>
+  <data name="HelpNext" xml:space="preserve">
+    <value>Suivant</value>
+  </data>
+  <data name="HelpFinish" xml:space="preserve">
+    <value>Terminer</value>
+  </data>
+  <data name="HelpSkip" xml:space="preserve">
+    <value>Passer et ne plus afficher</value>
+  </data>
+  <data name="HelpSkipHint" xml:space="preserve">
+    <value>Échap pour passer. Relancez la visite depuis l’aide à tout moment.</value>
+  </data>
+  <data name="HelpStep" xml:space="preserve">
+    <value>Étape {0} sur {1}</value>
+  </data>
+  <data name="HelpAddTitle" xml:space="preserve">
+    <value>Renommer : ajouter des fichiers</value>
+  </data>
+  <data name="HelpAddBody" xml:space="preserve">
+    <value>Bienvenue dans Media Match. Sélectionnez Ajouter des fichiers ou Ajouter un dossier, ou déposez des fichiers sur Renommer. Vider la liste permet de recommencer sans supprimer de fichiers du disque.</value>
+  </data>
+  <data name="HelpMatchTitle" xml:space="preserve">
+    <value>Choisir une source et rechercher</value>
+  </data>
+  <data name="HelpMatchBody" xml:space="preserve">
+    <value>Ouvrez la flèche à côté de Rechercher pour choisir une source, comme TVmaze pour les épisodes, ou la sélection automatique. Rechercher affiche les noms proposés sans modifier les fichiers.</value>
+  </data>
+  <data name="HelpReviewTitle" xml:space="preserve">
+    <value>Vérifier les lignes et corriger une correspondance</value>
+  </data>
+  <data name="HelpReviewBody" xml:space="preserve">
+    <value>Comparez les fichiers sources aux noms proposés. Utilisez Corriger la correspondance pour rectifier un titre ou un épisode. Cochez uniquement les lignes à appliquer. Retirer une ligne ne supprime pas le fichier.</value>
+  </data>
+  <data name="HelpPresetsTitle" xml:space="preserve">
+    <value>Réutiliser des préréglages</value>
+  </data>
+  <data name="HelpPresetsBody" xml:space="preserve">
+    <value>Ouvrez Préréglages dans la barre de commandes de Renommer (Ctrl+P). Choisissez ou modifiez un préréglage. Vérifiez la source, le modèle de nom et la destination avant d’appliquer.</value>
+  </data>
+  <data name="HelpPatternsTitle" xml:space="preserve">
+    <value>Styles et modèles de noms</value>
+  </data>
+  <data name="HelpPatternsBody" xml:space="preserve">
+    <value>Dans les paramètres, choisissez un style ou personnalisez les modèles de séries, films et animés. Prévisualisez l’expression dans l’éditeur, enregistrez-la dans le modèle voulu, puis relancez la recherche.</value>
+  </data>
+  <data name="HelpActionTitle" xml:space="preserve">
+    <value>Choisir une action sur les fichiers</value>
+  </data>
+  <data name="HelpActionBody" xml:space="preserve">
+    <value>Ouvrez le menu des actions dans Renommer. Déplacer change l’emplacement. Copier crée un fichier indépendant. Un lien physique partage les données sur le même volume. Un lien symbolique dépend du chemin d’origine.</value>
+  </data>
+  <data name="HelpTestTitle" xml:space="preserve">
+    <value>Tester le plan sans modifier les fichiers</value>
+  </data>
+  <data name="HelpTestBody" xml:space="preserve">
+    <value>Sélectionnez Tester le plan pour vérifier les conflits de destination. Résolvez les alertes avant de poursuivre. Dans une fenêtre étroite, ouvrez le menu … pour retrouver les commandes masquées.</value>
+  </data>
+  <data name="HelpApplyTitle" xml:space="preserve">
+    <value>Appliquer les changements cochés</value>
+  </data>
+  <data name="HelpApplyBody" xml:space="preserve">
+    <value>Vérifiez le nombre indiqué sur Appliquer et la destination de chaque fichier coché. Sélectionnez Appliquer pour effectuer les changements. Rétablir le lot (Ctrl+Z) permet d’annuler le lot terminé.</value>
+  </data>
+  <data name="HelpHistoryTitle" xml:space="preserve">
+    <value>Historique et annulation</value>
+  </data>
+  <data name="HelpHistoryBody" xml:space="preserve">
+    <value>Dans Historique, sélectionnez une session. Rétablir la session annule tout le lot. Vous pouvez aussi ne rétablir que les fichiers cochés. Effacer l’historique supprime les enregistrements sans annuler les changements.</value>
+  </data>
+  <data name="HelpEpisodesTitle" xml:space="preserve">
+    <value>Rechercher et trier les épisodes</value>
+  </data>
+  <data name="HelpEpisodesBody" xml:space="preserve">
+    <value>Dans Épisodes, recherchez une série et choisissez un résultat. Sélectionnez un en-tête pour trier, saisissez un filtre pour réduire la liste ou ouvrez Colonnes pour afficher ou masquer des champs. Envoyez les épisodes sélectionnés vers Renommer et vérifiez les fichiers associés.</value>
+  </data>
+  <data name="HelpSubtitlesTitle" xml:space="preserve">
+    <value>Rechercher et enregistrer des sous-titres</value>
+  </data>
+  <data name="HelpSubtitlesBody" xml:space="preserve">
+    <value>Dans Sous-titres, saisissez un titre ou utilisez les fichiers chargés, choisissez une langue et sélectionnez Rechercher. Annuler arrête la recherche. Cochez les résultats et choisissez la destination. OpenSubtitles nécessite une clé API.</value>
+  </data>
+  <data name="HelpToolsTitle" xml:space="preserve">
+    <value>Outils : sommes de contrôle, filtre et liste</value>
+  </data>
+  <data name="HelpToolsBody" xml:space="preserve">
+    <value>Calculez des sommes de contrôle ou vérifiez un manifeste. Filtre regroupe les fichiers par type et indique les détails tirés du nom. Liste génère une séquence selon un modèle, un début, un pas et une fin.</value>
+  </data>
+  <data name="HelpSettingsTitle" xml:space="preserve">
+    <value>Paramètres : apparence et destinations</value>
+  </data>
+  <data name="HelpSettingsBody" xml:space="preserve">
+    <value>Ouvrez les paramètres (Ctrl+,) pour régler le thème et la taille du texte, choisir les dossiers de sortie et gérer les fichiers associés. Vérifiez la destination dans Renommer avant d’appliquer.</value>
+  </data>
+  <data name="HelpProvidersTitle" xml:space="preserve">
+    <value>Paramètres : fournisseurs et clés API</value>
+  </data>
+  <data name="HelpProvidersBody" xml:space="preserve">
+    <value>Dans Paramètres &gt; Fournisseurs, toutes les étiquettes indiquent « Gratuit ». TMDB et TVDB proposent des clés gratuites, mais le code PIN facultatif de TheTVDB nécessite un abonnement payant. Dans Suggestions de l’IA, seuls OpenAI et Azure OpenAI affichent « Payant ». TVmaze fonctionne sans clé. Saisissez et testez les clés API requises dans Paramètres. Vous pouvez relancer cette visite depuis l’aide.</value>
+  </data>
+  <data name="HelpShortcutsTitle" xml:space="preserve">
+    <value>Raccourcis clavier et version</value>
+  </data>
+  <data name="HelpShortcutsBody" xml:space="preserve">
+    <value>F1 affiche les raccourcis clavier. Ctrl+Maj+C affiche ou masque la console de commandes. Sélectionnez la version en bas de la fenêtre pour ouvrir À propos et copier les informations de version et d’environnement pour signaler un problème.</value>
+  </data>
   <data name="HistoryPageClearHistoryButton.Label" xml:space="preserve">
     <value>Effacer l’historique</value>
   </data>
@@ -1938,6 +2196,9 @@
   <data name="HomeApplyButton" xml:space="preserve">
     <value>Appliquer ({0})</value>
   </data>
+  <data name="HomeApplyButtonToolTip" xml:space="preserve">
+    <value>Appliquer utilisera l’action de fichier : {0}. {1}</value>
+  </data>
   <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
     <value>Vos fichiers ont été déplacés, mais certains dossiers sources vides n’ont pas pu être supprimés : {0}</value>
   </data>
@@ -1959,6 +2220,9 @@
   <data name="HomeLibraryRefreshStarted" xml:space="preserve">
     <value>Actualisation de la bibliothèque lancée : {0}.</value>
   </data>
+  <data name="HomeListCleared" xml:space="preserve">
+    <value>Liste vidée. Rien n’a été supprimé du disque. Ajoutez des fichiers pour commencer.</value>
+  </data>
   <data name="HomePageMoveEpisodeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Faites glisser ce côté vers une autre ligne, ou appuyez sur Alt+Haut ou Alt+Bas</value>
   </data>
@@ -1968,14 +2232,26 @@
   <data name="HomePageMoveEpisodeDownItem.Text" xml:space="preserve">
     <value>Déplacer l’épisode vers le bas</value>
   </data>
+  <data name="HomePageMoveEpisodeDownItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Associer cet épisode au fichier de la ligne du dessous</value>
+  </data>
   <data name="HomePageMoveEpisodeDownItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Déplacer l’épisode vers le bas</value>
+  </data>
+  <data name="HomePageMoveEpisodeDownItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Associer cet épisode au fichier de la ligne du dessous</value>
   </data>
   <data name="HomePageMoveEpisodeUpItem.Text" xml:space="preserve">
     <value>Déplacer l’épisode vers le haut</value>
   </data>
+  <data name="HomePageMoveEpisodeUpItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Associer cet épisode au fichier de la ligne du dessus</value>
+  </data>
   <data name="HomePageMoveEpisodeUpItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Déplacer l’épisode vers le haut</value>
+  </data>
+  <data name="HomePageMoveEpisodeUpItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Associer cet épisode au fichier de la ligne du dessus</value>
   </data>
   <data name="HomePageMoveSourceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
     <value>Faites glisser ce côté vers une autre ligne, ou appuyez sur Alt+Haut ou Alt+Bas</value>
@@ -1986,14 +2262,26 @@
   <data name="HomePageMoveSourceDownItem.Text" xml:space="preserve">
     <value>Déplacer le fichier vers le bas</value>
   </data>
+  <data name="HomePageMoveSourceDownItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Associer ce fichier à l’épisode de la ligne du dessous</value>
+  </data>
   <data name="HomePageMoveSourceDownItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Déplacer le fichier vers le bas</value>
+  </data>
+  <data name="HomePageMoveSourceDownItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Associer ce fichier à l’épisode de la ligne du dessous</value>
   </data>
   <data name="HomePageMoveSourceUpItem.Text" xml:space="preserve">
     <value>Déplacer le fichier vers le haut</value>
   </data>
+  <data name="HomePageMoveSourceUpItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Associer ce fichier à l’épisode de la ligne du dessus</value>
+  </data>
   <data name="HomePageMoveSourceUpItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Déplacer le fichier vers le haut</value>
+  </data>
+  <data name="HomePageMoveSourceUpItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Associer ce fichier à l’épisode de la ligne du dessus</value>
   </data>
   <data name="HomePageResolveConflictButton.Content" xml:space="preserve">
     <value>Résoudre</value>
@@ -2160,8 +2448,17 @@
   <data name="HomeChooseMatchHint" xml:space="preserve">
     <value>Sélectionnez Choisir une correspondance sur chaque ligne signalée pour afficher un aperçu du nouveau nom.</value>
   </data>
+  <data name="HomeClearListConfirm" xml:space="preserve">
+    <value>Vider la liste</value>
+  </data>
+  <data name="HomeClearListTitle" xml:space="preserve">
+    <value>Vider la liste et recommencer ?</value>
+  </data>
   <data name="HomeClearPreset" xml:space="preserve">
     <value>Désélectionner le préréglage</value>
+  </data>
+  <data name="HomeClearPresetHint" xml:space="preserve">
+    <value>Ne plus utiliser ce préréglage. La source de données et les options reprennent leurs valeurs par défaut.</value>
   </data>
   <data name="HomeClipboardComingSoon" xml:space="preserve">
     <value>Le collage depuis le Presse-papiers sera bientôt disponible.</value>
@@ -2200,7 +2497,7 @@
     <value>Copier</value>
   </data>
   <data name="HomeCopyHint" xml:space="preserve">
-    <value>Crée une copie indépendante et conserve l’original.</value>
+    <value>Conserve l’original et crée une copie complète sous le nouveau nom, ce qui utilise de l’espace disque supplémentaire. Annuler depuis Historique supprime la copie.</value>
   </data>
   <data name="HomeCurrentFolder" xml:space="preserve">
     <value>dossier actuel</value>
@@ -2210,6 +2507,9 @@
   </data>
   <data name="HomeDatasourceChanged" xml:space="preserve">
     <value>Source de données modifiée. Sélectionnez Rechercher pour créer un nouvel aperçu.</value>
+  </data>
+  <data name="HomeDatasourceChoiceHint" xml:space="preserve">
+    <value>Utiliser cette source de données pour la recherche. Si elle n’est pas encore configurée, les paramètres s’ouvrent.</value>
   </data>
   <data name="HomeDatasourceGone" xml:space="preserve">
     <value>La source de données « {0} » n’est plus disponible. Le mode Auto est sélectionné à la place.</value>
@@ -2274,6 +2574,9 @@
   <data name="HomeEditPresets" xml:space="preserve">
     <value>Modifier les préréglages…</value>
   </data>
+  <data name="HomeEditPresetsHint" xml:space="preserve">
+    <value>Ajouter, modifier ou supprimer vos préréglages enregistrés</value>
+  </data>
   <data name="HomeEmptyFilename" xml:space="preserve">
     <value>Le modèle a généré un nom de fichier de destination vide.</value>
   </data>
@@ -2323,7 +2626,13 @@
     <value>{0} lignes en échec</value>
   </data>
   <data name="HomeFileActionName" xml:space="preserve">
-    <value>Action de fichier : {0}. {1}</value>
+    <value>Action de fichier : {0}. Ouvre une liste pour choisir Déplacer, Copier, Lien physique ou Lien symbolique.</value>
+  </data>
+  <data name="HomeFileActionButton" xml:space="preserve">
+    <value>Action de fichier : {0}</value>
+  </data>
+  <data name="HomeFileActionToolTip" xml:space="preserve">
+    <value>Action de fichier : {0}. {1} Sélectionnez pour choisir Déplacer, Copier, Lien physique ou Lien symbolique (Alt+Flèche bas).</value>
   </data>
   <data name="HomeFileGone" xml:space="preserve">
     <value>{0} ne se trouve plus à l’emplacement indiqué.</value>
@@ -2353,7 +2662,7 @@
     <value>Lien physique</value>
   </data>
   <data name="HomeHardlinkHint" xml:space="preserve">
-    <value>Crée un lien physique uniquement sur le même volume et conserve l’original. L’opération est bloquée si le volume n’est pas pris en charge.</value>
+    <value>Ajoute un second nom pour les mêmes données : aucun espace disque supplémentaire, et une modification apparaît sous les deux noms. Les deux noms doivent se trouver sur le même lecteur NTFS. Annuler depuis Historique supprime le nouveau nom.</value>
   </data>
   <data name="HomeIdPreviewFailed" xml:space="preserve">
     <value>Échec de l’aperçu par identifiant du fournisseur : {0}</value>
@@ -2404,7 +2713,10 @@
     <value>Déplacer</value>
   </data>
   <data name="HomeMoveHint" xml:space="preserve">
-    <value>Déplace chaque source vérifiée vers sa destination et permet d’annuler l’opération.</value>
+    <value>Déplace chaque fichier vers son nouveau nom et son nouveau dossier. Vous pouvez l’annuler depuis Historique.</value>
+  </data>
+  <data name="HomeMoreOptions" xml:space="preserve">
+    <value>Plus d’options</value>
   </data>
   <data name="HomeMovedDown" xml:space="preserve">
     <value>{0} déplacé vers le bas.</value>
@@ -2505,65 +2817,125 @@
   <data name="HomePageAddFolderButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Ajouter tous les fichiers pris en charge d’un dossier</value>
   </data>
+  <data name="HomePageApplyBatchConflictPolicyMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Appliquer l’option choisie à tous les conflits de l’aperçu</value>
+  </data>
+  <data name="HomePageApplyBatchConflictPolicyMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Appliquer l’option choisie à tous les conflits de l’aperçu</value>
+  </data>
   <data name="HomePageAutoMatchOnDatasourceSwitchMenuItem.Text" xml:space="preserve">
     <value>Rechercher au changement de source</value>
+  </data>
+  <data name="HomePageAutoMatchOnDatasourceSwitchMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Si cette option est activée, choisir une autre source de données relance aussitôt la recherche</value>
   </data>
   <data name="HomePageAutoMatchOnDatasourceSwitchMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Rechercher automatiquement après changement de source de données</value>
   </data>
+  <data name="HomePageAutoMatchOnDatasourceSwitchMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Si cette option est activée, choisir une autre source de données relance aussitôt la recherche</value>
+  </data>
   <data name="HomePageAutoMatchOnDropMenuItem.Text" xml:space="preserve">
     <value>Rechercher au dépôt</value>
   </data>
+  <data name="HomePageAutoMatchOnDropMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Si cette option est activée, la recherche démarre dès que vous déposez des fichiers ici</value>
+  </data>
   <data name="HomePageAutoMatchOnDropMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Rechercher automatiquement après un dépôt réussi</value>
+  </data>
+  <data name="HomePageAutoMatchOnDropMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Si cette option est activée, la recherche démarre dès que vous déposez des fichiers ici</value>
   </data>
   <data name="HomePageAutoNumberConflictMenuItem.Text" xml:space="preserve">
     <value>Numéroter</value>
   </data>
   <data name="HomePageAutoNumberConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>Numéroter automatiquement cet ensemble en conflit</value>
+    <value>Donner à ce fichier le prochain nom numéroté libre</value>
   </data>
   <data name="HomePageAutoNumberConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Numéroter</value>
   </data>
+  <data name="HomePageAutoNumberConflictMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Donner à ce fichier le prochain nom numéroté libre</value>
+  </data>
   <data name="HomePageBatchConflictAskMenuItem.Text" xml:space="preserve">
     <value>Demander</value>
+  </data>
+  <data name="HomePageBatchConflictAskMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Décider de chaque conflit sur sa propre ligne</value>
   </data>
   <data name="HomePageBatchConflictAskMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Demander : résoudre chaque conflit séparément</value>
   </data>
+  <data name="HomePageBatchConflictAskMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Décider de chaque conflit sur sa propre ligne</value>
+  </data>
   <data name="HomePageBatchConflictAutoNumberMenuItem.Text" xml:space="preserve">
     <value>Numéroter</value>
+  </data>
+  <data name="HomePageBatchConflictAutoNumberMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Donner à chaque fichier en conflit le prochain nom numéroté libre</value>
   </data>
   <data name="HomePageBatchConflictAutoNumberMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Numéroter : choisir des chemins numérotés disponibles</value>
   </data>
+  <data name="HomePageBatchConflictAutoNumberMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Donner à chaque fichier en conflit le prochain nom numéroté libre</value>
+  </data>
+  <data name="HomePageBatchConflictPolicySelector.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Choisir une façon de traiter tous les nouveaux noms qui existent déjà sur le disque</value>
+  </data>
+  <data name="HomePageBatchConflictPolicySelector.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Choisir une façon de traiter tous les nouveaux noms qui existent déjà sur le disque</value>
+  </data>
   <data name="HomePageBatchConflictReplaceMenuItem.Text" xml:space="preserve">
     <value>Remplacer</value>
+  </data>
+  <data name="HomePageBatchConflictReplaceMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Remplacer les fichiers existants sur le disque, après votre confirmation</value>
   </data>
   <data name="HomePageBatchConflictReplaceMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Remplacer : vérifier les remplacements pour tous les conflits sélectionnés</value>
   </data>
+  <data name="HomePageBatchConflictReplaceMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Remplacer les fichiers existants sur le disque, après votre confirmation</value>
+  </data>
   <data name="HomePageBatchConflictSkipMenuItem.Text" xml:space="preserve">
     <value>Ignorer</value>
+  </data>
+  <data name="HomePageBatchConflictSkipMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Laisser de côté tous les fichiers dont le nouveau nom existe déjà</value>
   </data>
   <data name="HomePageBatchConflictSkipMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ignorer tous les conflits de destination sélectionnés</value>
   </data>
+  <data name="HomePageBatchConflictSkipMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Laisser de côté tous les fichiers dont le nouveau nom existe déjà</value>
+  </data>
   <data name="HomePageCancelBatchButton.Content" xml:space="preserve">
     <value>Annuler</value>
   </data>
+  <data name="HomePageCancelBatchButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Arrêter la recherche ou l’opération sur les fichiers en cours</value>
+  </data>
   <data name="HomePageCancelBatchButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Annuler l’opération en cours sur les fichiers</value>
+  </data>
+  <data name="HomePageCancelBatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Arrêter la recherche ou l’opération sur les fichiers en cours</value>
   </data>
   <data name="HomePageChooseConflictFolderMenuItem.Text" xml:space="preserve">
     <value>Choisir un dossier</value>
   </data>
   <data name="HomePageChooseConflictFolderMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>Choisir le dossier de destination</value>
+    <value>Choisir un autre dossier de destination pour ce fichier</value>
   </data>
   <data name="HomePageChooseConflictFolderMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Choisir un dossier</value>
+  </data>
+  <data name="HomePageChooseConflictFolderMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Choisir un autre dossier de destination pour ce fichier</value>
   </data>
   <data name="HomePageChooseMatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Choisir une correspondance</value>
@@ -2643,32 +3015,74 @@
   <data name="HomePageClearCompletedButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Retirer les lignes traitées en conservant les aperçus en attente</value>
   </data>
+  <data name="HomePageClearListMenuItem.Text" xml:space="preserve">
+    <value>Vider la liste</value>
+  </data>
+  <data name="HomePageClearListMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Retire tous les fichiers, correspondances et l’aperçu de la liste pour que vous puissiez recommencer. Rien n’est supprimé du disque.</value>
+  </data>
+  <data name="HomePageClearListMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Vider la liste</value>
+  </data>
+  <data name="HomePageClearListMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Retire tous les fichiers, correspondances et l’aperçu de la liste pour que vous puissiez recommencer. Rien n’est supprimé du disque.</value>
+  </data>
   <data name="HomePageClearMatchesButton.Label" xml:space="preserve">
     <value>Effacer l’aperçu</value>
+  </data>
+  <data name="HomePageClearMatchesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Retirer les correspondances et les nouveaux noms, mais garder les fichiers dans la liste</value>
   </data>
   <data name="HomePageClearMatchesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Effacer l’aperçu des correspondances</value>
   </data>
+  <data name="HomePageClearMatchesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Retirer les correspondances et les nouveaux noms, mais garder les fichiers dans la liste</value>
+  </data>
   <data name="HomePageDatasourceAnimeCategoryItem.Text" xml:space="preserve">
     <value>Anime</value>
+  </data>
+  <data name="HomePageDatasourceAnimeCategoryItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Choisir une source de données pour les animes</value>
   </data>
   <data name="HomePageDatasourceAnimeCategoryItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Anime</value>
   </data>
+  <data name="HomePageDatasourceAnimeCategoryItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Choisir une source de données pour les animes</value>
+  </data>
+  <data name="HomePageDatasourceAutoMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Laisser Media Match détecter le type de chaque fichier et choisir une source de données adaptée</value>
+  </data>
   <data name="HomePageDatasourceAutoMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Source automatique</value>
+  </data>
+  <data name="HomePageDatasourceAutoMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Laisser Media Match détecter le type de chaque fichier et choisir une source de données adaptée</value>
   </data>
   <data name="HomePageDatasourceMoviesCategoryItem.Text" xml:space="preserve">
     <value>Films</value>
   </data>
+  <data name="HomePageDatasourceMoviesCategoryItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Choisir une source de données pour les films</value>
+  </data>
   <data name="HomePageDatasourceMoviesCategoryItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Films</value>
+  </data>
+  <data name="HomePageDatasourceMoviesCategoryItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Choisir une source de données pour les films</value>
   </data>
   <data name="HomePageDatasourceTvEpisodesCategoryItem.Text" xml:space="preserve">
     <value>Épisodes TV</value>
   </data>
+  <data name="HomePageDatasourceTvEpisodesCategoryItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Choisir une source de données pour les épisodes de séries TV</value>
+  </data>
   <data name="HomePageDatasourceTvEpisodesCategoryItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Épisodes TV</value>
+  </data>
+  <data name="HomePageDatasourceTvEpisodesCategoryItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Choisir une source de données pour les épisodes de séries TV</value>
   </data>
   <data name="HomePageEditConflictFileNameButton.Content" xml:space="preserve">
     <value>Modifier le nom du fichier</value>
@@ -2691,8 +3105,14 @@
   <data name="HomePageEditFormatButton.Label" xml:space="preserve">
     <value>Test d’expressions</value>
   </data>
+  <data name="HomePageEditFormatButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Modifier et tester le format de nommage, puis l’enregistrer pour les prochaines recherches</value>
+  </data>
   <data name="HomePageEditFormatButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ouvrir le test d’expressions</value>
+  </data>
+  <data name="HomePageEditFormatButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Modifier et tester le format de nommage, puis l’enregistrer pour les prochaines recherches</value>
   </data>
   <data name="HomePageEditMatchRowMenuItem.Text" xml:space="preserve">
     <value>Modifier la correspondance…</value>
@@ -2715,20 +3135,35 @@
   <data name="HomePageEmptyStateAddFilesButton.Content" xml:space="preserve">
     <value>Ajouter des fichiers</value>
   </data>
+  <data name="HomePageEmptyStateAddFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Ajouter des fichiers multimédias individuels</value>
+  </data>
   <data name="HomePageEmptyStateAddFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ajouter des fichiers</value>
+  </data>
+  <data name="HomePageEmptyStateAddFilesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ajouter des fichiers multimédias individuels</value>
   </data>
   <data name="HomePageEmptyStateAddFolderButton.Content" xml:space="preserve">
     <value>Ajouter un dossier</value>
   </data>
+  <data name="HomePageEmptyStateAddFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Ajouter tous les fichiers pris en charge d’un dossier</value>
+  </data>
   <data name="HomePageEmptyStateAddFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ajouter un dossier</value>
+  </data>
+  <data name="HomePageEmptyStateAddFolderButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ajouter tous les fichiers pris en charge d’un dossier</value>
   </data>
   <data name="HomePageEmptyStateArea.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Aucun fichier source chargé</value>
   </data>
   <data name="HomePageFileMatchingCommandBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Commandes d’identification des fichiers</value>
+  </data>
+  <data name="HomePageFixMatchText.Text" xml:space="preserve">
+    <value>Corriger la correspondance…</value>
   </data>
   <data name="HomePageInspectRenameFileMediaInfo.Text" xml:space="preserve">
     <value>Examiner avec MediaInfo</value>
@@ -2748,8 +3183,14 @@
   <data name="HomePageMediaInfoInspectorButton.Label" xml:space="preserve">
     <value>Inspecteur MediaInfo</value>
   </data>
+  <data name="HomePageMediaInfoInspectorButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Afficher les détails techniques d’un fichier, comme ses pistes vidéo et audio</value>
+  </data>
   <data name="HomePageMediaInfoInspectorButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ouvrir l’inspecteur MediaInfo</value>
+  </data>
+  <data name="HomePageMediaInfoInspectorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Afficher les détails techniques d’un fichier, comme ses pistes vidéo et audio</value>
   </data>
   <data name="HomePageMoveReviewRowDownMenuItem.Text" xml:space="preserve">
     <value>Descendre</value>
@@ -2772,11 +3213,23 @@
   <data name="HomePageOpenCompletedFolderButton.Content" xml:space="preserve">
     <value>Ouvrir le dossier</value>
   </data>
+  <data name="HomePageOpenCompletedFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Afficher le dossier des fichiers traités dans l’Explorateur de fichiers</value>
+  </data>
   <data name="HomePageOpenCompletedFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ouvrir le dossier de sortie du lot terminé</value>
   </data>
+  <data name="HomePageOpenCompletedFolderButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Afficher le dossier des fichiers traités dans l’Explorateur de fichiers</value>
+  </data>
   <data name="HomePagePageFileMatching.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Identification des fichiers</value>
+  </data>
+  <data name="HomePagePairedInclusionCheckBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Inclure ce fichier lors de la recherche et de l’application</value>
+  </data>
+  <data name="HomePagePairedInclusionCheckBox.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Inclure ce fichier lors de la recherche et de l’application</value>
   </data>
   <data name="HomePagePairedReviewBorder.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Fichiers sources et correspondances côte à côte. Déposez des fichiers ou dossiers ici ou utilisez Ajouter des fichiers.</value>
@@ -2799,17 +3252,14 @@
   <data name="HomePageRefreshFilesButton.Label" xml:space="preserve">
     <value>Actualiser</value>
   </data>
+  <data name="HomePageRefreshFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Recharger la liste depuis le dossier ajouté pour prendre en compte les fichiers nouveaux ou retirés. Les correspondances sont effacées.</value>
+  </data>
   <data name="HomePageRefreshFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Actualiser les fichiers sources</value>
   </data>
-  <data name="HomePageClearSourceFilesButton.Label" xml:space="preserve">
-    <value>Vider la liste</value>
-  </data>
-  <data name="HomePageClearSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>Vos fichiers ne sont pas modifiés.</value>
-  </data>
-  <data name="HomePageClearSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Retirer tous les fichiers de la liste</value>
+  <data name="HomePageRefreshFilesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Recharger la liste depuis le dossier ajouté pour prendre en compte les fichiers nouveaux ou retirés. Les correspondances sont effacées.</value>
   </data>
   <data name="HomePageRematchReviewRowMenuItem.Text" xml:space="preserve">
     <value>Relancer la recherche</value>
@@ -2820,8 +3270,23 @@
   <data name="HomePageRematchReviewRowMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Recréer la proposition de cette ligne par recherche automatique</value>
   </data>
+  <data name="HomePageRemoveCheckedFilesMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Retire les lignes cochées de la liste. Rien n’est supprimé du disque.</value>
+  </data>
+  <data name="HomePageRemoveCheckedFilesMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Retire les lignes cochées de la liste. Rien n’est supprimé du disque.</value>
+  </data>
+  <data name="HomePageRemoveFilesDropDown.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Ouvre une liste pour retirer les fichiers cochés ou vider toute la liste et recommencer. Rien n’est supprimé du disque.</value>
+  </data>
+  <data name="HomePageRemoveFilesDropDown.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Retirer des fichiers de la liste</value>
+  </data>
+  <data name="HomePageRemoveFilesDropDown.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Retirer des fichiers de la liste. Rien n’est supprimé du disque.</value>
+  </data>
   <data name="HomePageRemovePairButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Retirer le fichier de la liste</value>
+    <value>Retirer ce fichier de la liste. Le fichier sur le disque n’est pas supprimé.</value>
   </data>
   <data name="HomePageRemovePairedFileMenuItem.Text" xml:space="preserve">
     <value>Retirer de la liste</value>
@@ -2857,10 +3322,13 @@
     <value>Remplacer</value>
   </data>
   <data name="HomePageReplaceConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>Remplacer le fichier existant vérifié après confirmation</value>
+    <value>Remplacer le fichier existant sur le disque, après votre confirmation</value>
   </data>
   <data name="HomePageReplaceConflictMenuItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Remplacer</value>
+  </data>
+  <data name="HomePageReplaceConflictMenuItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Remplacer le fichier existant sur le disque, après votre confirmation</value>
   </data>
   <data name="HomePageRevealReviewRowMenuItem.Text" xml:space="preserve">
     <value>Afficher dans l’Explorateur de fichiers</value>
@@ -2884,10 +3352,13 @@
     <value>Tout sélectionner</value>
   </data>
   <data name="HomePageSelectAllIncludedFilesCheckBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
-    <value>Cochez uniquement les lignes à utiliser pour cette étape.</value>
+    <value>Cocher ou décocher toutes les lignes. L’étape en cours n’utilise que les lignes cochées.</value>
   </data>
   <data name="HomePageSelectAllIncludedFilesCheckBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Sélectionner tous les fichiers inclus</value>
+  </data>
+  <data name="HomePageSelectAllIncludedFilesCheckBox.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Cocher ou décocher toutes les lignes. L’étape en cours n’utilise que les lignes cochées.</value>
   </data>
   <data name="HomePageReviewFiltersScrollViewer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Filtres des lignes de vérification</value>
@@ -2922,23 +3393,32 @@
   <data name="HomePageSortMatchedFilesButton.Label" xml:space="preserve">
     <value>Trier l’aperçu</value>
   </data>
+  <data name="HomePageSortMatchedFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Trier la liste par nouveau nom, de A à Z</value>
+  </data>
   <data name="HomePageSortMatchedFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Trier l’aperçu des correspondances</value>
+  </data>
+  <data name="HomePageSortMatchedFilesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Trier la liste par nouveau nom, de A à Z</value>
   </data>
   <data name="HomePageSortSourceFilesButton.Label" xml:space="preserve">
     <value>Trier les fichiers sources</value>
   </data>
+  <data name="HomePageSortSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Trier la liste par nom de fichier source, de A à Z</value>
+  </data>
   <data name="HomePageSortSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Trier les fichiers sources</value>
   </data>
-  <data name="HomePageTestPlanButton.Label" xml:space="preserve">
-    <value>Tester le plan</value>
+  <data name="HomePageSortSourceFilesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Trier la liste par nom de fichier source, de A à Z</value>
   </data>
   <data name="HomePageTestPlanButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Tester le plan vérifié sans modifier les fichiers</value>
+    <value>Tester le plan : vérifier ce que ferait Appliquer sans modifier aucun fichier</value>
   </data>
   <data name="HomePageTestPlanButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Tester le plan vérifié sans modifier les fichiers (Ctrl+Shift+T)</value>
+    <value>Tester le plan : vérifier ce que ferait Appliquer sans modifier aucun fichier (Ctrl+Shift+T)</value>
   </data>
   <data name="HomePageTextBlockAddFiles.Text" xml:space="preserve">
     <value>Ajouter des fichiers</value>
@@ -2961,14 +3441,26 @@
   <data name="HomePageTextBlockMatchedNames.Text" xml:space="preserve">
     <value>Noms proposés</value>
   </data>
+  <data name="HomePageTextBlockRemoveFiles.Text" xml:space="preserve">
+    <value>Retirer</value>
+  </data>
   <data name="HomePageTextBlockScanning.Text" xml:space="preserve">
     <value>Analyse en cours…</value>
+  </data>
+  <data name="HomePageTextBlockTestPlan.Text" xml:space="preserve">
+    <value>Tester le plan</value>
   </data>
   <data name="HomePageWelcomeSettingsButton.Content" xml:space="preserve">
     <value>Ouvrir les paramètres</value>
   </data>
+  <data name="HomePageWelcomeSettingsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Ajouter des clés de fournisseur facultatives dans les paramètres pour utiliser plus de sources de données</value>
+  </data>
   <data name="HomePageWelcomeSettingsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ouvrir les paramètres des clés facultatives des fournisseurs</value>
+  </data>
+  <data name="HomePageWelcomeSettingsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ajouter des clés de fournisseur facultatives dans les paramètres pour utiliser plus de sources de données</value>
   </data>
   <data name="HomePanelChecksums" xml:space="preserve">
     <value>Sommes de contrôle</value>
@@ -3077,6 +3569,30 @@
   </data>
   <data name="HomeRematching" xml:space="preserve">
     <value>Nouvelle recherche pour {0}...</value>
+  </data>
+  <data name="HomeRemoveCheckedConfirm" xml:space="preserve">
+    <value>Retirer de la liste</value>
+  </data>
+  <data name="HomeRemoveCheckedFiles" xml:space="preserve">
+    <value>Retirer les fichiers cochés ({0})</value>
+  </data>
+  <data name="HomeRemoveCheckedTitle" xml:space="preserve">
+    <value>Retirer les fichiers cochés de la liste ?</value>
+  </data>
+  <data name="HomeRemoveFromListChanged" xml:space="preserve">
+    <value>La liste a changé pendant votre choix ; rien n’a été retiré. Vérifiez les fichiers et réessayez.</value>
+  </data>
+  <data name="HomeRemoveFromListDontAsk" xml:space="preserve">
+    <value>Ne plus demander jusqu’à la fermeture de Media Match</value>
+  </data>
+  <data name="HomeRemoveFromListPrompt" xml:space="preserve">
+    <value>{0} fichiers pas encore appliqués vont quitter la liste, avec leurs correspondances. Rien n’est supprimé du disque, et vous pouvez rajouter les fichiers à tout moment.</value>
+  </data>
+  <data name="HomeRemovedFromList" xml:space="preserve">
+    <value>{0} fichiers retirés de la liste. Rien n’a été supprimé du disque.</value>
+  </data>
+  <data name="HomeRemovedFromListOne" xml:space="preserve">
+    <value>1 fichier retiré de la liste. Rien n’a été supprimé du disque.</value>
   </data>
   <data name="HomeRenameBusy" xml:space="preserve">
     <value>Renommer est occupé. Attendez la fin de l’opération, puis réessayez.</value>
@@ -3244,7 +3760,7 @@
     <value>Lien symbolique</value>
   </data>
   <data name="HomeSymlinkHint" xml:space="preserve">
-    <value>Crée un lien symbolique explicite et conserve l’original. L’opération est bloquée si la plateforme ne le permet pas.</value>
+    <value>Crée sous le nouveau nom un raccourci qui pointe vers l’original ; l’original doit donc rester à sa place. Windows peut exiger le mode développeur ou des droits d’administrateur. Annuler depuis Historique supprime le raccourci.</value>
   </data>
   <data name="HomeTest" xml:space="preserve">
     <value>Test</value>
@@ -3363,11 +3879,20 @@
   <data name="KeyboardShortcutsDialogTextBlockApplyTheReviewedPlan.Text" xml:space="preserve">
     <value>Appliquer le plan vérifié</value>
   </data>
+  <data name="KeyboardShortcutsDialogTextBlockClearTheList.Text" xml:space="preserve">
+    <value>Vider la liste et recommencer</value>
+  </data>
   <data name="KeyboardShortcutsDialogTextBlockCtrl1Through6.Text" xml:space="preserve">
     <value>Ctrl + 1 à 6</value>
   </data>
+  <data name="KeyboardShortcutsDialogTextBlockCtrlDelete.Text" xml:space="preserve">
+    <value>Ctrl + Supprimer</value>
+  </data>
   <data name="KeyboardShortcutsDialogTextBlockCtrlShift1Through9.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Ctrl + Shift + 1 à 9</value>
+  </data>
+  <data name="KeyboardShortcutsDialogTextBlockCtrlShiftDelete.Text" xml:space="preserve">
+    <value>Ctrl + Shift + Supprimer</value>
   </data>
   <data name="KeyboardShortcutsDialogTextBlockDelete.Text" xml:space="preserve">
     <value>Supprimer</value>
@@ -3398,6 +3923,9 @@
   </data>
   <data name="KeyboardShortcutsDialogTextBlockRefreshTheFileList.Text" xml:space="preserve">
     <value>Actualiser la liste des fichiers</value>
+  </data>
+  <data name="KeyboardShortcutsDialogTextBlockRemoveCheckedFiles.Text" xml:space="preserve">
+    <value>Retirer les fichiers cochés de la liste</value>
   </data>
   <data name="KeyboardShortcutsDialogTextBlockRemoveFocusedFile.Text" xml:space="preserve">
     <value>Retirer le fichier actif</value>
@@ -3714,6 +4242,15 @@
   <data name="LogWarning" xml:space="preserve">
     <value>Avertissement</value>
   </data>
+  <data name="MainWindowHelpNavigationItem.Content" xml:space="preserve">
+    <value>Aide</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Aide</value>
+  </data>
+  <data name="MainWindowHelpNavigationItem.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Rechercher dans l’aide ou lancer la visite guidée</value>
+  </data>
   <data name="MainWindowAboutNavigationItem.Content" xml:space="preserve">
     <value>À propos</value>
   </data>
@@ -3935,6 +4472,48 @@
   </data>
   <data name="MediaInfoInspectorDialogTextBlockNoMediaFileSelected.Text" xml:space="preserve">
     <value>Aucun fichier multimédia sélectionné</value>
+  </data>
+  <data name="MediaPreviewAired" xml:space="preserve">
+    <value>Diffusé</value>
+  </data>
+  <data name="MediaPreviewAutomationName" xml:space="preserve">
+    <value>Détails de la correspondance : {0}</value>
+  </data>
+  <data name="MediaPreviewConfidence" xml:space="preserve">
+    <value>Fiabilité de la correspondance</value>
+  </data>
+  <data name="MediaPreviewDetailLabel" xml:space="preserve">
+    <value>{0} :</value>
+  </data>
+  <data name="MediaPreviewGenres" xml:space="preserve">
+    <value>Genres</value>
+  </data>
+  <data name="MediaPreviewHelpText" xml:space="preserve">
+    <value>Pointez l’affiche, atteignez-la avec Tab ou appuyez dessus pour voir une affiche plus grande et les détails de la correspondance. Appuyez sur Échap pour les fermer.</value>
+  </data>
+  <data name="MediaPreviewNetwork" xml:space="preserve">
+    <value>Chaîne</value>
+  </data>
+  <data name="MediaPreviewNoPoster" xml:space="preserve">
+    <value>Aucune affiche disponible</value>
+  </data>
+  <data name="MediaPreviewRating" xml:space="preserve">
+    <value>Note</value>
+  </data>
+  <data name="MediaPreviewRatingValue" xml:space="preserve">
+    <value>{0}/10</value>
+  </data>
+  <data name="MediaPreviewReleased" xml:space="preserve">
+    <value>Sortie</value>
+  </data>
+  <data name="MediaPreviewSource" xml:space="preserve">
+    <value>Source</value>
+  </data>
+  <data name="MediaPreviewStatus" xml:space="preserve">
+    <value>Statut</value>
+  </data>
+  <data name="MediaPreviewStudio" xml:space="preserve">
+    <value>Studio</value>
   </data>
   <data name="MediaServerConnected" xml:space="preserve">
     <value>Connecté</value>
@@ -4664,11 +5243,17 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="PanelSearchSubtitles" xml:space="preserve">
     <value>Recherchez des sous-titres pour commencer.</value>
   </data>
+  <data name="PanelSearchCancelHint" xml:space="preserve">
+    <value>Sélectionnez Annuler ou appuyez sur Échap pour arrêter la recherche.</value>
+  </data>
+  <data name="PanelSearchCancelled" xml:space="preserve">
+    <value>Recherche annulée. Résultats conservés : {0}.</value>
+  </data>
   <data name="PanelSearching" xml:space="preserve">
     <value>Recherche de « {0} »…</value>
   </data>
-  <data name="PanelSearchingLoadedFiles" xml:space="preserve">
-    <value>Recherche dans les fichiers chargés ({0})…</value>
+  <data name="PanelSearchingFileProgress" xml:space="preserve">
+    <value>Recherche dans le fichier {0} sur {1}…</value>
   </data>
   <data name="PanelSeason" xml:space="preserve">
     <value>Saison {0}</value>
@@ -5037,7 +5622,7 @@ Téléchargement : https://ffmpeg.org/download.html</value>
     <value>Choisissez une source de données configurée et saisissez l’ID exact du titre.</value>
   </data>
   <data name="ReviewChooseIdForUnit" xml:space="preserve">
-    <value>Choisissez un ID exact d’un fournisseur configuré pour ce groupe vérifié</value>
+    <value>Saisissez l’ID exact d’un fournisseur configuré, par exemple un numéro TVmaze ou TMDb, pour corriger cette correspondance.</value>
   </data>
   <data name="ReviewChooseMatch" xml:space="preserve">
     <value>Choisir une correspondance pour {0}</value>
@@ -5223,7 +5808,7 @@ Téléchargement : https://ffmpeg.org/download.html</value>
     <value>Rechercher par ID de fournisseur</value>
   </data>
   <data name="ReviewMatchFileById" xml:space="preserve">
-    <value>Rechercher une correspondance pour {0} par ID de fournisseur</value>
+    <value>Corriger la correspondance de {0}</value>
   </data>
   <data name="ReviewMatchToPropose" xml:space="preserve">
     <value>Choisissez « Rechercher » pour créer une proposition</value>
@@ -5543,6 +6128,30 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="ReviewRevertedOne" xml:space="preserve">
     <value>{0} fichier rétabli</value>
   </data>
+  <data name="ReviewSafeNameChanged" xml:space="preserve">
+    <value>{0} : valeur modifiée pour obtenir un nom de fichier valide.</value>
+  </data>
+  <data name="ReviewSafeNameInfo" xml:space="preserve">
+    <value>Ceci n’est qu’une remarque. Le fichier peut quand même être renommé.</value>
+  </data>
+  <data name="ReviewSafeNameNew" xml:space="preserve">
+    <value>Après : {0}</value>
+  </data>
+  <data name="ReviewSafeNameOriginal" xml:space="preserve">
+    <value>Avant : {0}</value>
+  </data>
+  <data name="ReviewSafeNameReasonCharacters" xml:space="preserve">
+    <value>Les noms de fichiers Windows ne peuvent pas contenir \ / : * ? " &lt; &gt; | ni de caractères de contrôle.</value>
+  </data>
+  <data name="ReviewSafeNameReasonEnd" xml:space="preserve">
+    <value>Les noms de fichiers Windows ne peuvent pas se terminer par un point ou une espace.</value>
+  </data>
+  <data name="ReviewSafeNameReasonReserved" xml:space="preserve">
+    <value>Windows réserve ce nom à un périphérique, comme CON ou NUL.</value>
+  </data>
+  <data name="ReviewSafeNameWhy" xml:space="preserve">
+    <value>Raison : {0}</value>
+  </data>
   <data name="ReviewSearchDatasource" xml:space="preserve">
     <value>Rechercher dans la source de données</value>
   </data>
@@ -5741,8 +6350,17 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SettingsPageAiGroup.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Paramètres des suggestions de l’IA</value>
   </data>
-  <data name="SettingsPageAiServiceCard.Header" xml:space="preserve">
+  <data name="SettingsPageAiServiceName" xml:space="preserve">
     <value>Service d’IA</value>
+  </data>
+  <data name="SettingsPageAiOpenAiCost" xml:space="preserve">
+    <value>OpenAI facture chaque requête sur votre compte.</value>
+  </data>
+  <data name="SettingsPageAiAzureOpenAiCost" xml:space="preserve">
+    <value>Azure facture chaque requête sur votre abonnement.</value>
+  </data>
+  <data name="SettingsPageAiOllamaCost" xml:space="preserve">
+    <value>Logiciel libre et gratuit qui s’exécute sur votre ordinateur ou sur un serveur de votre choix.</value>
   </data>
   <data name="SettingsPageAiServiceDescription.Text" xml:space="preserve">
     <value>Seul le nom de fichier est utilisé, et uniquement lorsque vous demandez une suggestion. OpenAI et Azure OpenAI utilisent votre propre compte et peuvent vous facturer. Ollama est gratuit et peut fonctionner sur cet ordinateur.</value>
@@ -6086,11 +6704,14 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SettingsPageMusicClearFpcalc.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Rechercher fpcalc automatiquement</value>
   </data>
-  <data name="SettingsPageMusicKeyCard.Header" xml:space="preserve">
+  <data name="SettingsPageMusicKeyName" xml:space="preserve">
     <value>Clé AcoustID</value>
   </data>
   <data name="SettingsPageMusicKeyCard.Description" xml:space="preserve">
     <value>Votre propre clé gratuite, obtenue sur acoustid.org. Media Match envoie l’empreinte sonore et la durée d’un morceau, jamais le morceau lui-même.</value>
+  </data>
+  <data name="SettingsPageMusicKeyCost" xml:space="preserve">
+    <value>Gratuit avec un compte AcoustID pour un usage non commercial. Un usage commercial nécessite une offre payante.</value>
   </data>
   <data name="SettingsPageMusicKey.PlaceholderText" xml:space="preserve">
     <value>Saisissez votre clé AcoustID</value>
@@ -6338,8 +6959,11 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsCardLocalOfflineIndex.Description" xml:space="preserve">
     <value>Identifiez films et séries hors connexion, sans clé.</value>
   </data>
-  <data name="SettingsPageSettingsCardLocalOfflineIndex.Header" xml:space="preserve">
+  <data name="SettingsPageSettingsLocalOfflineIndexName" xml:space="preserve">
     <value>Index local hors connexion</value>
+  </data>
+  <data name="SettingsPageSettingsLocalOfflineIndexCost" xml:space="preserve">
+    <value>Gratuit pour un usage personnel et non commercial, sans compte. Utilise les IMDb Non-Commercial Datasets.</value>
   </data>
   <data name="SettingsPageSettingsCardMetadataCache.Description" xml:space="preserve">
     <value>Supprime les réponses de métadonnées mises en cache.</value>
@@ -6432,7 +7056,7 @@ Téléchargement : https://ffmpeg.org/download.html</value>
     <value>Personnalisé</value>
   </data>
   <data name="SettingsPageSettingsCustomNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Utiliser un style de nommage personnalisé</value>
+    <value>Style de nommage personnalisé</value>
   </data>
   <data name="SettingsPageSettingsDestinationPreviewCard.Description" xml:space="preserve">
     <value>Généré à partir d’exemples fictifs.</value>
@@ -6471,13 +7095,13 @@ Téléchargement : https://ffmpeg.org/download.html</value>
     <value>Sur place</value>
   </data>
   <data name="SettingsPageSettingsInPlaceNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Utiliser un nom simple dans le dossier actuel</value>
+    <value>Style de nommage : Sur place</value>
   </data>
   <data name="SettingsPageSettingsJellyfinNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Utiliser le style de nommage Jellyfin</value>
+    <value>Style de nommage Jellyfin</value>
   </data>
   <data name="SettingsPageSettingsKodiNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Utiliser le style de nommage Kodi</value>
+    <value>Style de nommage Kodi</value>
   </data>
   <data name="SettingsPageSettingsMaintenanceGroup.Description" xml:space="preserve">
     <value>Cache et mises à jour de l’application.</value>
@@ -6515,6 +7139,9 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsOmdbProviderDescription.Text" xml:space="preserve">
     <value>Métadonnées supplémentaires pour les films et épisodes.</value>
   </data>
+  <data name="SettingsPageSettingsOmdbProviderCost" xml:space="preserve">
+    <value>Clé gratuite par e-mail, jusqu’à 1 000 requêtes par jour. Les soutiens Patreon en obtiennent davantage.</value>
+  </data>
   <data name="SettingsPageSettingsOpenSubtitlesKeyLink.Content" xml:space="preserve">
     <value>Obtenir une clé ↗</value>
   </data>
@@ -6523,6 +7150,9 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageSettingsOpenSubtitlesProviderDescription.Text" xml:space="preserve">
     <value>Recherche et téléchargement de sous-titres.</value>
+  </data>
+  <data name="SettingsPageSettingsOpenSubtitlesProviderCost" xml:space="preserve">
+    <value>Clé gratuite avec un compte OpenSubtitles, jusqu’à 5 téléchargements par jour.</value>
   </data>
   <data name="SettingsPageSettingsOutputFoldersGroup.Description" xml:space="preserve">
     <value>Conservez les fichiers sur place ou classez-les par destination. Les modifications sont enregistrées immédiatement.</value>
@@ -6546,7 +7176,7 @@ Téléchargement : https://ffmpeg.org/download.html</value>
     <value>Paramètres des modèles de renommage</value>
   </data>
   <data name="SettingsPageSettingsPlexNamingStyle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Utiliser le style de nommage Plex</value>
+    <value>Style de nommage Plex</value>
   </data>
   <data name="SettingsPageSettingsRenamePreview.Title" xml:space="preserve">
     <value>Aperçu de la destination</value>
@@ -6629,6 +7259,18 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SettingsPageSettingsTmdbProviderDescription.Text" xml:space="preserve">
     <value>Métadonnées enrichies pour les films et la télévision.</value>
   </data>
+  <data name="SettingsPageSettingsTmdbProviderCost" xml:space="preserve">
+    <value>Gratuit avec un compte TMDB pour un usage non commercial. Un usage commercial nécessite une licence payante.</value>
+  </data>
+  <data name="SettingsProviderCostFree" xml:space="preserve">
+    <value>Gratuit</value>
+  </data>
+  <data name="SettingsProviderCostPaid" xml:space="preserve">
+    <value>Payant</value>
+  </data>
+  <data name="SettingsProviderCostAccessibleName" xml:space="preserve">
+    <value>{0}, {1}</value>
+  </data>
   <data name="SettingsPageSettingsTvdbKeyLink.Content" xml:space="preserve">
     <value>Obtenir une clé ↗</value>
   </data>
@@ -6646,6 +7288,9 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   </data>
   <data name="SettingsPageSettingsTvdbProviderDescription.Text" xml:space="preserve">
     <value>Clé de projet TheTVDB v4. Le code PIN d’abonné est facultatif.</value>
+  </data>
+  <data name="SettingsPageSettingsTvdbProviderCost" xml:space="preserve">
+    <value>Clé gratuite avec un compte TheTVDB pour les projets réalisant moins de 50 000 $ par an. Le code PIN facultatif nécessite un abonnement payant.</value>
   </data>
   <data name="SettingsPageSettingsUpdateAvailable.Title" xml:space="preserve">
     <value>Mise à jour disponible</value>
@@ -6770,6 +7415,21 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SfvPanelTextBlockToVerifyChecksums.Text" xml:space="preserve">
     <value>pour vérifier les sommes de contrôle.</value>
   </data>
+  <data name="ShellDirectBuild" xml:space="preserve">
+    <value>Compilation directe</value>
+  </data>
+  <data name="ShellProductVersion" xml:space="preserve">
+    <value>Media Match {0} · {1}</value>
+  </data>
+  <data name="ShellStoreBuild" xml:space="preserve">
+    <value>Microsoft Store</value>
+  </data>
+  <data name="ShellVelopackBuild" xml:space="preserve">
+    <value>GitHub (Velopack)</value>
+  </data>
+  <data name="ShellVersionAbout" xml:space="preserve">
+    <value>{0} — Ouvrir À propos</value>
+  </data>
   <data name="ShellMetrics" xml:space="preserve">
     <value>Statistiques d’état de l’application</value>
   </data>
@@ -6797,8 +7457,17 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   <data name="SubtitlePanelDownloadSelectedSubtitlesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Choisissez un dossier et sélectionnez au moins un sous-titre.</value>
   </data>
+  <data name="SubtitlePanelEmptyResultsText.Text" xml:space="preserve">
+    <value>Les sous-titres trouvés s’affichent ici. Recherchez par titre, utilisez les fichiers chargés dans Renommer ou déposez des vidéos sur cette page.</value>
+  </data>
   <data name="SubtitlePanelFindSubtitlesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Rechercher des sous-titres</value>
+  </data>
+  <data name="SubtitlePanelCancelSearchButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Annuler la recherche</value>
+  </data>
+  <data name="SubtitlePanelCancelSearchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Arrêter la recherche et conserver les résultats déjà trouvés (Échap)</value>
   </data>
   <data name="SubtitlePanelFixSubtitleApiKeyButton.Content" xml:space="preserve">
     <value>Ouvrir les paramètres des clés d’API</value>
@@ -6859,6 +7528,9 @@ Téléchargement : https://ffmpeg.org/download.html</value>
   </data>
   <data name="SubtitlePanelTextBlockExactMatch.Text" xml:space="preserve">
     <value>Correspond exactement à votre vidéo</value>
+  </data>
+  <data name="SubtitlePanelTextBlockCancelSearch.Text" xml:space="preserve">
+    <value>Annuler</value>
   </data>
   <data name="SubtitlePanelTextBlockFind.Text" xml:space="preserve">
     <value>Rechercher</value>

@@ -126,10 +126,13 @@ public sealed class AniDbProviderTests
     {
         var xml = @"<anime>
             <title type=""main"">Cowboy Bebop</title>
-            <episode>
+            <episode id=""1042"">
                 <epno type=""1"">1</epno>
                 <title xml:lang=""en"">Asteroid Blues</title>
                 <airdate>1998-10-24</airdate>
+                <length>25</length>
+                <rating>8.7</rating>
+                <summary>A bounty on Mars.</summary>
             </episode>
             <episode>
                 <epno type=""1"">2</epno>
@@ -155,6 +158,11 @@ public sealed class AniDbProviderTests
         episodes[1].EpisodeNumber.Should().Be(1);
         episodes[1].Title.Should().Be("Asteroid Blues");
         episodes[1].AbsoluteNumber.Should().Be(1);
+        episodes[1].Runtime.Should().Be(25);
+        episodes[1].Rating.Should().Be(8.7);
+        episodes[1].Overview.Should().Be("A bounty on Mars.");
+        episodes[1].ProviderId.Should().Be("1042");
+        episodes[2].Rating.Should().BeNull();
     }
 
     [Fact]
@@ -165,8 +173,10 @@ public sealed class AniDbProviderTests
             <title type=""official"">カウボーイビバップ</title>
             <description>See you space cowboy</description>
             <startdate>1998-04-03</startdate>
+            <enddate>1999-04-24</enddate>
+            <episodecount>26</episodecount>
             <type>TV Series</type>
-            <ratings><permanent>8.5</permanent></ratings>
+            <ratings><permanent count=""320"">8.5</permanent></ratings>
             <tag><name>action</name></tag>
             <tag><name>sci-fi</name></tag>
         </anime>";
@@ -177,6 +187,10 @@ public sealed class AniDbProviderTests
         info.Name.Should().Be("Cowboy Bebop");
         info.Overview.Should().Be("See you space cowboy");
         info.Status.Should().Be("TV Series");
+        info.MediaType.Should().Be("TV Series");
+        info.EpisodeCount.Should().Be(26);
+        info.YearRange.Should().Be("1998\u20131999");
+        info.Votes.Should().Be(320);
         info.Rating.Should().Be(8.5);
         info.Genres.Should().Contain("action");
         info.AliasNames.Should().Contain("カウボーイビバップ");

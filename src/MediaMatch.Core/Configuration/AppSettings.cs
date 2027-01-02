@@ -42,6 +42,12 @@ public sealed class AppSettings
     /// <summary>Font scale for accessibility: Small, Medium (default), Large, ExtraLarge.</summary>
     public FontScale FontScale { get; set; } = FontScale.Medium;
 
+    /// <summary>Visible Episodes grid column keys, or null to use the default layout.</summary>
+    public List<string>? EpisodeColumns { get; set; }
+
+    /// <summary>Null on older profiles, false to request the Windows walkthrough again.</summary>
+    public bool? HasSeenWalkthrough { get; set; }
+
     /// <summary>
     /// Enable opportunistic matching when strict matching (≥0.85) fails.
     /// Falls back to a 0.60 threshold and returns ranked suggestions.
@@ -294,6 +300,12 @@ public sealed class RenameSettings
 
     /// <summary>Gets or sets the rename pattern for anime episodes.</summary>
     public string AnimePattern { get; set; } = DefaultAnimePattern;
+
+    /// <summary>
+    /// Gets or sets the naming style last chosen in Settings. Plex, Jellyfin and Kodi share
+    /// one pattern set, so only this name tells them apart. See <see cref="NamingStyles"/>.
+    /// </summary>
+    public string NamingStyle { get; set; } = string.Empty;
 }
 
 /// <summary>

@@ -103,6 +103,32 @@ public sealed class SettingsRepositoryTests
     }
 
     [Fact]
+    public async Task UpdateAsync_EpisodeColumns_RoundTripsWithoutReplacingOtherSettings()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            var path = Path.Combine(dir, "settings.json");
+            await File.WriteAllTextAsync(path, """{"cacheDurationMinutes":35,"futureOption":true}""");
+            using (var repo = new SettingsRepository(new PassthroughEncryption(), dir))
+            {
+                (await repo.LoadAsync()).EpisodeColumns.Should().BeNull();
+                await repo.UpdateAsync(settings => settings.EpisodeColumns = ["Title", "AirDate"]);
+            }
+
+            using var reopened = new SettingsRepository(new PassthroughEncryption(), dir);
+            var settings = await reopened.LoadAsync();
+            settings.EpisodeColumns.Should().Equal("Title", "AirDate");
+            settings.CacheDurationMinutes.Should().Be(35);
+            JsonNode.Parse(await File.ReadAllTextAsync(path))!["futureOption"]!.GetValue<bool>().Should().BeTrue();
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
+    [Fact]
     public async Task LoadAsync_MigratesPresetShortcutsAndSeedsMissingStarters()
     {
         var dir = CreateTempSettingsDir();
@@ -466,6 +492,7 @@ public sealed class SettingsRepositoryTests
             original.RenamePatterns.MoviePattern = "MOVIE-{n}";
             original.RenamePatterns.SeriesPattern = "SERIES-{n}";
             original.RenamePatterns.AnimePattern = "ANIME-{n}";
+            original.RenamePatterns.NamingStyle = "Jellyfin";
             original.OutputFolders.MoviesRoot = "/out/movies";
             original.OutputFolders.SeriesRoot = "/out/series";
             original.Presets.Add(new PresetDefinitionSettings
@@ -515,6 +542,7 @@ public sealed class SettingsRepositoryTests
             loaded.RenamePatterns.MoviePattern.Should().Be("MOVIE-{n}");
             loaded.RenamePatterns.SeriesPattern.Should().Be("SERIES-{n}");
             loaded.RenamePatterns.AnimePattern.Should().Be("ANIME-{n}");
+            loaded.RenamePatterns.NamingStyle.Should().Be("Jellyfin");
             loaded.OutputFolders.MoviesRoot.Should().Be("/out/movies");
             loaded.OutputFolders.SeriesRoot.Should().Be("/out/series");
 

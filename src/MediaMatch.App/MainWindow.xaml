@@ -18,7 +18,7 @@
         <Grid.RowDefinitions>
             <RowDefinition x:Name="TitleRow" Height="48" />
             <RowDefinition Height="*" />
-            <RowDefinition x:Name="FooterRow" Height="40" />
+            <RowDefinition x:Name="FooterRow" Height="Auto" MinHeight="40" />
         </Grid.RowDefinitions>
 
         <TitleBar
@@ -46,6 +46,7 @@
             <NavigationView
                 x:Uid="MainWindowNavView"
                 x:Name="NavView"
+                FontSize="{ThemeResource ControlContentThemeFontSize}"
                 IsBackButtonVisible="Collapsed"
                 IsPaneToggleButtonVisible="False"
                 IsSettingsVisible="True"
@@ -158,6 +159,19 @@
                         </NavigationViewItem.Icon>
                     </NavigationViewItem>
                     <NavigationViewItem
+                        x:Uid="MainWindowHelpNavigationItem"
+                        x:Name="HelpNavigationItem"
+                        Content="Help"
+                        Tag="help"
+                        AccessKey="P"
+                        ToolTipService.ToolTip="Search Help or start the walkthrough"
+                        AutomationProperties.Name="Help"
+                        AutomationProperties.AutomationId="MainNavigationHelp">
+                        <NavigationViewItem.Icon>
+                            <SymbolIcon Symbol="Help" />
+                        </NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                    <NavigationViewItem
                         x:Uid="MainWindowAboutNavigationItem"
                         x:Name="AboutNavigationItem"
                         Content="About"
@@ -236,6 +250,7 @@
             <controls:CommandConsolePane
                 x:Name="ConsolePane"
                 Grid.Row="2"
+                FontSize="{ThemeResource ControlContentThemeFontSize}"
                 Visibility="Collapsed" />
         </Grid>
 
@@ -247,11 +262,14 @@
               Padding="8,0"
               AutomationProperties.Name="Application status"
               AutomationProperties.AutomationId="HomeStatusBar">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Button
                 x:Uid="MainWindowConsoleFooterButton"
@@ -264,50 +282,63 @@
                 Padding="6,2"
                 MinWidth="32"
                 MinHeight="32"
+                HorizontalAlignment="Left"
                 VerticalAlignment="Center"
                 AutomationProperties.Name="Toggle command console"
                 AutomationProperties.AcceleratorKey="Control+Shift+C"
                 AutomationProperties.AutomationId="MainNavigationConsole">
-                <FontIcon Glyph="&#xE756;" FontSize="14"
+                <FontIcon Glyph="&#xE756;" FontSize="{ThemeResource MediaMatchIconFontSize}"
                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </Button>
-            <Grid
+            <TextBlock
+                x:Name="StatusMessageText"
+                Margin="40,0,68,0"
+                VerticalAlignment="Center"
+                FontSize="{ThemeResource ControlContentThemeFontSize}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap"
+                AutomationProperties.LiveSetting="Polite"
+                AutomationProperties.AutomationId="HomeStatusMessage" />
+            <TextBlock
+                x:Name="FooterVersion"
                 Grid.Column="1"
-                MinWidth="0"
-                Margin="8,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock
-                    x:Name="StatusMessageText"
-                    VerticalAlignment="Center"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    TextTrimming="CharacterEllipsis"
-                    AutomationProperties.LiveSetting="Polite"
-                    AutomationProperties.AutomationId="HomeStatusMessage" />
-                <TextBlock
-                    x:Name="StatusMetricsText"
-                    Grid.Column="1"
-                    VerticalAlignment="Center"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Margin="12,0,0,0"
-                    TextTrimming="CharacterEllipsis"
-                    AutomationProperties.AutomationId="HomeStatusMetrics" />
-            </Grid>
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Padding="4,6"
+                FontSize="{ThemeResource ControlContentThemeFontSize}"
+                TextAlignment="Center"
+                TextWrapping="Wrap"
+                IsTextSelectionEnabled="True"
+                ToolTipService.ToolTip="{x:Bind VersionDetails, Mode=OneTime}"
+                AutomationProperties.Name="{x:Bind VersionDetails, Mode=OneTime}"
+                AutomationProperties.AutomationId="FooterVersion">
+                <Hyperlink Click="FooterVersion_Click" AutomationProperties.Name="{x:Bind VersionDetails, Mode=OneTime}"><Run Text="{x:Bind VersionLabel, Mode=OneTime}" /></Hyperlink>
+            </TextBlock>
+            <TextBlock
+                x:Name="StatusMetricsText"
+                Grid.Column="2"
+                Margin="40,0,68,0"
+                TextAlignment="Right"
+                VerticalAlignment="Center"
+                FontSize="{ThemeResource ControlContentThemeFontSize}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap"
+                AutomationProperties.AutomationId="HomeStatusMetrics" />
             <ProgressRing
                 x:Uid="MainWindowStatusBusyRing"
                 x:Name="StatusBusyRing"
                 Grid.Column="2"
                 Width="20"
                 Height="20"
-                Margin="0,0,8,0"
+                HorizontalAlignment="Right"
+                Margin="0,0,40,0"
                 IsActive="False"
                 AutomationProperties.Name="Processing"
                 AutomationProperties.AutomationId="HomeStatusBusy" />
             <Button
                 x:Uid="MainWindowLogViewerButton"
-                Grid.Column="3"
+                Grid.Column="2"
+                HorizontalAlignment="Right"
                 Click="LogViewer_Click"
                 ToolTipService.ToolTip="Logs &amp; Diagnostics"
                 ToolTipService.Placement="Left"
@@ -319,9 +350,106 @@
                 VerticalAlignment="Center"
                 AutomationProperties.Name="Open log viewer"
                 AutomationProperties.AutomationId="LogViewerButton">
-                <FontIcon Glyph="&#xE9D9;" FontSize="14"
+                <FontIcon Glyph="&#xE9D9;" FontSize="{ThemeResource MediaMatchIconFontSize}"
                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </Button>
+        </Grid>
+
+        <Grid
+            x:Name="TourOverlay"
+            Grid.Row="1"
+            Grid.RowSpan="2"
+            Canvas.ZIndex="90"
+            Visibility="Collapsed"
+            Background="Transparent"
+            TabFocusNavigation="Cycle"
+            LosingFocus="TourOverlay_LosingFocus"
+            AutomationProperties.AutomationId="Walkthrough">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Path Grid.RowSpan="2" Fill="{ThemeResource SmokeFillColorDefaultBrush}" IsHitTestVisible="False">
+                <Path.Data>
+                    <GeometryGroup FillRule="EvenOdd">
+                        <RectangleGeometry x:Name="TourBackdrop" />
+                        <RectangleGeometry x:Name="TourCutout" />
+                    </GeometryGroup>
+                </Path.Data>
+            </Path>
+            <Path Grid.RowSpan="2" Stroke="{ThemeResource AccentFillColorDefaultBrush}" StrokeThickness="3"
+                  IsHitTestVisible="False">
+                <Path.Data>
+                    <RectangleGeometry x:Name="TourOutline" />
+                </Path.Data>
+            </Path>
+            <Grid
+                x:Name="TourCard"
+                Grid.Row="1"
+                Margin="12"
+                MaxWidth="520"
+                Padding="16"
+                RowSpacing="12"
+                VerticalAlignment="Top"
+                Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="{ThemeResource OverlayCornerRadius}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <ScrollViewer x:Name="TourScroll" VerticalScrollBarVisibility="Auto"
+                              IsTabStop="True" UseSystemFocusVisuals="True"
+                              AutomationProperties.AutomationId="WalkthroughInstructions"
+                              AutomationProperties.Name="{x:Bind TourProgress.Text, Mode=OneWay}">
+                    <StackPanel Margin="0,0,12,0" Spacing="6">
+                        <TextBlock x:Name="TourProgress"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Style="{StaticResource CaptionTextBlockStyle}" />
+                        <TextBlock x:Name="TourHeading"
+                                   TextWrapping="Wrap"
+                                   Style="{StaticResource SubtitleTextBlockStyle}"
+                                   AutomationProperties.LiveSetting="Polite"
+                                   AutomationProperties.HeadingLevel="Level1" />
+                        <TextBlock x:Name="TourDescription" TextWrapping="Wrap" />
+                    </StackPanel>
+                </ScrollViewer>
+                <Grid Grid.Row="1" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="TourSkip"
+                            HorizontalAlignment="Stretch"
+                            Click="TourSkip_Click"
+                            AutomationProperties.AutomationId="WalkthroughSkip"
+                            AutomationProperties.Name="{x:Bind SkipText, Mode=OneTime}"
+                            ToolTipService.ToolTip="{x:Bind SkipHint, Mode=OneTime}">
+                        <TextBlock Text="{x:Bind SkipText, Mode=OneTime}" TextWrapping="Wrap" />
+                    </Button>
+                    <Button x:Name="TourBack"
+                            Grid.Column="1"
+                            HorizontalAlignment="Stretch"
+                            Click="TourBack_Click"
+                            AutomationProperties.AutomationId="WalkthroughBack"
+                            AutomationProperties.Name="{x:Bind BackText, Mode=OneTime}"
+                            ToolTipService.ToolTip="{x:Bind BackText, Mode=OneTime}">
+                        <TextBlock Text="{x:Bind BackText, Mode=OneTime}" TextWrapping="Wrap" />
+                    </Button>
+                    <Button x:Name="TourNext"
+                            Grid.Column="2"
+                            HorizontalAlignment="Stretch"
+                            Style="{StaticResource AccentButtonStyle}"
+                            Click="TourNext_Click"
+                            AutomationProperties.AutomationId="WalkthroughNext"
+                            AutomationProperties.Name="{x:Bind TourNextLabel.Text, Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind TourNextLabel.Text, Mode=OneWay}">
+                        <TextBlock x:Name="TourNextLabel" TextWrapping="Wrap" />
+                    </Button>
+                </Grid>
+            </Grid>
         </Grid>
 
         <!-- Splash Screen Overlay -->

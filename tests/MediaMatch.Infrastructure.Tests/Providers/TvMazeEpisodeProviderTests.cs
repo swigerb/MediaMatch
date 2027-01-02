@@ -11,6 +11,7 @@ using MediaMatch.Infrastructure.Providers;
 using MediaMatch.Infrastructure.Sqlite;
 using MediaMatch.Infrastructure.Tests.Caching;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
@@ -66,6 +67,52 @@ public sealed class TvMazeEpisodeProviderTests
         var results = await provider.SearchAsync("Missing Show");
 
         results.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SearchAsync_EmbeddedShow_ProvidesDetailsWithoutAnotherRequest()
+    {
+        const string json = """
+            [{"score":0.9,"show":{
+              "id":161,"name":"Dexter","type":"Scripted","status":"Ended",
+              "premiered":"2006-10-01","ended":"2013-09-22",
+              "summary":"<p>A <b>lab technician</b> &amp; his secret life.</p>",
+              "language":"English","genres":["Crime","Drama"],
+              "network":{"name":"Showtime","country":{"name":"United States","code":"US"}},
+              "runtime":60,"averageRuntime":53,"rating":{"average":8.7},
+              "image":{"original":"https://example.org/dexter.jpg"},
+              "externals":{"imdb":"tt0773262"}
+            }}]
+            """;
+        var handler = RecordingHandler(HttpStatusCode.OK, json);
+        var provider = CreateProvider(handler.Object);
+
+        var results = await provider.SearchAsync("Dexter");
+
+        var match = results.Should().ContainSingle().Which;
+        var details = match.Details;
+        details.Should().NotBeNull();
+        details!.Id.Should().Be("161");
+        details.Name.Should().Be("Dexter");
+        details.MediaType.Should().Be("Scripted");
+        details.Status.Should().Be("Ended");
+        details.YearRange.Should().Be("2006–2013");
+        details.Overview.Should().Be("A lab technician & his secret life.");
+        details.Language.Should().Be("English");
+        details.Genres.Should().Equal("Crime", "Drama");
+        details.Network.Should().Be("Showtime");
+        details.Country.Should().Be("US");
+        details.Runtime.Should().Be(53);
+        details.Rating.Should().Be(8.7);
+        details.PosterUrl.Should().Be("https://example.org/dexter.jpg");
+        details.ImdbId.Should().Be("tt0773262");
+
+        var info = await provider.GetSeriesInfoAsync(match);
+
+        info.Should().BeEquivalentTo(details);
+        handler.Protected().Verify(
+            "SendAsync", Times.Once(),
+            ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>());
     }
 
     [Fact]
@@ -209,7 +256,8 @@ public sealed class TvMazeEpisodeProviderTests
         const string json = """
             [
               {"id":12193,"season":1,"number":2,"name":"Cat's in the Bag...","airdate":"2008-01-27"},
-              {"id":12192,"season":1,"number":1,"name":"Pilot","airdate":"2008-01-20"},
+              {"id":12192,"season":1,"number":1,"name":"Pilot","airdate":"2008-01-20",
+               "runtime":58,"rating":{"average":8.6},"summary":"<p>Walt meets <b>Jesse</b> &amp; makes a plan.</p>"},
               {"id":12194,"season":null,"number":3,"name":"Missing season","airdate":"2008-02-03"},
               {"id":12195,"season":2,"number":null,"name":"Missing number","airdate":"2009-03-08"}
             ]
@@ -221,15 +269,24 @@ public sealed class TvMazeEpisodeProviderTests
             new SearchResult("Breaking Bad", 169));
 
         episodes.Should().HaveCount(3);
-        episodes[0].Should().Be(new Episode(
-            "Breaking Bad",
-            1,
-            1,
-            "Pilot",
-            AirDate: new SimpleDate(2008, 1, 20),
-            SeriesId: "169",
-            SortOrder: SortOrder.Airdate));
+        var pilot = episodes[0];
+        pilot.SeriesName.Should().Be("Breaking Bad");
+        pilot.Season.Should().Be(1);
+        pilot.EpisodeNumber.Should().Be(1);
+        pilot.Title.Should().Be("Pilot");
+        pilot.Special.Should().BeNull();
+        pilot.AbsoluteNumber.Should().BeNull();
+        pilot.AirDate.Should().Be(new SimpleDate(2008, 1, 20));
+        pilot.SeriesId.Should().Be("169");
+        pilot.SortOrder.Should().Be(SortOrder.Airdate);
+        pilot.ProviderId.Should().Be("12192");
+        pilot.Runtime.Should().Be(58);
+        pilot.Rating.Should().Be(8.6);
+        pilot.Overview.Should().Be("Walt meets Jesse & makes a plan.");
         episodes[1].EpisodeNumber.Should().Be(2);
+        episodes[1].Runtime.Should().BeNull();
+        episodes[1].Rating.Should().BeNull();
+        episodes[1].Overview.Should().BeNull();
         episodes[2].Season.Should().Be(0);
         episodes[2].EpisodeNumber.Should().Be(1);
         episodes[2].Special.Should().Be(1);
@@ -239,6 +296,7 @@ public sealed class TvMazeEpisodeProviderTests
             ItExpr.Is<HttpRequestMessage>(request =>
                 request.RequestUri!.PathAndQuery == "/shows/169/episodes?specials=1"),
             ItExpr.IsAny<CancellationToken>());
+        handler.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -304,6 +362,7 @@ public sealed class TvMazeEpisodeProviderTests
             {
               "id":169,
               "name":"Breaking Bad",
+              "type":"Scripted",
               "summary":"A chemistry teacher starts making methamphetamine.",
               "network":{"name":"AMC"},
               "status":"Ended",
@@ -313,6 +372,7 @@ public sealed class TvMazeEpisodeProviderTests
               "rating":{"average":9.2},
               "image":{"medium":"https://static.tvmaze.com/bb-medium.jpg","original":"https://static.tvmaze.com/bb-original.jpg"},
               "premiered":"2008-01-20",
+              "ended":"2013-09-29",
               "language":"English",
               "externals":{"imdb":"tt0903747","thetvdb":81189}
             }
@@ -324,6 +384,8 @@ public sealed class TvMazeEpisodeProviderTests
 
         info.Id.Should().Be("169");
         info.Name.Should().Be("Breaking Bad");
+        info.MediaType.Should().Be("Scripted");
+        info.YearRange.Should().Be("2008–2013");
         info.ImdbId.Should().Be("tt0903747");
         info.Network.Should().Be("AMC");
         info.Runtime.Should().Be(47);
@@ -349,6 +411,50 @@ public sealed class TvMazeEpisodeProviderTests
         var info = await provider.GetSeriesInfoAsync(new SearchResult("The Office", 526));
 
         info.Overview.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, "null")]
+    [InlineData(HttpStatusCode.OK, "invalid JSON")]
+    public async Task SearchAsync_FailedResponse_LogsAndAllowsSameQueryToRecover(
+        HttpStatusCode status, string body)
+    {
+        var logger = new Mock<ILogger<TvMazeEpisodeProvider>>();
+        logger.Setup(log => log.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
+        var requests = 0;
+        var handler = RecordingHandler(() => ++requests == 1
+            ? new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") }
+            : new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """[{"show":{"id":161,"name":"Dexter"}}]""", Encoding.UTF8, "application/json")
+            });
+        var provider = CreateProvider(handler.Object, logger: logger.Object);
+
+        (await provider.SearchAsync("Dexter")).Should().BeEmpty();
+        logger.Invocations.Should().Contain(call =>
+            call.Method.Name == nameof(ILogger.Log) && (LogLevel)call.Arguments[0]! >= LogLevel.Warning);
+
+        var retry = await provider.SearchAsync("Dexter");
+
+        retry.Should().ContainSingle().Which.Id.Should().Be(161);
+        requests.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task SearchAsync_CanceledDuringRequest_PropagatesCancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var handler = RecordingHandler(() =>
+        {
+            cancellation.Cancel();
+            throw new OperationCanceledException(cancellation.Token);
+        });
+        var provider = CreateProvider(handler.Object);
+
+        var search = () => provider.SearchAsync("Dexter", cancellation.Token);
+
+        await search.Should().ThrowAsync<OperationCanceledException>();
     }
 
     [Fact]
@@ -400,7 +506,8 @@ public sealed class TvMazeEpisodeProviderTests
     private static TvMazeEpisodeProvider CreateProvider(
         HttpMessageHandler handler,
         int maxRetries = 0,
-        MetadataCache? cache = null)
+        MetadataCache? cache = null,
+        ILogger<TvMazeEpisodeProvider>? logger = null)
     {
         var http = new MediaMatchHttpClient(
             new HttpClient(handler),
@@ -410,7 +517,7 @@ public sealed class TvMazeEpisodeProviderTests
             http,
             cache ?? MetadataCacheTestFactory.Create(),
             _config,
-            NullLogger<TvMazeEpisodeProvider>.Instance);
+            logger ?? NullLogger<TvMazeEpisodeProvider>.Instance);
     }
 
     private static LegacyMediaMetadataProviderAdapter CreateAdapter(
@@ -459,7 +566,14 @@ public sealed class TvMazeEpisodeProviderTests
 
     private static Mock<HttpMessageHandler> RecordingHandler(
         HttpStatusCode statusCode,
-        string content)
+        string content) =>
+        RecordingHandler(() => new HttpResponseMessage(statusCode)
+        {
+            Content = new StringContent(content, Encoding.UTF8, "application/json")
+        });
+
+    private static Mock<HttpMessageHandler> RecordingHandler(
+        Func<HttpResponseMessage> responseFactory)
     {
         var handler = new Mock<HttpMessageHandler>();
         handler.Protected()
@@ -467,13 +581,7 @@ public sealed class TvMazeEpisodeProviderTests
                 "SendAsync",
                 ItExpr.IsAny<HttpRequestMessage>(),
                 ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(statusCode)
-            {
-                Content = new StringContent(
-                    content,
-                    Encoding.UTF8,
-                    "application/json")
-            });
+            .ReturnsAsync(responseFactory);
         return handler;
     }
 }

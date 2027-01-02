@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="MediaMatch.App.Pages.HelpPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:MediaMatch.App.ViewModels"
+    NavigationCacheMode="Enabled"
+    AutomationProperties.AutomationId="HelpPage"
+    AutomationProperties.Name="{x:Bind HelpTitle.Text, Mode=OneWay}">
+    <Grid Padding="24,16" RowSpacing="12" MaxWidth="960" HorizontalAlignment="Stretch">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Uid="HelpPageHeading"
+                x:Name="HelpTitle"
+                Text="Help"
+                Style="{StaticResource TitleTextBlockStyle}"
+                AutomationProperties.HeadingLevel="Level1" />
+            <Button
+                x:Uid="HelpPageStart"
+                Grid.Column="1"
+                Content="Start the walkthrough"
+                Style="{StaticResource AccentButtonStyle}"
+                Click="StartWalkthrough_Click"
+                ToolTipService.ToolTip="Take a guided tour without changing your files"
+                AutomationProperties.Name="Start the walkthrough"
+                AutomationProperties.AutomationId="StartWalkthroughButton" />
+        </Grid>
+        <TextBox
+            x:Uid="HelpPageSearch"
+            Grid.Row="1"
+            Header="Search Help"
+            PlaceholderText="Try a topic or command"
+            Text="{x:Bind ViewModel.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+            ToolTipService.ToolTip="Search titles and article text"
+            AutomationProperties.Name="Search Help"
+            AutomationProperties.AutomationId="HelpSearchBox" />
+        <TextBlock
+            x:Uid="HelpPageEmpty"
+            x:Name="EmptyResults"
+            Grid.Row="2"
+            Text="No topics found. Try another word or clear the search."
+            TextWrapping="Wrap"
+            Visibility="Collapsed"
+            AutomationProperties.LiveSetting="Polite"
+            AutomationProperties.AutomationId="HelpNoResults" />
+        <ScrollViewer x:Name="ArticlesScroll" Grid.Row="2"
+                      IsTabStop="True" UseSystemFocusVisuals="True"
+                      AutomationProperties.AutomationId="HelpArticlesScroll"
+                      AutomationProperties.Name="{x:Bind HelpTitle.Text, Mode=OneWay}">
+            <ItemsControl
+                x:Name="Articles"
+                IsTabStop="False"
+                ItemsSource="{x:Bind ViewModel.Results, Mode=OneWay}"
+                HorizontalContentAlignment="Stretch"
+                AutomationProperties.AutomationId="HelpArticles">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:HelpTopic">
+                        <Border
+                            Padding="16,12"
+                            Margin="0,0,12,8"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{ThemeResource ControlCornerRadius}">
+                            <StackPanel Spacing="6">
+                                <TextBlock
+                                    Text="{x:Bind Title, Mode=OneTime}"
+                                    TextWrapping="Wrap"
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                    AutomationProperties.HeadingLevel="Level2"
+                                    Loaded="HighlightMatches">
+                                    <TextBlock.TextHighlighters>
+                                        <TextHighlighter Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                                         Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                    </TextBlock.TextHighlighters>
+                                </TextBlock>
+                                <TextBlock
+                                    Text="{x:Bind Body, Mode=OneTime}"
+                                    IsTextSelectionEnabled="True"
+                                    TextWrapping="Wrap"
+                                    Loaded="HighlightMatches">
+                                    <TextBlock.TextHighlighters>
+                                        <TextHighlighter Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                                         Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                    </TextBlock.TextHighlighters>
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </Grid>
+</Page>
