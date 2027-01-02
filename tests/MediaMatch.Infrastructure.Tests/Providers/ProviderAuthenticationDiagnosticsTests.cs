@@ -114,7 +114,7 @@ public sealed class ProviderAuthenticationDiagnosticsTests
     [Fact]
     public async Task OpenSubtitles_DownloadNotAcceptable_RecordsDailyLimit()
     {
-        // OpenSubtitles answers /download with 406 once the 100-per-day quota is used, which
+        // OpenSubtitles answers /download with 406 once the 5-per-day quota is used, which
         // previously surfaced as "request failed (HTTP 406). Check the request and try again."
         var diagnostics = new ProviderFailureDiagnostics();
         using var scope = diagnostics.BeginScope();

@@ -1,11 +1,11 @@
 # Media Match Microsoft Store listing
 
 > [Media Match by MightyB](https://apps.microsoft.com/detail/9PCSMGZFZ92Q) is live
-> in the Store. The following listing is for the proposed 1.3.0.0 update, not
+> in the Store. The following listing is for the proposed 1.4.0.0 update, not
 > the current Store version.
 
 The source of truth for the five listings is
-`store-submission/listing-imports/1.3.0/MediaMatch-1.3.0-store-listing/`: one CSV
+`store-submission/listing-imports/1.4.0/MediaMatch-1.4.0-store-listing/`: one CSV
 with `Field,ID,Type (Type),default,en-us,de-de,es-es,fr-fr,ja-jp` columns.
 The listings share ten English UI screenshots under `screenshots/`, each with
 localized captions. In Partner Center add the four new languages, then choose
@@ -26,7 +26,7 @@ claims.
 | Publisher display name | MightyB — confirm against Product identity before the first upload. |
 | Package identity, Store ID, PFN and version | Supplied by the owner as repository variables; see [Submit Media Match to the Microsoft Store](store-submission.md#one-time-setup). Do not infer values. |
 | Short description, description, features, search terms | In the CSV. Plain text, no URLs or HTML. |
-| What's new | The 1.3.0 CSV includes `ReleaseNotes` for folder watching, live matching, missing episodes, saved artwork and NFO files, Plex and Jellyfin, songs, AI suggestions, exact subtitles, skipped services and the faster start. It leaves out **Update now** and the **Show more options** menu, which only the GitHub version has. It also doesn't mention naming songs by sound, which needs a separate tool and the user's own key. Confirm these on the installed package before submission. The screenshots were taken with 1.2.0; retake those that changed. |
+| What's new | The 1.4.0 CSV includes `ReleaseNotes` for the Help page and walkthrough, the clearer Rename rows, the **Remove** menu, the command bar buttons and tooltips, the Episodes grid, cancelling a subtitle search, **Font size** and message bars on every screen, the **Free** or **Paid** labels and aligned rows in **Settings**, and the version in the footer. It leaves out **Update now**, which only the GitHub version has. Confirm these on the installed package before submission. The screenshots and captions are the ones from 1.3.0, taken with 1.2.0. Screenshots 01 to 05, 07 and 09 show the older Rename rows, command bar and **Settings** providers; retake them in a later listing-only update. |
 | Category | Suggested: Utilities and tools, if available in Partner Center; owner to confirm the exact category and any subcategory. |
 | Languages | English (US), German (Germany), Spanish (Spain), French (France) and Japanese (Japan). Windows selects a supported UI language; English is the fallback. Metadata language is separate. |
 | Windows requirement | Windows 11 x64 or ARM64. The Store manifest declares `Windows.Desktop` minimum `10.0.22000.0`. |

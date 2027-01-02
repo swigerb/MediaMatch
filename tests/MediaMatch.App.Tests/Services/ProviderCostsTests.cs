@@ -50,7 +50,7 @@ public sealed class ProviderCostsTests
         ProviderCosts.Tmdb.Details.Should().Contain("non-commercial");
         ProviderCosts.Omdb.Details.Should().Contain("1,000 requests a day");
         ProviderCosts.Tvdb.Details.Should().Contain("$50,000").And.Contain("PIN");
-        ProviderCosts.OpenSubtitles.Details.Should().Contain("limited each day").And.NotContain("VIP");
+        ProviderCosts.OpenSubtitles.Details.Should().Contain("5 downloads a day").And.NotContain("VIP");
         ProviderCosts.AcoustId.Details.Should().Contain("non-commercial");
         ProviderCosts.OpenAi.Details.Should().Contain("charges");
         ProviderCosts.AzureOpenAi.Details.Should().Contain("charges");
