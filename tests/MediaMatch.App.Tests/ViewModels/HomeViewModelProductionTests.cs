@@ -49,6 +49,42 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
+    public void RenameActionSelection_NamesTheChoiceOnTheDropDownAndInTheApplyTooltip()
+    {
+        var vm = new HomeViewModel();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+        vm.FileActionButtonText.Should().Be("File action: Move");
+        vm.SelectedRenameActionGlyph.Should().Be("\uE8DE");
+        vm.ApplyButtonToolTip.Should().Be($"Apply will use the file action: Move. {vm.WorkflowGuidance}");
+
+        vm.SelectRenameActionCommand.Execute("Symlink");
+
+        vm.FileActionButtonText.Should().Be("File action: Symlink");
+        vm.SelectedRenameActionGlyph.Should().Be("\uE8A7");
+        vm.SelectedRenameActionAutomationName.Should()
+            .Be("File action: Symlink. Opens a list to choose Move, Copy, Hardlink or Symlink.");
+        vm.SelectedRenameActionDescription.Should().Be(vm.SymlinkActionHint);
+        vm.SelectedRenameActionToolTip.Should().Be(
+            $"File action: Symlink. {vm.SymlinkActionHint} Select to choose Move, Copy, Hardlink or Symlink (Alt+Down).");
+        vm.ApplyButtonToolTip.Should().Be($"Apply will use the file action: Symlink. {vm.WorkflowGuidance}");
+        changed.Should().Contain([
+            nameof(HomeViewModel.FileActionButtonText),
+            nameof(HomeViewModel.SelectedRenameActionAutomationName),
+            nameof(HomeViewModel.SelectedRenameActionToolTip),
+            nameof(HomeViewModel.SelectedRenameActionGlyph),
+            nameof(HomeViewModel.ApplyButtonToolTip)
+        ]);
+
+        vm.MoveActionHint.Should().Contain("undo it from History");
+        vm.CopyActionHint.Should().Contain("Keeps the original").And.Contain("extra disk space");
+        vm.HardlinkActionHint.Should().Contain("no extra disk space").And.Contain("same NTFS drive");
+        vm.SymlinkActionHint.Should().Contain("original must stay")
+            .And.Contain("Developer Mode or administrator rights");
+    }
+
+    [Fact]
     public async Task EpisodeHandoff_PreviewsOnlyCompatibleFilesAndUsesSelectedSeriesIdentity()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_episode_handoff_").FullName;

@@ -938,6 +938,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         OnPropertyChanged(nameof(WorkflowStepTitle));
         OnPropertyChanged(nameof(CompactWorkflowTitle));
         OnPropertyChanged(nameof(WorkflowGuidance));
+        OnPropertyChanged(nameof(ApplyButtonToolTip));
     }
 
     /// <summary>Gets or sets a value indicating whether the folder scan is in progress.</summary>
@@ -1293,7 +1294,28 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     /// <summary>Gets the screen-reader label for the selected file action.</summary>
     public string SelectedRenameActionAutomationName =>
-        UiText.Format("HomeFileActionName", SelectedRenameActionLabel, SelectedRenameActionDescription);
+        UiText.Format("HomeFileActionName", SelectedRenameActionLabel);
+
+    /// <summary>Gets the visible file-action drop-down text, which always names the current choice.</summary>
+    public string FileActionButtonText => UiText.Format("HomeFileActionButton", SelectedRenameActionLabel);
+
+    /// <summary>Gets the file-action drop-down tooltip: the current choice, what it does and how to change it.</summary>
+    public string SelectedRenameActionToolTip =>
+        UiText.Format("HomeFileActionToolTip", SelectedRenameActionLabel, SelectedRenameActionDescription);
+
+    /// <summary>Gets the Segoe Fluent glyph that pictures the selected file action.</summary>
+    public string SelectedRenameActionGlyph => GetSelectedRenameAction() switch
+    {
+        RenameAction.Copy => "\uE8C8",
+        RenameAction.Hardlink => "\uE71B",
+        RenameAction.Symlink => "\uE8A7",
+        _ => "\uE8DE"
+    };
+
+    public string MoveActionHint => UiText.Get("HomeMoveHint");
+    public string CopyActionHint => UiText.Get("HomeCopyHint");
+    public string HardlinkActionHint => UiText.Get("HomeHardlinkHint");
+    public string SymlinkActionHint => UiText.Get("HomeSymlinkHint");
 
     /// <summary>Gets capability and preservation guidance for the selected file action.</summary>
     public string SelectedRenameActionDescription => GetSelectedRenameAction() switch
@@ -1322,6 +1344,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     /// <summary>Gets the Apply action label, including the exact reviewed selection count.</summary>
     public string ApplyButtonLabel => UiText.Format("HomeApplyButton", SelectedReviewedFileCount);
+
+    /// <summary>Gets the Apply tooltip, which names the file action Apply will use and the next step.</summary>
+    public string ApplyButtonToolTip =>
+        UiText.Format("HomeApplyButtonToolTip", SelectedRenameActionLabel, WorkflowGuidance);
 
     /// <summary>Gets whether the selected action is available in this preview release.</summary>
     public bool IsSelectedRenameActionAvailable =>
@@ -1732,6 +1758,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         OnPropertyChanged(nameof(SelectedRenameActionLabel));
         OnPropertyChanged(nameof(SelectedRenameActionDescription));
         OnPropertyChanged(nameof(SelectedRenameActionAutomationName));
+        OnPropertyChanged(nameof(FileActionButtonText));
+        OnPropertyChanged(nameof(SelectedRenameActionToolTip));
+        OnPropertyChanged(nameof(SelectedRenameActionGlyph));
         OnPropertyChanged(nameof(IsSelectedRenameActionAvailable));
         OnPropertyChanged(nameof(IsSelectedRenameActionUnavailable));
         OnPropertyChanged(nameof(IsMoveRenameAction));
@@ -6151,6 +6180,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         OnPropertyChanged(nameof(WorkflowStepTitle));
         OnPropertyChanged(nameof(CompactWorkflowTitle));
         OnPropertyChanged(nameof(WorkflowGuidance));
+        OnPropertyChanged(nameof(ApplyButtonToolTip));
         OnPropertyChanged(nameof(WorkflowSeverity));
     }
 

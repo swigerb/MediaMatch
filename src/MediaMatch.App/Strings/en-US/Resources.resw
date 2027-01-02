@@ -2061,6 +2061,9 @@
   <data name="HomeApplyButton" xml:space="preserve">
     <value>Apply ({0})</value>
   </data>
+  <data name="HomeApplyButtonToolTip" xml:space="preserve">
+    <value>Apply will use the file action: {0}. {1}</value>
+  </data>
   <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
     <value>Your files were moved, but some empty source folders couldn't be removed: {0}</value>
   </data>
@@ -2323,7 +2326,7 @@
     <value>Copy</value>
   </data>
   <data name="HomeCopyHint" xml:space="preserve">
-    <value>Creates an independent copy and preserves the original.</value>
+    <value>Keeps the original and makes a full copy at the new name, which uses extra disk space. Undo from History deletes the copy.</value>
   </data>
   <data name="HomeCurrentFolder" xml:space="preserve">
     <value>current folder</value>
@@ -2446,7 +2449,13 @@
     <value>{0} failed rows</value>
   </data>
   <data name="HomeFileActionName" xml:space="preserve">
-    <value>File action: {0}. {1}</value>
+    <value>File action: {0}. Opens a list to choose Move, Copy, Hardlink or Symlink.</value>
+  </data>
+  <data name="HomeFileActionButton" xml:space="preserve">
+    <value>File action: {0}</value>
+  </data>
+  <data name="HomeFileActionToolTip" xml:space="preserve">
+    <value>File action: {0}. {1} Select to choose Move, Copy, Hardlink or Symlink (Alt+Down).</value>
   </data>
   <data name="HomeFileGone" xml:space="preserve">
     <value>{0} is no longer at its listed location.</value>
@@ -2476,7 +2485,7 @@
     <value>Hardlink</value>
   </data>
   <data name="HomeHardlinkHint" xml:space="preserve">
-    <value>Creates a hard link on the same volume only and preserves the original; unsupported volumes fail closed.</value>
+    <value>Adds a second name for the same file data: no extra disk space, and a change to one shows in both. Both names must be on the same NTFS drive. Undo from History removes the new name.</value>
   </data>
   <data name="HomeIdPreviewFailed" xml:space="preserve">
     <value>Provider ID preview failed: {0}</value>
@@ -2527,7 +2536,10 @@
     <value>Move</value>
   </data>
   <data name="HomeMoveHint" xml:space="preserve">
-    <value>Moves each reviewed source to the destination and retains undo recovery.</value>
+    <value>Moves each file to its new name and folder. You can undo it from History.</value>
+  </data>
+  <data name="HomeMoreOptions" xml:space="preserve">
+    <value>More options</value>
   </data>
   <data name="HomeMovedDown" xml:space="preserve">
     <value>Moved {0} down.</value>
@@ -3057,14 +3069,11 @@
   <data name="HomePageSortSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Sort source files</value>
   </data>
-  <data name="HomePageTestPlanButton.Label" xml:space="preserve">
-    <value>Test Plan</value>
-  </data>
   <data name="HomePageTestPlanButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Test reviewed plan without changing files</value>
+    <value>Test plan: check what Apply would do without changing any files</value>
   </data>
   <data name="HomePageTestPlanButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Test the reviewed plan without changing files (Ctrl+Shift+T)</value>
+    <value>Test plan: check what Apply would do without changing any files (Ctrl+Shift+T)</value>
   </data>
   <data name="HomePageTextBlockAddFiles.Text" xml:space="preserve">
     <value>Add files</value>
@@ -3089,6 +3098,9 @@
   </data>
   <data name="HomePageTextBlockScanning.Text" xml:space="preserve">
     <value>Scanning…</value>
+  </data>
+  <data name="HomePageTextBlockTestPlan.Text" xml:space="preserve">
+    <value>Test Plan</value>
   </data>
   <data name="HomePageWelcomeSettingsButton.Content" xml:space="preserve">
     <value>Open Settings</value>
@@ -3370,7 +3382,7 @@
     <value>Symlink</value>
   </data>
   <data name="HomeSymlinkHint" xml:space="preserve">
-    <value>Creates an explicit symbolic link and preserves the original; unavailable platforms fail closed.</value>
+    <value>Creates a shortcut at the new name that points to the original, so the original must stay where it is. Windows may require Developer Mode or administrator rights. Undo from History removes the shortcut.</value>
   </data>
   <data name="HomeTest" xml:space="preserve">
     <value>Test</value>

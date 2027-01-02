@@ -85,10 +85,34 @@ public sealed class WinUiSafetyRegressionTests
         document.Descendants().Should().NotContain(element =>
             element.Name.LocalName == "SelectorBar" ||
             element.Name.LocalName == "SelectorBarItem");
-        minimum.Descendants().Should().Contain(element =>
-            element.Name.LocalName == "Setter" &&
-            (string?)element.Attribute("Target") == "PresetsPanel.HorizontalAlignment" &&
-            (string?)element.Attribute("Value") == "Left");
+
+        // Presets shares the command bar's row, right of the bar; only the narrowest layout moves it below.
+        XElement Named(string name) => document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == name);
+        var presets = Named("PresetsPanel");
+        presets.Parent.Should().BeSameAs(Named("RenameCommandRow"));
+        Named("FileMatchingCommandBar").Parent.Should().BeSameAs(presets.Parent);
+        ((string?)presets.Attribute("Grid.Column")).Should().Be("1");
+        ((string?)presets.Attribute("Grid.Row")).Should().BeNull();
+        ((string?)Named("RenameCommandRow").Attribute("Grid.Row")).Should().Be("2");
+        Dictionary<string, string?> PresetsSetters(string state) => Named(state).Descendants()
+            .Where(element => element.Name.LocalName == "Setter" &&
+                ((string?)element.Attribute("Target"))!.StartsWith("PresetsPanel.", StringComparison.Ordinal))
+            .ToDictionary(element => (string)element.Attribute("Target")!, element => (string?)element.Attribute("Value"));
+        PresetsSetters("NarrowPageLayout").Should().Equal(new Dictionary<string, string?>
+        {
+            ["PresetsPanel.(Grid.Row)"] = "1",
+            ["PresetsPanel.(Grid.Column)"] = "0",
+            ["PresetsPanel.HorizontalAlignment"] = "Left"
+        });
+        PresetsSetters("MinimumPageLayout").Should().BeEmpty();
+        PresetsSetters("ShortPageHeight").Should().Equal(new Dictionary<string, string?>
+        {
+            ["PresetsPanel.Margin"] = "0,4,0,0"
+        });
+        Named("HomeContentGrid").Elements().Should().NotContain(element =>
+            (string?)element.Attribute("Grid.Row") == "1",
+            "the dedicated Presets row is gone");
     }
 
     [Fact]
@@ -918,6 +942,14 @@ public sealed class WinUiSafetyRegressionTests
             .Be("{x:Bind ViewModel.TestPlanCommand}");
         ((string?)testPlan.Attribute("AutomationProperties.AcceleratorKey")).Should()
             .Be("Control+Shift+T");
+        testPlan.Name.LocalName.Should().Be("Button", "Test Plan needs the same button chrome as Add files");
+        testPlan.Parent!.Name.LocalName.Should().Be("AppBarElementContainer");
+        ((string?)testPlan.Attribute("AutomationProperties.Name")).Should()
+            .Be("Test plan: check what Apply would do without changing any files");
+        ((string?)testPlan.Attribute("ToolTipService.ToolTip")).Should()
+            .Be("Test plan: check what Apply would do without changing any files (Ctrl+Shift+T)");
+        testPlan.Descendants().Select(element => element.Name.LocalName).Should()
+            .Contain(["FontIcon", "TextBlock"]);
         var accelerator = XDocument.Parse(xaml).Root!
             .Elements()
             .Single(element => element.Name.LocalName == "Page.KeyboardAccelerators")
@@ -939,6 +971,71 @@ public sealed class WinUiSafetyRegressionTests
             "src/MediaMatch.App/Dialogs/KeyboardShortcutsDialog.xaml");
         shortcuts.Should().Contain("Ctrl + Shift + T")
             .And.Contain("Test / dry run the reviewed plan");
+    }
+
+    [Fact]
+    public void HomePage_FileActionReadsAsLabelledDropDownWithHelpOnEveryChoice()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var selector = document.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "RenameActionSelector");
+
+        selector.Name.LocalName.Should().Be("DropDownButton", "a drop-down shows a chevron and button chrome");
+        selector.Parent!.Name.LocalName.Should().Be("AppBarElementContainer");
+        ((string?)selector.Attribute("AutomationProperties.Name")).Should()
+            .Be("{x:Bind ViewModel.SelectedRenameActionAutomationName, Mode=OneWay}");
+        ((string?)selector.Attribute("ToolTipService.ToolTip")).Should()
+            .Be("{x:Bind ViewModel.SelectedRenameActionToolTip, Mode=OneWay}");
+        ((string?)selector.Attribute("PreviewKeyDown")).Should().Be("FileActionDropDown_PreviewKeyDown");
+        selector.Descendants().Should().Contain(element =>
+            element.Name.LocalName == "TextBlock" &&
+            (string?)element.Attribute("Text") == "{x:Bind ViewModel.FileActionButtonText, Mode=OneWay}");
+
+        var choices = selector.Descendants()
+            .Where(element => element.Name.LocalName == "RadioMenuFlyoutItem")
+            .ToList();
+        choices.Select(choice => (string?)choice.Attribute("CommandParameter")).Should()
+            .Equal("Move", "Copy", "Hardlink", "Symlink");
+        foreach (var choice in choices)
+        {
+            var hint = $"{{x:Bind ViewModel.{choice.Attribute("CommandParameter")!.Value}ActionHint, Mode=OneTime}}";
+            ((string?)choice.Attribute("ToolTipService.ToolTip")).Should().Be(hint);
+            ((string?)choice.Attribute("AutomationProperties.HelpText")).Should().Be(hint);
+        }
+
+        var apply = document.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "RenameApplyButton");
+        ((string?)apply.Attribute("ToolTipService.ToolTip")).Should()
+            .Be("{x:Bind ViewModel.ApplyButtonToolTip, Mode=OneWay}");
+
+        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should()
+            .Contain("e.Key != VirtualKey.Down || !MainWindow.IsKeyDown(VirtualKey.Menu)")
+            .And.Contain("flyout.ShowAt(FileActionDropDown);");
+    }
+
+    [Fact]
+    public void HomePage_MoreOptionsButtonGetsFluentButtonChromeAndName()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var document = XDocument.Parse(xaml);
+        var x = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var style = document.Descendants().Single(element =>
+            (string?)element.Attribute(x + "Key") == "CommandBarMoreButtonStyle");
+        ((string?)style.Attribute("BasedOn")).Should().Be("{StaticResource DefaultButtonStyle}");
+        var commandBar = document.Descendants().Single(element =>
+            (string?)element.Attribute(x + "Name") == "FileMatchingCommandBar");
+        ((string?)commandBar.Attribute("Loaded")).Should().Be("FileMatchingCommandBar_Loaded");
+        ((string?)commandBar.Attribute("Opening")).Should().Be("FileMatchingCommandBar_Opening");
+        ((string?)commandBar.Attribute("Closed")).Should().Be("FileMatchingCommandBar_Closed");
+
+        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should()
+            .Contain("button.Name == \"MoreButton\"")
+            .And.Contain("more.Style = (Style)Resources[\"CommandBarMoreButtonStyle\"];")
+            .And.Contain("more.VerticalAlignment = VerticalAlignment.Center;")
+            .And.Contain("ToolTipService.SetToolTip(more, moreOptions);")
+            .And.Contain("AutomationProperties.SetName(more, moreOptions);")
+            .And.Contain("more.Height = more.ActualHeight;");
+        UiText.Get("HomeMoreOptions").Should().Be("More options");
     }
 
     [Fact]

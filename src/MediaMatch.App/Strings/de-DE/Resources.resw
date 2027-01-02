@@ -2061,6 +2061,9 @@
   <data name="HomeApplyButton" xml:space="preserve">
     <value>Anwenden ({0})</value>
   </data>
+  <data name="HomeApplyButtonToolTip" xml:space="preserve">
+    <value>Anwenden verwendet die Dateiaktion: {0}. {1}</value>
+  </data>
   <data name="HomeEmptyFoldersNotRemoved" xml:space="preserve">
     <value>Ihre Dateien wurden verschoben, aber einige leere Quellordner konnten nicht entfernt werden: {0}</value>
   </data>
@@ -2323,7 +2326,7 @@
     <value>Kopieren</value>
   </data>
   <data name="HomeCopyHint" xml:space="preserve">
-    <value>Erstellt eine unabhängige Kopie und behält das Original bei.</value>
+    <value>Behält das Original und erstellt unter dem neuen Namen eine vollständige Kopie, die zusätzlichen Speicherplatz belegt. Rückgängig machen im Verlauf löscht die Kopie.</value>
   </data>
   <data name="HomeCurrentFolder" xml:space="preserve">
     <value>aktueller Ordner</value>
@@ -2446,7 +2449,13 @@
     <value>{0} fehlerhafte Zeilen</value>
   </data>
   <data name="HomeFileActionName" xml:space="preserve">
-    <value>Dateiaktion: {0}. {1}</value>
+    <value>Dateiaktion: {0}. Öffnet eine Liste zur Auswahl von Verschieben, Kopieren, Hardlink oder Symbolischer Link.</value>
+  </data>
+  <data name="HomeFileActionButton" xml:space="preserve">
+    <value>Dateiaktion: {0}</value>
+  </data>
+  <data name="HomeFileActionToolTip" xml:space="preserve">
+    <value>Dateiaktion: {0}. {1} Auswählen, um Verschieben, Kopieren, Hardlink oder Symbolischer Link zu wählen (Alt+Pfeil nach unten).</value>
   </data>
   <data name="HomeFileGone" xml:space="preserve">
     <value>{0} befindet sich nicht mehr am angegebenen Ort.</value>
@@ -2476,7 +2485,7 @@
     <value>Hardlink</value>
   </data>
   <data name="HomeHardlinkHint" xml:space="preserve">
-    <value>Erstellt einen Hardlink nur auf demselben Volume und behält das Original bei. Bei nicht unterstützten Volumes wird der Vorgang abgebrochen.</value>
+    <value>Gibt denselben Dateidaten einen zweiten Namen: kein zusätzlicher Speicherplatz, und eine Änderung zeigt sich unter beiden Namen. Beide Namen müssen auf demselben NTFS-Laufwerk liegen. Rückgängig machen im Verlauf entfernt den neuen Namen.</value>
   </data>
   <data name="HomeIdPreviewFailed" xml:space="preserve">
     <value>Vorschau mit Anbieter-ID fehlgeschlagen: {0}</value>
@@ -2527,7 +2536,10 @@
     <value>Verschieben</value>
   </data>
   <data name="HomeMoveHint" xml:space="preserve">
-    <value>Verschiebt jede überprüfte Quelle zum Ziel. Der Vorgang kann rückgängig gemacht werden.</value>
+    <value>Verschiebt jede Datei unter ihren neuen Namen und in ihren neuen Ordner. Sie können das im Verlauf rückgängig machen.</value>
+  </data>
+  <data name="HomeMoreOptions" xml:space="preserve">
+    <value>Weitere Optionen</value>
   </data>
   <data name="HomeMovedDown" xml:space="preserve">
     <value>{0} nach unten verschoben.</value>
@@ -3057,14 +3069,11 @@
   <data name="HomePageSortSourceFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Quelldateien sortieren</value>
   </data>
-  <data name="HomePageTestPlanButton.Label" xml:space="preserve">
-    <value>Plan testen</value>
-  </data>
   <data name="HomePageTestPlanButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Geprüften Plan ohne Dateiänderungen testen</value>
+    <value>Plan testen: prüfen, was Anwenden tun würde, ohne Dateien zu ändern</value>
   </data>
   <data name="HomePageTestPlanButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Geprüften Plan ohne Dateiänderungen testen (Ctrl+Shift+T)</value>
+    <value>Plan testen: prüfen, was Anwenden tun würde, ohne Dateien zu ändern (Ctrl+Shift+T)</value>
   </data>
   <data name="HomePageTextBlockAddFiles.Text" xml:space="preserve">
     <value>Dateien hinzufügen</value>
@@ -3089,6 +3098,9 @@
   </data>
   <data name="HomePageTextBlockScanning.Text" xml:space="preserve">
     <value>Wird durchsucht…</value>
+  </data>
+  <data name="HomePageTextBlockTestPlan.Text" xml:space="preserve">
+    <value>Plan testen</value>
   </data>
   <data name="HomePageWelcomeSettingsButton.Content" xml:space="preserve">
     <value>Einstellungen öffnen</value>
@@ -3370,7 +3382,7 @@
     <value>Symbolischer Link</value>
   </data>
   <data name="HomeSymlinkHint" xml:space="preserve">
-    <value>Erstellt einen expliziten symbolischen Link und behält das Original bei. Bei nicht unterstützten Plattformen wird der Vorgang abgebrochen.</value>
+    <value>Erstellt unter dem neuen Namen eine Verknüpfung, die auf das Original verweist; das Original muss daher an seinem Ort bleiben. Windows kann den Entwicklermodus oder Administratorrechte verlangen. Rückgängig machen im Verlauf entfernt die Verknüpfung.</value>
   </data>
   <data name="HomeTest" xml:space="preserve">
     <value>Test</value>

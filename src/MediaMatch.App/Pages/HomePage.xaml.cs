@@ -626,6 +626,49 @@ public sealed partial class HomePage : Page
         PresetsFlyout.ShowAt(PresetsDropDown);
     }
 
+    private void FileActionDropDown_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        // Alt+Down opens a drop-down, as it does for a ComboBox; the menu then handles arrows, Enter and Esc.
+        if (e.Key != VirtualKey.Down || !MainWindow.IsKeyDown(VirtualKey.Menu) ||
+            FileActionDropDown.Flyout is not { IsOpen: false } flyout)
+            return;
+        flyout.ShowAt(FileActionDropDown);
+        e.Handled = true;
+    }
+
+    // The template draws "..." as a bare glyph at the bar's full height. Give it the same
+    // Fluent button chrome, size and hover, pressed, focus and high-contrast states as Add files.
+    private void FileMatchingCommandBar_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (MoreOptionsButton() is not { } more)
+            return;
+        more.Style = (Style)Resources["CommandBarMoreButtonStyle"];
+        more.MinHeight = 32;
+        more.Padding = new Thickness(8, 0, 8, 0);
+        more.VerticalAlignment = VerticalAlignment.Center;
+        if (more.Content is FontIcon ellipsis)
+        {
+            ellipsis.FontSize = 16;
+            ellipsis.ClearValue(HeightProperty);
+        }
+        var moreOptions = UiText.Get("HomeMoreOptions");
+        ToolTipService.SetToolTip(more, moreOptions);
+        AutomationProperties.SetName(more, moreOptions);
+    }
+
+    // The open states stretch the button to the bar's height; keep its closed size instead.
+    private void FileMatchingCommandBar_Opening(object? sender, object e)
+    {
+        if (MoreOptionsButton() is { ActualHeight: > 0 } more)
+            more.Height = more.ActualHeight;
+    }
+
+    private void FileMatchingCommandBar_Closed(object? sender, object e) =>
+        MoreOptionsButton()?.ClearValue(HeightProperty);
+
+    private Button? MoreOptionsButton() =>
+        FindDescendant<Button>(FileMatchingCommandBar, button => button.Name == "MoreButton");
+
     private void PresetsFlyout_Closed(object? sender, object e)
     {
         if (FocusManager.GetFocusedElement(XamlRoot) is null)
