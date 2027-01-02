@@ -548,6 +548,7 @@ public sealed partial class HomePage : Page
                 clearItem.Resources["MenuFlyoutItemTextTrimming"] =
                     TextTrimming.CharacterEllipsis;
                 AutomationProperties.SetName(clearItem, clearItem.Text);
+                SetMenuItemHint(clearItem, UiText.Get("HomeClearPresetHint"));
                 clearItem.Click += (_, _) => ViewModel.TrySelectPreset(null);
                 PresetsFlyout.Items.Add(clearItem);
             }
@@ -562,8 +563,15 @@ public sealed partial class HomePage : Page
         editItem.Resources["MenuFlyoutItemTextTrimming"] =
             TextTrimming.CharacterEllipsis;
         AutomationProperties.SetName(editItem, editItem.Text);
+        SetMenuItemHint(editItem, UiText.Get("HomeEditPresetsHint"));
         PresetsFlyout.Items.Add(editItem);
         UpdatePresetAvailability();
+    }
+
+    private static void SetMenuItemHint(MenuFlyoutItem item, string hint)
+    {
+        AutomationProperties.SetHelpText(item, hint);
+        ToolTipService.SetToolTip(item, hint);
     }
 
     private void UpdatePresetAvailability()

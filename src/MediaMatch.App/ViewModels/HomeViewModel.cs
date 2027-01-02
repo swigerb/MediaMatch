@@ -1237,6 +1237,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     public string AniListDatasourceText => PresetEditorViewModel.DatasourceText(AniListDatasource);
     public string JikanDatasourceText => PresetEditorViewModel.DatasourceText(JikanDatasource);
 
+    /// <summary>Gets the tooltip and help text shared by every datasource menu item.</summary>
+    public string DatasourceChoiceHint => UiText.Get("HomeDatasourceChoiceHint");
+
     /// <summary>Provider IDs exposed by the registry-backed Home datasource model.</summary>
     public IReadOnlyList<string> DatasourceProviderIds => _datasourceCatalog.CanonicalIds;
     public IReadOnlyList<MediaMatch.Application.Metadata.MediaProviderCatalogEntry>

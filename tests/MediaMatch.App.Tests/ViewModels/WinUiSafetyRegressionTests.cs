@@ -731,9 +731,9 @@ public sealed class WinUiSafetyRegressionTests
                 (string?)element.Attribute("Tag"),
                 (string?)element.Attribute("AutomationProperties.HelpText")))
             .Should().Equal(
-                ("ChooseConflictFolderButton", "Choose folder", "ChooseDestinationFolder_Click", "{x:Bind Key, Mode=OneWay}", "Choose folder for this destination"),
-                ("AutoNumberConflictButton", "Auto-number", "AutoNumberReviewedUnit_Click", "{x:Bind Key, Mode=OneWay}", "Auto-number this conflicted unit"),
-                ("ReplaceConflictButton", "Replace", "ReplaceReviewedUnit_Click", "{x:Bind Key, Mode=OneWay}", "Replace reviewed existing file after confirmation"));
+                ("ChooseConflictFolderButton", "Choose folder", "ChooseDestinationFolder_Click", "{x:Bind Key, Mode=OneWay}", "Pick a different destination folder for this file"),
+                ("AutoNumberConflictButton", "Auto-number", "AutoNumberReviewedUnit_Click", "{x:Bind Key, Mode=OneWay}", "Give this file the next free numbered name"),
+                ("ReplaceConflictButton", "Replace", "ReplaceReviewedUnit_Click", "{x:Bind Key, Mode=OneWay}", "Replace the existing file on disk, after you confirm"));
         ((string?)conflictButtons[2].Attribute("AutomationProperties.HelpText")).Should().Be(
             "{x:Bind PreviewWarning, Mode=OneWay}", "the compact reason's full path must stay reachable by keyboard");
         conflictButtons.Should().OnlyContain(element =>
@@ -1056,6 +1056,53 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("Remove the checked files from the list")
             .And.Contain("Text=\"Ctrl + Shift + Delete\"")
             .And.Contain("Clear the list and start over");
+    }
+
+    [Fact]
+    public void HomePage_EveryActionableControl_HasATooltipThatAddsToItsLabel()
+    {
+        string[] actionable =
+        [
+            "Button", "AppBarButton", "AppBarToggleButton", "DropDownButton", "SplitButton",
+            "ToggleSplitButton", "ToggleButton", "CheckBox", "RadioButton", "HyperlinkButton",
+            "MenuFlyoutItem", "RadioMenuFlyoutItem", "ToggleMenuFlyoutItem", "MenuFlyoutSubItem",
+            "ComboBox", "ToggleSwitch",
+        ];
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var controls = document.Descendants()
+            .Where(element => actionable.Contains(element.Name.LocalName))
+            .ToList();
+
+        controls.Should().HaveCountGreaterThan(60);
+        static string? Attr(XElement element, string name) => (string?)element.Attribute(name);
+        static string Id(XElement element) =>
+            Attr(element, "AutomationProperties.AutomationId") ?? Attr(element, "Label") ?? element.Name.LocalName;
+        controls.Where(control => string.IsNullOrWhiteSpace(Attr(control, "ToolTipService.ToolTip")))
+            .Select(Id).Should().BeEmpty("every actionable control on the Rename screen needs a tooltip (#365)");
+        controls.Where(control => string.IsNullOrWhiteSpace(Attr(control, "AutomationProperties.Name")))
+            .Select(Id).Should().BeEmpty("every actionable control needs an accessible name");
+        controls.Where(control => new[] { "Content", "Text", "Label" }
+                .Select(name => Attr(control, name))
+                .Any(label => label is not null && !label.StartsWith('{') &&
+                    string.Equals(label, Attr(control, "ToolTipService.ToolTip"), StringComparison.OrdinalIgnoreCase)))
+            .Select(Id).Should().BeEmpty("a tooltip must say more than the visible label");
+
+        var datasourceItems = controls.Where(control =>
+            ((string?)control.Attribute("CommandParameter")) is { } value && value != "auto" &&
+            (string?)control.Attribute("Command") == "{x:Bind ViewModel.MatchWithDatasourceCommand}").ToList();
+        datasourceItems.Should().HaveCount(10).And.OnlyContain(item =>
+            (string?)item.Attribute("ToolTipService.ToolTip") == "{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}" &&
+            (string?)item.Attribute("AutomationProperties.HelpText") == "{x:Bind ViewModel.DatasourceChoiceHint, Mode=OneTime}");
+        UiText.Get("HomeDatasourceChoiceHint").Should().Contain("isn't set up yet, Settings opens")
+            .And.NotContain("key", "Settings also opens for a local index that was never downloaded");
+
+        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should()
+            .Contain("SetMenuItemHint(clearItem, UiText.Get(\"HomeClearPresetHint\"));")
+            .And.Contain("SetMenuItemHint(editItem, UiText.Get(\"HomeEditPresetsHint\"));")
+            .And.Match("*private static void SetMenuItemHint(MenuFlyoutItem item, string hint)*" +
+                "AutomationProperties.SetHelpText(item, hint);*ToolTipService.SetToolTip(item, hint);*");
+        UiText.Get("HomeClearPresetHint").Should().NotBe(UiText.Get("HomeClearPreset")).And.Contain("defaults");
+        UiText.Get("HomeEditPresetsHint").Should().NotBe(UiText.Get("HomeEditPresets"));
     }
 
     [Fact]
