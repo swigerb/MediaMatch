@@ -1708,6 +1708,88 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Theory]
+    [InlineData("SettingsMovieRenamePattern", "MovieRenamePattern")]
+    [InlineData("SettingsSeriesRenamePattern", "SeriesRenamePattern")]
+    [InlineData("SettingsAnimeRenamePattern", "AnimeRenamePattern")]
+    public void SettingsPage_PatternBox_SharesTheFixedPatternColumnAndShowsTheWholePattern(
+        string automationId,
+        string property)
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/SettingsPage.xaml"));
+        XNamespace controls = "using:MediaMatch.App.Controls";
+        var box = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") == automationId);
+
+        box.Ancestors(controls + "FixedColumnPanel").Should().ContainSingle(
+                "a self-sizing row makes a short pattern's box narrower than the others")
+            .Which.Attribute("Style")!.Value.Should().Be("{StaticResource PatternColumnStyle}");
+        ((string?)box.Attribute("ToolTipService.ToolTip")).Should().Be(
+            $"{{x:Bind vm:SettingsViewModel.PatternToolTip(ViewModel.{property}), Mode=OneWay}}");
+    }
+
+    [Fact]
+    public void SettingsPage_FixedColumnGroups_WrapTheirCardsBeforeTheColumnOverflows()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/SettingsPage.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XNamespace controls = "using:MediaMatch.App.Controls";
+        var threshold = double.Parse(
+            document.Descendants(x + "Double")
+                .Single(element => (string?)element.Attribute(x + "Key") == "WideContentCardWrapThreshold").Value,
+            CultureInfo.InvariantCulture);
+        var columns = document.Descendants(controls + "FixedColumnPanel").ToList();
+
+        columns.Should().NotBeEmpty();
+        foreach (var column in columns)
+        {
+            var styleKey = ((string)column.Attribute("Style")!)
+                .Replace("{StaticResource ", string.Empty, StringComparison.Ordinal).TrimEnd('}');
+            var width = double.Parse(
+                (string)document.Descendants()
+                    .Single(element => element.Name.LocalName == "Style" && (string?)element.Attribute(x + "Key") == styleKey)
+                    .Elements().Single(setter => (string?)setter.Attribute("Property") == "ColumnWidth")
+                    .Attribute("Value")!,
+                CultureInfo.InvariantCulture);
+            var alias = NearestWrapThreshold(column);
+
+            alias.Should().NotBeNull($"the {styleKey} column needs a wrap threshold that fits it");
+            alias!.Name.LocalName.Should().Be("StaticResource");
+            ((string?)alias.Attribute("ResourceKey")).Should().Be(
+                "WideContentCardWrapThreshold",
+                $"the card around the {styleKey} column must wrap before the column overflows");
+            // Expander items pad 58 on the left and 44 on the right, the header keeps a 24 margin and needs about 150 to stay readable.
+            threshold.Should().BeGreaterThanOrEqualTo(
+                width + 58 + 44 + 24 + 150,
+                $"a card narrower than the {styleKey} column and its header must wrap instead of clipping the column");
+        }
+
+        // Resource lookup walks up from the card, so the nearest dictionary that defines the threshold wins, and one that
+        // merges the toolkit's SettingsControls dictionary brings back its default 476 unless it overrides it.
+        static XElement? NearestWrapThreshold(XElement element)
+        {
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            foreach (var ancestor in element.Ancestors())
+            {
+                var resources = ancestor.Elements()
+                    .SingleOrDefault(child => child.Name.LocalName.EndsWith(".Resources", StringComparison.Ordinal));
+                if (resources is null)
+                    continue;
+
+                var own = resources.Descendants()
+                    .FirstOrDefault(child => (string?)child.Attribute(x + "Key") == "SettingsCardWrapThreshold");
+                if (own is not null)
+                    return own;
+                if (resources.Descendants().Any(child =>
+                        ((string?)child.Attribute("Source"))?.Contains("CommunityToolkit.WinUI.Controls.SettingsControls", StringComparison.Ordinal) == true))
+                    return null;
+            }
+
+            return null;
+        }
+    }
+
+    [Theory]
     [InlineData("tvmaze", "MatchWithTvMazeMenuItem")]
     [InlineData("wikidata", "MatchWithWikidataMenuItem")]
     public void HomePage_ExposesKeylessProviderForOneOffMatching(

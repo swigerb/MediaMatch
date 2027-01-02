@@ -28,6 +28,14 @@
             <Setter Property="ColumnWidth" Value="360" />
             <Setter Property="Spacing" Value="8" />
         </Style>
+        <!-- The Movie, Series and Anime pattern rows share one column, so their boxes line up whatever the patterns are. -->
+        <Style x:Key="PatternColumnStyle" TargetType="controls:FixedColumnPanel">
+            <Setter Property="ColumnWidth" Value="520" />
+        </Style>
+        <!-- A SettingsCard wraps its content below the header only when narrower than SettingsCardWrapThreshold (476).
+             A wider card with a fixed column never wraps: the column plus the header need more room than the card has,
+             so the header shrinks to nothing and the column is clipped. Groups with a fixed column use this instead. -->
+        <x:Double x:Key="WideContentCardWrapThreshold">800</x:Double>
         <!-- Free or Paid next to a provider's name; the word carries the meaning, not the color. -->
         <Style x:Key="ProviderCostBadgeStyle" TargetType="Border">
             <Setter Property="Padding" Value="6,1" />
@@ -273,6 +281,9 @@
                         IsExpanded="True"
                         AutomationProperties.AutomationId="SettingsProvidersGroup"
                         AutomationProperties.Name="Provider settings">
+                        <toolkit:SettingsExpander.Resources>
+                            <StaticResource x:Key="SettingsCardWrapThreshold" ResourceKey="WideContentCardWrapThreshold" />
+                        </toolkit:SettingsExpander.Resources>
                         <toolkit:SettingsExpander.HeaderIcon>
                             <FontIcon Glyph="&#xE774;" />
                         </toolkit:SettingsExpander.HeaderIcon>
@@ -341,6 +352,8 @@
                                             <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.SettingsControls/SettingsExpander/SettingsExpander.xaml" />
                                         </ResourceDictionary.MergedDictionaries>
                                         <Style TargetType="toolkit:SettingsCard" BasedOn="{StaticResource DefaultSettingsExpanderItemStyle}" />
+                                        <!-- The merged toolkit dictionary brings back the default 476, so this footer repeats the group's threshold. -->
+                                        <StaticResource x:Key="SettingsCardWrapThreshold" ResourceKey="WideContentCardWrapThreshold" />
                                     </ResourceDictionary>
                                 </StackPanel.Resources>
                                 <toolkit:SettingsCard
@@ -731,6 +744,9 @@
                         IsExpanded="True"
                         AutomationProperties.AutomationId="SettingsPatternsGroup"
                         AutomationProperties.Name="Rename pattern settings">
+                        <toolkit:SettingsExpander.Resources>
+                            <StaticResource x:Key="SettingsCardWrapThreshold" ResourceKey="WideContentCardWrapThreshold" />
+                        </toolkit:SettingsExpander.Resources>
                         <toolkit:SettingsExpander.HeaderIcon>
                             <FontIcon Glyph="&#xE8EF;" />
                         </toolkit:SettingsExpander.HeaderIcon>
@@ -804,73 +820,82 @@
                                 </StackPanel>
                             </toolkit:SettingsCard>
                             <toolkit:SettingsCard x:Uid="SettingsPageSettingsCardMoviePattern" Header="Movie pattern" IsClickEnabled="False">
-                                <Grid MinWidth="320" MaxWidth="520" ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox
-                                        x:Uid="SettingsPageSettingsMovieRenamePattern"
-                                        PlaceholderText="{}{n} ({y})/{n} ({y}){extension}"
-                                        Text="{x:Bind ViewModel.MovieRenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                        AutomationProperties.AutomationId="SettingsMovieRenamePattern"
-                                        AutomationProperties.HelpText="Expression for movie destinations. Supported tokens include {n}, {y}, and {extension}."
-                                        AutomationProperties.Name="Movie rename pattern" />
-                                    <Button
-                                        x:Uid="SettingsPageEditMovieExpression"
-                                        Grid.Column="1"
-                                        Click="EditMoviePattern_Click"
-                                        Content="Edit Expression…"
-                                        IsEnabled="{x:Bind ViewModel.HasLoadedSettings, Mode=OneWay}"
-                                        AutomationProperties.AutomationId="EditMovieExpression"
-                                        AutomationProperties.Name="Edit movie expression" />
-                                </Grid>
+                                <controls:FixedColumnPanel Style="{StaticResource PatternColumnStyle}">
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox
+                                            x:Uid="SettingsPageSettingsMovieRenamePattern"
+                                            PlaceholderText="{}{n} ({y})/{n} ({y}){extension}"
+                                            Text="{x:Bind ViewModel.MovieRenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            ToolTipService.ToolTip="{x:Bind vm:SettingsViewModel.PatternToolTip(ViewModel.MovieRenamePattern), Mode=OneWay}"
+                                            AutomationProperties.AutomationId="SettingsMovieRenamePattern"
+                                            AutomationProperties.HelpText="Expression for movie destinations. Supported tokens include {n}, {y}, and {extension}."
+                                            AutomationProperties.Name="Movie rename pattern" />
+                                        <Button
+                                            x:Uid="SettingsPageEditMovieExpression"
+                                            Grid.Column="1"
+                                            Click="EditMoviePattern_Click"
+                                            Content="Edit Expression…"
+                                            IsEnabled="{x:Bind ViewModel.HasLoadedSettings, Mode=OneWay}"
+                                            AutomationProperties.AutomationId="EditMovieExpression"
+                                            AutomationProperties.Name="Edit movie expression" />
+                                    </Grid>
+                                </controls:FixedColumnPanel>
                             </toolkit:SettingsCard>
                             <toolkit:SettingsCard x:Uid="SettingsPageSettingsCardSeriesPattern" Header="Series pattern" IsClickEnabled="False">
-                                <Grid MinWidth="320" MaxWidth="520" ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox
-                                        x:Uid="SettingsPageSettingsSeriesRenamePattern"
-                                        PlaceholderText="{}{n}/Season {s00}/{n} - {s00e00} - {t}{extension}"
-                                        Text="{x:Bind ViewModel.SeriesRenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                        AutomationProperties.AutomationId="SettingsSeriesRenamePattern"
-                                        AutomationProperties.HelpText="Expression for TV episode destinations. Supported tokens include {n}, {s00}, {e00}, {s00e00}, {t}, and {extension}."
-                                        AutomationProperties.Name="Series rename pattern" />
-                                    <Button
-                                        x:Uid="SettingsPageEditSeriesExpression"
-                                        Grid.Column="1"
-                                        Click="EditSeriesPattern_Click"
-                                        Content="Edit Expression…"
-                                        IsEnabled="{x:Bind ViewModel.HasLoadedSettings, Mode=OneWay}"
-                                        AutomationProperties.AutomationId="EditSeriesExpression"
-                                        AutomationProperties.Name="Edit series expression" />
-                                </Grid>
+                                <controls:FixedColumnPanel Style="{StaticResource PatternColumnStyle}">
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox
+                                            x:Uid="SettingsPageSettingsSeriesRenamePattern"
+                                            PlaceholderText="{}{n}/Season {s00}/{n} - {s00e00} - {t}{extension}"
+                                            Text="{x:Bind ViewModel.SeriesRenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            ToolTipService.ToolTip="{x:Bind vm:SettingsViewModel.PatternToolTip(ViewModel.SeriesRenamePattern), Mode=OneWay}"
+                                            AutomationProperties.AutomationId="SettingsSeriesRenamePattern"
+                                            AutomationProperties.HelpText="Expression for TV episode destinations. Supported tokens include {n}, {s00}, {e00}, {s00e00}, {t}, and {extension}."
+                                            AutomationProperties.Name="Series rename pattern" />
+                                        <Button
+                                            x:Uid="SettingsPageEditSeriesExpression"
+                                            Grid.Column="1"
+                                            Click="EditSeriesPattern_Click"
+                                            Content="Edit Expression…"
+                                            IsEnabled="{x:Bind ViewModel.HasLoadedSettings, Mode=OneWay}"
+                                            AutomationProperties.AutomationId="EditSeriesExpression"
+                                            AutomationProperties.Name="Edit series expression" />
+                                    </Grid>
+                                </controls:FixedColumnPanel>
                             </toolkit:SettingsCard>
                             <toolkit:SettingsCard x:Uid="SettingsPageSettingsCardAnimePattern" Header="Anime pattern" IsClickEnabled="False">
-                                <Grid MinWidth="320" MaxWidth="520" ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox
-                                        x:Uid="SettingsPageSettingsAnimeRenamePattern"
-                                        PlaceholderText="{}{n}/Season {s00}/{n} - {s00e00} - {t}{extension}"
-                                        Text="{x:Bind ViewModel.AnimeRenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                        AutomationProperties.AutomationId="SettingsAnimeRenamePattern"
-                                        AutomationProperties.HelpText="Expression for anime episode destinations. Supported tokens include {n}, {s00}, {e00}, {s00e00}, {t}, and {extension}."
-                                        AutomationProperties.Name="Anime rename pattern" />
-                                    <Button
-                                        x:Uid="SettingsPageEditAnimeExpression"
-                                        Grid.Column="1"
-                                        Click="EditAnimePattern_Click"
-                                        Content="Edit Expression…"
-                                        IsEnabled="{x:Bind ViewModel.HasLoadedSettings, Mode=OneWay}"
-                                        AutomationProperties.AutomationId="EditAnimeExpression"
-                                        AutomationProperties.Name="Edit anime expression" />
-                                </Grid>
+                                <controls:FixedColumnPanel Style="{StaticResource PatternColumnStyle}">
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox
+                                            x:Uid="SettingsPageSettingsAnimeRenamePattern"
+                                            PlaceholderText="{}{n}/Season {s00}/{n} - {s00e00} - {t}{extension}"
+                                            Text="{x:Bind ViewModel.AnimeRenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            ToolTipService.ToolTip="{x:Bind vm:SettingsViewModel.PatternToolTip(ViewModel.AnimeRenamePattern), Mode=OneWay}"
+                                            AutomationProperties.AutomationId="SettingsAnimeRenamePattern"
+                                            AutomationProperties.HelpText="Expression for anime episode destinations. Supported tokens include {n}, {s00}, {e00}, {s00e00}, {t}, and {extension}."
+                                            AutomationProperties.Name="Anime rename pattern" />
+                                        <Button
+                                            x:Uid="SettingsPageEditAnimeExpression"
+                                            Grid.Column="1"
+                                            Click="EditAnimePattern_Click"
+                                            Content="Edit Expression…"
+                                            IsEnabled="{x:Bind ViewModel.HasLoadedSettings, Mode=OneWay}"
+                                            AutomationProperties.AutomationId="EditAnimeExpression"
+                                            AutomationProperties.Name="Edit anime expression" />
+                                    </Grid>
+                                </controls:FixedColumnPanel>
                             </toolkit:SettingsCard>
                         </toolkit:SettingsExpander.Items>
                     </toolkit:SettingsExpander>
@@ -1336,6 +1361,9 @@
                         IsExpanded="True"
                         AutomationProperties.AutomationId="SettingsMusicGroup"
                         AutomationProperties.Name="Music settings">
+                        <toolkit:SettingsExpander.Resources>
+                            <StaticResource x:Key="SettingsCardWrapThreshold" ResourceKey="WideContentCardWrapThreshold" />
+                        </toolkit:SettingsExpander.Resources>
                         <toolkit:SettingsExpander.HeaderIcon>
                             <FontIcon Glyph="&#xE8D6;" />
                         </toolkit:SettingsExpander.HeaderIcon>
@@ -1554,6 +1582,9 @@
                         IsExpanded="True"
                         AutomationProperties.AutomationId="SettingsAiGroup"
                         AutomationProperties.Name="AI suggestion settings">
+                        <toolkit:SettingsExpander.Resources>
+                            <StaticResource x:Key="SettingsCardWrapThreshold" ResourceKey="WideContentCardWrapThreshold" />
+                        </toolkit:SettingsExpander.Resources>
                         <toolkit:SettingsExpander.HeaderIcon>
                             <FontIcon Glyph="&#xE82F;" />
                         </toolkit:SettingsExpander.HeaderIcon>
